@@ -199,8 +199,9 @@ class Guard(DispatchState):
         issue = read_issue(event, "event issue_closed")
         for row in self._open_rows(issue):
             self._close(row, "issue closed", "close", event.get("evidence"))
-        if self._worker(issue) is None:
-            # The attempts stay, so a worker that closes its issue gains no budget.
+        if not any(row["issue"] == issue for row in self._launched()):
+            # The attempts stay, so a worker that closes its issue gains no budget. A lost
+            # launch keeps its count, because its reservation still holds the queue.
             self._bounds(issue)["failures"] = {}
 
     def _settle_abandon(self, issue: int, event: Row) -> None:

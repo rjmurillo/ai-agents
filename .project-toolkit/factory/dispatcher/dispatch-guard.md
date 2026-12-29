@@ -33,7 +33,8 @@ writes no state on exit 2 or 3, and keeps every state field that it does not own
   issue comment when it has no branch. Use null when it has none. Read it from
   GitHub, even when the thread is unreadable.
 - `history` holds the archived `finished` entries. Give it when the state has no
-  `issue_bounds`, so the first run counts the attempts in the archive too.
+  `issue_bounds`, so the first run counts the attempts in the archive too. Send `[]`
+  when there is no archive.
 - `events` holds what happened since the last cycle:
 
 | Kind | Fields | Use |
@@ -41,7 +42,7 @@ writes no state on exit 2 or 3, and keeps every state field that it does not own
 | `ended` | `issue`, `thread_id`, `outcome`, `evidence` | A worker merged, abandoned, or stalled. A valid handoff is not an end. It can also hold `pr`, `head`, `step`, `pointer`, `finished_at`, `abandoned_at`, and `attempt_receipt`. |
 | `failure` | `issue`, `thread_id`, `id`, `outcome`, `step`, `error` | One failed run, call, or required check. Leave out `thread_id` for a launch. `id` is its run, request, or check run ID. `step` is a stable name, such as the check name. `error` names the failing test, file, or line, not only the exit status. |
 | `cycle_failed` | `source`, `error` | A read or write that the cycle needs failed. `source` is a short name, such as `gh`. |
-| `issue_closed` | `issue` | An issue closed that has an open exception, or that has `failures` and no active worker. |
+| `issue_closed` | `issue` | An issue closed that has an open exception, or that has `failures` and no active worker or pending launch. |
 | `pick` | `issue`, `body_edited_at`, `abandoned_at` | A candidate from dispatcher step 4. Give `abandoned_at` when an archived entry holds the last abandon. |
 | `clear` | `id`, `by`, `disposition`, `evidence` | June closed an exception. Only June decides one. |
 | `reported` | `id`, `at` | A confirmed message to June named the exception. |
@@ -77,8 +78,8 @@ All limits are in [`routes.json`](routes.json).
   not restart it. New work on GitHub removes only the older `never_started` and
   `provider_failure` rows from the count, because it shows that runs start again. The
   first read of a worker only sets the start, because its branch can hold old work.
-  An issue that closes with no active worker loses its failures and keeps its
-  attempts.
+  An issue that closes with no active worker or pending launch loses its failures
+  and keeps its attempts.
 - **Unreadable worker.** After `unreadable_cycles` cycles the slot is free and the
   issue goes back to the queue. A good read or new work on GitHub restarts the
   count. When two or more workers are active and none is readable, one cause can

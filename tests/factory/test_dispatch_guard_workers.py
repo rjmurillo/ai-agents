@@ -300,7 +300,9 @@ def test_a_stall_takes_the_worker_out_of_the_train_queue() -> None:
 def test_a_launch_decision_that_nobody_used_ends_with_its_cycle() -> None:
     state, decision = pick(new_state(), 1)
     expect_equal(decision["action"], "launch")
-    same, _ = run_cycle({**state, "active_workers": [{"issue": 7}]}, 1, workers=[worker_read(7)])
+    # A call between two launches of one cycle keeps the decision of the second launch.
+    same, _ = run_cycle(state, 1, workers=[])
+    same, _ = run_cycle({**same, "active_workers": [{"issue": 7}]}, 1, workers=[worker_read(7)])
     expect_equal(open_names(same), [])
     state, _ = run_cycle(state, 2, workers=[])
     state["active_workers"] = [{"issue": 7, "thread_id": "a"}]

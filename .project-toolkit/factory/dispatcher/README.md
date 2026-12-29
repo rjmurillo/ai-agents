@@ -48,7 +48,7 @@ The state record holds seven things:
    entry frees the slot; the body does not skip a stalled issue. Every new entry also stores `finished_at` (UTC), the worker's `attempts` list, and, for a merge, the PR number in `pr` ([example](dispatcher.md#attempts-per-merged-pr)). Older entries omit these fields and stay valid.
 3. Skipped issues, each with its reason. The T3 ledger groups the issue numbers
    by reason to fit one cycle's results in the state comment.
-4. Failures: `source` (`gh`, `t3`, or the tool that failed), `at` (UTC), `error_class`, and a `signature` in place of the error text, because the ledger is public. A spent [retry budget](dispatcher.md#retry-budget) adds `call`, `step`, `count`, and the `routes` tried. In live mode the guard removes any other field.
+4. Failures: `source` (`gh`, `t3`, or the tool that failed), `at` (UTC), `error_class`, and a `signature` in place of the error text, because the ledger is public. A spent [retry budget](dispatcher.md#retry-budget) adds `call`, `step`, `count`, and the `routes` tried. Each value is one word with no spaces. In live mode the guard replaces anything else with the signature.
 5. `blocked_human_reports`: `{issue, first_reported_at, last_reported_at}` per valid open `blocked:human` label.
 6. `issue_bounds`: the attempts and the failures of each issue.
 7. `exceptions`: the work that June owns.
@@ -174,8 +174,9 @@ How the ledger meets the contract:
   a second request ID to recover a reservation. Count each recovery call
   against the cycle's launch cap.
 - **Release a rejected launch.** If T3 explicitly confirms the request was
-  rejected before creating a thread, record the issue, request ID, time, and
-  failure reason and clear `pending_launch` in the same confirmed ledger
+  rejected before creating a thread, give the guard a `launch_rejected` failure.
+  Record the issue, request ID, time, and `error_class` in `dispatch_cycles`,
+  never the error text. Clear `pending_launch` in the same confirmed ledger
   write. This applies to the initial call and to a replay. Skip that issue
   for the rest of the cycle with reason `launch rejected` and count the call
   toward the per-cycle launch cap. Continue with other eligible work if the

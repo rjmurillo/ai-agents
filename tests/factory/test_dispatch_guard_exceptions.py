@@ -327,16 +327,39 @@ def test_the_documented_facts_run(tmp_path: Path) -> None:
 @pytest.mark.parametrize("mode", ["live", "observe-only"])
 def test_a_live_state_holds_no_error_text(mode: str) -> None:
     rows = [{"source": "gh", "error": "secret a"}, {"at": "now", "note": "secret b"}, "secret c"]
-    state, _ = run_cycle(new_state(mode=mode, failures=copy.deepcopy(rows)))
+    rows += [{"signature": "secret-d"}, {"signature": None, "error_class": {"text": "secret e"}}]
+    rows += [{"at": "2026-12-29T18:00:00Z", "count": 3, "routes": ["gh", "t3"], "step": "launch"}]
+    state, _ = run_cycle(new_state(mode=mode, failures=copy.deepcopy(rows)), history=[])
     if mode != "live":
         expect_equal(state["failures"], rows)
         return
     expect("secret" not in json.dumps(state), "the public record holds error text")
     expect_equal(state["failures"][0], {"source": "gh", "signature": rules.signature("secret a")})
+    expect(all("signature" in row for row in state["failures"][:5]), "a row lost its error")
+    expect_equal(state["failures"][5], rows[5])
     again, _ = run_cycle(state, 2)
     expect_equal(again["failures"], state["failures"])
     with pytest.raises(rules.InputError, match="failures"):
-        run_cycle(new_state(mode=mode, failures="secret"))
+        run_cycle(new_state(mode=mode, failures="secret"), history=[])
+
+
+def test_the_first_run_on_a_live_state_needs_the_archive() -> None:
+    with pytest.raises(rules.InputError, match="history"):
+        run_cycle(new_state(mode="live"))
+    state, _ = run_cycle(new_state(mode="live"), history=[])
+    run_cycle(state, 2)
+
+
+def test_a_closed_issue_does_not_reset_the_count_of_its_lost_launch() -> None:
+    state, _ = pick(new_state(), 1)
+    state["pending_launch"] = {"issue": 7, "clientRequestId": "r"}
+    closed = {"kind": "issue_closed", "issue": 7}
+    for cycle in (2, 3, 4):
+        lost = failure("r", outcome="launch_unresolved")
+        state, result = run_cycle(state, cycle, events=[closed, lost], workers=[])
+    # The issue is closed, so its exception closes too, but June still hears of it.
+    expect_equal([row["name"] for row in result["reports"]], ["repeat_failure"])
+    expect_equal((open_names(state), state["pending_launch"]), ([], None))
 
 
 def test_an_issue_that_closes_loses_its_failures_and_keeps_its_attempts() -> None:
@@ -355,6 +378,11 @@ def test_a_cycle_that_fails_before_the_worker_read_still_reaches_june() -> None:
     state, result = run_cycle(new_state({"issue": 7}), events=[lost])
     expect_equal([row["step"] for row in state["exceptions"]], ["cycle:gh"])
     expect_equal(len(result["reports"]), 1)
+    told = {"kind": "reported", "id": result["reports"][0]["id"]}
+    _, result = run_cycle(state, events=[told])
+    expect_equal(result["reports"], [])
+    with pytest.raises(rules.InputError, match="workers"):
+        run_cycle(state, 2, events=[told])
     with pytest.raises(rules.InputError, match="workers"):
         run_cycle(new_state({"issue": 7}), events=[lost, {"kind": "pick", "issue": 8}])
 

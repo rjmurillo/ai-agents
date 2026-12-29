@@ -51,6 +51,8 @@ OUTCOMES = frozenset(ENDED + FAILED + DERIVED)
 DISPOSITIONS = ("relaunch", "rewrite", "close", "blocked_human")
 #: What a row of ``failures`` may hold, because the ledger is public.
 FAILURE_FIELDS = ("source", "at", "error_class", "signature", "call", "step", "count", "routes")
+_WORD = re.compile(r"[A-Za-z0-9][\w.:/#+-]{0,99}")
+_SIGNATURE = re.compile(r"[0-9a-f]{12}")
 #: What an ``ended`` event may add to the finished entry, because the ledger is public.
 FINISHED_FIELDS = frozenset(
     {"abandoned_at", "attempt_receipt", "evidence", "finished_at", "head", "pointer", "pr", "step"}
@@ -98,6 +100,24 @@ def signature(error: str, *scope: str) -> str:
     """
     parts = [" ".join(_VOLATILE.sub("#", part.lower()).split()) for part in (*scope, error)]
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:12]
+
+
+def _is_plain(value: object) -> bool:
+    if isinstance(value, list):
+        return all(_is_plain(item) for item in value)
+    return isinstance(value, int) or (isinstance(value, str) and bool(_WORD.fullmatch(value)))
+
+
+def public_failure(row: object) -> Row:
+    """Keep the documented one-word fields of a failure, and a hash of everything else."""
+    entry = row if isinstance(row, dict) else {"error": row}
+    kept = {key: entry[key] for key in FAILURE_FIELDS if key in entry and _is_plain(entry[key])}
+    if not _SIGNATURE.fullmatch(str(kept.get("signature", ""))):
+        kept.pop("signature", None)
+    hidden = [str(entry[key]) for key in entry if key not in kept and entry[key] is not None]
+    if hidden:
+        kept.setdefault("signature", signature(" ".join(hidden)))
+    return kept
 
 
 def known_word(outcome: object) -> str:

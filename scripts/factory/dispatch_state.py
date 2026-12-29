@@ -10,7 +10,6 @@ import copy
 from datetime import datetime, timedelta, timezone
 
 from scripts.factory.dispatch_rules import (
-    FAILURE_FIELDS,
     FINISHED_FIELDS,
     OUTAGE,
     STATE_SCHEMA,
@@ -19,11 +18,11 @@ from scripts.factory.dispatch_rules import (
     check_bounds,
     check_exceptions,
     check_routes,
+    public_failure,
     read_issue,
     read_moment,
     read_rows,
     read_section,
-    signature,
 )
 
 
@@ -68,6 +67,8 @@ class DispatchState:
         # The first run counts the workers that ended, and trusts the workers that started,
         # before this program existed.
         if "issue_bounds" not in self.state:
+            if self.state.get("mode") == "live" and "history" not in self.facts:
+                raise InputError("the first run on a live state needs 'history', or [] for none")
             self.state["issue_bounds"] = {}
             ended: list[Row] = list(self.state["finished"])
             for row in read_rows(self.facts, "history"):
@@ -81,19 +82,11 @@ class DispatchState:
                 self._bounds(row["issue"])["launch"] = "before the guard"
 
     def _hide_errors(self) -> None:
-        """Keep only the documented fields of ``failures``, because the live record is public.
-
-        Every other value can hold error text, so a signature takes its place.
-        """
+        """Remove the error text from ``failures``, because the live record is public."""
         rows = self.state.get("failures") or []
         if not isinstance(rows, list):
             raise InputError("failures is not a list")
-        for place, row in enumerate(rows):
-            entry = row if isinstance(row, dict) else {"error": row}
-            hidden = [str(entry[key]) for key in entry if key not in FAILURE_FIELDS]
-            rows[place] = {key: entry[key] for key in entry if key in FAILURE_FIELDS}
-            if hidden:
-                rows[place].setdefault("signature", signature(" ".join(hidden)))
+        rows[:] = [public_failure(row) for row in rows]
 
     def _launched(self) -> list[Row]:
         pending = self.state.get("pending_launch")
@@ -306,11 +299,13 @@ class DispatchState:
         if "stillness" in worker:
             worker["stillness"] = {"progress": worker["stillness"]["progress"], "run": None}
 
-    @staticmethod
-    def _stopped_early(events: list[Row]) -> bool:
-        """Tell if the cycle failed before it could read the workers. It then picks nothing."""
-        kinds = {event["kind"] for event in events}
-        return "cycle_failed" in kinds and "pick" not in kinds
+    def _stopped_early(self, events: list[Row]) -> bool:
+        """Tell if this cycle failed before it could read the workers. It then picks nothing."""
+        failed = any(
+            row["name"] == "cycle_failed" and row["seen"]["cycle"] == self.cycle
+            for row in self.state["exceptions"]
+        )
+        return failed and not any(event["kind"] == "pick" for event in events)
 
     def _close_recovered_cycles(self) -> None:
         """Close the failed cycles after one whole cycle in which nothing failed."""
