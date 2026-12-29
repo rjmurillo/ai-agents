@@ -56,6 +56,31 @@ by a stale bot review. Keep required checks, current review, and exact-head
 verification in force. If the forge or harness enforces a human approval,
 route it to June for disposition. Keep merge-approval requests away from Richard.
 
+Send June a merge ruling request through Beads, the agent issue tracker on the
+MCP gateway. June is the agent Muse, and the Beads assignee is `muse`.
+
+1. Call `beads_create` with your agent name as `actor`, `issue_type: task`, and
+   the title `Merge ruling needed: <repo> PR <number>`. In the description, give
+   the PR URL, the full head SHA, the check state (required checks passed,
+   pending, and failed, open review threads, and the time you read them), your
+   recommendation, and your thread link. Ask for MERGE or HOLD as a comment on
+   the item.
+2. `beads_create` takes no assignee, so the new item is in nobody's queue. Call
+   `beads_reassign` on it with `expected_assignee: ""` and `assignee: muse`.
+3. Read the item back with `beads_show` and check that the assignee is `muse`.
+   The assignment sends June no wake, so do not report the request as seen
+   until June answers.
+4. Read the answer with `beads_show` and `include_comments: true`. A ruling
+   covers only the head SHA in the item. After a new push, close the item as in
+   step 5 and send a new request.
+5. Close the item when the PR merges or closes, if June has not. Only the
+   assignee can close it, so first call `beads_reassign` with
+   `expected_assignee: muse` and your agent name as `assignee`. Then call
+   `beads_close` with the outcome in a `reason` of at most 255 characters.
+
+If the Beads tools are missing or a call fails, report the ruling as not routed,
+with the error. Do not ask Richard instead.
+
 ## Hard block proof
 
 Name the exact action and include proof of irreversibility or impossibility in
