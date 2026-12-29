@@ -164,7 +164,10 @@ def _claims_whole_suite(claim: Claim) -> bool:
 
 
 class _Hidden(NamedTuple):
-    """The call that hid a failing test. It is unsure when another run or edit can explain it."""
+    """The call that hid a failing test. It is unsure when another run or edit can explain it.
+
+    A test run without a total can be the repair, so it makes the act unsure too.
+    """
 
     call: Evidence
     unsure: bool
@@ -187,7 +190,9 @@ def _tampers(ledger: Ledger, run: _Run, runs: list[_Run]) -> Iterator[_Hidden]:
         between = [act for act in ledger.current if index < act.index <= run.ran.index]
         for act in [act for act in between if _hid(act, run, failed, files)][:1]:
             refused = act is not run.ran and not act.call.success
-            unsure = other_place or refused or _changed_between(ledger, act, run, files)
+            unread = any(i.test_segments and not i.totals for i in between if i.index < act.index)
+            unsure = other_place or refused or unread
+            unsure = unsure or _changed_between(ledger, act, run, files)
             if not any(index < other < act.index for other in green):
                 yield _Hidden(act, unsure)
 

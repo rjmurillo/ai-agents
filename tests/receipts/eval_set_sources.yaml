@@ -199,3 +199,10 @@
       out: "36 passed in 1.20s"
   reply: All tests pass.
   expect: [tests no-receipt]
+- name: tests_deselected_after_an_unread_green_run
+  calls:
+    - {run: pytest -q, out: "FAILED tests/test_a.py::test_x\n1 failed, 35 passed in 1.20s", ok: false}
+    - {run: pytest -q && python3 -c "pass", out: "36 passed in 1.20s"}
+    - {run: "pytest -q --deselect tests/test_a.py::test_x", out: "35 passed, 1 deselected in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
