@@ -37,7 +37,11 @@ NEXT_LINES = (
 
 
 def _seconds(redactor: Callable[[str], str], text: str) -> float:
-    """Measure the processor time, so other processes on the machine count less."""
+    """Measure the processor time, so other processes on the machine count less.
+
+    Returns:
+        The seconds of one run.
+    """
     start = time.process_time()
     redactor(text)
     return time.process_time() - start
