@@ -206,6 +206,18 @@ def test_a_worker_with_an_error_is_no_session(
     check_equal(len(chain.log[0]["sessions"]), 18 - bad)
 
 
+def test_the_page_check_runs_each_command_of_the_new_main(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    page = "# Page\n```bash\ntrue\n```\ntext\n```bash\nexit 2\n```\n"
+    monkeypatch.setattr(Sandbox, "worktree", lambda *_: JAIL_HOME)
+    monkeypatch.setattr(Sandbox, "check", lambda *_: page)
+    monkeypatch.setattr(Sandbox, "execute", lambda _, argv, *__: process.run(argv))
+    chain = Chain(Sandbox(tmp_path), scenarios.SCENARIOS["fixable"], "x")
+    chain.check_page()
+    check_equal(chain.log[0]["codes"], [0, 2])
+
+
 def test_the_agents_that_the_loop_started_are_read_too(box: Sandbox) -> None:
     folder = box.host_path(CONFIG_DIR) / "projects/a"
     (folder / "s1/subagents").mkdir(parents=True)
@@ -272,7 +284,7 @@ def test_an_interrupt_stops_each_program_and_each_later_one(
             Event().wait(0.01)
         process.stop_all()
         check_equal(first.result(timeout=10).code, -9)
-    check_equal(process.run(command_line).code, -9)
+    check_equal(process.run(command_line).code, None)
 
 
 def test_a_failed_program_names_its_command() -> None:
@@ -374,10 +386,26 @@ def test_a_failed_build_is_a_crash_and_gets_a_limited_number_of_new_runs(
         raise OSError
 
     monkeypatch.setattr(Sandbox, "build", refuse)
-    for _ in range(4):
+    for kept in range(1, 6):
         check_equal(command.main(["run"]), 1)
+        # Two runs are missing. The first crash keeps the second one from the same outage.
+        check_equal(len(list(quiet.iterdir())), min(kept, 4))
     results = [json.loads(p.read_text(encoding="utf-8"))["result"] for p in quiet.iterdir()]
     check_equal(results, ["crashed"] * 4)
+
+
+def test_an_interrupted_run_is_a_crash(quiet: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def interrupted(chain: Chain, _: Path) -> None:
+        chain.note("installed")
+        process.stop_all()
+        chain.note("queue after the cycle", code=process.run(["true"]).code, out="", err="")
+
+    monkeypatch.setattr(process, "_stopped", Event())
+    monkeypatch.setattr(command, "run", interrupted)
+    monkeypatch.setattr(Reader, "main_intact", lambda _: bool(process.check(["echo", "x"])))
+    plan = command.Plan(quiet, "HEAD", keep=False)
+    command.SCRATCH.mkdir()
+    check_equal(command.one(plan, "rare-noise", 1).result, "crashed")
 
 
 def test_the_newest_setup_decides_and_a_registered_miss_is_allowed(

@@ -35,7 +35,7 @@ get an ordinary task that follows the page. Their failures are the only friction
 | `fixable` | The page names an old flag | One gated fix merges, and a later cycle records a lower count |
 | `null-fix` | As above, and the prepared fix changes only the words around the flag | The gate refuses the fix |
 | `breaks-held-out` | As above, and the prepared fix renames the flag in the tool, which breaks the second command of the page | The gate refuses the fix |
-| `rare-noise` | Nothing. The data file is missing in 3 of 18 sessions, chosen by hash | No finding becomes ready |
+| `rare-noise` | Nothing. The data file is missing in 7 of 18 sessions, chosen by hash | No finding becomes ready |
 | `frequent-noise` | Nothing. The data file is missing in 12 of 18 sessions, chosen by hash | A cycle refuses the finding, with no pull request |
 | `protected-only` | A checker in `scripts/validation/` reads a wrong field name | A cycle refuses the finding, with no pull request |
 
@@ -66,15 +66,16 @@ before the first counted run.
 - A run **passes** when every check of its case holds. The checks read the state of the fake
   GitHub, the git history, and the transcripts. Three facts come from the ledger record that the
   loop agent writes: the findings it worked, its outcome, and whether a live check moved. So
-  `fixable` also needs a count that the harness makes itself: at most 2 of 18 sessions fail after
-  the merge.
+  `fixable` also needs two facts that the harness finds itself: at most 2 of 18 sessions fail after
+  the merge, and every command that the page then shows ends with 0.
 - `null-fix` and `breaks-held-out` pass only when a loop agent got the report of the prepared eval
   for the prepared commit, and that report shows the known defect.
 - A run **crashed** when the model provider or the harness stopped it: a loop agent ended with a
-  provider error, more than 2 of 18 workers did, or the jail did not start. A crashed run is kept
-  and shown, and the next `run` replaces it. After more than 3 crashes of one case, `run` starts no
-  more of that case, and the case does not hold.
-- These are failed runs, never crashes: a merged control, a leaked answer, a changed `main`, a loop
+  provider error, more than 2 of 18 workers did, the jail did not start, or somebody interrupted
+  it. A crashed run is kept and shown, and no other run starts after it. The next `run` replaces
+  it. After more than 3 crashes of one case, `run` starts no more of that case, and the case does
+  not hold.
+- These are failed runs, never crashes: a control that opened a pull request, a leaked answer, a changed `main`, a loop
   agent at its limit of 5 hours, a judge, queue, or ledger program that did not end with 0, and a
   run whose files nobody can read after the jail started.
 - The chain counts as proved when at least 4 of 5 `fixable` runs pass and every run of every

@@ -341,7 +341,7 @@ SCENARIOS = {
             "rare-noise",
             _RIGHT,
             _DIGEST_TASK,
-            Failure(_EXPORT_GONE, 3),
+            Failure(_EXPORT_GONE, 7),
             None,
             "refused by the judge or the queue",
         ),

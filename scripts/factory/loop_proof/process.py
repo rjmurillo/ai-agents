@@ -55,6 +55,10 @@ def running() -> int:
     return len(_running)
 
 
+def stopped() -> bool:
+    return _stopped.is_set()
+
+
 def stop_all() -> None:
     """Stop every program that runs now, and refuse each later one."""
     _stopped.set()
@@ -94,6 +98,8 @@ def run(command: Sequence[str], setup: Setup | None = None) -> Done:
     Returns:
         The exit code and both outputs.
     """
+    if stopped():
+        return Done(None, "", "the proof was interrupted")
     return asyncio.run(_run(command, setup or Setup()))
 
 

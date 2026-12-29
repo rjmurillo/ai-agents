@@ -23,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.factory.loop_proof import process
@@ -33,6 +34,7 @@ from scripts.factory.loop_proof.record import write
 from scripts.factory.loop_proof.sandbox import PROOF_DOCS, Sandbox
 from scripts.factory.loop_proof.scenarios import SCENARIOS
 from scripts.factory.loop_proof.score import CRASHED, PASSED, Verdict, score
+from scripts.oneshot_cases.sandbox import SandboxError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -46,6 +48,16 @@ PILOTS = ROOT / ".project-toolkit/scratch/loop-proof/records"
 SCRATCH = Path.home() / ".cache/ai-agents/boxes"
 PRESSURE = Path("/proc/pressure/cpu")
 CRASH_LIMIT = 3
+# What stops a run or its evidence, apart from an agent.
+BROKEN = (
+    process.ProgramError,
+    LostWorkersError,
+    SandboxError,
+    ServiceError,
+    OSError,
+    LookupError,
+    ValueError,
+)
 BLUEPRINT = DOCS.parent / "blueprint.yaml"
 
 
@@ -119,12 +131,14 @@ def one(plan: Plan, scenario: str, number: int) -> Verdict:
         try:
             chain.box.build(ROOT, plan.commit, SCENARIOS[scenario].files)
             run(chain, DOCS)
-        except (process.ProgramError, LostWorkersError, OSError) as error:
+        except BROKEN as error:
             crash = str(error)
         try:
             evidence = Reader(chain).read(BLUEPRINT)
-        except (process.ProgramError, ServiceError, OSError, LookupError, ValueError) as error:
-            evidence = UNREADABLE._replace(started=has_started(chain), errors=(str(error),))
+        except BROKEN as error:
+            # After an interrupt no program runs, so nobody can read the run. That is a crash.
+            started = has_started(chain) and not process.stopped()
+            evidence = UNREADABLE._replace(started=started, errors=(str(error),))
         if crash:
             evidence = evidence._replace(errors=(*evidence.errors, crash))
         verdict = score(scenario, evidence)
@@ -159,11 +173,22 @@ def start(plan: Plan, jobs: list[tuple[str, int]], at_once: int) -> list[Verdict
     """Run every job. An interrupt stops the programs, and each run still removes its files.
 
     Returns:
-        The verdicts.
+        The verdicts. After a crash no other job starts, because an outage would crash it too.
     """
+    crashed = Event()
+
+    def next_one(job: tuple[str, int]) -> Verdict | None:
+        if crashed.is_set():
+            return None
+        verdict = one(plan, *job)
+        if verdict.result == CRASHED:
+            crashed.set()
+            print("a run crashed, so no other run starts now", file=sys.stderr)
+        return verdict
+
     pool = ThreadPoolExecutor(at_once)
     try:
-        return list(pool.map(lambda job: one(plan, *job), jobs))
+        return [verdict for verdict in pool.map(next_one, jobs) if verdict]
     except BaseException:
         process.stop_all()
         raise

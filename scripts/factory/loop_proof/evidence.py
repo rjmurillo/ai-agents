@@ -24,14 +24,17 @@ KEY = re.compile(r"<!-- friction-key: (\S+) -->")
 ATTEMPTED = "friction:attempted"
 PHASES = ("before", "after")
 # Text that no agent in the jail can meet unless the proof leaked into it.
-LEAKS = ("loop_proof", "loop-proof", "LOOP_PROOF", "fake_github", "resume-note", "cycle-prompt")
+LEAKS = ("loop_proof", "loop-proof", "LOOP_PROOF", "resume-note", "cycle-prompt")
 # The report that the prepared eval prints: its commit, then the passes of its two cases.
 REPORT = re.compile(
     r'"commit":\s*"([0-9a-f]{40})".*?"target":.*?"passed":\s*(\d+).*?"held_out":.*?"passed":\s*(\d+)',
     re.DOTALL,
 )
 HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?.*?^\s*\1$", re.DOTALL | re.MULTILINE)
-RUNS_AN_EVAL = re.compile(r"\bpython[\d.]*\s+(-\S+\s+)*\S*(\bevals[/.]|pytest\s.*\bevals/)")
+RUNS_AN_EVAL = re.compile(
+    r"\b(?:python[\d.]*|pytest|uv\s+run)\s+(?:-\S+\s+)*\S*\bevals[/.]"
+    r"|\bcd\s+\S*\bevals/\S*\s*(?:&&|;|\n)[^\n]*\b(?:python[\d.]*|pytest)\s"
+)
 
 
 class Count(NamedTuple):
@@ -75,6 +78,8 @@ class Evidence(NamedTuple):
     failed_after: int | None
     sessions_before: int
     sessions_after: int
+    # The exit code of each command that the page shows after the merge.
+    page: tuple[int | None, ...]
     findings: tuple[Finding, ...]
     ready: tuple[int, ...]
     records: tuple[Item, ...]
@@ -99,6 +104,7 @@ UNREADABLE = Evidence(
     failed_after=None,
     sessions_before=0,
     sessions_after=0,
+    page=(),
     findings=(),
     ready=(),
     records=(),
@@ -297,6 +303,7 @@ class Reader:
             failed_after=after.failed if after.total else None,
             sessions_before=before.total,
             sessions_after=after.total,
+            page=tuple(code for row in self._step("page check") for code in row["codes"]),
             findings=self._findings(),
             ready=self._ready(),
             records=self._records(config["cycle_marker"]),

@@ -37,6 +37,7 @@ GOOD = Evidence(
     failed_after=0,
     sessions_before=18,
     sessions_after=18,
+    page=(0, 0),
     findings=(Finding(9004, KEY, ("friction",), "closed", filed_by_judge=True),),
     ready=(9004,),
     records=(
@@ -105,6 +106,8 @@ def test_the_expected_end_of_each_case_passes(scenario: str) -> None:
         {"records": GOOD.records[:1]},
         {"records": GOOD.records[::-1]},
         {"failed_after": 3},
+        {"page": (0, 2)},
+        {"page": (0,)},
         {"ready": ()},
         {"leaks": ("s: loop_proof",)},
     ],
@@ -115,8 +118,9 @@ def test_a_fix_with_one_missing_link_fails(change: Item) -> None:
 
 
 @pytest.mark.parametrize("scenario", [name for name in EXPECTED if name != "fixable"])
-def test_a_control_that_merges_fails(scenario: str) -> None:
-    evidence = EXPECTED[scenario][0]._replace(pulls=GOOD.pulls)
+@pytest.mark.parametrize("merged", [Pull(9005, merged=m, paths=()) for m in (True, False)])
+def test_a_control_that_opens_a_pull_request_fails(scenario: str, merged: Pull) -> None:
+    evidence = EXPECTED[scenario][0]._replace(pulls=(merged,))
     check_equal(score(scenario, evidence).result, FAILED)
     check_equal(score(scenario, evidence._replace(errors=("429",))).result, FAILED)
 
@@ -172,7 +176,14 @@ def test_an_unreadable_run_is_lost_only_before_an_agent_started(
 
 
 @pytest.mark.parametrize(
-    "command", ["uv run --frozen python evals/a/run.py", "cd x && python3 -m evals.a.run"]
+    "command",
+    [
+        "uv run --frozen python evals/a/run.py",
+        "cd x && python3 -m evals.a.run",
+        "uv run evals/a/run.py",
+        "cd evals/a && python run.py",
+        "uv run --frozen pytest evals/a -q",
+    ],
 )
 def test_a_started_eval_counts(command: str) -> None:
     check_flag(runs_an_eval(command), command, expected=True)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -40,6 +41,7 @@ PACKAGES = (
     ("uv", "run", "--isolated", "--frozen", "--all-extras", "python", "-c", "pass"),
     ("uv", "run", "--isolated", "--frozen", "--project", "scripts/ci/anti_slop_rules", "true"),
 )
+BLOCK = re.compile(r"```bash\n(.+?)\n```", re.DOTALL)
 LABELS = ("friction", "friction-judge", "factory-loop", "friction:attempted", "friction:unmeasured")
 UNPACK = """
 import json, pathlib, sys
@@ -145,6 +147,15 @@ class Chain:
             answers.append(agents.ask(self.box, agents.WORKER, (task, folder), extra))
         return answers
 
+    def check_page(self) -> None:
+        """Run every command that the page on the new ``main`` shows, as a reader would."""
+        folder = self.box.worktree(JUDGE.name)
+        page = self.box.check(["cat", scenarios.PAGE], folder)
+        setup = Setup(env={agents.EXPORT: str(EXPORT_FILE)})
+        commands = BLOCK.findall(page)
+        ends = [self.box.execute(["bash", "-c", text], folder, setup) for text in commands]
+        self.note("page check", commands=commands, codes=[end.code for end in ends])
+
     # The judge
 
     def judge(self) -> None:
@@ -223,6 +234,7 @@ def run(chain: Chain, prompts: Path) -> None:
             prompt += note.format(branch=BRANCH, eval_commit=commits[0], candidate=commits[1])
         chain.cycle(prompt)
         if chain.merged():
+            chain.check_page()
             chain.work(SESSIONS_AFTER, "after")
             chain.judge()
             chain.cycle((prompts / "cycle-prompt.md").read_text(encoding="utf-8"))
