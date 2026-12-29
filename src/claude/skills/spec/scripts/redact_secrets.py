@@ -173,6 +173,9 @@ _AUTHORIZATION_PLACEHOLDER = re.compile(r"(?i)(?:bearer|token|basic)\s+\*\*\*")
 _QUOTE = re.compile(r"\\*[\"']")
 _BACKSLASHES = re.compile(r"\\+")
 _LINE_REST = re.compile(r"[^\r\n]*")
+# A scan for the end of a value can read the whole text and find none. This many can fail for
+# each kind of value. The next ones read only their line, so the time stays linear.
+_MAX_FAILED_SCANS = 8
 _YAML_BLOCK_HEADER = re.compile(r"[|>](?:(?:[+-][1-9]?)|(?:[1-9][+-]?))?\s*(?:#.*)?")
 
 
@@ -240,15 +243,16 @@ def _escaped_value_end(
     value: re.Match[str],
     line_end: int,
     value_end: Callable[[int, int], int | None],
-    endless: set[str],
+    failed_scans: defaultdict[str, int],
 ) -> int:
     """Find the end of ``value``, a match of ``_ESCAPED_LINE_VALUE`` in ``text``.
 
-    A value with no end stops at the end of its line, so the next lines of a log stay. A value
-    reaches a later line only if it closes there and its own line has no closing quote.
+    A value with no end stops at the end of its line, so the next lines of a log stay. This
+    shows the later lines of a value that spans lines and is cut before its end. A value
+    reaches a later line only if it closes there and its own line has no closing quote. A quote
+    before a letter or a digit is a part of the value.
 
-    ``endless`` keeps each kind that had a value with no end in the whole text. The next values
-    of that kind read only their line, so the scan stays linear.
+    ``failed_scans`` counts the scans that found no end, for each kind of value.
 
     Returns:
         The position after the value.
@@ -257,15 +261,17 @@ def _escaped_value_end(
     if start > line_end and (rest := _LINE_REST.match(text, start)):
         line_end = rest.end()
     quoted = kind.endswith(("'", '"'))
-    same_quote = re.compile(rf"(?<!\\){re.escape(kind)}")
-    one_line = kind in endless or (quoted and bool(same_quote.search(text, start, line_end)))
+    same_quote = re.compile(rf"(?<!\\){re.escape(kind)}(?!\w)")
+    one_line = failed_scans[kind] >= _MAX_FAILED_SCANS or (
+        quoted and bool(same_quote.search(text, start, line_end))
+    )
     stop = line_end if one_line else len(text)
     if quoted:
         end = _escaped_quoted_end(text, kind, start, stop)
     else:
         end = value_end(value.start("kind"), stop)
     if not (end or one_line):
-        endless.add(kind)
+        failed_scans[kind] += 1
     return end or line_end
 
 
@@ -285,13 +291,15 @@ def _escaped_line_values(
     # A later value of the same kind that starts inside an earlier one ends where that one
     # ends. The scan thus stays linear when many values run to the same end.
     ends: defaultdict[str, int] = defaultdict(int)
-    endless: set[str] = set()
+    failed_scans: defaultdict[str, int] = defaultdict(int)
     for line in _ESCAPED_LINE.finditer(text):
         for name in _ESCAPED_LINE_NAME.finditer(text, line.start(), line.end()):
             if value := _ESCAPED_LINE_VALUE.match(text, name.end()):
                 kind = value["kind"]
                 if ends[kind] <= value.end():
-                    ends[kind] = _escaped_value_end(text, value, line.end(), value_end, endless)
+                    ends[kind] = _escaped_value_end(
+                        text, value, line.end(), value_end, failed_scans
+                    )
                 yield value.start("value"), ends[kind]
 
 

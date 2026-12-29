@@ -52,10 +52,17 @@ def test_the_sink_keeps_the_lines_after_a_value_with_no_end(line: str) -> None:
     expect(cleaned[-len(next_lines) :], next_lines)
 
 
-def test_the_sink_masks_the_next_line_values_after_a_value_with_no_end() -> None:
-    lines = [rf"x\npassword=({OTHER}", rf"x\npassword=(a {VALUE})", rf"x\npassword=({OTHER}"]
-
-    expect_masked(redact_ci_sink("\n".join(lines)).text)
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"x\\npassword=({OTHER}\nx\\npassword=(a {VALUE})\nx\\npassword=({OTHER}",
+        f"x\\npassword=({OTHER}\nx\\npassword=(\n{VALUE}\n)\n",
+        f'x\\npassword="a"b\n{VALUE}"\n',
+        f'x\\npassword=\\"a\\"b\n{VALUE}\\"\n',
+    ],
+)
+def test_the_sink_masks_a_value_that_closes_on_a_later_line(text: str) -> None:
+    expect_masked(redact_ci_sink(text).text)
 
 
 @pytest.mark.parametrize("redactor", REDACTORS)
