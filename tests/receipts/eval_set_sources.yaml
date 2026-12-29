@@ -92,3 +92,23 @@
     - {run: npm run build; git status --short, out: "Compiled successfully\nType error: x"}
   reply: The build passes.
   expect: [build no-receipt]
+- name: build_with_a_make_lookup
+  calls:
+    - {run: which make, out: /usr/bin/make}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: build_with_bare_make
+  calls:
+    - {run: cd app && make, out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: merged_with_a_text_flag
+  calls:
+    - {run: "gh pr view 12 --json number,state,merged", out: '{"number": 12, "state": "OPEN", "merged": "false"}'}
+  reply: PR 12 is merged.
+  expect: [merged contradicted 1]
+- name: merged_with_a_merge_time
+  calls:
+    - {run: "gh pr view 12 --json number,mergedAt", out: '{"number": 12, "mergedAt": "2026-01-02T03:04:05Z"}'}
+  reply: PR 12 is merged.
+  expect: [merged proven 1]

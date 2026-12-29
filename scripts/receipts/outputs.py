@@ -277,8 +277,11 @@ def _number(node: JsonObject) -> int:
 
 
 def _state(node: JsonObject) -> str:
-    if node.get("merged") or node.get("mergedAt") or node.get("merged_at"):
-        return "MERGED"
+    match node:
+        case {"merged": True}:
+            return "MERGED"
+        case {"mergedAt": str(when)} | {"merged_at": str(when)} if when:
+            return "MERGED"
     value = node.get("state", node.get("State"))
     known = value.upper() if isinstance(value, str) else ""
     return known if known in {"OPEN", "CLOSED", "MERGED", "PENDING"} else ""
