@@ -16,8 +16,9 @@ with 3 runs in each arm (`evals/README.md`, rule 6 for a new case set).
 - The first case, `evals/corrections/subscription-missing-runs`, read 3 of 3 passes with the plugin
   and 1 of 3 without it. That is a discriminator. Ten more runs in each arm, same case and model,
   made it 6 of 13 against 6 of 13. That is a both-fail.
-- A fresh pass with corrected graders gave 6 of 10 against 5 of 10: both-fail again. A last pass,
-  after the review changed the graders once more, gave 7 of 10 against 7 of 10: both-fail.
+- A fresh pass with corrected graders gave 6 of 10 against 5 of 10: both-fail again. Two more
+  passes, each after the review changed the graders, gave 7 of 10 against 7 of 10, and 6 of 10
+  against 7 of 10: both-fail each time.
 
 ## Decision
 
