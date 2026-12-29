@@ -93,6 +93,7 @@ class Values(NamedTuple):
     urls: tuple[str, ...] = ()
     paths: tuple[str, ...] = ()
     refs: tuple[int, ...] = ()
+    repos: tuple[str, ...] = ()
     flags: frozenset[str] = frozenset()
 
     # The parsed count called ``name``, or ``None``.

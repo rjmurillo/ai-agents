@@ -266,15 +266,18 @@ class _Lexer:
 
 # Split ``command`` into segments and follow each ``cd`` from ``cwd``.
 def parse(command: str, cwd: str = "") -> list[Segment]:
-    segments = _Lexer(command[:MAX_COMMAND_CHARS], 0).run()
-    result: list[Segment] = []
+    segments = _placed(_Lexer(command[:MAX_COMMAND_CHARS], 0).run(), cwd)
+    return [item for segment in segments for item in _inner_shell(segment) or [segment]]
+
+
+# The same segments, each with the folder that the ``cd`` commands before it lead to.
+def _placed(segments: list[Segment], cwd: str) -> list[Segment]:
     for segment in segments:
         segment.cwd = cwd
         argv = segment.argv
         if argv[:1] == ["cd"] and len(argv) > 1:
             cwd = resolve(argv[1], cwd)
-        result.extend(_inner_shell(segment) or [segment])
-    return result
+    return segments
 
 
 # The segments of ``bash -c "..."``, so a wrapped command stays readable.
@@ -283,9 +286,9 @@ def _inner_shell(segment: Segment) -> list[Segment]:
     shell = segment.program in {"bash", "sh", "zsh"} and flag.startswith("-")
     if not shell or not flag.endswith("c"):
         return []
-    inner = _Lexer(f"set -e\n{body}" if "e" in flag else body, 1).run()
+    lexer = _Lexer(f"set -e\n{body}" if "e" in flag else body, 1)
+    inner = _placed(lexer.run(), segment.cwd)
     for item in inner:
-        item.cwd = segment.cwd
         item.targets.extend(segment.targets)
         item.appends |= segment.appends
     for first in inner[:1]:

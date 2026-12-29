@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from . import judge_runs, judge_state
+from . import judge_runs, judge_state, scope
 from .budget import Budget
 from .claims import find_claims
 from .ledger import Ledger
@@ -45,7 +45,7 @@ def judge_turn(session: Session, turn: Turn, budget: Budget | None = None) -> li
     for claim in claims:
         budget.check()
         stamp = _JUDGES[claim.kind](claim, ledger)
-        stamps.append(ledger.without_old_text(stamp))
+        stamps.append(scope.within_scope(ledger.without_old_text(stamp), ledger))
     return stamps
 
 

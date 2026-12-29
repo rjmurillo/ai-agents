@@ -148,6 +148,13 @@ class CallFacts:
         runs = [*self.test_segments, *self.build_segments, *self.deploy_segments]
         return not self.reads_text and self._shows_only(runs)
 
+    @property
+    def _lists_only_checks(self) -> bool:
+        """Whether a check row can only come from the check list of this call."""
+        pulls = [segment for segment in self.segments if commands.reads_pulls(segment)]
+        states = [s for s in pulls if not any("statusCheckRollup" in word for word in s.argv)]
+        return self._shows_only([*self.check_segments, *states])
+
     # Whether no command except ``runs`` can print a result line.
     def _shows_only(self, runs: list[shell.Segment]) -> bool:
         named = {target for segment in self.segments for target in _targets(segment)}

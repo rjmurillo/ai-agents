@@ -6,8 +6,7 @@ import re
 from itertools import takewhile
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import commands, edits, outputs, shell
-from .claims import code_tokens
+from . import commands, edits, outputs, scope, shell
 from .ledger import Ledger, contradicted, no_receipt, proven
 
 if TYPE_CHECKING:
@@ -24,7 +23,6 @@ _DEPLOY_DONE = re.compile(
 _DISCLOSED = re.compile(
     r"\b(?:skip\w{0,6}|deselect\w{0,4}|xfail\w{0,3}|removed|deleted|ignored?)\b", re.IGNORECASE
 )
-_TOKEN = re.compile(r"[\w./:-]{1,400}")
 _WHOLE_TREE = {".", "tests", "tests/", "test", "test/", "./...", "run"}
 _SHORT_FLAGS = re.compile(r"-[qvsxl]{1,6}|-[nrj]\w{1,8}")
 _WIDE_FLAGS = {
@@ -85,10 +83,6 @@ class _Run(NamedTuple):
     def whole(self) -> bool:
         return all(_whole_suite(segment) for segment in self.ran.test_segments)
 
-    @property
-    def words(self) -> str:
-        return " ".join(word for segment in self.ran.test_segments for word in segment.argv)
-
 
 def _whole_suite(segment: shell.Segment) -> bool:
     words = iter(segment.argv[1:])
@@ -130,9 +124,8 @@ def judge_tests(claim: Claim, ledger: Ledger) -> Stamp:
         mixed = any(item.test_segments and not item.one_source for item in ledger.current)
         why = "the output can hold an older result" if mixed else "no test run printed this result"
         return no_receipt(claim, why)
-    names = [token for token in code_tokens(claim.clause) if _names_test(token)]
-    if any(name.split("::")[0] not in run.words for name in names):
-        return no_receipt(claim, "the run does not name the test in this sentence")
+    if not scope.covers_tests(claim, run.ran.test_segments, whole=run.whole):
+        return no_receipt(claim, "the run does not name the tests in this sentence")
     ran = {r.ran.index for r in runs}
     unread = [i for i in ledger.current if i.test_segments and i.index not in ran]
     if any(item.index > run.ran.index for item in unread):
@@ -140,10 +133,6 @@ def judge_tests(claim: Claim, ledger: Ledger) -> Stamp:
     if run.total.failed and not claim.values.counted("failed"):
         return _failing(claim, ledger, run)
     return _passing(claim, ledger, run, runs)
-
-
-def _names_test(word: str) -> bool:
-    return word != "pytest" and "test" in word and _TOKEN.fullmatch(word) is not None
 
 
 def _count_fits(claim: Claim, total: outputs.RunTotal) -> bool:
@@ -267,9 +256,9 @@ def judge_ci(claim: Claim, ledger: Ledger) -> Stamp:
         rows = known or rows
     elif only:
         return no_receipt(claim, "the list shows only the required checks")
-    named = set(code_tokens(claim.clause)) & {row.name for row in rows}
-    if named:
-        rows = [row for row in rows if row.name in named]
+    rows = scope.claimed_rows(claim, rows)
+    if not rows:
+        return no_receipt(claim, "the list does not show the check in this sentence")
     return _judge_rows(claim, ledger, listing, [row.state for row in rows])
 
 
@@ -295,7 +284,7 @@ def _judge_rows(claim: Claim, ledger: Ledger, listing: Evidence, states: list[st
         if ledger.admits_trouble:
             return no_receipt(claim, "the list shows a failed check, and the reply mentions one")
         return contradicted(claim, listing, "the list shows a failed check")
-    if "pending" in states or "pass" not in states:
+    if "pending" in states or "pass" not in states or scope.misses_checks(claim, listing):
         return no_receipt(claim, "the list shows checks without a result")
     return proven(claim, listing, "the check list shows this result")
 
@@ -308,7 +297,8 @@ def _judge_check_count(claim: Claim, ledger: Ledger, listing: Evidence, states: 
     if wrong and settled and not ledger.admits_trouble:
         return contradicted(claim, listing, "the list shows fewer passed checks")
     same_total = claim.values.counted("total") in {None, len(states)}
-    if wrong or count != passed or passed == 0 or not same_total:
+    short = "all" in claim.values.flags and scope.misses_checks(claim, listing)
+    if wrong or count != passed or passed == 0 or not same_total or short:
         return no_receipt(claim, "the list shows a different count")
     return proven(claim, listing, "the check list shows this count")
 

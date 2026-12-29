@@ -37,6 +37,9 @@ _ADJECTIVE_BEFORE = re.compile(
 _PAIRED = re.compile(r"\b(?:committed|pushed|merged|tested|deployed),? and $", re.IGNORECASE)
 SHA = re.compile(r"(?<![\w/.#=-])[0-9a-f]{7,40}(?![\w/-])")
 PULL = re.compile(r"(?:(?<![\w/&])#|/pull/|\bPR ?#?)(\d{1,7})\b")
+_PULL_LINK = re.compile(
+    r"github\.com/([\w.-]{1,100}/[\w.-]{1,100})/pull/(\d{1,7})(?!\d)", re.IGNORECASE
+)
 URL = re.compile(r"https?://[^\s)>\]\"'`|*]{4,500}")
 
 _COUNT_PASS = re.compile(
@@ -56,6 +59,11 @@ _TESTS_PASS = re.compile(
     r"(?:now |all |still |also |both ){0,2}"
     r"(?:pass(?:es|ed)?|(?:is|are|stay|stays) (?:all |now )?(?:green|passing)|green)\b",
     re.IGNORECASE,
+)
+# The first bare number after the verb. One that is no test count fits no run, which is safe.
+_COUNT_AFTER = re.compile(
+    rf"(?<![\w.,#/:-])(?<!exit )(?<!code )(?<!status )({_NUMBER})"
+    rf"(?:(?:/| of | out of )(?:the )?({_NUMBER}))?(?![\w.,/:%-]*\w)"
 )
 _CI_PASS = re.compile(
     rf"\b(?:CI|checks|pipeline|workflows?)\b{_WORDS}{{0,3}}?[ \t]{{1,3}}"
@@ -159,6 +167,16 @@ def pulls_in(text: str) -> tuple[int, ...]:
     return tuple(dict.fromkeys(int(number) for number in PULL.findall(text)))
 
 
+# The repository, in lower case, and the number of each pull request link in a text.
+def pull_links(text: str) -> list[tuple[str, int]]:
+    return [(name.lower(), int(number)) for name, number in _PULL_LINK.findall(text)]
+
+
+# The repositories that the clause's line links for these pull requests.
+def _repos(clause: Clause, refs: tuple[int, ...]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(name for name, ref in pull_links(clause.line) if ref in refs))
+
+
 # The clause's PR numbers, or the one PR that its line names.
 def _refs(clause: Clause) -> tuple[int, ...]:
     own = pulls_in(clause.text)
@@ -184,9 +202,11 @@ def _count_claims(clause: Clause) -> Iterator[Claim]:
             counts["total"] = _int(total)
         extra = _EXTRA_COUNT.findall(clause.text)
         counts |= {_COUNT_NAMES.get(word.lower(), "failed"): _int(n) for n, word in extra}
+        refs = _refs(clause)
         values = Values(
             counts=tuple(counts.items()),
-            refs=_refs(clause),
+            refs=refs,
+            repos=_repos(clause, refs),
             flags=_flags(clause.text[: match.end()]),
         )
         yield _claim(clause, kind, match.start(), match.end(), values)
@@ -204,8 +224,11 @@ def _plain_test_claims(clause: Clause) -> Iterator[Claim]:
         return
     match = _TESTS_PASS.search(clause.text)
     if match:
-        values = Values(flags=_flags(match.group()))
-        yield _claim(clause, "tests", match.start(), match.end(), values)
+        count = _COUNT_AFTER.search(clause.text, match.end())
+        numbers = zip(("passed", "total"), count.groups() if count else (), strict=False)
+        counts = tuple((name, _int(value)) for name, value in numbers if value)
+        values = Values(counts=counts, flags=_flags(match.group()))
+        yield _claim(clause, "tests", match.start(), (count or match).end(), values)
 
 
 def _plain_ci_claims(clause: Clause) -> Iterator[Claim]:
@@ -214,7 +237,8 @@ def _plain_ci_claims(clause: Clause) -> Iterator[Claim]:
     match = _CI_PASS.search(clause.text)
     if match:
         flags = _flags(clause.text[: match.end()]) | {"all"}
-        values = Values(refs=_refs(clause), flags=flags)
+        refs = _refs(clause)
+        values = Values(refs=refs, repos=_repos(clause, refs), flags=flags)
         yield _claim(clause, "ci", match.start(), match.end(), values)
 
 
@@ -259,14 +283,15 @@ def _merge_claims(clause: Clause) -> Iterator[Claim]:
     own = {int(m.group(1)): m for m in reversed(list(PULL.finditer(clause.text)))}
     for ref in refs:
         place = own.get(ref, match)
-        values = Values(refs=(ref,), shas=shas)
+        values = Values(refs=(ref,), repos=_repos(clause, (ref,)), shas=shas)
         yield _claim(clause, "merged", place.start(), place.end(), values)
 
 
 def _opened_claims(clause: Clause) -> Iterator[Claim]:
     match = _OPENED.search(clause.text)
     if match:
-        values = Values(refs=pulls_in(match.group())[:1])
+        refs = pulls_in(match.group())[:1]
+        values = Values(refs=refs, repos=_repos(clause, refs))
         yield _claim(clause, "pr_opened", match.start(), match.end(), values)
 
 
