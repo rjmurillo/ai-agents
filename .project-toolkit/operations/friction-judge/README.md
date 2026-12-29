@@ -256,7 +256,7 @@ redacts (private keys, authorization headers, API tokens, JWTs, and passwords
 in URLs or command flags). Those filters match known shapes only. Confidential text in another shape, for example an internal host
 name in an error line, can reach a public issue. The duplicate search also
 sends a finding's search terms to GitHub search before it files, including in
-a dry run. Run the judge only on factory sessions whose content may be public.
+a dry run. A correction case in `evals/corrections/` is public too: it holds session ids, dates, and a task in the judge's own words, never a typed message. Run the judge only on factory sessions whose content may be public.
 
 The sources need these environment variables on the host: `HUB_CLICKHOUSE_URL`
 and `HUB_CLICKHOUSE_READER_PASSWORD` (or `HUB_CLICKHOUSE_READER_PASSWORD_FILE`)
@@ -364,8 +364,8 @@ command again in the same run directory, up to three times. If it still
 exits 3, the runner disables the schedule and stops: a failed ledger write may
 hold an abort, so the loop fails closed until someone checks the ledger.
 `record` prints the decision. On `lower_cadence` or `reset_cadence`, the runner updates the schedule
-interval to `decision.cadence_minutes`. On `abort`, it disables the schedule. Then, in the first
-cycle of each week, it runs [Repeated corrections become eval cases](corrections.md).
+interval to `decision.cadence_minutes`. On `abort`, it disables the schedule and stops. If the cycle did not abort and is the first
+cycle of the week, it then runs [Repeated corrections become eval cases](corrections.md), which also reads the messages typed in T3 Code threads (the local T3 store).
 
 ## Queue governance
 
