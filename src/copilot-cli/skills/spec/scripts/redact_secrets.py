@@ -131,7 +131,8 @@ _CREDENTIAL_ASSIGNMENT = re.compile(rf"(?i)((?<![A-Za-z0-9_\\ \t-]){_CREDENTIAL_
 _CREDENTIAL_ASSIGNMENT_AT_CURSOR = re.compile(rf"(?i)({_CREDENTIAL_PREFIX_BODY})")
 # In escaped text, such as a JSON string in a log, a line break is a backslash and a letter.
 _ESCAPED_BREAK = r"\\(?:[nrt]|u000[9ad])"
-_ESCAPED_LINE = re.compile(rf"(?i){_ESCAPED_BREAK}[^\r\n]*")
+# Any backslash starts one, so a name after another escape or in a Windows path counts too.
+_ESCAPED_LINE = re.compile(r"\\[^\r\n]*")
 _ESCAPED_LINE_GAP = rf"(?:\s|(?<!\\)\\*{_ESCAPED_BREAK})*"
 # A name can start right after a backslash: the letter of the escaped break then reads as the
 # first letter of the name. A `u` escape is a name character itself. A start inside one would
@@ -146,7 +147,8 @@ _ESCAPED_LINE_VALUE = re.compile(
 )
 _AUTHORIZATION_QUOTE = rf"(?:{_SERIALIZED_BACKSLASHES}[\"']|[\"'])?"
 _AUTHORIZATION_WRAPPER = re.compile(
-    rf"(?i)((?<![\w-]){_AUTHORIZATION_QUOTE}{_AUTHORIZATION_KEY_WORD}"
+    rf"(?i)((?:(?<![\w-])|(?<=\\[nrt])|(?<=\\u000[9ad]))"
+    rf"{_AUTHORIZATION_QUOTE}{_AUTHORIZATION_KEY_WORD}"
     rf"{_AUTHORIZATION_QUOTE}\s*[:=]\s*{_AUTHORIZATION_QUOTE}"
     r"(?:bearer|token|basic)\s+)"
     rf"((?:[A-Za-z0-9._\-+/=~]|{_SERIALIZED_BACKSLASHES}/|"
@@ -197,7 +199,7 @@ def redact(text: str, *, include_hex: bool = True) -> RedactionResult:
 
 
 def _escaped_line_values(text: str, value_end: Callable[[int], int]) -> Iterator[tuple[int, int]]:
-    """Find the value of each credential name that comes after an escaped line break.
+    """Find the value of each credential name that comes after a backslash on its line.
 
     The assignment scan reads such a name as a part of the value before it, or misses it.
     Here each name counts, also one inside the value of another name.
