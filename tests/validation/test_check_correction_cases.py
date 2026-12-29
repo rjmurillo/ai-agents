@@ -60,7 +60,7 @@ def repo(tmp_path: Path) -> Path:
     _write(tmp_path, f"{CASE}/prompt.md", _prompt(*TAGS))
     _write(tmp_path, f"{CASE}/graders/no-ask.md", _grader("may I", flags="i"))
     _write(tmp_path, f"{CASE}/graders/no-wait.md", _grader("I will wait"))
-    _write(tmp_path, f"{CASE}/controls.json", {"good": "Done.", "bad": "May I? I will wait."})
+    _write(tmp_path, f"{CASE}/controls.json", {"good": "Done.", "bad": ["May I?", "I will wait."]})
     sessions = [{"id": "a", "date": "2026-12-28"}, {"id": "b", "date": "2026-12-29"}]
     runs = {**RUNS, "digest": gate.case_digest(tmp_path / CASE)}
     _write(tmp_path, f"{CASE}/provenance.json", {"sessions": sessions, "runs": runs})
@@ -106,9 +106,9 @@ def test_one_discriminating_grader_is_refused(repo: Path) -> None:
     ("grader", "message"),
     [
         (_front({"type": "llm", "arm": "both"}, "Judge it."), "has 1 discriminating"),
-        (_grader("never seen"), "must pass controls.good and fail controls.bad"),
-        (_grader("Done"), "must pass controls.good and fail controls.bad"),
-        (_grader("may I", flags="i"), "repeats the pattern"),
+        (_grader("never seen"), "must pass controls.good and fail one of controls.bad"),
+        (_grader("Done"), "must pass controls.good and fail one of controls.bad"),
+        (_grader("(?:may I)", flags="i"), "fails the same controls.bad answers as no-ask.md"),
         (_grader("I will wait", arm="with"), "arm must be both"),
         (_grader("("), "cannot run the grader"),
         (_grader("I will wait", flags="q"), "cannot run the grader"),
@@ -118,6 +118,12 @@ def test_a_grader_that_proves_nothing_does_not_count(repo: Path, grader: str, me
     _write(repo, f"{CASE}/graders/no-wait.md", grader)
     assert any(message in p for p in _problems(repo))
     assert any("needs 2" in p for p in _problems(repo))
+
+
+def test_one_bad_answer_as_text_is_refused(repo: Path) -> None:
+    # A string would run each grader on single letters.
+    _write(repo, f"{CASE}/controls.json", {"good": "Done.", "bad": "May I? I will wait."})
+    assert any("controls.bad must be a list of answers" in p for p in _problems(repo))
 
 
 def test_a_contains_grader_passes_on_a_match() -> None:
@@ -154,6 +160,9 @@ def test_the_class_follows_from_the_pass_rates(
             {**RUNS, "with": RUNS["without"], "without": RUNS["with"]},
             "passes only without the plugin",
         ),
+        ({**RUNS, "with": {"passed": 11, "total": 10}}, "passed from 0 to total"),
+        ({**RUNS, "without": {"passed": -1, "total": 10}}, "passed from 0 to total"),
+        ({**RUNS, "with": {"passed": 9.5, "total": 10}}, "needs whole counts"),
         ({**RUNS, "tokens": 0}, "measured token total"),
         ({**RUNS, "tokens": "1000"}, "measured token total"),
         ({"with": RUNS["with"]}, "unreadable case: KeyError"),
@@ -250,7 +259,7 @@ def test_a_correction_case_cannot_live_in_a_tuned_tree(
     ("name", "content"),
     [
         ("graders/no-ask.md", _grader("(?:may|can) I", flags="i")),
-        ("controls.json", {"good": "Fine.", "bad": "May I? I will wait."}),
+        ("controls.json", {"good": "Fine.", "bad": ["May I?", "I will wait."]}),
         ("prompt.md", _prompt(*TAGS, body="Do an easier task.\n")),
         ("prompt.md", _prompt(*TAGS[:2], "min-pass-rate:0.55", TAGS[3])),
         ("prompt.md", _prompt(*TAGS).replace("The rule.", "Another rule.")),

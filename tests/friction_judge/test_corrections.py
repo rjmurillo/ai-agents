@@ -166,6 +166,28 @@ def test_collect_names_a_source_it_could_not_read_and_writes_a_private_file(tmp_
     assert stat.S_IMODE(written.stat().st_mode) == 0o600
 
 
+@pytest.mark.parametrize("marker", ["directory", "file"])
+def test_collect_refuses_a_directory_that_git_can_stage(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], marker: str
+) -> None:
+    checkout = tmp_path / "checkout"
+    inside = checkout / "scratch"
+    inside.mkdir(parents=True)
+    # A linked worktree has a .git file.
+    if marker == "file":
+        (checkout / ".git").write_text("gitdir: elsewhere", encoding="utf-8")
+    else:
+        (checkout / ".git").mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(inside)
+    store = _store(tmp_path / "s.sqlite", [{"at": "2026-12-20T00:00:00Z", "text": "typed"}])
+    for run_dir in (inside, link):
+        argv = ["collect", "--run-dir", str(run_dir), "--t3-store", str(store)]
+        assert corrections.main([*argv, "--transcripts", str(tmp_path / "none")]) == 2
+        assert "is in a Git checkout" in capsys.readouterr().err
+    assert list(inside.iterdir()) == []
+
+
 def test_collect_hides_a_credential_that_a_person_typed(tmp_path: Path, cases: Path) -> None:
     _case(cases, "one", "ask-first")
     token = "ghp_" + "a1B2" * 9

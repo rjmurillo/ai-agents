@@ -13,7 +13,8 @@ and the judge agent labels each one.
         PATH [PATH]
 
 ``collect`` writes ``corrections.json`` into the run directory: each message a person typed in
-the window, with the agent text before it. The file is private to the host. ``report`` reads
+the window, with the agent text before it. The file is private to the host, so the directory
+cannot be in a Git checkout. ``report`` reads
 the judge's labels and lists each correction that repeats in two or more sessions, with the
 eval cases under ``evals/corrections/`` that cover it. ``runs`` counts the host results of a new
 case into the ``runs`` object of its ``provenance.json``, so no one types a count or a cost.
@@ -30,7 +31,7 @@ EXIT CODES (ADR-035):
     1 - Logic: ``report`` found a repeated correction with no case, a label breaks its contract,
         ``runs`` read a result that is partial, repeated, or holds a run that did not finish,
         or ``check-text`` found a quote.
-    2 - Usage or configuration: a missing or unreadable file.
+    2 - Usage or configuration: a missing or unreadable file, or a run directory in a checkout.
     3 - External: no source of typed messages could be read.
 """
 
@@ -85,6 +86,9 @@ def collect(run_dir: Path, store: Path, root: Path, now: datetime, days: int) ->
         "t3": lambda: t3_turns(store, config["repo"]["name"], iso_z(since), until),
         "claude": lambda: claude_turns(root, config["sources"]["transcripts"], since, until),
     }
+    private = run_dir.resolve()
+    if any((folder / ".git").exists() for folder in (private, *private.parents)):
+        raise CorrectionsError(f"{run_dir} is in a Git checkout; use a directory outside it", 2)
     turns: list[Turn] = []
     sources: dict[str, dict[str, Any]] = {}
     for name, read in readers.items():
