@@ -175,13 +175,14 @@ def report(host: Host, now: datetime, key: str, period: recurrence.Period) -> Pa
         ValueError: The judge does not count ``key``, or the number of runs is below 1.
         SourceError: The source of ``key`` cannot give a complete count.
     """
-    return _report(host, now, key, period, by_start=False)
+    return _report(host, now, key, period, for_merge=False)
 
 
 def _report(
-    host: Host, now: datetime, key: str, period: recurrence.Period, *, by_start: bool
+    host: Host, now: datetime, key: str, period: recurrence.Period, *, for_merge: bool
 ) -> PatternReport:
-    # With ``by_start``, a workflow run belongs to the period in which it was created.
+    # With ``for_merge``, a run belongs to the side of a merge that it tested: a workflow run
+    # to the period in which it was created, and a session only when its agent did work.
     if not is_source_key(key):
         return recurrence.report(host.config, host.gh, now, key, period)
     if period.sessions is not None and period.sessions < 1:
@@ -191,9 +192,9 @@ def _report(
     start = period.since or _count_start(host, key, end)
     whole = period.since is not None
     if key.startswith(TOOL_FAILURE_PREFIX):
-        runs = _session_runs(host, key, (start, end), whole=whole)
+        runs = _session_runs(host, key, (start, end), whole=whole, worked=for_merge)
     else:
-        runs = _action_runs(host, key, (start, end), whole=whole, by_start=by_start)
+        runs = _action_runs(host, key, (start, end), whole=whole, for_merge=for_merge)
     runs = runs[: period.sessions]
     failed = [run.run_id for run in runs if run.failed]
     return {
@@ -220,13 +221,15 @@ def _count_start(host: Host, key: str, end: str) -> str:
     return max(start, closed.get(key, ""))
 
 
-def _session_runs(host: Host, key: str, window: tuple[str, str], *, whole: bool) -> list[_Run]:
+def _session_runs(
+    host: Host, key: str, window: tuple[str, str], *, whole: bool, worked: bool
+) -> list[_Run]:
     start, end = window
     try:
         files = sources.session_files(host.config, host.env, datetime.fromisoformat(start))
         if whole:
             files = [f for f in files if not transcripts.started_before(f, start[:-1])]
-        rows = transcripts.failure_runs(files, key, start[:-1], end[:-1])
+        rows = transcripts.failure_runs(files, key, start[:-1], end[:-1], worked=worked)
     except (transcripts.TranscriptsUnavailableError, OSError) as exc:
         message = f"transcripts unavailable: {exc}"
         raise SourceError(message) from exc
@@ -234,11 +237,11 @@ def _session_runs(host: Host, key: str, window: tuple[str, str], *, whole: bool)
 
 
 def _action_runs(
-    host: Host, key: str, window: tuple[str, str], *, whole: bool, by_start: bool
+    host: Host, key: str, window: tuple[str, str], *, whole: bool, for_merge: bool
 ) -> list[_Run]:
     start, end = window
     path = _workflow_path(host, key)
-    if by_start:
+    if for_merge:
         # A run tests the code of the moment it was created. Its completion time can move
         # past the end: a rerun keeps the run and changes that time.
         rows = _workflow_runs(host, path, (start, _NO_END))
@@ -277,8 +280,8 @@ def compare(host: Host, now: datetime, key: str, merged_at: str) -> MergeReport:
     Returns:
         Both counts, whether they can be compared, and whether the failures went down.
     """
-    before = _report(host, now, key, recurrence.Period(until=merged_at), by_start=True)
-    after = _report(host, now, key, recurrence.Period(since=merged_at), by_start=True)
+    before = _report(host, now, key, recurrence.Period(until=merged_at), for_merge=True)
+    after = _report(host, now, key, recurrence.Period(since=merged_at), for_merge=True)
     limit = load_blueprint(DEFAULT_BLUEPRINT)["config"]["min_failed_runs"]
     old = _newest_with(before, limit)
     new = _counts(after, after["scored_sessions"][: old["total_runs"]])

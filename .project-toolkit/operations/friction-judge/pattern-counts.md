@@ -78,7 +78,7 @@ uv run --frozen python -m scripts.friction_judge recurrence --key scorer:factory
 | `--until ISO` | Ends the count at this time. The start moves with it, so a merge time gives the counts from before the fix. |
 | `--since ISO` | Starts the count at this time. It leaves out a session that also has a row from the window before, so no session is on both sides of a merge. |
 | `--sessions N` | Counts only the first N scored sessions from the start. |
-| `--merged-at ISO` | Compares the runs before a merge with as many runs that started after it. It takes no other time flag. |
+| `--merged-at ISO` | Compares the runs before a merge with as many runs that started after it. A session with no agent reply counts only when it shows the failure. It takes no other time flag. |
 
 `--merged-at` takes the newest runs before the merge that hold `min_failed_runs` failures
 (the loop's blueprint), or all runs in the window when they hold fewer. The output says

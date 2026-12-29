@@ -377,11 +377,14 @@ class SessionRun(NamedTuple):
     failed: bool
 
 
-def failure_runs(files: Iterable[Path], key: str, start: str, end: str) -> list[SessionRun]:
+def failure_runs(
+    files: Iterable[Path], key: str, start: str, end: str, *, worked: bool = False
+) -> list[SessionRun]:
     """List the sessions of a period and mark those that show the failure ``key``.
 
     ``start`` and ``end`` are ISO timestamps, and the counting rules are those of
-    ``tool_failure_findings``. A session in which the agent did nothing yet is no run.
+    ``tool_failure_findings``. With ``worked``, a session counts only when it shows the
+    failure or holds a reply of the agent: any other session cannot test a fix.
 
     Returns:
         One row for each session, oldest first.
@@ -390,14 +393,15 @@ def failure_runs(files: Iterable[Path], key: str, start: str, end: str) -> list[
     for path in files:
         everything = list(iter_records(path))
         records = [r for r in everything if _own_in_window(r, start, end)]
-        # A call from before ``start`` can fail inside the window, so any earlier reply counts.
+        if not records:
+            continue
+        clusters: dict[str, _Cluster] = {}
+        _add_session(clusters, path, records, _paired(everything, start, end))
+        failed = any(finding_key(fingerprint) == key for fingerprint in clusters)
         replied = any(
             r.get("type") == "assistant" for r in everything if _own_in_window(r, "", end)
         )
-        if records and replied:
-            clusters: dict[str, _Cluster] = {}
-            _add_session(clusters, path, records, _paired(everything, start, end))
-            failed = any(finding_key(fingerprint) == key for fingerprint in clusters)
+        if failed or replied or not worked:
             runs.append(SessionRun(path.stem, min(str(r["timestamp"]) for r in records), failed))
     return sorted(runs, key=lambda run: (run.first_seen, run.session_id))
 

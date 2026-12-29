@@ -69,6 +69,13 @@ class Host:
             moment = start + timedelta(hours=index)
             self.session(f"{prefix}{index:02}", moment, failed=mark == "x")
 
+    def sessions_without_reply(self, prefix: str, start: datetime, count: int) -> None:
+        stamp = iso_z(start + timedelta(hours=1))
+        row = {"type": "user", "timestamp": stamp, "message": {"content": "start"}}
+        for index in range(count):
+            path = self.folder / f"{prefix}{index}.jsonl"
+            path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+
     def found(self, start: str = CYCLE_START) -> list[Finding]:
         window = datetime.fromisoformat(start), datetime.fromisoformat(NOW)
         hits = sources.read_transcripts(CONFIG, self.env, *window).findings
@@ -467,12 +474,20 @@ def test_a_rerun_after_the_merge_stays_a_run_from_before_it(host: Host) -> None:
 
 def test_a_session_with_no_agent_reply_does_not_test_the_fix(host: Host) -> None:
     host.sessions("a", DAY, "xxx..")
-    stamp = iso_z(MERGE + timedelta(hours=1))
-    row = {"type": "user", "timestamp": stamp, "message": {"content": "start"}}
-    for index in range(5):
-        (host.folder / f"b{index}.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+    host.sessions_without_reply("b", MERGE, 5)
     seen = host.compare(KEY, MERGE)
     expect_equal((seen["after"]["total_runs"], seen["measurable"]), (0, False))
+
+
+def test_a_copied_call_that_fails_again_counts(host: Host) -> None:
+    host.sessions("a", DAY, "x..")
+    host.sessions("b", MERGE, "x..")
+    path = host.folder / "b00.jsonl"
+    call, result = path.read_text(encoding="utf-8").splitlines()
+    copied = {**json.loads(call), "forkedFrom": {"sessionId": "a00"}}
+    path.write_text(f"{json.dumps(copied)}\n{result}\n", encoding="utf-8")
+    seen = host.compare(KEY, MERGE)
+    expect_equal((seen["after"]["failed_runs"], seen["after"]["total_runs"]), (1, 3))
 
 
 def test_a_call_from_before_the_window_that_fails_inside_it_counts(host: Host) -> None:
@@ -518,6 +533,7 @@ def test_an_unreadable_project_leaves_the_count_and_says_why(host: Host) -> None
 
 def test_the_report_agrees_with_the_issue(host: Host) -> None:
     host.sessions("a", DAY, "xx.xxx")
+    host.sessions_without_reply("b", DAY, 3)
     host.open_issue(host.found("2026-12-07T00:00:00Z")[0])
     host.file([])
     report = recount.report(
@@ -527,6 +543,7 @@ def test_the_report_agrees_with_the_issue(host: Host) -> None:
         recurrence.Period(),
     )
     expect_equal((report["failed_runs"], report["total_runs"]), host.status()[:2])
+    expect_equal((report["failed_runs"], report["total_runs"]), (5, 9))
     expect_equal(report["failed_sessions"], ["a00", "a01", "a03", "a04", "a05"])
 
 
