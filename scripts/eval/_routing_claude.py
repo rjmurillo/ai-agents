@@ -6,12 +6,15 @@ parser that turns `claude -p --output-format stream-json --verbose` output into
 the facts an `Observation` needs. Observed on claude 2.1.309, 2026-10-23, and
 recorded under `tests/eval/fixtures/harness_capability/claude-2.1.309/`.
 
-Billing. The run must spend the operator's Claude subscription, never an API
-key. `claude_routing_env` starts from `_durable_process.claude_env`, which drops
-`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, and the
-Bedrock, Vertex, and Foundry switches. The stream is the second check: the
-`system/init` event carries `apiKeySource`, which read `none` on every
-subscription run. Any other value, or a stream with no init event, is a harness
+Billing. The run must spend the operator's Claude subscription or an exported
+gateway, never an API key. `claude_routing_env` starts from
+`_durable_process.claude_child_env`, which drops `ANTHROPIC_API_KEY` and the
+Bedrock, Vertex, and Foundry switches. It forwards `ANTHROPIC_BASE_URL` and
+`ANTHROPIC_AUTH_TOKEN` only as a pair, and each row's `transport` block then
+names the gateway. The stream is the second check: the `system/init` event
+carries `apiKeySource`, which read `none` on every subscription run. It also read
+`none` on a gateway run of claude 2.1.358 (2026-12-28); no gateway run of the pinned
+2.1.309 is recorded. Any other value, or a stream with no init event, is a harness
 failure, so an API-billed run is never scored as a pass. The login lives under
 `HOME`, so `HOME` stays in the environment. Nothing here reads, copies, or links
 a credential file.
@@ -66,7 +69,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from _capability_probes import TRUSTED_REQUEST_TEMPLATES
-from _durable_process import claude_env
+from _durable_process import claude_child_env
+from eval_transport.redaction import redact_gateway_secrets
 
 #: Tools that exist in a worker session. Excludes `Agent`, so every process is
 #: a single agent and the runner owns all fan-out.
@@ -151,14 +155,17 @@ def claude_routing_argv(model: str, effort: str, prompt: str) -> list[str]:
 
 
 def claude_routing_env() -> dict[str, str]:
-    """Allowlisted environment that bills the subscription login.
+    """Allowlisted environment that bills the subscription login or the gateway.
 
-    Different from `claude_env` only by `DISABLE_AUTOUPDATER`: the CLI replaced
+    Different from `claude_child_env` only by `DISABLE_AUTOUPDATER`: the CLI replaced
     2.1.307 with 2.1.309 in the middle of the probe session, and a version that
-    changes between rows would break the matrix pin. Billing variables stay
-    removed because `claude_env` removes them.
+    changes between rows would break the matrix pin. `claude_child_env` removes
+    the billing variables, except a full gateway pair.
+
+    Returns:
+        The environment for one routing row.
     """
-    env: dict[str, str] = claude_env()
+    env: dict[str, str] = claude_child_env()
     env["DISABLE_AUTOUPDATER"] = "1"
     return env
 
@@ -194,8 +201,15 @@ def _events(stdout: str) -> list[Mapping[str, Any]]:
 
 
 def clean_detail(text: str) -> str:
-    """One line, control characters removed, capped. CLI text is provider-controlled."""
-    flat = " ".join(_CONTROL_CHARS.sub(" ", text).split())
+    """Make CLI text safe to print and to save.
+
+    The text is provider-controlled. The secrets go before the cap, because a
+    cut secret no longer matches.
+
+    Returns:
+        One line, capped, with no control characters or gateway secrets.
+    """
+    flat = " ".join(_CONTROL_CHARS.sub(" ", redact_gateway_secrets(text)).split())
     return flat if len(flat) <= _DETAIL_LIMIT else flat[:_DETAIL_LIMIT] + "..."
 
 
@@ -219,7 +233,7 @@ def _failure(init: Mapping[str, Any] | None, result: Mapping[str, Any] | None, s
     if source != SUBSCRIPTION_KEY_SOURCE:
         return (
             f"billing guard: init apiKeySource is {source!r}, expected "
-            f"{SUBSCRIPTION_KEY_SOURCE!r} (subscription login)"
+            f"{SUBSCRIPTION_KEY_SOURCE!r} (subscription login or gateway)"
         )
     if IGNORED_EFFORT_WARNING in stderr:
         return f"effort not applied: {clean_detail(stderr)}"
@@ -243,7 +257,7 @@ def parse_claude_run(stdout: str, stderr: str = "") -> ClaudeRunFacts:
         (e for e in events if e.get("type") == "system" and e.get("subtype") == "init"), None
     )
     result = next((e for e in reversed(events) if e.get("type") == "result"), None)
-    failure = _failure(init, result, stderr)
+    failure = redact_gateway_secrets(_failure(init, result, stderr))
     raw = None if result is None else result.get("usage")
     usage: Mapping[str, Any] = raw if isinstance(raw, dict) else {}
     key_source = None if init is None else init.get("apiKeySource")

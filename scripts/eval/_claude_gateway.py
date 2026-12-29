@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 __all__ = [
     "AUTH_TOKEN_ENV",
     "BASE_URL_ENV",
+    "GATEWAY_ONLY_ENV",
     "endpoint_host",
     "gateway_configured",
     "gateway_preempt",
@@ -30,6 +31,10 @@ __all__ = [
 #: alone would send the OAuth seat token to that host.
 BASE_URL_ENV = "ANTHROPIC_BASE_URL"
 AUTH_TOKEN_ENV = "ANTHROPIC_AUTH_TOKEN"
+
+#: Names that may carry a credential other than the one a non-gateway step
+#: records. They reach a Claude child only on the `gateway` step.
+GATEWAY_ONLY_ENV = frozenset({BASE_URL_ENV, AUTH_TOKEN_ENV, "ANTHROPIC_CUSTOM_HEADERS"})
 
 
 def gateway_configured(environ: Mapping[str, str]) -> bool:

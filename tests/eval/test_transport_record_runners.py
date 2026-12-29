@@ -37,6 +37,7 @@ from tests.eval._runtime_parity_test_support import (
     corpus_with_instructions,
     parity,
 )
+from tests.eval._third_party_gap_test_support import eval_path
 from tests.eval.code_review_catch_rate_helpers import cli
 from tests.eval.test_eval_e2e_delivery import _valid_fixture
 from tests.lib.expectations import expect, expect_equal
@@ -80,8 +81,7 @@ def load(script: str) -> ModuleType:
     path = _EVAL_DIR / script
     if not path.exists():
         path = REPO_ROOT / "evals" / script
-    sys.path.insert(0, str(_EVAL_DIR))
-    try:
+    with eval_path():
         name = "transport_case_" + path.stem.replace("-", "_")
         spec = importlib.util.spec_from_file_location(name, path)
         if spec is None or spec.loader is None:
@@ -90,8 +90,6 @@ def load(script: str) -> ModuleType:
         sys.modules[name] = module
         spec.loader.exec_module(module)
         return module
-    finally:
-        sys.path.remove(str(_EVAL_DIR))
 
 
 @pytest.fixture

@@ -218,7 +218,8 @@ the token. A stopped hub, a hung hub, or a URL with no scheme fails each call in
 about 5 seconds or less, and no retry repeats it. The cause goes to stderr once,
 as an `ERROR:` line. For a hub that gives no answer, the line starts with
 `ERROR: Claude gateway network error` and names the host and the kind of fault.
-A runner that prints its failed rows can repeat the cause there. The check goes through an exported `HTTP_PROXY` or `HTTPS_PROXY`,
+A runner that prints its failed rows, or its own failure message, can repeat the
+cause there. The check goes through an exported `HTTP_PROXY` or `HTTPS_PROXY`,
 as the CLI does. Behind a SOCKS or TLS proxy, or `ALL_PROXY` alone, only the URL
 is checked. The check asks for a reply, not for a working model: a hub that
 sends HTTP 502, 503, or 504 passes, and so does one with a certificate that this
@@ -245,8 +246,8 @@ comparable: do not compare a gateway score with a direct OAuth score.
 
 Every runner in this folder that calls a model through a billing cell writes the
 block with `eval_transport/record.py`. A runner whose result is a JSONL file writes
-it on each row. The
-checkpoints of the catch-rate and gap-replay runners carry none. The
+it on each row; `eval_routing_benchmark.py` writes it only on Claude rows that
+ran. The checkpoints of the catch-rate and gap-replay runners carry none. The
 scripts that only start other runners write no block of their own: read the
 block in the result of the runner that they start. These are `eval-suite.py`,
 `eval-model-panel.py`, `eval-model-sweep.py`, and `model_watch*.py`.
@@ -272,7 +273,11 @@ run, because a header can carry another credential.
 The isolated runners (`eval_runtime_parity.py`, `eval_control_ablation.py`,
 `eval_handoff_strategy.py`) build their own child environment and inject one
 token, so they skip the gateway step and use the stored login as before. The
-`claude-api` cell does not reach a gateway either. It posts to
+durable and routing runners (`eval_durable_live.py`, `eval_routing_benchmark.py`)
+take the pair for their Claude children, and need their `--use-stored-login` or
+`--real-home` flag as before. Both exit 2 before the first call when the base URL
+is not usable, and 3 when the gateway does not answer. Those children get no proxy setting and no
+`NODE_EXTRA_CA_CERTS`. The `claude-api` cell does not reach a gateway. It posts to
 `https://api.anthropic.com` with `x-api-key` (`_anthropic_api.py`), so a hub
 token there gets HTTP 401.
 
@@ -1665,7 +1670,9 @@ uv run python scripts/eval/eval_durable_live.py --live --use-stored-login \
 The control text reaches the CLI through `--append-system-prompt-file`, and
 `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` keeps every other CLAUDE.md out. `--live`
 also needs `--use-stored-login`: the run bills to the Claude login stored on
-the machine, and the script never reads or copies the credential file. A hard
+the machine, and the script never reads or copies the credential file. With a
+gateway pair exported, the run goes to that gateway instead, and the
+`transport` block of `run-summary.json` names it. A hard
 `--max-invocations` cap stops the launches. A task whose process failed or
 returned no `result` event gets no record, is listed under `harness_failures`,
 and makes the comparison refuse rather than count the failure against a
