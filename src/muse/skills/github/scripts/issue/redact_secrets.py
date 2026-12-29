@@ -31,9 +31,10 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, NamedTuple, NoReturn
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
@@ -173,8 +174,12 @@ _AUTHORIZATION_PLACEHOLDER = re.compile(r"(?i)(?:bearer|token|basic)\s+\*\*\*")
 _QUOTE = re.compile(r"\\*[\"']")
 _BACKSLASHES = re.compile(r"\\+")
 _LINE_REST = re.compile(r"[^\r\n]*")
-# A scan for the end of a value can read the whole text and find none. This many can fail for
-# each kind of value. The next ones read only their line, so the time stays linear.
+# A credential value in escaped text ends before one of these.
+_VALUE_STOP = re.compile(rf"(?i)[\s,;}}\]]|\Z|(?P<slashes>\\*){_ESCAPED_BREAK}")
+_QUOTE_TOKEN = re.compile(r"(?<!\\)\\*[\"']")
+_QUOTE_IN_WORD = re.compile(r"(?<=\w)\\*[\"'](?=\w)")
+# A scan for a closing bracket can read the whole text and find none. After this many, a value
+# in brackets stops at its line end with no scan, so the time stays linear.
 _MAX_FAILED_SCANS = 8
 _YAML_BLOCK_HEADER = re.compile(r"[|>](?:(?:[+-][1-9]?)|(?:[1-9][+-]?))?\s*(?:#.*)?")
 
@@ -218,89 +223,99 @@ def redact(text: str, *, include_hex: bool = True) -> RedactionResult:
     return _apply_rules(text, [*_shape_rules(include_hex=include_hex), *_EMBEDDED_RULES])
 
 
-def _escaped_quoted_end(text: str, quote: str, start: int, stop: int) -> int | None:
-    """Find the end of a value that ``quote`` opens before ``start``, in escaped text.
+class _QuotePositions(NamedTuple):
+    """The end of each quote in a text, in text order, for each quote with its backslashes."""
 
-    The closing quote comes before the end of a value, or before an escaped line break of the
+    closing: defaultdict[str, list[int]]
+    other: defaultdict[str, list[int]]
+
+
+def _quote_positions(text: str) -> _QuotePositions:
+    """Find the quotes that can close a value in escaped text, and the ones that cannot.
+
+    A closing quote comes before the end of a value, or before an escaped line break of the
     same depth. In a string escaped n times, a quote has 2**n - 1 backslashes and a line break
-    has 2**(n - 1). A quote with no backslash does not show the depth.
+    has 2**(n - 1). A quote with no backslash does not show the depth. A quote inside a word is
+    a part of the value and is in neither list.
 
     Returns:
-        The position after the closing quote, or None if there is none before ``stop``.
+        The positions after the closing quotes and after the other ones.
     """
-    depth = len(quote) // 2
-    more_backslashes = rf"\\{{{depth - 1}}}" if depth else r"\\*"
-    closing = re.compile(
-        rf"{re.escape(quote)}(?<!\\{re.escape(quote)})"
-        rf"(?=[\s,;}}\]]|\Z|{more_backslashes}{_ESCAPED_BREAK})",
-        re.IGNORECASE,
-    ).search(text, start, stop)
-    return closing.end() if closing else None
+    positions = _QuotePositions(defaultdict(list), defaultdict(list))
+    for token in _QUOTE_TOKEN.finditer(text):
+        quote = token[0]
+        depth = len(quote) // 2
+        after = _VALUE_STOP.match(text, token.end())
+        slashes = after["slashes"] if after else None
+        if after and (slashes is None or not depth or depth == len(slashes) + 1):
+            positions.closing[quote].append(token.end())
+        elif not _QUOTE_IN_WORD.match(text, token.start()):
+            positions.other[quote].append(token.end())
+    return positions
 
 
-def _escaped_value_end(
-    text: str,
-    value: re.Match[str],
-    line_end: int,
-    value_end: Callable[[int, int], int | None],
-    failed_scans: defaultdict[str, int],
-) -> int:
-    """Find the end of ``value``, a match of ``_ESCAPED_LINE_VALUE`` in ``text``.
-
-    A value with no end stops at the end of its line, so the next lines of a log stay. This
-    shows the later lines of a value that spans lines and is cut before its end. A value
-    reaches a later line only if it closes there and its own line has no closing quote. A quote
-    before a letter or a digit is a part of the value.
-
-    ``failed_scans`` counts the scans that found no end, for each kind of value.
+def _first_after(positions: list[int], start: int) -> int:
+    """Find the first of the sorted ``positions`` that is after ``start``.
 
     Returns:
-        The position after the value.
+        The position, or 0 if there is none.
     """
-    kind, start = value["kind"], value.end()
-    if start > line_end and (rest := _LINE_REST.match(text, start)):
-        line_end = rest.end()
-    quoted = kind.endswith(("'", '"'))
-    same_quote = re.compile(rf"(?<!\\){re.escape(kind)}(?!\w)")
-    one_line = failed_scans[kind] >= _MAX_FAILED_SCANS or (
-        quoted and bool(same_quote.search(text, start, line_end))
-    )
-    stop = line_end if one_line else len(text)
-    if quoted:
-        end = _escaped_quoted_end(text, kind, start, stop)
-    else:
-        end = value_end(value.start("kind"), stop)
-    if not (end or one_line):
-        failed_scans[kind] += 1
-    return end or line_end
+    index = bisect_right(positions, start)
+    return positions[index] if index < len(positions) else 0
+
+
+def _escaped_quoted_end(quotes: _QuotePositions, quote: str, start: int, line_end: int) -> int:
+    """Find the end of a value that ``quote`` opens before ``start``.
+
+    A value reaches a later line only if the next same quote closes it. An other quote before
+    that shows that the value was cut, and the value then stops at ``line_end``, so the next
+    lines of a log stay. This shows the later lines of a cut value that spans lines.
+
+    Returns:
+        The position after the closing quote, or ``line_end``.
+    """
+    closing = _first_after(quotes.closing[quote], start)
+    other = _first_after(quotes.other[quote], start)
+    if closing and (closing <= line_end or not other or closing < other):
+        return closing
+    return line_end
 
 
 def _escaped_line_values(
-    text: str, value_end: Callable[[int, int], int | None]
+    text: str, value_end: Callable[[int], int | None]
 ) -> Iterator[tuple[int, int]]:
     """Find the value of each credential name that comes after a backslash on its line.
 
     The assignment scan reads such a name as a part of the value before it, or misses it.
     Here each name counts, also one inside the value of another name. ``value_end`` gives the
-    end of the value in ``text`` at its first argument, or None if the value has no end before
-    its second argument.
+    end of the value in ``text`` at its argument, or None if a bracket there has no end. A value
+    with no end stops at the end of its line.
 
     Yields:
         The start and end of each value. Values can overlap.
     """
-    # A later value of the same kind that starts inside an earlier one ends where that one
-    # ends. The scan thus stays linear when many values run to the same end.
+    quotes: _QuotePositions | None = None
+    # A later value of the same kind that starts inside a closed one ends where that one ends.
+    # The scan thus stays linear when many values run to the same end.
     ends: defaultdict[str, int] = defaultdict(int)
-    failed_scans: defaultdict[str, int] = defaultdict(int)
+    failed_scans = 0
     for line in _ESCAPED_LINE.finditer(text):
         for name in _ESCAPED_LINE_NAME.finditer(text, line.start(), line.end()):
             if value := _ESCAPED_LINE_VALUE.match(text, name.end()):
-                kind = value["kind"]
-                if ends[kind] <= value.end():
-                    ends[kind] = _escaped_value_end(
-                        text, value, line.end(), value_end, failed_scans
-                    )
-                yield value.start("value"), ends[kind]
+                kind, end = value["kind"], line.end()
+                if value.end() > end and (rest := _LINE_REST.match(text, value.end())):
+                    end = rest.end()
+                if kind.endswith(("'", '"')):
+                    quotes = quotes or _quote_positions(text)
+                    end = _escaped_quoted_end(quotes, kind, value.end(), end)
+                elif ends[kind] > value.end():
+                    end = ends[kind]
+                elif failed_scans < _MAX_FAILED_SCANS or kind not in {"[", "{", "("}:
+                    if closed := value_end(value.start("kind")):
+                        end = ends[kind] = closed
+                    else:
+                        failed_scans += 1
+                yield value.start("value"), end
 
 
 def _merge_spans(
@@ -407,12 +422,12 @@ def redact_ci_sink(
             position = tail_start
         return len(out)
 
-    def _structured_value_end(start: int, stop: int) -> int | None:
+    def _structured_value_end(start: int) -> int | None:
         closing_for = {"[": "]", "{": "}", "(": ")"}
         stack = [closing_for[out[start]]]
         position = start + 1
         quote = ""
-        while stack and position < stop:
+        while stack and position < len(out):
             if quote:
                 position, closes_value = _next_quote_candidate(position, quote)
                 if closes_value:
@@ -467,7 +482,7 @@ def redact_ci_sink(
                 position += 1
         return len(out)
 
-    def _closed_value_end(start: int, stop: int) -> int | None:
+    def _closed_value_end(start: int) -> int | None:
         if out.startswith("[redacted:", start):
             closing = out.find("]", start)
             if closing >= 0:
@@ -476,7 +491,7 @@ def redact_ci_sink(
         if yaml_block_end is not None:
             return yaml_block_end
         if start < len(out) and out[start] in "[{(":
-            return _structured_value_end(start, stop)
+            return _structured_value_end(start)
         quote = _quote_at(start)
         if quote:
             return _quoted_value_end(start, quote)
@@ -486,7 +501,7 @@ def redact_ci_sink(
         return position
 
     def _value_end(start: int) -> int:
-        return _closed_value_end(start, len(out)) or len(out)
+        return _closed_value_end(start) or len(out)
 
     def _redacted_value(value: str) -> str | None:
         stripped = value.strip()
