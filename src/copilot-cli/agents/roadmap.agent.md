@@ -5,7 +5,6 @@ argument-hint: Describe the feature vision or backlog item to prioritize
 tools:
   - read
   - edit
-  - cloudmcp-manager/*
   - serena/*
 role: strategic
 ---

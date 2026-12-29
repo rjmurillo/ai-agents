@@ -29,6 +29,7 @@ from collections.abc import Sequence
 
 import _billing_matrix as matrix
 import _claude_gateway as gateway
+from eval_transport.gateway_check import usable_base_url
 
 EXIT_OK = 0
 EXIT_CONFIG = 2
@@ -116,7 +117,7 @@ def _missing_requirements(cell: matrix.MatrixCell) -> list[str]:
         executable, label = probe
         if shutil.which(executable) is None:
             missing.append(f"{label} is not on PATH")
-    if _gateway_host(cell) is not None and not gateway.usable_base_url(os.environ):
+    if _gateway_host(cell) is not None and not usable_base_url(os.environ):
         missing.append(f"{gateway.BASE_URL_ENV} needs http:// or https:// and a host")
     return missing
 

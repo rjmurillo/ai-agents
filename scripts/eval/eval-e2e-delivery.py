@@ -49,7 +49,7 @@ from _anthropic_api import (
     load_api_key_for_selected_provider,
     verify_model_available,
 )
-from _transport_record import reported_transport
+from eval_transport.record import reported_transport
 
 _REPO_ROOT = _EVAL_DIR.parents[1]
 

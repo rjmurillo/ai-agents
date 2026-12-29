@@ -46,7 +46,7 @@ if str(_EVAL_DIR) not in sys.path:
 from _anthropic_api import DEFAULT_MODEL
 from _eval_api_adapter import AnthropicAPIAdapter
 from _scoring_engine import extract_verdict, verdict_matches
-from _transport_record import reported_transport
+from eval_transport.record import reported_transport
 
 DEFAULT_REPS = 20
 

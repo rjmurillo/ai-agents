@@ -46,11 +46,9 @@ executor:
 knowledge:
   description: Cross-session memory and knowledge persistence
   tools_vscode:
-    - cloudmcp-manager/*
     - serena/*
     - memory
   tools_copilot:
-    - cloudmcp-manager/*
     - serena/*
 
 # --- GitHub toolsets (aligned with GitHub MCP Server toolsets) ---

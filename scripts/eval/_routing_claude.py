@@ -68,8 +68,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from _capability_probes import TRUSTED_REQUEST_TEMPLATES
-from _claude_gateway import redact_gateway_secrets
 from _durable_process import claude_child_env
+from eval_transport.redaction import redact_gateway_secrets
 
 #: Tools that exist in a worker session. Excludes `Agent`, so every process is
 #: a single agent and the runner owns all fan-out.

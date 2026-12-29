@@ -28,7 +28,8 @@ from tests.eval._gateway_test_support import (
 from tests.lib.expectations import expect, expect_equal
 
 prompt_change = load_prompt_change()
-transport = sys.modules["_transport_record"]
+transport = sys.modules["eval_transport.record"]
+inherited_settings = sys.modules["eval_transport.inherited_settings"]
 
 
 @pytest.fixture
@@ -381,6 +382,7 @@ _SETTINGS = {
     "NODE_EXTRA_CA_CERTS": "/secret-value-7.pem",
     "API_TIMEOUT_MS": "secret-value-8",
     "NODE_OPTIONS": "--secret-value-9",
+    "NODE_TLS_REJECT_UNAUTHORIZED": "secret-value-11",
 }
 
 
@@ -419,7 +421,7 @@ def test_the_settings_are_unknown_until_a_child_starts(clean_env: pytest.MonkeyP
 
 def test_a_cell_without_a_claude_child_records_no_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("EVAL_PROVIDER", "codex-cli")
-    creds.remember_settings(["NODE_OPTIONS"])
+    inherited_settings.remember_settings({"NODE_OPTIONS": "--inspect"})
 
     expect(
         transport.transport_record()["inherited_settings"] is None,

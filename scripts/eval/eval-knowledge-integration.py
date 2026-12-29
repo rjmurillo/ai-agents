@@ -37,7 +37,7 @@ from _eval_common import (
     MalformedProviderMetadataError,
     aggregate_multi_run_scores,
 )
-from _transport_record import reported_transport
+from eval_transport.record import reported_transport
 
 # ---------------------------------------------------------------------------
 # Skill context loading

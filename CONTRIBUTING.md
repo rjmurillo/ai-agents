@@ -293,14 +293,14 @@ tools_vscode:
   - vscode
   - read
   - search
-  - cloudmcp-manager/*
+  - serena/*
 tools_copilot:
   - shell
   - read
   - edit
   - search
   - agent
-  - cloudmcp-manager/*
+  - serena/*
 ---
 ```
 
@@ -313,7 +313,7 @@ tools_copilot:
 - `## Core Mission` - Primary objective
 - `## Key Responsibilities` - Numbered list of responsibilities
 - `## Constraints` - What the agent should NOT do
-- `## Memory Protocol` - How to use cloudmcp-manager
+- `## Memory Protocol` - How to use the `memory` skill and Serena
 - `## Output Format` - Expected outputs
 - `## Handoff Protocol` - When/how to hand off to other agents
 
@@ -335,7 +335,7 @@ tools_vscode:
   - vscode
   - read
   - search
-  - cloudmcp-manager/*
+  - serena/*
   - github/*
 tools_copilot:
   - shell
@@ -343,7 +343,7 @@ tools_copilot:
   - edit
   - search
   - agent
-  - cloudmcp-manager/*
+  - serena/*
   - github/*
 ---
 ```

@@ -11,34 +11,16 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import NotRequired, TypedDict
 
 import _billing_matrix as billing
 import _claude_gateway as gateway
 import _cli_credentials as credentials
-import _eval_api_adapter_constants as constants
+
+from . import inherited_settings as settings
+from .endpoint_hosts import direct_host
+from .schema import TransportRecord
 
 __all__ = ["TransportRecord", "reported_transport", "transport_line", "transport_record"]
-
-#: The variable that names the endpoint of each OpenAI-compatible cell, and the
-#: URL its factory in `_providers` uses without one. `copilot-api` has none.
-_BASE_URL_CELLS = {
-    "openai": ("OPENAI_BASE_URL", constants.OPENAI_API_BASE_URL),
-    "copilot-api": (constants.COPILOT_API_BASE_URL_ENV, ""),
-}
-
-
-class TransportRecord(TypedDict):
-    """The `transport` block of a result file. Names and hosts, never a token."""
-
-    provider: str | None
-    harness: str | None
-    payer: str | None
-    credential_steps: list[str]
-    endpoint_host: str | None
-    inherited_settings: list[str] | None
-    #: Rows a `--resume` read back. This transport did not produce them.
-    resumed_records: NotRequired[int]
 
 
 def transport_record(
@@ -70,21 +52,7 @@ def transport_record(
     via_gateway = claude_cli and (
         credentials.STEP_GATEWAY in steps or (not steps and gateway.gateway_configured(env))
     )
-    host: str | None = None
-    if via_gateway:
-        host = gateway.endpoint_host(env)
-    elif claude_cli:
-        host = gateway.DEFAULT_ENDPOINT_HOST
-    elif (
-        cell is not None and cell.provider == "anthropic" and billing.is_default_anthropic(selected)
-    ):
-        # The urllib claude/api transport posts to this host whatever
-        # ANTHROPIC_BASE_URL says (`_anthropic_api.py`).
-        host = gateway.DEFAULT_ENDPOINT_HOST
-    elif cell is not None and cell.provider in _BASE_URL_CELLS:
-        name, default = _BASE_URL_CELLS[cell.provider]
-        url = env.get(name, "").strip() or default
-        host = gateway.url_host(url) if url else None
+    host = gateway.endpoint_host(env) if via_gateway else direct_host(selected, env)
     payer = billing.PAYER_GATEWAY if via_gateway else (cell.payer if cell is not None else None)
     return {
         "provider": cell.provider if cell is not None else selected or None,
@@ -92,7 +60,7 @@ def transport_record(
         "payer": payer,
         "credential_steps": steps,
         "endpoint_host": host,
-        "inherited_settings": credentials.recorded_settings() if claude_cli else None,
+        "inherited_settings": settings.recorded_settings() if claude_cli else None,
     }
 
 
@@ -105,8 +73,8 @@ def transport_line(transport: TransportRecord) -> str:
     steps = ", ".join(transport["credential_steps"]) or "not recorded"
     host = transport["endpoint_host"] or "host not recorded"
     line = f"{transport['provider']} via {host} (credential: {steps})"
-    settings = ", ".join(transport["inherited_settings"] or [])
-    return f"{line}; inherited settings: {settings}" if settings else line
+    inherited = ", ".join(transport["inherited_settings"] or [])
+    return f"{line}; inherited settings: {inherited}" if inherited else line
 
 
 def reported_transport(

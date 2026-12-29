@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.lib.expectations import expect_equal
+
 _REPO = Path(__file__).resolve().parents[2]
 EVAL_DIR = _REPO / "scripts" / "eval"
 if str(EVAL_DIR) not in sys.path:
@@ -363,24 +365,9 @@ def test_main_runs_end_to_end_and_writes_results(tmp_path, fake_git, monkeypatch
     corpus = _write_corpus(tmp_path)
     out, report = tmp_path / "out.json", tmp_path / "report.md"
     ckpt = tmp_path / "rows.jsonl"
-    code = cli.main(
-        [
-            "--corpus",
-            str(corpus),
-            "--arms",
-            "unassisted",
-            "--roles",
-            "critic,security",
-            "--output",
-            str(out),
-            "--report",
-            str(report),
-            "--checkpoint",
-            str(ckpt),
-            "--workers",
-            "2",
-        ]
-    )
+    argv = ["--corpus", str(corpus), "--arms", "unassisted", "--roles", "critic,security"]
+    argv += ["--output", str(out), "--report", str(report)]
+    code = cli.main([*argv, "--checkpoint", str(ckpt), "--workers", "2"])
     assert code == 0
     data = json.loads(out.read_text(encoding="utf-8"))
     assert data["table"]["unassisted"]["critic"]["blocked"]["hits"] == 1
@@ -445,7 +432,19 @@ def test_main_rescore_reads_the_checkpoint_without_calling_a_model(tmp_path, mon
     )
     assert code == 0
     assert json.loads(out.read_text(encoding="utf-8"))["table"]["unassisted"]["critic"]
+    expect_equal(json.loads(out.read_text("utf-8"))["meta"].get("transport", "missing"), None)
     assert "| critic | 1/1" in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("fake_git")
+def test_a_resume_counts_a_checkpoint_row_of_another_entry(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "load_api_key_for_selected_provider", lambda: "key")
+    monkeypatch.setattr(cli, "make_caller", lambda *_: lambda *_: REVIEW_HIT)
+    out = tmp_path / "out.json"
+    argv = ["--corpus", str(_write_corpus(tmp_path, _entry("T01"), _entry("T02")))]
+    argv += ["--checkpoint", str(_checkpoint_with(tmp_path, REVIEW_HIT)), "--output", str(out)]
+    cli.main([*argv, "--entries", "T02", "--arms", "unassisted", "--roles", "critic"])
+    expect_equal(json.loads(out.read_text("utf-8"))["meta"].get("resumed_rows"), 1)
 
 
 def test_main_rescore_filters_entries(tmp_path, capsys):

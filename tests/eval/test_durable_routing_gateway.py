@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import socket
 import sys
 import time
 from pathlib import Path
@@ -27,10 +28,10 @@ from tests.lib.expectations import expect, expect_equal
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-gateway = sys.modules["_claude_gateway"]
 process = sys.modules["_durable_process"]
-errors = sys.modules["_eval_errors"]
-transport = sys.modules["_transport_record"]
+check = sys.modules["eval_transport.gateway_check"]
+redaction = sys.modules["eval_transport.redaction"]
+transport = sys.modules["eval_transport.record"]
 routing_claude = sys.modules["_routing_claude"]
 
 _PAIR = {"ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"}
@@ -45,7 +46,7 @@ def _clean(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _down(**_kwargs: bool) -> None:
     message = "no answer from 127.0.0.1:8319"
-    raise errors.GatewayUnusableError(message)
+    raise check.GatewayUnusableError(message)
 
 
 @pytest.mark.parametrize("build", _BUILDERS)
@@ -169,22 +170,26 @@ def test_a_durable_run_stops_on_a_gateway_that_is_down(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     export_gateway(monkeypatch)
-    monkeypatch.setattr(process, "require_reachable_gateway", _down)
+    monkeypatch.setattr(check, "_FAULTS", {})
+    monkeypatch.setattr(check, "_PRINTED", set())
+    monkeypatch.setattr(process, "require_reachable_gateway", check.require_reachable_gateway)
 
-    code, envs = _durable_run(monkeypatch, tmp_path)
+    with socket.socket() as unused:
+        # Bound and not listening, so a connection to it is refused.
+        unused.bind(("127.0.0.1", 0))
+        address = f"127.0.0.1:{unused.getsockname()[1]}"
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://{address}")
+        code, envs = _durable_run(monkeypatch, tmp_path)
 
     expect_equal(code, durable_cli.EXIT_HARNESS_FAILURE)
     expect_equal(envs, [])
-    expect(
-        "error: no answer from 127.0.0.1:8319" in capsys.readouterr().err,
-        '"error: no answer from 127.0.0.1:8319" is missing from capsys.readouterr(...',
-    )
+    expect_equal(capsys.readouterr().err.count(address), 1)
 
 
 def _routing_run(
     monkeypatch: pytest.MonkeyPatch, out: Path, harnesses: list[str], **fields: tuple[dict, ...]
 ) -> list:
-    """Drive `_run_live` over one row per harness; each row builds its real child env.
+    """Run the live command over one row per harness; each row builds its real child env.
 
     `fields` join the graded result, as the changed paths of a real run do.
 
@@ -208,15 +213,17 @@ def _routing_run(
         SimpleNamespace(scenario_id="S", arm="A", harness=name, harness_version="1")
         for name in harnesses
     ]
-    code = routing_cli._run_live(
-        SimpleNamespace(planned=rows),
-        SimpleNamespace(strategy_for=lambda *_: None),
-        {"S": None},
-        out,
-        real_home=True,
-        budget=routing_cli.InvocationBudget(9),
-        repetitions=1,
-        probe=lambda _name: "1",
+    plan = SimpleNamespace(planned=rows, problems=[])
+    config = SimpleNamespace(strategy_for=lambda *_: None)
+    monkeypatch.setattr(routing_cli, "load_config", lambda _path: config)
+    monkeypatch.setattr(
+        routing_cli, "load_corpus", lambda _path: [SimpleNamespace(scenario_id="S")]
+    )
+    monkeypatch.setattr(routing_cli, "build_plan", lambda *_: plan)
+    monkeypatch.setattr(routing_cli, "require_live_authorization", lambda *_a, **_k: None)
+    monkeypatch.setattr(routing_cli, "installed_version", lambda _name: "1")
+    code = routing_cli.main(
+        ["--live", "--output", str(out), "--real-home", "--max-invocations", "9"]
     )
     items = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
     return [code, *items]
@@ -377,7 +384,7 @@ def _with_headers(headers: str) -> dict[str, str]:
     ],
 )
 def test_each_form_of_a_gateway_secret_is_removed(env: dict[str, str], leaked: str) -> None:
-    seen = gateway.redact_gateway_secrets(leaked, env).strip('"')
+    seen = redaction.redact_gateway_secrets(leaked, env).strip('"')
 
     expect_equal(set(seen.split()), {"[redacted]"})
 
@@ -387,7 +394,7 @@ def test_a_near_match_of_a_backslash_run_is_fast() -> None:
     text = "\\" * 44 + "!"
     start = time.monotonic()
 
-    seen = gateway.redact_gateway_secrets(text, {"ANTHROPIC_AUTH_TOKEN": "\\" * 24 + "x"})
+    seen = redaction.redact_gateway_secrets(text, {"ANTHROPIC_AUTH_TOKEN": "\\" * 24 + "x"})
 
     expect_equal(seen, text)
     expect(time.monotonic() - start < 1, "the redaction took a second or more")
@@ -398,7 +405,7 @@ def test_only_the_secret_leaves_an_escaped_text() -> None:
     text = r'{"a\u00e9": "50%25 \"%s\" C:\\%s \u00e9"} caf\u00e9'
 
     for echo in ("new/token-key", r"new\/token-key", "new%2Ftoken-key"):
-        seen = gateway.redact_gateway_secrets(text.replace("%s", echo), env)
+        seen = redaction.redact_gateway_secrets(text.replace("%s", echo), env)
         expect_equal(seen, text.replace("%s", "[redacted]"))
 
 
@@ -406,7 +413,7 @@ def test_a_header_that_no_child_gets_changes_no_text() -> None:
     env = {"ANTHROPIC_CUSTOM_HEADERS": "x-role: assistant"}
 
     expect_equal(
-        gateway.redact_gateway_secrets("the assistant stopped", env), "the assistant stopped"
+        redaction.redact_gateway_secrets("the assistant stopped", env), "the assistant stopped"
     )
 
 
@@ -416,8 +423,8 @@ def test_text_without_a_secret_is_kept() -> None:
     env["ANTHROPIC_BASE_URL"] += "?api_version=&v=1"
     text = "http://127.0.0.1:8319 is a short url of anthropic for application/json api_version="
 
-    expect_equal(gateway.redact_gateway_secrets(text, env), text)
-    expect_equal(gateway.redact_gateway_secrets(text, {}), text)
+    expect_equal(redaction.redact_gateway_secrets(text, env), text)
+    expect_equal(redaction.redact_gateway_secrets(text, {}), text)
 
 
 def test_a_hub_error_in_a_durable_summary_loses_the_token(

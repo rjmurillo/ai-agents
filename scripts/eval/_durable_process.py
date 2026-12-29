@@ -18,9 +18,10 @@ from typing import Any
 
 import _claude_gateway as gateway
 import _cli_credentials as credentials
-from _claude_gateway import require_reachable_gateway
-from _cli_transport import BASE_ENV_ALLOWLIST, behavior_setting_names, minimal_process_env
+from _cli_transport import BASE_ENV_ALLOWLIST, minimal_process_env
 from _durable_review import ReviewerSpec
+from eval_transport.gateway_check import require_reachable_gateway
+from eval_transport.inherited_settings import remember_settings
 
 ALLOWED_TOOLS = ("Read", "Edit", "Write", "Glob", "Grep", "Bash(python:*)", "Bash(python3:*)")
 DEFAULT_TIMEOUT_SECONDS = 600.0
@@ -147,7 +148,7 @@ def claude_child_env() -> dict[str, str]:
         )
         step = credentials.STEP_GATEWAY
     credentials.remember_resolution("claude-cli", credentials.ResolvedCredential(step))
-    credentials.remember_settings(behavior_setting_names(env))
+    remember_settings(env)
     return env
 
 

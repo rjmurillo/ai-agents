@@ -59,8 +59,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, TextIO, cast
 
-import _transport_record as transports
-
 # ---------------------------------------------------------------------------
 # API utilities (shared module). Imported lazily-friendly at module top per the
 # sibling eval scripts; the call boundary is the only network surface and is
@@ -75,6 +73,7 @@ from _eval_common import (
     PRICING_RATE_AS_OF,
     MalformedProviderMetadataError,
 )
+from eval_transport import record as transports
 
 # ---------------------------------------------------------------------------
 # Exit codes (ADR-035-exit-code-standardization.md). Named so call sites read

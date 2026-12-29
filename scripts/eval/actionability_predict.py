@@ -32,7 +32,7 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Any, TextIO, cast
 
 if TYPE_CHECKING:
-    import _transport_record as transports
+    from eval_transport import record as transports
 
 # Must exist before the first scripts.* import below, so it cannot come from actionability_io.
 _BOOTSTRAP_ROOT = Path(__file__).resolve().parents[2]
@@ -153,8 +153,8 @@ def _load_eval_module(name: str) -> ModuleType:
             return importlib.import_module("_anthropic_api")
         case "_providers":
             return importlib.import_module("_providers")
-        case "_transport_record":
-            return importlib.import_module("_transport_record")
+        case "eval_transport.record":
+            return importlib.import_module("eval_transport.record")
         case _:
             raise ValueError(f"not a loadable eval module: {name!r}")
 
@@ -365,7 +365,7 @@ def _run_pending(
         return []
     system, _ = load_prompt()
     call_api = _load_call_api()
-    transport = _load_eval_module("_transport_record")
+    transport = _load_eval_module("eval_transport.record")
     provider = run["provider"]
 
     def complete(user_message: str) -> str:

@@ -297,6 +297,27 @@ def test_a_failed_run_is_tried_once_more(case: vd.Case, monkeypatch: pytest.Monk
     expect_equal([call["effort"] for call in seen], ["high", "high"])
 
 
+def test_a_dead_gateway_is_shown_and_not_tried_again(
+    case: vd.Case, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls: list[str] = []
+
+    def fake(text: str, **_: vd.Json) -> None:
+        calls.append(text)
+        message = "no answer from hub"
+        raise vd.gateway_check.GatewayUnusableError(message)
+
+    monkeypatch.setattr("_claude_skill_harness.run_harness", fake)
+    expect_equal(
+        vd.run_case(case, vd.Options("m", "high", "r", hint=False)).error, "no answer from hub"
+    )
+    expect_equal(len(calls), 1)
+    expect(
+        "failed: no answer from hub" in capsys.readouterr().err,
+        "the run did not show why it failed",
+    )
+
+
 def test_dry_run_calls_no_model(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

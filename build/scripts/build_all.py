@@ -1096,10 +1096,10 @@ def assert_no_claude_writes(
     ignore set :func:`_snapshot_owned_prefixes` applies is computed before
     the tree walk, so a gitignored file created in between (CPython writing
     bytecode, a hook appending to ``audit.log``) is walked but not excluded
-    and reads as a generator write. That window is reliably reachable: the
-    pre-push ``build-all-check`` job shares a ``parallel: true`` lefthook
-    group with a multi-minute ``python-tests`` job that byte-compiles under
-    ``.claude/lib/`` throughout (issue #3773).
+    and reads as a generator write. That window is reachable: any Python
+    process that imports ``.claude/lib/`` during the walk byte-compiles there.
+    A pytest run beside ``build_all.py --check`` did so when pre-push ran
+    both in one parallel group (issue #3773).
     """
     current = _snapshot_owned_prefixes(
         repo_root,

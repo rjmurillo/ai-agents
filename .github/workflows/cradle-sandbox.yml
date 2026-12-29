@@ -20,14 +20,18 @@ on:
       - conftest.py
       - pyproject.toml
       - scripts/cradle/**
+      - scripts/eval/_billing_matrix.py
+      - scripts/eval/_claude_gateway.py
       - scripts/eval/_cli_child_env.py
+      - scripts/eval/_cli_credentials.py
       - scripts/eval/_cli_transport.py
       - scripts/eval/_durable_process.py
-      - scripts/eval/_claude_gateway.py
-      - scripts/eval/_cli_credentials.py
-      - scripts/eval/_eval_errors.py
       - scripts/eval/_durable_review.py
+      - scripts/eval/_eval_api_adapter_constants.py
+      - scripts/eval/_eval_common.py
+      - scripts/eval/_eval_errors.py
       - scripts/eval/actionability_io.py
+      - scripts/eval/eval_transport/**
       - scripts/maintenance/**
       - scripts/oneshot_cases/**
       - scripts/testing/packed_refs.py
@@ -57,14 +61,18 @@ on:
       - conftest.py
       - pyproject.toml
       - scripts/cradle/**
+      - scripts/eval/_billing_matrix.py
+      - scripts/eval/_claude_gateway.py
       - scripts/eval/_cli_child_env.py
+      - scripts/eval/_cli_credentials.py
       - scripts/eval/_cli_transport.py
       - scripts/eval/_durable_process.py
-      - scripts/eval/_claude_gateway.py
-      - scripts/eval/_cli_credentials.py
-      - scripts/eval/_eval_errors.py
       - scripts/eval/_durable_review.py
+      - scripts/eval/_eval_api_adapter_constants.py
+      - scripts/eval/_eval_common.py
+      - scripts/eval/_eval_errors.py
       - scripts/eval/actionability_io.py
+      - scripts/eval/eval_transport/**
       - scripts/maintenance/**
       - scripts/oneshot_cases/**
       - scripts/testing/packed_refs.py

@@ -40,8 +40,6 @@ from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
-from _claude_gateway import redact_gateway_values
-from _eval_errors import GatewayUnusableError
 from _harness_capability import HarnessCapabilityError, load_matrix
 from _routing_claude import CLAUDE_AMBIENT_HOME
 from _routing_config import BenchmarkConfig, RoutingConfigError, load_config
@@ -61,7 +59,9 @@ from _routing_plan import Plan, PlanRow, build_plan
 from _routing_result import RunStatus, result_to_dict
 from _routing_run import run_planned
 from _routing_scenario import RoutingCorpusError, Scenario, load_corpus
-from _transport_record import transport_record
+from eval_transport.gateway_check import GatewayUnusableError
+from eval_transport.record import transport_record
+from eval_transport.redaction import redact_gateway_values
 
 EXIT_OK = 0
 EXIT_NOTHING_PLANNED = 1

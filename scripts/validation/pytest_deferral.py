@@ -1,10 +1,10 @@
-"""Collect-only stand-in for a pre-push pytest run that cannot finish in its budget.
+"""Collect-only stand-in for an on-demand pytest run that cannot finish in its budget.
 
-Issue #6200. Pre-push runs the tests pytest-testmon selects. With no testmon
+Issue #6200. The run executes the tests pytest-testmon selects. With no testmon
 database the selection is the whole suite: 462 s measured on a 48-thread host,
-past the 180 s budget and the 300 s pre-push target (ADR-104). Starting
-that run cannot succeed, so the hook collects the suite instead. Collection
-imports every test module, so a broken import still blocks the push, and CI
+past the 180 s budget (sized when pre-push ran pytest, ADR-104). Starting
+that run cannot succeed, so the policy collects the suite instead. Collection
+imports every test module, so a broken import still fails the run, and CI
 runs every test.
 
 This module holds the pure parts: building the collect-only command, reading

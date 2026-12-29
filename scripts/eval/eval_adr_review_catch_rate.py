@@ -35,7 +35,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,7 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _adr_catch_rate_core as core
 import _adr_catch_rate_stats as stats
 from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
-from _transport_record import reported_transport
+from eval_transport.record import reported_transport
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CORPUS = "evals/adr-review-catch-rate/corpus.json"
@@ -189,6 +189,12 @@ def rescore_rows(rows: list[dict[str, Any]], corpus: core.Corpus) -> list[dict[s
     return out
 
 
+def pending_jobs(jobs: list[Job], answered: Iterable[tuple[str, str, str, int]]) -> list[Job]:
+    """List the jobs whose key is not in `answered`."""
+    seen = set(answered)
+    return [job for job in jobs if (job.entry, job.arm, job.role, job.trial) not in seen]
+
+
 def run_jobs(
     jobs: list[Job],
     caller: Caller,
@@ -198,8 +204,7 @@ def run_jobs(
 ) -> list[dict[str, Any]]:
     """Run jobs not already in `done`; append each finished row to `checkpoint`."""
     finished = list(done or [])
-    seen = {job_key(row) for row in finished}
-    pending = [job for job in jobs if (job.entry, job.arm, job.role, job.trial) not in seen]
+    pending = pending_jobs(jobs, map(job_key, finished))
     lock = threading.Lock()
 
     def work(job: Job) -> dict[str, Any]:
@@ -370,7 +375,12 @@ def rescore(args: argparse.Namespace) -> int:
         return 2
     wanted = _split(args.entries)
     rows = [r for r in rows if not wanted or r["entry"] in wanted]
-    meta = {"model": args.model, "trials": args.trials, "entries": len(corpus.entries)}
+    meta = {
+        "model": args.model,
+        "trials": args.trials,
+        "entries": len(corpus.entries),
+        "transport": None,
+    }
     print(_write_outputs(args, rows, meta))
     return 0
 
@@ -384,8 +394,7 @@ def execute(args: argparse.Namespace, jobs: list[Job], entry_count: int) -> int:
     print(f"  running {len(jobs)} calls on {args.model}", file=sys.stderr)
     checkpoint = Path(args.checkpoint) if args.checkpoint else None
     done = load_checkpoint(checkpoint)
-    seen = {job_key(row) for row in done}
-    new_calls = sum((job.entry, job.arm, job.role, job.trial) not in seen for job in jobs)
+    new_calls = len(pending_jobs(jobs, map(job_key, done)))
     rows = run_jobs(
         jobs,
         make_caller(api_key, args.model, args.pause),
@@ -397,7 +406,7 @@ def execute(args: argparse.Namespace, jobs: list[Job], entry_count: int) -> int:
         "model": args.model,
         "trials": args.trials,
         "entries": entry_count,
-        "resumed_rows": len(jobs) - new_calls,
+        "resumed_rows": len(done),
         "transport": reported_transport(calls=new_calls),
     }
     print(_write_outputs(args, rows, meta))

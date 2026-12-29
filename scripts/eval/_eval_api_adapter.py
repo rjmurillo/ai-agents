@@ -44,11 +44,8 @@ import _anthropic_api as anthropic_api
 import _eval_api_adapter_constants as _constants
 import _eval_common
 from _anthropic_response import NON_SCOREABLE_TERMINATIONS
-from _eval_errors import (
-    GatewayUnusableError,
-    MalformedProviderMetadataError,
-    SpendCeilingReachedError,
-)
+from _eval_errors import MalformedProviderMetadataError, SpendCeilingReachedError
+from eval_transport.gateway_check import GatewayUnusableError
 
 call_api = anthropic_api.call_api
 load_api_key = anthropic_api.load_api_key
@@ -184,20 +181,6 @@ def _categorize_error(exc: Exception) -> str:
     if 400 <= code < 500:
         return ERR_CLIENT_ERROR
     return cast(str, ERR_UNKNOWN)
-
-
-def _reported_category(exc: Exception) -> str:
-    """Categorize `exc`, and print the text of a gateway error.
-
-    That text names a host and variables, never a value, and says what to fix.
-    Other exception text stays unprinted.
-
-    Returns:
-        The category that `_categorize_error` gives.
-    """
-    if isinstance(exc, GatewayUnusableError):
-        print(f"error: {exc}", file=sys.stderr)
-    return _categorize_error(exc)
 
 
 # Retried = transient. Anything else is recorded once and not retried.
@@ -577,7 +560,7 @@ class AnthropicAPIAdapter:
             except (MalformedProviderMetadataError, SpendCeilingReachedError):
                 raise
             except Exception as exc:  # broad on purpose: categorize then decide
-                category = _reported_category(exc)
+                category = _categorize_error(exc)
                 latency_ms = (self._clock() - attempt_start) * 1000.0
                 _emit_log(
                     {

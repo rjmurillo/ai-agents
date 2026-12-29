@@ -44,7 +44,6 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-import _claude_gateway as gateway
 from _durable_live import (
     CONTROLS,
     DEFAULT_MAX_TURNS,
@@ -60,11 +59,12 @@ from _durable_live import (
 from _durable_live_record import record_to_row
 from _durable_outcome import build_report, compare
 from _durable_review import REVIEWER_CONTROL_SUFFIX, ReviewerSpec, reviewer_identity
-from _eval_errors import GatewayUnusableError
 from _outcome_record import DurableOutcomeError
 from _routing_scenario import RoutingCorpusError, Scenario, load_corpus, load_extension_corpus
 from _run_changes import write_patch
-from _transport_record import reported_transport
+from eval_transport import redaction
+from eval_transport.gateway_check import GatewayUnusableError
+from eval_transport.record import reported_transport
 
 #: One JSON object of a report.
 JsonFields = dict[str, object]
@@ -224,11 +224,12 @@ def plan_report(
 
 
 def _write_json(path: Path, value: JsonFields) -> None:
-    path.write_text(json.dumps(gateway.redact_gateway_values(value), indent=2), "utf-8")
+    path.write_text(json.dumps(redaction.redact_gateway_values(value), indent=2), "utf-8")
 
 
 def _write_jsonl(path: Path, rows: Sequence[Mapping[str, object]]) -> None:
-    lines = [json.dumps(gateway.redact_gateway_values(row), sort_keys=True) + "\n" for row in rows]
+    kept = map(redaction.redact_gateway_values, rows)
+    lines = [json.dumps(row, sort_keys=True) + "\n" for row in kept]
     path.write_text("".join(lines), "utf-8")
 
 
@@ -326,7 +327,7 @@ def _run_live(
     out: Path = args.output_dir
     out.mkdir(parents=True, exist_ok=True)
     for (control, task_id, repeat), patch in result.patches.items():
-        write_patch(out, control, task_id, repeat, gateway.redact_gateway_secrets(patch))
+        write_patch(out, control, task_id, repeat, redaction.redact_gateway_secrets(patch))
     _write_jsonl(out / "invocations.jsonl", [i.summary() for i in result.invocations])
     summary, code = _analyze(result, out)
     summary.update(
@@ -350,7 +351,7 @@ def _run_live(
     if args.harness == "claude":
         summary["transport"] = reported_transport(provider="claude-cli", calls=budget.used)
     _write_json(out / "run-summary.json", summary)
-    print(json.dumps(gateway.redact_gateway_values(summary), indent=2))
+    print(json.dumps(redaction.redact_gateway_values(summary), indent=2))
     failed = bool(result.harness_failures or result.reviewer_failures)
     return EXIT_HARNESS_FAILURE if failed and code == EXIT_OK else code
 
@@ -383,7 +384,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_AUTH
     try:
         return _run_live(scenarios, texts, args)
-    except (LiveRunError, GatewayUnusableError) as exc:
+    except GatewayUnusableError:
+        # The gateway check already printed the cause.
+        return EXIT_HARNESS_FAILURE
+    except LiveRunError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_HARNESS_FAILURE
 

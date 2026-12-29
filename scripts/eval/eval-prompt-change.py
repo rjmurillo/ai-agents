@@ -86,7 +86,7 @@ from _billing_matrix import (
     provider_help_text,
 )
 from _providers import is_default_anthropic
-from _transport_record import transport_line, transport_record
+from eval_transport.record import transport_line, transport_record
 
 MalformedProviderMetadataError = _eval_common.MalformedProviderMetadataError
 RATE_LIMIT_SLEEP_SEC = 1.0

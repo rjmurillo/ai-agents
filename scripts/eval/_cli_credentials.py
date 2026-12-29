@@ -54,7 +54,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping
+    from collections.abc import Callable, Mapping
 
 __all__ = [
     "DOTENV_FILES_ENV",
@@ -71,10 +71,8 @@ __all__ = [
     "CredentialSpec",
     "ResolvedCredential",
     "parse_dotenv",
-    "recorded_settings",
     "recorded_steps",
     "remember_resolution",
-    "remember_settings",
     "reset_credential_cache",
     "resolve_cached",
     "resolve_credential",
@@ -315,26 +313,7 @@ def remember_resolution(transport: str, resolved: ResolvedCredential) -> None:
     _RESOLVED.setdefault(transport, resolved)
 
 
-#: Setting names each Claude child of this process got. Empty until one starts.
-_SETTINGS: list[frozenset[str]] = []
-
-
-def remember_settings(names: Iterable[str]) -> None:
-    """Record the behavior-changing setting names one child got, for the report."""
-    _SETTINGS.append(frozenset(names))
-
-
-def recorded_settings() -> list[str] | None:
-    """List the setting names the children of this process got. Never a value.
-
-    Returns:
-        The names, sorted, or None when no child started.
-    """
-    return sorted(frozenset().union(*_SETTINGS)) if _SETTINGS else None
-
-
 def reset_credential_cache() -> None:
-    _SETTINGS.clear()
     _RESOLVED.clear()
 
 

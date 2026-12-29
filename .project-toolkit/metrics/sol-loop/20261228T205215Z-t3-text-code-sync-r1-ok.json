@@ -1,0 +1,75 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/text-code-sync",
+  "completes": "20261228T204837Z-t3-text-code-sync-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 4,
+    "overlap": 2,
+    "raw": 4,
+    "sol_only": 2
+  },
+  "critic_sha256": "b6651ee353fd823695cd331c963c6afd486328c421ec3bde3d22d234710e83e8",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The polling recipe still reports a failed launch when the log directory disappeared after launch and the command already finished. This is the case #7713 asks the memory to distinguish",
+      "evidence": "fa9c290da: git-detached-push-dies-if-log-dir-vanishes.md now sends a missing log to the state table and the remote ref",
+      "file": ".serena/memories/git/git-detached-push-dies-if-log-dir-vanishes.md",
+      "fix": "Make the polling command and following paragraph follow the table at line 65. Report the missing log and tell the reader to check the remote ref before relaunching.",
+      "id": "S1",
+      "line": 53,
+      "outcome": "fixed",
+      "repro": "I started a detached stand-in, moved its log directory after the redirect opened, and waited. The completion marker existed, the original log path was absent, and the process had exited",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The August 19 figure of 1.89s is the sum of the skipped gates, while the paired runs differ by 5.85s",
+      "evidence": "9a1c3a9a3: devops-validation-runner-pattern.md:16 labels 1.89s as gate time and adds the 97.40s quick run",
+      "file": ".serena/memories/ci/devops-validation-runner-pattern.md",
+      "fix": "Label 1.89s as gate time or keep only the August 6 paired measurement.",
+      "id": "S2",
+      "line": 16,
+      "outcome": "fixed",
+      "repro": "Compare rows 52-54 of .project-toolkit/qa/2026-08-19-issue-5158-shift-left-doc-accuracy.md. They record 103.25s full, 97.40s quick, and 1.89s for the four skipped gates",
+      "severity": "should",
+      "sol_only": false
+    },
+    {
+      "claim": "\"No hook runs pytest\" is broader than the ADR-104 change",
+      "evidence": "454addf3b: ci-pre-push-wall-clock-is-python-tests.md names the removed python-tests job",
+      "file": ".serena/memories/ci/ci-pre-push-wall-clock-is-python-tests.md",
+      "fix": "State that pre-push no longer runs the python-tests job or sets the worker cap.",
+      "id": "S3",
+      "line": 141,
+      "outcome": "fixed",
+      "repro": "Follow lefthook.yml:680 through the Always-on Corpus Claims gate (scripts/validation/pre_pr_sequence.py:815), which invokes pytest (scripts/validation/checks_tooling.py:1071)",
+      "severity": "should",
+      "sol_only": false
+    },
+    {
+      "claim": "The fixture-sync instruction gives a source path that fails for this rule itself",
+      "evidence": "The copy path is base text at b59eab976 templates/rules/templates.md:30 and issue #7823 lists only the F2 ceiling. The PR body flags it.",
+      "file": "templates/rules/templates.md",
+      "fix": "Document both source paths and update the S2 scenario rationale.",
+      "id": "S4",
+      "line": 30,
+      "outcome": "declined",
+      "repro": "git cat-file -e HEAD:src/claude/rules/templates.md fails. The fixture matches .claude/rules/templates.md, which the gate resolves for repo-only rules",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "2f1d2243f93f4457835590c9fdab49cf2e5eb3cb",
+  "key": "t3/text-code-sync",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T20:52:15Z",
+  "verdict": "CHANGES"
+}

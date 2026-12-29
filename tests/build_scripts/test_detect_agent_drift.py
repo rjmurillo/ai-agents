@@ -493,12 +493,12 @@ def test_merge_resolver_baseline_floor_matches_checked_in_prompts(
     both directions whenever the prompts move and the floor is not re-measured.
 
     Known flake: this test reads the live checked-in prompts. It failed once
-    with DRIFT DETECTED in a full pre-push run and passed alone, in a 14172-test
+    with DRIFT DETECTED when pre-push ran pytest and passed alone, in a 14172-test
     subset, and in later full and xdist reruns. The root cause was not found.
     The measurement is deterministic (identical under 32 PYTHONHASHSEED values).
     One candidate was tested and not reproduced: ``build_all.py --check``
-    rewrites generated trees in place while the pre-push ``pre-pr-validation``
-    job runs beside ``python-tests``. Ten ``--check`` runs against a clean tree
+    rewrites generated trees in place, and ``pre-pr-validation`` ran beside
+    pytest in pre-push until ADR-104 (2026-11-26). Ten ``--check`` runs against a clean tree
     beside 1296 detector runs produced zero failures. Any failure message now
     carries the sha256 and mtime of each prompt file, so a recurrence shows
     whether the files differed from HEAD during the run.

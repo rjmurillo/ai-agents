@@ -46,7 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
 from _eval_common import MalformedProviderMetadataError
-from _transport_record import reported_transport
+from eval_transport.record import reported_transport
 
 DEFAULT_TRIALS = 5
 ALPHA = 0.05

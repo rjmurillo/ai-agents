@@ -51,20 +51,26 @@ that, a missing file produced a bare `FileNotFoundError` while a missing
 symbol produced a `RuntimeError`, so workflow logs told two different stories
 for the same class of failure.
 
-## Worker count refinement
+## Worker count refinement (history, before 2026-11-26)
+
+> The ADR-104 amendment of 2026-11-26 removed the `python-tests` job from pre-push, so no hook
+> sets a pytest worker variable now. `AI_AGENTS_PYTEST_WORKER_CAP` and
+> `AI_AGENTS_PYTEST_CPU_RESERVE` apply only to an on-demand
+> `git_hook_policy.py pytest` run. Their rows in the `ai-agents-config-catalog`
+> skill state the current contract. The rest of this section is the older record.
 
 Issue #4823 correctly uses `-n auto` for isolated CI jobs. The local pre-push
-suite is not isolated. Lefthook runs `python-tests` beside other CPU-heavy jobs
+suite was not isolated. Lefthook ran `python-tests` beside other CPU-heavy jobs
 in one parallel group.
 
 On 2026-08-12, three normal pushes on a 48-thread host produced 9, then 33
 subprocess timeout failures. The same nodes passed immediately when isolated.
-The local hook now sets `AI_AGENTS_PYTEST_WORKER_CAP=4`. The effective count is
-the smaller of that cap and the visible CPU count. CI and direct calls keep the
-`auto` default, and an explicit `AI_AGENTS_PYTEST_WORKERS` override still wins.
-`run_pytest` consumes both control variables before starting child pytest
-processes, so policy tests observe an ordinary environment.
+The hook then set `AI_AGENTS_PYTEST_WORKER_CAP=4`. The effective count was
+the smaller of that cap and the visible CPU count. CI and direct calls kept the
+`auto` default, and an explicit `AI_AGENTS_PYTEST_WORKERS` override won.
+`run_pytest` consumed both control variables before starting child pytest
+processes, so policy tests observed an ordinary environment.
 
-This is not a reduction in coverage. Every partition still runs. The cap
-reduces local scheduler contention while preserving the suite-wide timeout
+That was not a reduction in coverage. Every partition still ran. The cap
+reduced local scheduler contention while preserving the suite-wide timeout
 budget above.

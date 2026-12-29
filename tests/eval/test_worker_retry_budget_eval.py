@@ -177,6 +177,13 @@ def test_a_failed_run_is_tried_again_then_reported(
     expect_equal(result["cases"], {"sample": {"runs": 0, "overruns": 0, "right": 0, "passed": 0}})
 
 
+def test_a_dead_gateway_is_not_tried_again(harness: Callable[..., list[str]]) -> None:
+    """The gateway check failed once, so a second try can only fail again."""
+    prompts = harness(rb.gateway_check.GatewayUnusableError("no answer from hub"))
+    expect_equal(rb.run_case(CASE, "", rb.MODEL).error, "no answer from hub")
+    expect_equal(len(prompts), 1)
+
+
 def test_main_scores_and_writes_rows(
     harness: Callable[..., list[str]], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

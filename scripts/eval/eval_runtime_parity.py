@@ -56,7 +56,7 @@ from _runtime_parity import (
     verify_worktree_identity,
 )
 from _runtime_path_local_guides import COPILOT_REPO_INSTRUCTIONS_PATH
-from _transport_record import reported_transport
+from eval_transport.record import reported_transport
 
 EXIT_OK = 0
 EXIT_LOGIC = 1

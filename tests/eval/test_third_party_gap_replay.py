@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from tests.eval._third_party_gap_test_support import eval_path, load_script
+from tests.lib.expectations import expect_equal
 
 
 def _load() -> Any:
@@ -208,9 +209,11 @@ class TestMain:
             git,
         )
 
-        result = json.loads(capsys.readouterr().out)["result"]
+        printed = json.loads(capsys.readouterr().out)
+        result = printed["result"]
         assert code == 0
         assert result["all"]["all"]["caught"]["n"] == 1
+        expect_equal(printed["meta"].get("transport", "missing"), None)
 
     def test_rescore_without_checkpoint_exits_2(self, corpus: Path) -> None:
         assert replay.main(args(corpus, "--rescore"), caller(), git) == 2
@@ -242,6 +245,19 @@ def _reset_rate_limit_breaker() -> Iterator[None]:
     replay.RATE_LIMIT_EXHAUSTED.clear()
     yield
     replay.RATE_LIMIT_EXHAUSTED.clear()
+
+
+def test_a_dead_gateway_is_not_a_rate_limit() -> None:
+    waits: list[float] = []
+    fault = replay.GatewayUnusableError("no answer (the proxy sent HTTP 429)")
+
+    def send() -> str:
+        raise fault
+
+    with pytest.raises(replay.GatewayUnusableError):
+        replay.call_with_rate_limit_backoff(send, waits.append)
+
+    expect_equal(waits, [])
 
 
 class TestRateLimitBackoff:

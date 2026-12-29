@@ -143,7 +143,7 @@ Multi-dimensional quality validation across 6 gates: functional, non-functional,
 
 ### /review -- Review Before Merge
 
-Code review in two stages: a spec-compliance gate, then review axes picked by the change's risk from a canonical set. See [`review`](skills/review.md).
+Code review in this order: local scanner axes, a spec-compliance gate, then review axes picked by the change's risk from a canonical set. See [`review`](skills/review.md).
 
 ```text
 /review <branch-or-pr-number>
@@ -152,9 +152,10 @@ Code review in two stages: a spec-compliance gate, then review axes picked by th
 **What it does:**
 
 1. Reads the diff against the base branch
-2. Runs the Stage 1 spec-compliance gate. A `CRITICAL_FAIL` there stops the review
-3. Picks Stage 2 axes from the changed paths and diff effects. `analyst` always runs, plus a correctness pass. Ask for a deep or full review to run every canonical axis
-4. Merges every axis verdict into one final verdict, and writes a SHA-bound marker commit on a PASS, or on a WARN where every WARN was acknowledged
+2. Runs the local skill axes that the change needs, with no model call. A `FAIL` there stops the review
+3. Runs the Stage 1 spec-compliance gate. A `CRITICAL_FAIL` there stops the review
+4. Picks Stage 2 axes from the changed paths and diff effects. `analyst` always runs, plus a correctness pass. Ask for a deep or full review to run every canonical axis
+5. Merges every axis verdict into one final verdict, and writes a SHA-bound marker commit on a PASS, or on a WARN where every WARN was acknowledged
 
 **Axes:** 11 canonical axes (`analyst`, `architect`, `qa`, `security`, `devops`, `roadmap`, `reliability`, `observability`, `agent-safety`, `decision-rigor`, `code-quality`), plus 4 local skill axes (`code-qualities-assessment`, `doc-accuracy`, `golden-principles`, `taste-lints`). The [`review`](skills/review.md) page has the details.
 

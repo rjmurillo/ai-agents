@@ -45,8 +45,8 @@ if TYPE_CHECKING:
     from pathlib import Path
     from urllib.request import Request
 
-gateway = sys.modules["_claude_gateway"]
-errors = sys.modules["_eval_errors"]
+gateway = sys.modules["eval_transport.gateway_check"]
+pair = sys.modules["_claude_gateway"]
 REAL_CHECK = gateway.require_reachable_gateway
 
 _PROXY_NAMES = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY")
@@ -59,7 +59,8 @@ def hub_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     for name in _PROXY_NAMES:
         monkeypatch.delenv(name, raising=False)
         monkeypatch.delenv(name.lower(), raising=False)
-    monkeypatch.setattr(gateway, "_ANSWERED", {})
+    monkeypatch.setattr(gateway, "_FAULTS", {})
+    monkeypatch.setattr(gateway, "_PRINTED", set())
     monkeypatch.setattr(_claude_cli, "require_reachable_gateway", REAL_CHECK)
     return monkeypatch
 
@@ -147,7 +148,7 @@ def test_a_stopped_hub_fails_before_the_cli_starts(
     install_runner(hub_env, recorder)
 
     with pytest.raises(
-        errors.GatewayUnusableError, match=r"no answer from 127\.0\.0\.1"
+        gateway.GatewayUnusableError, match=r"no answer from 127\.0\.0\.1"
     ) as excinfo:
         ClaudeProvider().complete(messages=MESSAGES, model=MODEL)
 
@@ -162,7 +163,7 @@ def test_a_hung_hub_fails_within_the_check_timeout(
     limit_seconds = 5
     started = time.monotonic()
 
-    with pytest.raises(errors.GatewayUnusableError, match=r"within 0\.2s"):
+    with pytest.raises(gateway.GatewayUnusableError, match=r"within 0\.2s"):
         gateway.require_reachable_gateway(timeout=0.2)
 
     expect(time.monotonic() - started < limit_seconds, "the check outlived its timeout")
@@ -172,17 +173,17 @@ def test_a_hung_hub_costs_one_check_for_the_whole_run(hub_env: pytest.MonkeyPatc
     """Runners call from many threads. Each must fail, and one check must do."""
     checks: list[str] = []
 
-    def no_answer(address: str, _proxy: str | None, _timeout: float) -> bool:
+    def no_answer(address: str, _proxy: str | None, _timeout: float) -> str:
         checks.append(address)
         time.sleep(0.05)
-        return False
+        return "it sent no full reply"
 
     def call(_index: int) -> bool:
-        with pytest.raises(errors.GatewayUnusableError):
+        with pytest.raises(gateway.GatewayUnusableError):
             gateway.require_reachable_gateway()
         return True
 
-    hub_env.setattr(gateway, "_answers", no_answer)
+    hub_env.setattr(gateway, "_fault", no_answer)
     with ThreadPoolExecutor(8) as pool:
         expect(all(pool.map(call, range(24))), "not true: all(pool.map(call, range(24)))")
 
@@ -194,7 +195,7 @@ def test_a_hub_that_closes_without_a_reply_is_down(
 ) -> None:
     hub_env.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{replies_with(b'')}")
 
-    with pytest.raises(errors.GatewayUnusableError, match="no answer"):
+    with pytest.raises(gateway.GatewayUnusableError, match="no answer"):
         gateway.require_reachable_gateway(timeout=1)
 
 
@@ -209,7 +210,7 @@ def test_an_https_gateway_that_does_not_reply_is_down(
     ports = {"hung": silent_port, "stopped": closed_port, "closes": replies_with(b"")}
     hub_env.setenv("ANTHROPIC_BASE_URL", f"https://127.0.0.1:{ports[state]}")
 
-    with pytest.raises(errors.GatewayUnusableError, match="no answer"):
+    with pytest.raises(gateway.GatewayUnusableError, match="no answer"):
         gateway.require_reachable_gateway(timeout=0.2)
 
 
@@ -223,7 +224,7 @@ def test_a_fault_on_this_side_is_not_a_stopped_hub(
     hub_env.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{port}")
     hub_env.setenv("SSLKEYLOGFILE", str(tmp_path / "absent" / "keys.log"))
 
-    with pytest.raises(errors.GatewayUnusableError, match=r"on this machine: .*keys\.log"):
+    with pytest.raises(gateway.GatewayUnusableError, match=r"on this machine: .*keys\.log"):
         REAL_CHECK(5)
 
     # The hub is not saved as down: with the fault gone, the next check passes.
@@ -253,7 +254,7 @@ def test_a_plain_http_peer_on_an_https_url_is_down(
     port = replies_with(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")
     hub_env.setenv("ANTHROPIC_BASE_URL", f"https://127.0.0.1:{port}")
 
-    with pytest.raises(errors.GatewayUnusableError, match="no answer from"):
+    with pytest.raises(gateway.GatewayUnusableError, match="no answer from"):
         gateway.require_reachable_gateway(timeout=1)
 
 
@@ -275,7 +276,7 @@ def test_a_reply_that_trickles_in_does_not_extend_the_check(hub_env: pytest.Monk
         thread.start()
         hub_env.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{server.getsockname()[1]}")
         try:
-            with pytest.raises(errors.GatewayUnusableError, match="no answer from"):
+            with pytest.raises(gateway.GatewayUnusableError, match="no answer from"):
                 gateway.require_reachable_gateway(timeout=0.3)
         finally:
             stop.set()
@@ -318,7 +319,7 @@ def test_a_certificate_only_the_cli_trusts_is_a_reply(hub_env: pytest.MonkeyPatc
 def test_a_url_without_a_scheme_or_host_says_why(hub_env: pytest.MonkeyPatch, url: str) -> None:
     hub_env.setenv("ANTHROPIC_BASE_URL", url)
 
-    with pytest.raises(errors.GatewayUnusableError, match="must start with http://"):
+    with pytest.raises(gateway.GatewayUnusableError, match="must start with http://"):
         gateway.require_reachable_gateway()
 
 
@@ -340,7 +341,7 @@ def test_a_hub_the_proxy_cannot_reach_is_down(
     hub_env.setenv("ANTHROPIC_BASE_URL", f"{scheme}://hub.example")
     hub_env.setenv(f"{scheme.upper()}_PROXY", f"http://user:proxy-secret@127.0.0.1:{port}")
 
-    with pytest.raises(errors.GatewayUnusableError, match="through the proxy") as excinfo:
+    with pytest.raises(gateway.GatewayUnusableError, match="through the proxy") as excinfo:
         gateway.require_reachable_gateway(timeout=1)
 
     expect("NO_PROXY" in str(excinfo.value), '"NO_PROXY" is missing from str(excinfo.value)')
@@ -356,22 +357,21 @@ def test_an_unreadable_proxy_url_fails_without_its_password(
     hub_env.setenv("ANTHROPIC_BASE_URL", "http://hub.example")
     hub_env.setenv("HTTP_PROXY", proxy)
 
-    with pytest.raises(errors.GatewayUnusableError, match="HTTP_PROXY is not") as excinfo:
+    with pytest.raises(gateway.GatewayUnusableError, match="HTTP_PROXY is not") as excinfo:
         gateway.require_reachable_gateway(timeout=1)
 
     expect("proxy-secret" not in str(excinfo.value), '"proxy-secret" is in str(excinfo.value)')
-    expect(excinfo.value.__suppress_context__, "not true: excinfo.value.__suppress_context__")
+    expect(excinfo.value.__context__ is None, "the error keeps the text that quotes the URL")
 
 
 @pytest.mark.parametrize("host", ["xn--fa-hia.example", "h" * 63, "[::1]"])
 def test_the_check_asks_the_host_the_cli_calls(hub_env: pytest.MonkeyPatch, host: str) -> None:
     checks: list[str] = []
 
-    def answer(address: str, _proxy: str | None, _timeout: float) -> bool:
+    def answer(address: str, _proxy: str | None, _timeout: float) -> None:
         checks.append(address)
-        return True
 
-    hub_env.setattr(gateway, "_answers", answer)
+    hub_env.setattr(gateway, "_fault", answer)
     hub_env.setenv("ANTHROPIC_BASE_URL", f"https://{host}:8443")
 
     gateway.require_reachable_gateway()
@@ -451,10 +451,10 @@ def test_a_child_without_the_proxy_gets_a_direct_check(
     hub_env.setenv("HTTP_PROXY", f"http://127.0.0.1:{replies_with(_UNAUTHORIZED)}")
     install_runner(hub_env, Recorder(stdout=claude_payload(model=MODEL)))
     provider = ClaudeProvider()
-    step = gateway.gateway_preempt(os.environ)
+    step = pair.gateway_preempt(os.environ)
 
     provider.complete(messages=MESSAGES, model=MODEL)
-    with pytest.raises(errors.GatewayUnusableError, match="no answer"):
+    with pytest.raises(gateway.GatewayUnusableError, match="no answer"):
         provider._build_env(tmp_path, step, inherit=False)
 
 
