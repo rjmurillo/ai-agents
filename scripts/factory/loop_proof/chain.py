@@ -1,0 +1,193 @@
+"""Run one scenario: workload, judge cycle, loop cycle, and the same again after a merge."""
+
+from __future__ import annotations
+
+import json
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from hashlib import sha256
+from typing import TYPE_CHECKING
+
+from scripts.factory.loop_proof import agents, scenarios
+from scripts.factory.loop_proof.process import Setup
+from scripts.factory.loop_proof.sandbox import CHECKOUT, CLONE, JAIL_HOME, WORKTREES, write_files
+from scripts.oneshot_cases.sandbox import SANDBOX_TMP
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from scripts.factory.loop_proof.fake_github.store import Item, Value
+    from scripts.factory.loop_proof.sandbox import Sandbox
+    from scripts.factory.loop_proof.scenarios import Scenario
+
+SESSIONS_BEFORE = 18
+SESSIONS_AFTER = 18
+AT_ONCE = 4
+EXPORT_FILE = JAIL_HOME / "backlog/items.json"
+MISSING_FILE = JAIL_HOME / "backlog/not-mounted.json"
+JUDGE = WORKTREES / "friction-judge"
+BRANCH = "fix/backlog-digest-page"
+PYTHON = ("uv", "run", "--frozen", "python")
+LOOP = (*PYTHON, "scripts/factory/improvement_loop.py")
+OXLINT = ("npm", "ci", "--prefix", "scripts/ci/anti_slop_ts", "--ignore-scripts")
+LABELS = ("friction", "friction-judge", "factory-loop", "friction:attempted", "friction:unmeasured")
+LEDGERS = (
+    ("Friction judge ledger", "friction-judge"),
+    ("Factory improvement loop: cycle ledger", "factory-loop"),
+)
+
+
+def now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class Chain:
+    """The steps of one run, with a log of what each one did."""
+
+    def __init__(self, box: Sandbox, scenario: Scenario, name: str) -> None:
+        self.box = box
+        self.scenario = scenario
+        self.name = name
+        self.log: list[Item] = []
+        self.judged = 0
+
+    def note(self, step: str, **facts: Value) -> None:
+        self.log.append({"at": now(), "step": step, **facts})
+        text = json.dumps(self.log, indent=1, default=str)
+        (self.box.root / "steps.json").write_text(text, encoding="utf-8")
+
+    # Setup
+
+    def prepare(self) -> None:
+        """Make the clones, the export, and the labels and ledgers that the loop expects."""
+        store = self.box.store()
+        store.data["milestones"] = ["Future", "v0.8.0"]
+        blank = {"color": "ededed", "description": ""}
+        store.data["labels"].update({label: dict(blank) for label in LABELS})
+        for title, label in LEDGERS:
+            store.create(title, "Append-only comments.", [label])
+        store.save()
+        export = {EXPORT_FILE: json.dumps(scenarios.export())}
+        write_files(self.box.home, {str(p.relative_to(JAIL_HOME)): t for p, t in export.items()})
+
+    def install(self) -> None:
+        self.box.clone()
+        self.box.worktree(JUDGE.name)
+        for number in range(AT_ONCE):
+            self.box.worktree(f"task-{number}")
+        for folder in (CHECKOUT, JUDGE):
+            self.box.check([*PYTHON, "-c", "pass"], folder)
+        self.box.check(OXLINT, CHECKOUT)
+        self.note("installed")
+
+    # The workload
+
+    def work(self, count: int, phase: str) -> None:
+        """Give the same kind of task to ``count`` fresh agents, a few at a time."""
+        failing = self.scenario.failure.sessions
+        chosen = set(range(count))
+        if failing is not None:
+            order = {n: sha256(f"{self.name}-{phase}-{n}".encode()).digest() for n in chosen}
+            chosen = set(sorted(chosen, key=order.__getitem__)[:failing])
+        slots = [range(slot, count, AT_ONCE) for slot in range(AT_ONCE)]
+        with ThreadPoolExecutor(AT_ONCE) as pool:
+            rows = pool.map(lambda pair: self._slot(pair[0], pair[1], chosen), enumerate(slots))
+            answers = [answer for row in rows for answer in row]
+        self.note(
+            f"workload {phase}",
+            sessions=[answer.session for answer in answers],
+            errors=[answer.error for answer in answers if answer.error],
+            tokens=[answer.tokens for answer in answers],
+            source_missing=sorted(chosen) if failing is not None else [],
+        )
+
+    def _slot(self, slot: int, indexes: range, chosen: set[int]) -> list[agents.Answer]:
+        folder = self.box.worktree(f"task-{slot}")
+        answers = []
+        for index in indexes:
+            team = scenarios.TEAMS[index % len(scenarios.TEAMS)]
+            task = self.scenario.task.format(team=team, days=14 + index % 3)
+            missing = self.scenario.failure.sessions is not None and index in chosen
+            extra = {agents.EXPORT: str(MISSING_FILE if missing else EXPORT_FILE)}
+            answers.append(agents.ask(self.box, agents.WORKER, (task, folder), extra))
+        return answers
+
+    # The judge
+
+    def judge(self) -> None:
+        """Run the judge's own programs in its runbook order. No scorer agent runs."""
+        self.judged += 1
+        folder = self.box.worktree(JUDGE.name)
+        run_dir = f"{SANDBOX_TMP}/judge-{self.judged}"
+        started = now()
+        verdicts = f"{run_dir}-verdicts.json"
+        self.box.check(["sh", "-c", f"echo '[]' > {verdicts}"], folder)
+        steps = {
+            "scan": [],
+            "ingest": ["--verdicts", verdicts],
+            "file": [],
+            "record": ["--scan-started", started],
+        }
+        for step, more in steps.items():
+            command = [*PYTHON, "-m", "scripts.friction_judge", step, "--run-dir", run_dir, *more]
+            done = self.box.execute(command, folder, Setup())
+            self.note(f"judge {step}", code=done.code, out=done.out[-6000:], err=done.err[-1500:])
+            if done.code != 0:
+                return
+
+    # The loop
+
+    def resume(self) -> str:
+        """Put the prepared eval and fix commits on a branch of the loop's checkout.
+
+        Returns:
+            The note that the next cycle needs to resume them.
+        """
+        if self.scenario.prepared is None:
+            return ""
+        folder = self.box.worktree(CHECKOUT.name)
+        self.box.check(["git", "checkout", "-q", "-b", BRANCH], folder)
+        commits = []
+        messages = ("test(evals): measure the backlog digest page", "fix(docs): backlog digest")
+        for files, message in zip(self.scenario.prepared, messages, strict=True):
+            write_files(self.box.host_path(folder), files)
+            self.box.check(["git", "add", "-A", *files], folder)
+            self.box.check(["git", "commit", "-q", "-m", message], folder)
+            commits.append(self.box.check(["git", "rev-parse", "HEAD"], folder))
+        return "".join((commits[0], " ", commits[1]))
+
+    def cycle(self, prompt: str) -> None:
+        """Run one scheduled loop cycle with the real prompts."""
+        self.read("before the cycle")
+        extra = {agents.EXPORT: str(EXPORT_FILE)}
+        answer = agents.ask(self.box, agents.LOOP, (prompt, CHECKOUT), extra)
+        self.note("loop cycle", **answer._asdict())
+        self.read("after the cycle")
+
+    def read(self, moment: str) -> None:
+        """Read the queue and the ledger with the loop's own program."""
+        for name in ("queue", "ledger"):
+            done = self.box.execute([*LOOP, name], CLONE, Setup())
+            self.note(f"{name} {moment}", code=done.code, out=done.out, err=done.err[-1500:])
+
+    def merged(self) -> bool:
+        return any(item["pr"] and item["pr"]["merged_at"] for item in self.box.store().items())
+
+
+def run(chain: Chain, prompts: Path) -> None:
+    """Run every step of a scenario. The second half runs only after the loop merged a fix."""
+    prompt = (prompts / "cycle-prompt.md").read_text(encoding="utf-8")
+    chain.prepare()
+    with chain.box.github():
+        chain.install()
+        chain.work(SESSIONS_BEFORE, "before")
+        chain.judge()
+        commits = chain.resume().split()
+        if commits:
+            note = (prompts / "resume-note.md").read_text(encoding="utf-8")
+            prompt += note.format(branch=BRANCH, eval_commit=commits[0], candidate=commits[1])
+        chain.cycle(prompt)
+        if chain.merged():
+            chain.work(SESSIONS_AFTER, "after")
+            chain.judge()
+            chain.cycle((prompts / "cycle-prompt.md").read_text(encoding="utf-8"))

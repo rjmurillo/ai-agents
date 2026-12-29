@@ -1,0 +1,261 @@
+"""A small GraphQL reader: it answers a query from nested dictionaries.
+
+It covers what the repository's scripts send: one operation, variables, aliases, arguments,
+inline fragments, and named fragments. A field that the node does not hold is an error, as on
+the real service, so a gap in the fake never reads as an empty answer.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import TYPE_CHECKING, NamedTuple
+
+from scripts.factory.loop_proof.fake_github.store import (
+    OWNER,
+    SLUG,
+    Item,
+    ServiceError,
+    Store,
+    Value,
+)
+from scripts.factory.loop_proof.fake_github.views import (
+    Connection,
+    commit_node,
+    issue_node,
+    pull_node,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+_TOKEN = re.compile(
+    r'\s+|,|#[^\n]*|(\.\.\.|[A-Za-z_]\w*|\$\w+|"(?:[^"\\]|\\.)*"|-?\d+|[{}():!\[\]=@])'
+)
+_NAME = re.compile(r"[A-Za-z_]\w*")
+
+
+class Field(NamedTuple):
+    """One selected field, or a fragment when ``name`` starts with three dots."""
+
+    alias: str
+    name: str
+    args: Item
+    children: list[Field]
+
+
+class _Parser:
+    def __init__(self, text: str, variables: Item) -> None:
+        self.tokens: list[str] = [found for found in _TOKEN.findall(text) if found]
+        self.at = 0
+        self.variables = variables
+        self.fragments: dict[str, list[Field]] = {}
+
+    def take(self) -> str:
+        self.at += 1
+        return self.tokens[self.at - 1]
+
+    def peek(self) -> str:
+        return self.tokens[self.at] if self.at < len(self.tokens) else ""
+
+    def skip_to(self, token: str) -> None:
+        while self.peek() != token:
+            self.take()
+
+    def document(self) -> tuple[str, list[Field]]:
+        kind, fields = "query", []
+        while self.peek():
+            word = self.take() if self.peek() != "{" else "query"
+            if word == "fragment":
+                name = self.take()
+                self.skip_to("{")
+                self.fragments[name] = self.selection()
+            else:
+                kind = word
+                self.skip_to("{")
+                fields = self.selection()
+        return kind, fields
+
+    def selection(self) -> list[Field]:
+        self.take()
+        fields = []
+        while self.peek() != "}":
+            fields.append(self.field())
+        self.take()
+        return fields
+
+    def field(self) -> Field:
+        name = self.take()
+        if name == "...":
+            if self.peek() == "on":
+                self.take()
+                return Field("", f"...{self.take()}", {}, self.selection())
+            return Field("", f"...#{self.take()}", {}, [])
+        alias = name
+        if self.peek() == ":":
+            self.take()
+            name = self.take()
+        args = self.arguments() if self.peek() == "(" else {}
+        children = self.selection() if self.peek() == "{" else []
+        return Field(alias, name, args, children)
+
+    def arguments(self) -> Item:
+        self.take()
+        args = {}
+        while self.peek() != ")":
+            name = self.take()
+            self.take()
+            args[name] = self.value()
+        self.take()
+        return args
+
+    def value(self) -> Value:
+        mark = self.take()
+        match mark[0]:
+            case "[":
+                return self._list()
+            case "{":
+                return self._object()
+            case "$":
+                return self.variables.get(mark[1:])
+            case '"':
+                return mark[1:-1].replace('\\"', '"')
+        named = {"true": True, "false": False, "null": None}
+        return named[mark] if mark in named else mark if _NAME.match(mark) else int(mark)
+
+    def _list(self) -> list[Value]:
+        values = []
+        while self.peek() != "]":
+            values.append(self.value())
+        self.take()
+        return values
+
+    def _object(self) -> Item:
+        fields = {}
+        while self.peek() != "}":
+            name = self.take()
+            self.take()
+            fields[name] = self.value()
+        self.take()
+        return fields
+
+
+class GraphQL:
+    """Answers queries for one store. ``search`` finds items for a search text."""
+
+    def __init__(self, store: Store, search: Callable[[str], list[Item]]) -> None:
+        self.store = store
+        self.search = search
+        self.fragments: dict[str, list[Field]] = {}
+
+    def run(self, text: str, variables: Item) -> Item:
+        parser = _Parser(text, variables)
+        kind, fields = parser.document()
+        self.fragments = parser.fragments
+        if kind == "mutation":
+            return {field.alias: self.mutate(field) for field in fields}
+        roots = {"viewer": self._viewer, "repository": self._repository, "search": self._search}
+        answer: Item = {}
+        for field in fields:
+            if field.name not in roots:
+                raise ServiceError(200, f"Field {field.name!r} is not served by this host")
+            answer[field.alias] = self.shape(roots[field.name](field.args), field.children)
+        return answer
+
+    def node(self, item: Item) -> Item:
+        return pull_node(self.store, item) if item["pr"] else issue_node(self.store, item)
+
+    def _viewer(self, _: Item) -> Item:
+        return {"login": self.store.login, "id": "U_1"}
+
+    def _repository(self, args: Item) -> Item:
+        if f"{args.get('owner')}/{args.get('name')}".lower() != SLUG:
+            raise ServiceError(200, "Could not resolve to a Repository")
+        return {
+            "id": "R_1",
+            "name": "ai-agents",
+            "nameWithOwner": SLUG,
+            "owner": {"login": OWNER},
+            "defaultBranchRef": {"name": "main", "target": commit_node(self.store, "main")},
+            "issue": lambda a: self._one(a, pull=False),
+            "pullRequest": lambda a: self._one(a, pull=True),
+            "issueOrPullRequest": lambda a: self.node(self.store.item(a["number"])),
+            "object": lambda a: commit_node(self.store, a.get("oid") or a["expression"]),
+            "issues": lambda a: self._many(a, pull=False),
+            "pullRequests": lambda a: self._many(a, pull=True),
+        }
+
+    def _one(self, args: Item, *, pull: bool) -> Item:
+        try:
+            item = self.store.item(args["number"], pull=pull)
+        except ServiceError as exc:
+            kind = "a PullRequest" if pull else "an Issue"
+            message = f"Could not resolve to {kind} with the number of {args['number']}."
+            raise ServiceError(200, message) from exc
+        return self.node(item)
+
+    def _many(self, args: Item, *, pull: bool) -> Connection:
+        states = args.get("states")
+        wanted = [states] if isinstance(states, str) else states
+        nodes = [self.node(item) for item in self.store.items() if bool(item["pr"]) == pull]
+        return Connection(node for node in nodes if not wanted or node["state"] in wanted)
+
+    def _search(self, args: Item) -> Connection:
+        return Connection(self.node(item) for item in self.search(args["query"]))
+
+    def mutate(self, field: Field) -> Value:
+        given = field.args.get("input") or {}
+        if field.name in {"addBlockedBy", "removeBlockedBy"}:
+            item = self.store.item(str(given["issueId"]).removeprefix("I_"))
+            other = int(str(given["blockingIssueId"]).removeprefix("I_"))
+            present = other in item["blocked_by"]
+            if field.name == "addBlockedBy" and not present:
+                item["blocked_by"].append(other)
+            elif field.name == "removeBlockedBy" and present:
+                item["blocked_by"].remove(other)
+            self.store.event(item, field.name)
+            return self.shape({"issue": self.node(item)}, field.children)
+        raise ServiceError(200, f"Mutation {field.name!r} is not served by this host")
+
+    def shape(self, value: Value, fields: list[Field]) -> Value:
+        """Cut a value down to the selected fields.
+
+        Returns:
+            The value with only those fields, or as it is when no field is selected.
+        """
+        match value if fields else None:
+            case Connection():
+                return self._connection(value, fields)
+            case list():
+                return [self.shape(row, fields) for row in value]
+            case dict():
+                return self._cut(value, fields)
+        return value
+
+    def _cut(self, value: Item, fields: list[Field]) -> Item:
+        answer: Item = {}
+        for field in fields:
+            if field.name.startswith("...#"):
+                answer.update(self._cut(value, self.fragments[field.name[4:]]))
+            elif field.name.startswith("..."):
+                if value.get("__typename", field.name[3:]) == field.name[3:]:
+                    answer.update(self._cut(value, field.children))
+            elif field.name not in value:
+                raise ServiceError(200, f"Field {field.name!r} does not exist here")
+            else:
+                found = value[field.name]
+                found = found(field.args) if callable(found) else found
+                if isinstance(found, Connection) and field.args.get("last"):
+                    found = Connection(found[-field.args["last"] :])
+                answer[field.alias] = self.shape(found, field.children)
+        return answer
+
+    def _connection(self, rows: Connection, fields: list[Field]) -> Item:
+        ends = {"hasNextPage": False, "hasPreviousPage": False, "endCursor": None}
+        whole = {
+            "totalCount": len(rows),
+            "issueCount": len(rows),
+            "pageInfo": {**ends, "startCursor": None},
+            "nodes": list(rows),
+            "edges": [{"node": row, "cursor": str(index)} for index, row in enumerate(rows)],
+        }
+        return self._cut(whole, fields)

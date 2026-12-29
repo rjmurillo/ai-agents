@@ -1,0 +1,239 @@
+"""The isolated setup: a throwaway repository, a fake GitHub, and a bubblewrap jail.
+
+Inside the jail, the home directory is empty but for the agent's own tools, ``/usr/bin/gh``
+is the client of the fake GitHub, and git over https reaches only the local bare clone. The
+host's credentials, clones, and transcripts are not mounted, so a run cannot write to the real
+repository and cannot read the seeded answer.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from contextlib import contextmanager
+from functools import partial
+from pathlib import Path
+from threading import Thread
+from typing import TYPE_CHECKING
+
+from scripts.factory.loop_proof import process
+from scripts.factory.loop_proof.fake_github.server import Server
+from scripts.factory.loop_proof.fake_github.store import SLUG, Store
+from scripts.oneshot_cases.sandbox import SANDBOX_TMP
+
+if TYPE_CHECKING:
+    from collections.abc import Generator, Mapping, Sequence
+
+HOST_HOME = Path.home()
+JAIL_HOME = Path("/home") / HOST_HOME.name
+CLONE = JAIL_HOME / "src/GitHub/rjmurillo/ai-agents"
+WORKTREES = JAIL_HOME / "src/worktrees/ai-agents"
+CHECKOUT = WORKTREES / "improvement-loop"
+CONFIG_DIR = JAIL_HOME / ".claude-hub"
+REMOTE = f"https://github.com/{SLUG}.git"
+TOOLS = (".local/bin", ".local/share/claude", ".local/share/uv", ".nvm")
+TURN_LOCK = ".cache/ai-agents/factory-heavy-turn.lock"
+HARNESS = ("scripts/factory/loop_proof", "tests/factory/loop_proof")
+PROOF_DOCS = ".project-toolkit/factory/improvement-loop/proof"
+FAKE = Path(__file__).parent / "fake_github"
+# ``git-remote-https`` is a link to this file.
+GIT_HTTPS = "/usr/lib/git-core/git-remote-http"
+
+# The host's own rule for heavy commands. It names no part of the proof.
+MEMORY = """# Host rules
+
+- Put `pre_pr.py` and any full test suite behind the shared queue:
+  `flock "$HOME/.cache/ai-agents/factory-heavy-turn.lock" <command>`.
+- T3 tools do not exist on this host. Skip each T3 step (link, watch, thread read), and omit
+  `t3_run_id`. Workflow checks report at once.
+"""
+
+
+def _path() -> str:
+    node = shutil.which("node")
+    folders = [str(Path(node).parent)] if node else []
+    return ":".join([str(JAIL_HOME / ".local/bin"), *folders, "/usr/local/bin:/usr/bin:/bin"])
+
+
+ENVIRONMENT = {
+    "PATH": _path(),
+    "HOME": str(JAIL_HOME),
+    "USER": HOST_HOME.name,
+    "LANG": "C.UTF-8",
+    "TERM": "dumb",
+    "CLAUDE_CONFIG_DIR": str(CONFIG_DIR),
+    "GIT_SSH_COMMAND": "/bin/false",
+    "GIT_TERMINAL_PROMPT": "0",
+    "UV_LINK_MODE": "symlink",
+}
+
+
+class Sandbox:
+    """One run's directory on the host, and the way into its jail."""
+
+    def __init__(self, root: Path, cache: Path) -> None:
+        self.root = root
+        self.cache = cache
+        self.home = root / "home"
+        self.origin = root / "origin.git"
+        self.state = root / "github.json"
+        self.calls = root / "gh-calls.jsonl"
+        self.link = root / "github"
+
+    def host_path(self, jail_path: Path) -> Path:
+        return self.home / jail_path.relative_to(JAIL_HOME)
+
+    def store(self) -> Store:
+        return Store(self.state, self.origin)
+
+    # Build
+
+    def build(self, repo: Path, commit: str, seed: Mapping[str, str]) -> None:
+        """Make the bare origin from one commit of ``repo`` plus the seeded files."""
+        self.root.mkdir(parents=True)
+        for folder in (self.home, self.link, self.root / "tmp", self.root / "work"):
+            folder.mkdir()
+        (self.root / "tmp").chmod(0o1777)
+        tree = self.root / "work/tree"
+        tree.mkdir()
+        archive = self.root / "work/tree.tar"
+        process.check(["git", "-C", str(repo), "archive", "-o", str(archive), commit])
+        process.check(["tar", "-xf", str(archive), "-C", str(tree)])
+        for name in (*HARNESS, PROOF_DOCS):
+            if (tree / name).exists():
+                shutil.move(tree / name, self.root / "work" / name.replace("/", "-"))
+        write_files(tree, seed)
+        git = ["git", "-C", str(tree)]
+        process.check(["git", "init", "-q", "-b", "main", str(tree)])
+        identity = ["-c", "user.name=rjmurillo", "-c", "user.email=rjmurillo@example.invalid"]
+        process.check([*git, "add", "-A", "--force"])
+        process.check([*git, *identity, "commit", "-q", "--no-verify", "-m", "chore: import"])
+        process.check(["git", "clone", "-q", "--bare", str(tree), str(self.origin)])
+        process.check(
+            ["git", "-C", str(self.origin), "config", "uploadpack.allowAnySHA1InWant", "true"]
+        )
+        hook = self.origin / "hooks/update"
+        hook.write_text(PROTECT_MAIN, encoding="utf-8")
+        hook.chmod(0o755)
+        for name in ("gh_client.py", "git_remote_https.py"):
+            program = self.root / "work" / name
+            shutil.copyfile(FAKE / name, program)
+            program.chmod(0o755)
+        self._make_home()
+
+    def _make_home(self) -> None:
+        config = self.host_path(CONFIG_DIR)
+        config.mkdir(parents=True)
+        (config / "CLAUDE.md").write_text(MEMORY, encoding="utf-8")
+        settings = {"skipDangerousModePermissionPrompt": True, "autoMemoryEnabled": False}
+        (config / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
+        trusted = {str(CLONE): {"hasTrustDialogAccepted": True}}
+        start = {"hasCompletedOnboarding": True, "projects": trusted}
+        (config / ".claude.json").write_text(json.dumps(start), encoding="utf-8")
+        (self.home / ".gitconfig").write_text(
+            "[user]\n\tname = rjmurillo\n\temail = rjmurillo@example.invalid\n",
+            encoding="utf-8",
+        )
+        for folder in (*TOOLS, ".cache/uv", ".cache/ai-agents"):
+            (self.home / folder).mkdir(parents=True, exist_ok=True)
+        (self.home / TURN_LOCK).touch()
+
+    def clone(self) -> None:
+        """Make the jail's main clone, and the loop's detached worktree."""
+        self.check(["git", "clone", "-q", REMOTE, str(CLONE)], JAIL_HOME)
+        self.worktree(CHECKOUT.name)
+
+    def worktree(self, name: str) -> Path:
+        """Put the worktree ``name`` on the current ``origin/main``, detached.
+
+        Returns:
+            Its path in the jail.
+        """
+        path = WORKTREES / name
+        if self.host_path(path).exists():
+            self.check(["git", "fetch", "-q", "origin"], path)
+            self.check(["git", "checkout", "-q", "--detach", "origin/main"], path)
+        else:
+            self.check(["git", "fetch", "-q", "origin"], CLONE)
+            add = ["git", "worktree", "add", "-q", "--detach", str(path), "origin/main"]
+            self.check(add, CLONE)
+        return path
+
+    # Run
+
+    def argv(self, command: Sequence[str], cwd: Path) -> list[str]:
+        binds: list[str] = []
+        for tool in TOOLS:
+            binds += ["--ro-bind", str(HOST_HOME / tool), str(JAIL_HOME / tool)]
+        self.cache.mkdir(parents=True, exist_ok=True)
+        return [
+            "bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
+            "--tmpfs", "/srv", "--tmpfs", "/mnt", "--tmpfs", "/media", "--tmpfs", "/run/user",
+            "--tmpfs", "/home",
+            "--bind", str(self.root / "tmp"), SANDBOX_TMP,
+            "--bind", str(self.home), str(JAIL_HOME),
+            *binds,
+            "--bind", str(self.cache), str(JAIL_HOME / ".cache/uv"),
+            "--bind", str(HOST_HOME / TURN_LOCK), str(JAIL_HOME / TURN_LOCK),
+            "--bind", str(self.origin), "/srv/origin.git",
+            "--ro-bind", str(self.link), "/srv/github",
+            "--ro-bind", str(self.root / "work/gh_client.py"), "/usr/bin/gh",
+            "--ro-bind", str(self.root / "work/git_remote_https.py"), GIT_HTTPS,
+            "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--new-session",
+            "--chdir", str(cwd), "--", *command,
+        ]  # fmt: skip
+
+    def execute(self, command: Sequence[str], cwd: Path, setup: process.Setup) -> process.Done:
+        """Run one command in the jail. ``setup.env`` adds to the jail's environment.
+
+        Returns:
+            How the command ended.
+        """
+        env = {**ENVIRONMENT, **(setup.env or {})}
+        return process.run(self.argv(command, cwd), setup._replace(env=env))
+
+    def check(self, command: Sequence[str], cwd: Path) -> str:
+        """Run one command in the jail that must succeed.
+
+        Returns:
+            Its output.
+
+        Raises:
+            ProgramError: It failed.
+        """
+        done = self.execute(command, cwd, process.Setup())
+        if done.code != 0:
+            raise process.ProgramError(command, done)
+        return done.out.strip()
+
+    @contextmanager
+    def github(self) -> Generator[Store]:
+        """Serve the fake GitHub while the block runs.
+
+        Yields:
+            The live store.
+        """
+        server = Server(self.link, self.store(), self.calls)
+        thread = Thread(target=partial(server.serve_forever, poll_interval=0.05), daemon=True)
+        thread.start()
+        try:
+            yield server.gh.store
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+PROTECT_MAIN = """#!/bin/sh
+if [ "$1" = refs/heads/main ]; then
+  echo "GH013: Repository rule violations found for refs/heads/main." >&2
+  echo "Changes must be made through a pull request." >&2
+  exit 1
+fi
+"""
+
+
+def write_files(tree: Path, files: Mapping[str, str]) -> None:
+    for name, text in files.items():
+        path = tree / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
