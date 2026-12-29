@@ -369,10 +369,10 @@ git show "<commit from the output>:.project-toolkit/factory/dispatcher/dispatche
   active worker or a pending launch. It keeps the 20 newest rows.
 - An observe-only run writes no ledger. Add `--dry-run`, and put the commit and
   the version in the task receipt.
-- If the command fails, record the failure and continue. A cycle whose ID is
-  the saved `config.cycle` keeps the saved `config.commit` when that is a full
-  40-character SHA. Any other cycle keeps to one fetched commit, and leaves
-  `config_version` out of its new reservations.
+- If the command fails, do not launch, steer or merge anything. Without a saved
+  pin, a cycle that resumes can change version. Correct the record as the
+  message says, and pin again. If it still fails, record the failure and end
+  the cycle.
 
 Copy `config.version` to `config_version` in each new `pending_launch`, then to
 the worker entry, then to the finished entry. The finished entry also keeps the

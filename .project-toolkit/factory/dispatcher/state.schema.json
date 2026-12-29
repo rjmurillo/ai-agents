@@ -99,11 +99,13 @@
         },
         "commit": {
           "type": "string",
-          "pattern": "^[0-9a-f]{40}$"
+          "pattern": "^[0-9a-f]{40}$",
+          "maxLength": 40
         },
         "version": {
           "type": "string",
-          "pattern": "^[0-9a-f]{40}$"
+          "pattern": "^[0-9a-f]{40}$",
+          "maxLength": 40
         },
         "pinned_at": {
           "type": "string"
@@ -133,11 +135,13 @@
           },
           "from": {
             "type": "string",
-            "pattern": "^[0-9a-f]{40}$"
+            "pattern": "^[0-9a-f]{40}$",
+            "maxLength": 40
           },
           "to": {
             "type": "string",
-            "pattern": "^[0-9a-f]{40}$"
+            "pattern": "^[0-9a-f]{40}$",
+            "maxLength": 40
           },
           "issues": {
             "type": "array",
@@ -168,7 +172,8 @@
             "string",
             "null"
           ],
-          "pattern": "^[0-9a-f]{40}$"
+          "pattern": "^[0-9a-f]{40}$",
+          "maxLength": 40
         }
       },
       "default": null
@@ -260,14 +265,16 @@
               "string",
               "null"
             ],
-            "pattern": "^[0-9a-f]{40}$"
+            "pattern": "^[0-9a-f]{40}$",
+            "maxLength": 40
           },
           "launch_base_sha": {
             "type": [
               "string",
               "null"
             ],
-            "pattern": "^[0-9a-f]{40}$"
+            "pattern": "^[0-9a-f]{40}$",
+            "maxLength": 40
           },
           "attempts": {
             "type": "array",
@@ -348,21 +355,24 @@
               "string",
               "null"
             ],
-            "pattern": "^[0-9a-f]{40}$"
+            "pattern": "^[0-9a-f]{40}$",
+            "maxLength": 40
           },
           "launch_base_sha": {
             "type": [
               "string",
               "null"
             ],
-            "pattern": "^[0-9a-f]{40}$"
+            "pattern": "^[0-9a-f]{40}$",
+            "maxLength": 40
           },
           "head": {
             "type": [
               "string",
               "null"
             ],
-            "pattern": "^[0-9a-f]{40}$"
+            "pattern": "^[0-9a-f]{40}$",
+            "maxLength": 40
           },
           "attempts": {
             "type": [

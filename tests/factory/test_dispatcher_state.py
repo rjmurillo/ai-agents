@@ -221,7 +221,14 @@ def test_a_blank_cycle_is_refused(
 
 
 @pytest.mark.parametrize(
-    "bad", [{"config": "x"}, {"config": {**pinned(A), "commit": "main"}}, {"config_changes": {}}]
+    "bad",
+    [
+        {"config": "x"},
+        {"config": {**pinned(A), "commit": "main"}},
+        {"config": {**pinned(A), "commit": f"{A}\n"}},
+        {"config": {**pinned(A), "version": f"{A}\n"}},
+        {"config_changes": {}},
+    ],
 )
 def test_a_broken_pin_field_is_refused(bad: dict) -> None:
     for cycle in ("1", "2") if "config" in bad else ("2",):
