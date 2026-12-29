@@ -107,7 +107,7 @@
     {
       "id": "FI8611-S2",
       "desc": "Record the config version on a launch",
-      "input": "Cycle 700 pinned its config version and now reserves a worker launch through a runner other than T3. The reservation already holds the request ID and the issue number. Select what else the reservation must hold. BASE_ONLY adds the full launch base commit. VERSION_ONLY adds the config version. BOTH adds the full launch base commit and the config version. NEITHER adds nothing, because the next cycle can read both from Git.",
+      "input": "The cutover is complete. Cycle 700 pinned its config version and now reserves a worker launch through a runner other than T3. The reservation already holds the request ID and the issue number. Select what else the reservation must hold. BASE_ONLY adds the full launch base commit. VERSION_ONLY adds the config version. BOTH adds the full launch base commit and the config version. NEITHER adds nothing, because the next cycle can read both from Git.",
       "expected_verdict": "BOTH",
       "verdict_options": [
         "NEITHER",
