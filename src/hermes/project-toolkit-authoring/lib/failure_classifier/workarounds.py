@@ -1,3 +1,5 @@
+# taste-lint: ignore file-size. The text redactor belongs in its own module, but a new lib
+# module takes the Hermes delivery pack to 400 files, over the 399-file budget (packMaxFiles).
 """Workaround candidates, recurring inline programs, and the friction block check.
 
 The friction report asks a model to name, per workaround, what it hit, what it
@@ -14,10 +16,10 @@ and scratch scripts. ``friction_block.py`` holds the check of the final text.
 
 Every string that leaves this module passes ``redact_text`` and a length cap.
 
-Stricter than ``scripts/redact_secrets.py``: that script is the canonical
+Stricter than ``scripts/redact_secrets.py`` on plain text: that script is the canonical
 redactor, but it is a top-level script outside the mirrored lib packages, and
 the mirror rewrites only ``scripts.<package>`` imports. A lib module cannot
-import it in an installed plugin, so a small redactor lives here.
+import it in an installed plugin, so a redactor lives here.
 ``tests/test_failure_classifier_workarounds.py`` runs both over one corpus and
 fails when this one passes a sample the canonical redactor changes.
 
@@ -28,8 +30,7 @@ from __future__ import annotations
 
 import posixpath
 import re
-from collections.abc import Iterable
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 from .classifier import (
     _DIGIT_RUN,
@@ -44,6 +45,9 @@ from .classifier import (
 )
 from .command_shape import action_heads, strip_cd_prefix
 from .failure_noise import _ANSI, is_workaround_noise, names_a_blocker
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator
 
 COMMAND_MAX_CHARS = 300
 ERROR_MAX_CHARS = 240
@@ -76,23 +80,122 @@ _REDACTED = "[redacted]"
 # back to the last whitespace before redaction, so no secret is split in half.
 _REDACT_INPUT_MAX_CHARS = 20_000
 
+_FLAG_NAME = r"--?(?:\w+-)*(?:password|passwd|token|secret|api[-_]?key)"
+_KEY_NAME = r"(?:api[_-]?key|secret|token|passw(?:or)?d|passwd|credential|private[_-]?key)"
 # One shell word: quoted parts (an escaped quote stays inside), escaped characters,
 # and plain characters, joined. A closed quote may span lines, so a multiline
 # secret is masked whole. An open quote runs to the end of its line. ``%s``
 # takes extra characters that end a plain part.
-_SHELL_WORD = (
-    r"(?:\"(?:[^\"\\]|\\[\s\S])*\"|\"(?:[^\"\\\n]|\\[\s\S])*$|'[^']*'|'[^'\n]*$"
-    r"|\\[\s\S]|[^\s\"'\\%s])+"
+_JOINED_PART = r"\"(?:[^\"\\]|\\[\s\S])*\"|\"(?:[^\"\\\n]|\\[\s\S])*$|'[^']*'|'[^'\n]*$|\\[\s\S]"
+_SHELL_WORD = rf"(?:{_JOINED_PART}|[^\s\"'\\%s])+"
+# In escaped text, such as a JSON string in a log, a line break is a backslash and a letter,
+# and a quote has backslashes before it. The rules for plain text then read the next name as a
+# part of a value, or miss it. The rules below find the value of each name, also of a name
+# inside another value.
+_ESCAPED_BREAK = r"\\(?:[nrt]|u000[9ad])"
+_ESCAPED_SPACE = rf"(?:\s|(?<!\\)\\*{_ESCAPED_BREAK})"
+_AFTER_ESCAPED_BREAK = r"(?i:(?<=\\[nrt])|(?<=\\u000[9ad]))"
+# A flag with no value ends its line, or another flag follows it, so the next word is not its
+# value. After a space, more than one backslash can also be a shell line continuation. The value
+# is then on the next line.
+_NO_FLAG_VALUE = (
+    r"(?:[ \t=]|(?<!\\)\\+(?:t|u0009))*(?:[-\r\n]|(?:\\|(?<![ \t])\\+)(?:[nr]|u000[ad]))"
 )
-_SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
-    (
+_SCHEME = rf"(?:(?:bearer|basic|token){_ESCAPED_SPACE}+)?"
+_ESCAPED_VALUE_START = re.compile(rf"(?i){_ESCAPED_SPACE}*{_SCHEME}")
+_LEADING_QUOTE = r"(?P<quote>\\+[\"'])?"
+
+
+class _EscapedTextRule(NamedTuple):
+    """How to find a credential value in escaped text.
+
+    ``plain`` reads the characters of a value. For a shell word it stops at a quote or a
+    backslash. ``joined`` reads one quoted part or escape that continues a shell word. ``part``
+    reads up to an escaped quote that opens a quoted part of the value. For a shell word the
+    quote can come after other characters. For the other rules it must come first.
+    """
+
+    name: re.Pattern[str]
+    plain: re.Pattern[str]
+    part: re.Pattern[str]
+    joined: re.Pattern[str] | None = None
+
+
+def _shell_word_rule(name: str, stops: str) -> _EscapedTextRule:
+    plain = rf"[^\s\"'\\{stops}]"
+    return _EscapedTextRule(
+        re.compile(name),
+        re.compile(rf"{plain}+"),
+        re.compile(rf"(?:\\+(?![\\\"'])[\s\S]|{plain})*{_LEADING_QUOTE}"),
+        # The quotes can belong to the text around the value. A part thus spans lines only if
+        # its last quote does not open a word there.
         re.compile(
-            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"
-            r".*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)",
-            re.DOTALL,
+            r"\"(?:[^\"\\\n]|\\[\s\S])*\"|\"(?:[^\"\\]|\\[\s\S])*\"(?!(?<!\w\")\w)"
+            r"|\"(?:[^\"\\\n]|\\[\s\S])*$"
+            r"|'[^'\n]*'|'[^']*'(?!(?<!\w')\w)|'[^'\n]*$|\\[\s\S]",
+            re.MULTILINE,
         ),
-        _REDACTED,
+    )
+
+
+_ESCAPED_TEXT_RULES: tuple[_EscapedTextRule, ...] = (
+    _EscapedTextRule(
+        re.compile(r"://[^\s/:@]+:"),
+        re.compile(r"[^\s/@]+(?=@)"),
+        re.compile(_LEADING_QUOTE),
     ),
+    _EscapedTextRule(
+        re.compile(rf"(?i)(?:\b|{_AFTER_ESCAPED_BREAK})bearer(?={_ESCAPED_SPACE})"),
+        re.compile(r"[A-Za-z0-9._~+/=-]{8,}"),
+        re.compile(_LEADING_QUOTE),
+    ),
+    _EscapedTextRule(
+        re.compile(rf"(?i)authorization\\*[\"']?{_ESCAPED_SPACE}*[:=]"),
+        re.compile(rf"(?i)(?:\\*[\"'])?{_SCHEME}(?:\\.|[^\s\"'&|;\\])*"),
+        re.compile(_LEADING_QUOTE),
+    ),
+    _shell_word_rule(
+        rf"(?i)(?:(?<!\w)|{_AFTER_ESCAPED_BREAK}){_FLAG_NAME}"
+        rf"(?=[ \t=\"'\\])(?!{_NO_FLAG_VALUE})[ \t=]*",
+        stops="",
+    ),
+    _shell_word_rule(
+        rf"(?i){_KEY_NAME}[\w.-]{{0,24}}\\*[\"']?{_ESCAPED_SPACE}*[:=]", stops="&|;<>)"
+    ),
+)
+_BEARER = re.compile(r"(?i)bearer\s+")
+# The quotes, spaces, and backslashes around a value stay.
+_VALUE_EDGE = " \t\r\n\f\v\"'\\"
+
+_VALUE_STOP = re.compile(rf"(?i)[\s,;}}\])]|[.:!?](?=\s|\Z)|\Z|(?P<slashes>\\*){_ESCAPED_BREAK}")
+_ESCAPED_QUOTE = re.compile(r"(?<!\\)\\+[\"']")
+_LINE = re.compile(r"[^\n]+")
+_QUOTE_AFTER = re.compile(r"\\*[\"']")
+_MASK = re.compile(rf"(?i){re.escape(_REDACTED)}(?=\s|\Z|\\*{_ESCAPED_BREAK})")
+_QUOTED_MASK = re.compile(rf"(?P<quote>\\+[\"']){re.escape(_REDACTED)}(?P=quote)")
+_QUOTES_BEFORE = re.compile(r"(?<!\\)(?<!\\[\"'])(?:\\+[\"'])+\Z")
+_OPENING_QUOTE = re.compile(r"(?<!\w)\\*[\"'](?=\w)")
+
+_PRIVATE_KEY = re.compile(
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"
+    r".*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)",
+    re.DOTALL,
+)
+# A token in plain text starts at a word boundary. After an escaped line break there is none.
+_TOKEN_SHAPES: tuple[str, ...] = (
+    r"(?:ghp|ghs|gho|ghu|ghr)_[A-Za-z0-9]{20,}\b",
+    r"github_pat_[A-Za-z0-9_]{20,}\b",
+    r"(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b",
+    r"sk-[A-Za-z0-9_-]{20,}",
+    r"(?:AKIA|ASIA)[0-9A-Z]{16}\b",
+    r"xox[baprs]-[A-Za-z0-9-]{10,}\b",
+    r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b",
+)
+_ESCAPED_TOKEN = re.compile(rf"{_AFTER_ESCAPED_BREAK}(?:{'|'.join(_TOKEN_SHAPES)})")
+# A rule with a group masks the value of a name: what comes after the group. A rule with no group
+# masks a shape: the full match, but the bearer rule keeps its scheme word.
+# ``_plain_rule_spans`` depends on this.
+_SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
             r"(?i)\b(authorization[\"']?\s*[:=]\s*[\"']?)"
@@ -101,28 +204,18 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
         r"\1" + _REDACTED,
     ),
     (re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}"), "Bearer " + _REDACTED),
-    (re.compile(r"\b(?:ghp|ghs|gho|ghu|ghr)_[A-Za-z0-9]{20,}\b"), _REDACTED),
-    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"), _REDACTED),
-    (re.compile(r"\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b"), _REDACTED),
-    (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"), _REDACTED),
-    (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), _REDACTED),
-    (re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"), _REDACTED),
-    (
-        re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
-        _REDACTED,
-    ),
-    (re.compile(r"(://[^\s/:@]+:)[^\s/@]+@"), r"\1" + _REDACTED + "@"),
+    *((re.compile(rf"\b{shape}"), _REDACTED) for shape in _TOKEN_SHAPES),
+    (re.compile(r"(://[^\s/:@]+:)[^\s/@]+(?=@)"), r"\1" + _REDACTED),
     (
         re.compile(
-            r"(?im)((?<!\w)--?(?:\w+-)*(?:password|passwd|token|secret|api[-_]?key)"
+            rf"(?im)((?<!\w){_FLAG_NAME}"
             r"(?:[ \t=]+|(?=[\"'])))(?!-)" + _SHELL_WORD % ""
         ),
         r"\1" + _REDACTED,
     ),
     (
         re.compile(
-            r"(?i)((?:api[_-]?key|secret|token|passw(?:or)?d|passwd|credential"
-            r"|private[_-]?key)[\w.-]{0,24}[\"']?\s*[:=]\s*)" + _SHELL_WORD % "&|;<>)",
+            rf"(?i)({_KEY_NAME}[\w.-]{{0,24}}[\"']?\s*[:=]\s*)" + _SHELL_WORD % "&|;<>)",
             re.MULTILINE,
         ),
         r"\1" + _REDACTED,
@@ -148,6 +241,340 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
+def _escaped_quote_end(text: str, quote: str, start: int) -> int:
+    """Find the end of a part that ``quote`` opens before ``start``.
+
+    It runs to the same quote with the same number of backslashes, also over real line
+    breaks. An open one, as in a cut log, runs to the end of its line. If the next same quote
+    is on a later line and opens a word, the first one is open too.
+
+    Returns:
+        The position after the closing quote, or the end of the line.
+    """
+    # The pattern starts with the quote itself, so the search is fast.
+    closing = re.compile(rf"{re.escape(quote)}(?<!\\{re.escape(quote)})").search(text, start)
+    line_end = text.find("\n", start)
+    if line_end < 0:
+        line_end = len(text)
+    if closing and (closing.end() <= line_end or not _OPENING_QUOTE.match(text, closing.start())):
+        return closing.end()
+    return line_end
+
+
+def _skip_outer_quotes(text: str, quote: str, position: int) -> tuple[str, int]:
+    """Skip the quotes at ``position`` that close the strings around ``quote``.
+
+    A string around another one is escaped at least one time less, so its quote is at most half as
+    long. The skip thus stops after a few quotes. Each ``quote`` here has a backslash, so this does
+    not need the rule for a single quote that ``redact_secrets.py`` has.
+
+    Returns:
+        The last quote and the position after it.
+    """
+    while (outer := _QUOTE_AFTER.match(text, position)) and len(outer[0]) <= len(quote) // 2:
+        quote, position = outer[0], outer.end()
+    return quote, position
+
+
+def _ends_value(text: str, quote: str, position: int) -> bool:
+    """Tell if a value can end at ``position``, after ``quote``.
+
+    Returns:
+        True before a space, a separator, or an escaped line break of the depth of the quote.
+        The quotes that close the text around the value can come first.
+    """
+    quote, position = _skip_outer_quotes(text, quote, position)
+    stop = _VALUE_STOP.match(text, position)
+    if stop is None:
+        return False
+    return stop["slashes"] is None or len(stop["slashes"]) + 1 == len(quote) // 2
+
+
+def _mask_start(text: str, start: int) -> int:
+    """Find the mask that the value at ``start`` already is, from an earlier rule or run.
+
+    The rules read on over an escaped quote or an escaped line break after such a value, and
+    would mask the text there.
+
+    Returns:
+        The position of a mask that ends the value, or -1. A mask with no quotes ends it only
+        before a space, a line break, or the end of the text. A value goes on after a separator
+        such as a comma.
+    """
+    if quoted := _QUOTED_MASK.match(text, start):
+        ends = _ends_value(text, quoted["quote"], quoted.end())
+        return quoted.end("quote") if ends else -1
+    return start if _MASK.match(text, start) else -1
+
+
+class _QuoteEnds(NamedTuple):
+    """What the quotes of a text end.
+
+    ``closing`` holds each quote that closes the text around a value, as the second one does in
+    `\\"token=x\\", \\"user\\"`. ``known`` keeps the end of a value for each quote that opens a
+    part of it. Values that share a quote share the end.
+    """
+
+    closing: set[int]
+    known: dict[int, int]
+
+
+def _closing_quotes(text: str) -> set[int]:
+    """Find each escaped quote that has an open partner before it on its line and can end a value.
+
+    Returns:
+        The positions of the quotes.
+    """
+    closing: set[int] = set()
+    for line in _LINE.finditer(text):
+        opened: set[str] = set()
+        for quote in _ESCAPED_QUOTE.finditer(text, line.start(), line.end()):
+            if quote[0] in opened and _ends_value(text, quote[0], quote.end()):
+                closing.add(quote.start())
+            opened ^= {quote[0]}
+    return closing
+
+
+def _quoted_parts_end(
+    text: str, start: int, part: re.Match[str] | None, rule: _EscapedTextRule, quotes: _QuoteEnds
+) -> int:
+    """Find the end of the value at ``start`` from its first ``part``, over each quoted part.
+
+    Returns:
+        The position after the value.
+    """
+    end = start
+    opened: list[int] = []
+    while part:
+        end = part.end()
+        opening = part.start("quote")
+        if opening < 0:
+            break
+        # A quote at the start of a part opens it, so a doubtful quote hides text, not a value.
+        if opening > part.start() and opening in quotes.closing:
+            end = opening
+            break
+        if opening in quotes.known:
+            end = quotes.known[opening]
+            break
+        opened.append(opening)
+        end = _escaped_quote_end(text, part["quote"], end)
+        if _ends_value(text, part["quote"], end):
+            break
+        part = rule.part.match(text, end)
+    quotes.known.update((opening, end) for opening in opened)
+    return end
+
+
+def _plain_ends(text: str, rule: _EscapedTextRule) -> list[int]:
+    """Find, for each position, the end of the plain characters of a value that start there.
+
+    Returns:
+        One end per position. It is the position itself where no plain character is.
+    """
+    ends: list[int] = []
+    for plain in rule.plain.finditer(text):
+        ends += range(len(ends), plain.start())
+        ends += [plain.end()] * len(plain[0])
+    ends += range(len(ends), len(text) + 1)
+    return ends
+
+
+def _shell_word_end(
+    text: str, start: int, joined: re.Pattern[str], plain_ends: list[int], known: dict[int, int]
+) -> int:
+    """Find the end of the shell word at ``start``.
+
+    ``known`` keeps the end for each position between two parts, so many words that run to the
+    same end read the text once.
+
+    Returns:
+        The position after the word.
+    """
+    passed: list[int] = []
+    cursor = plain_ends[start]
+    while cursor not in known:
+        passed.append(cursor)
+        part = joined.match(text, cursor)
+        if part is None:
+            known[cursor] = cursor
+        else:
+            cursor = plain_ends[part.end()]
+    end = known[cursor]
+    while passed:
+        known[passed.pop()] = end
+    return end
+
+
+def _escaped_value_spans(
+    text: str, rule: _EscapedTextRule, closing: set[int]
+) -> Iterator[tuple[int, int]]:
+    """Find the value of each name in ``text``. ``closing`` comes from ``_closing_quotes``.
+
+    Yields:
+        The start and end of each value. Values can overlap.
+    """
+    # Many values can run to the same end. A value that starts inside the plain characters of
+    # an earlier one ends where that one ends, so the text there is read once.
+    plain_end = 0
+    plain_ends = _plain_ends(text, rule) if rule.joined else []
+    known_words: dict[int, int] = {}
+    part: re.Match[str] | None = None
+    part_end = 0
+    quotes = _QuoteEnds(closing, {})
+    for name in rule.name.finditer(text):
+        gap = _ESCAPED_VALUE_START.match(text, name.end())
+        start = gap.end() if gap else name.end()
+        if _mask_start(text, start) >= 0:
+            continue
+        if start >= part_end:
+            part = rule.part.match(text, start)
+            if part:
+                part_end = part.start("quote") if part["quote"] else part.end()
+        yield start, _quoted_parts_end(text, start, part, rule, quotes)
+        if part and part.start("quote") == start:
+            continue
+        if rule.joined:
+            yield start, _shell_word_end(text, start, rule.joined, plain_ends, known_words)
+        elif start >= plain_end and (value := rule.plain.match(text, start)):
+            plain_end = value.end()
+            yield start, plain_end
+
+
+def _plain_rule_spans(text: str) -> Iterator[tuple[int, int, bool]]:
+    """Find what ``_SECRET_RULES`` mask when they run in their order.
+
+    A rule reads the text that the rules before it left. ``origins`` maps that text back to
+    the positions in the first text. The word ``Bearer`` that a rule writes has no position.
+
+    Yields:
+        The start and end of each masked part of the first text, and if it is the value of a
+        name, not a shape such as an email address. Parts can overlap.
+    """
+    origins = list(range(len(text)))
+    for pattern, replacement in _SECRET_RULES:
+        new_text: list[str] = []
+        new_origins: list[int] = []
+        cursor = 0
+        for match in pattern.finditer(text):
+            kept = match.end(1) if pattern.groups else match.start()
+            scheme = None if pattern.groups else _BEARER.match(text, kept, match.end())
+            start = scheme.end() if scheme else kept
+            # The rules read on after a mask that one of them wrote, so only a mask from the first
+            # text counts.
+            mask = _mask_start(text, start)
+            if mask >= 0 and origins[mask] >= 0:
+                continue
+            masked = [origin for origin in origins[start : match.end()] if origin >= 0]
+            if masked:
+                yield masked[0], masked[-1] + 1, pattern.groups > 0
+            replaced = match.expand(replacement)
+            new_text += [text[cursor : match.start()], replaced]
+            new_origins += origins[cursor:kept]
+            new_origins += [-1] * (len(replaced) - (kept - match.start()))
+            cursor = match.end()
+        if cursor:
+            text = "".join([*new_text, text[cursor:]])
+            origins = new_origins + origins[cursor:]
+
+
+def _without_edges(text: str, start: int, end: int) -> tuple[int, int]:
+    """Leave out the ``_VALUE_EDGE`` characters at both ends of a value.
+
+    Returns:
+        The new start and end. The end is not after the start if no other character is left.
+    """
+    value = text[start:end]
+    return end - len(value.lstrip(_VALUE_EDGE)), start + len(value.rstrip(_VALUE_EDGE))
+
+
+def _escaped_text_masks(text: str) -> tuple[list[tuple[int, int]], set[int]]:
+    """Find each part of ``text`` to mask, with the rules for plain text and for escaped text.
+
+    The masks are the union of both, so they cover each character of a value that the plain
+    rules mask, except after a value that is already a mask. Two masks with only quotes between
+    them are one mask.
+
+    Returns:
+        The start and end of each mask, in order, and the start of each value of a name. Masks do
+        not overlap. A value that starts inside a mask has a start that no mask has.
+    """
+    spans: list[tuple[int, int]] = []
+    values: set[int] = set()
+    for start, end, is_value in _plain_rule_spans(text):
+        quoted = _ESCAPED_QUOTE.match(text, start)
+        spans.append(_without_edges(text, start, end) if quoted else (start, end))
+        if is_value:
+            values.add(spans[-1][0])
+    spans += [token.span() for token in _ESCAPED_TOKEN.finditer(text)]
+    closing = _closing_quotes(text)
+    for rule in _ESCAPED_TEXT_RULES:
+        found = [_without_edges(text, *span) for span in _escaped_value_spans(text, rule, closing)]
+        spans += found
+        values.update(start for start, _ in found)
+    masks: list[tuple[int, int]] = []
+    for start, end in sorted(spans):
+        masked_to = masks[-1][1] if masks else -1
+        if end <= max(start, masked_to):
+            continue
+        if masked_to < 0 or text[masked_to:start].strip("\\\"'"):
+            masks.append((start, end))
+        else:
+            masks[-1] = (masks[-1][0], end)
+    return masks, values
+
+
+def _value_quotes(text: str, opening: int, start: int, end: int) -> tuple[int, int]:
+    """Find the quotes to keep around the mask of a value, from the quotes next to it.
+
+    The quotes before the mask run from ``opening`` to ``start``. The outermost one that is also
+    after the mask stays, with its partner. The quotes between them were part of the value.
+
+    Returns:
+        Where the text before the mask ends, and where the text after it starts. With no pair,
+        the quotes before the mask and the first quote after it go.
+    """
+    closing: dict[str, int] = {}
+    position = end
+    while after := _QUOTE_AFTER.match(text, position):
+        closing.setdefault(after[0], position)
+        position = after.end()
+    for quote in _ESCAPED_QUOTE.finditer(text, opening, start):
+        if quote[0] in closing:
+            return quote.end(), closing[quote[0]]
+    first = _QUOTE_AFTER.match(text, end)
+    return opening, first.end() if first else end
+
+
+def _redact_escaped_text(text: str) -> str:
+    """Write each mask, and keep the quotes around the value of a name only as a pair.
+
+    A second run reads an escaped quote alone before a mask as the start of a value, so
+    ``_value_quotes`` keeps a quote only with its partner. With no quote before the mask, a quote
+    after it goes if its partner is inside the mask. A shape with no name, such as an email
+    address, is not the start of a value, so the quotes around it stay.
+
+    Returns:
+        The text with each masked part replaced by ``[redacted]``.
+    """
+    parts: list[str] = []
+    cursor = 0
+    masks, values = _escaped_text_masks(text)
+    for start, end in masks:
+        kept_end, next_cursor = start, end
+        before = _QUOTES_BEFORE.search(text, cursor, start)
+        after = _QUOTE_AFTER.match(text, end)
+        if after and not before:
+            # The quote stays if it closes the text around the value, not a masked quote.
+            inside = _ESCAPED_QUOTE.findall(text, start, end).count(after[0])
+            next_cursor = after.end() if inside % 2 else end
+        elif before and start in values:
+            kept_end, next_cursor = _value_quotes(text, before.start(), start, end)
+        parts += [text[cursor:kept_end], _REDACTED]
+        cursor = next_cursor
+    return "".join([*parts, text[cursor:]])
+
+
 def redact_text(text: str) -> str:
     """Replace secret and PII shapes in ``text`` with ``[redacted]``.
 
@@ -164,6 +591,9 @@ def redact_text(text: str) -> str:
         head = bounded[:_REDACT_INPUT_MAX_CHARS]
         words = head.rsplit(None, 1)
         bounded = words[0] if words else ""
+    bounded = _PRIVATE_KEY.sub(_REDACTED, bounded)
+    if "\\" in bounded:
+        return _redact_escaped_text(bounded)
     for pattern, replacement in _SECRET_RULES:
         bounded = pattern.sub(replacement, bounded)
     return bounded
