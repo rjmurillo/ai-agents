@@ -64,19 +64,20 @@ def rooted_files(manifest: sm.Manifest, files: list[str]) -> list[str]:
     return [f for f in files if any(sm.rel_to(f, root) is not None for root in manifest.roots)]
 
 
-def any_finding(manifest: sm.Manifest, files: list[str], rooted_files: list[str]) -> bool:
+def any_finding(manifest: sm.Manifest, files: list[str], affected_files: list[str]) -> bool:
     """True when a ``run_checks`` check other than import closure reports a finding.
 
-    Each deletion case needs only one finding. The classification scan over the
-    real tree is the costliest check here, so it runs last, and the first
-    non-empty check ends the call. This keeps the parametrized cases inside the
-    slow-test budget in pyproject.toml.
+    Each deletion case needs only one finding, so the first non-empty check ends
+    the call and the cheapest checks run first. ``affected_files`` are the files
+    whose owner the change can alter. ``check_classification`` judges each file
+    alone, so a finding there is also a finding of the full scan. This keeps the
+    parametrized cases inside the slow-test budget in pyproject.toml.
     """
     checks = (
         lambda: csp.check_declarations(REPO_ROOT, manifest),
+        lambda: csp.check_classification(manifest, affected_files),
         lambda: csp.check_inventory(REPO_ROOT, manifest, build_all.OWNED_PREFIXES),
         lambda: csp.check_hand_maintained(REPO_ROOT, manifest, files),
-        lambda: csp.check_classification(manifest, rooted_files),
     )
     return any(check() for check in checks)
 
@@ -128,10 +129,13 @@ def test_deleting_a_surface_row_fails_the_gate(
     manifest: sm.Manifest, files: list[str], rooted_files: list[str], surface_id: str
 ) -> None:
     """A weakened manifest must go red, not quiet."""
+    deleted = next(s for s in manifest.surfaces if s.id == surface_id)
     weakened = dataclasses.replace(
-        manifest, surfaces=tuple(s for s in manifest.surfaces if s.id != surface_id)
+        manifest, surfaces=tuple(s for s in manifest.surfaces if s is not deleted)
     )
-    assert any_finding(weakened, files, rooted_files)
+    # A row owns files only under its own path, so no other file changes owner.
+    affected = [f for f in rooted_files if sm.rel_to(f, deleted.path) is not None]
+    assert any_finding(weakened, files, affected)
 
 
 def test_editing_a_hand_maintained_copy_fails_with_the_file_named(
