@@ -162,7 +162,8 @@ _BEARER = re.compile(r"(?i)bearer\s+")
 _VALUE_EDGE = " \t\r\n\f\v\"'\\"
 
 _VALUE_STOP = re.compile(rf"(?i)[\s,;}}\])]|[.:!?](?=\s|\Z)|\Z|(?P<slashes>\\*){_ESCAPED_BREAK}")
-_ESCAPED_QUOTE = re.compile(r"\\+[\"']")
+_ESCAPED_QUOTE = re.compile(r"(?<!\\)\\+[\"']")
+_LINE = re.compile(r"[^\n]+")
 _QUOTE_AFTER = re.compile(r"\\*[\"']")
 _MASK = re.compile(rf"(?i){re.escape(_REDACTED)}(?=\s|\Z|\\*{_ESCAPED_BREAK})")
 _QUOTED_MASK = re.compile(rf"(?P<quote>\\+[\"']){re.escape(_REDACTED)}(?P=quote)")
@@ -273,18 +274,43 @@ def _is_masked(text: str, start: int) -> bool:
         True for a mask that ends the value. A mask with no quotes ends it only before a space or
         a line break, because a value goes on after a separator such as a comma.
     """
-    if _MASK.match(text, start):
-        return True
-    masked = _QUOTED_MASK.match(text, start)
-    return masked is not None and _ends_value(text, masked["quote"], masked.end())
+    if quoted := _QUOTED_MASK.match(text, start):
+        return _ends_value(text, quoted["quote"], quoted.end())
+    return _MASK.match(text, start) is not None
+
+
+class _QuoteEnds(NamedTuple):
+    """What the quotes of a text end.
+
+    ``closing`` holds each quote that closes the text around a value, as the second one does in
+    `\\"token=x\\", \\"user\\"`. ``known`` keeps the end of a value for each quote that opens a
+    part of it. Values that share a quote share the end.
+    """
+
+    closing: set[int]
+    known: dict[int, int]
+
+
+def _closing_quotes(text: str) -> set[int]:
+    """Find each escaped quote that has an open partner before it on its line and can end a value.
+
+    Returns:
+        The positions of the quotes.
+    """
+    closing: set[int] = set()
+    for line in _LINE.finditer(text):
+        opened: set[str] = set()
+        for quote in _ESCAPED_QUOTE.finditer(text, line.start(), line.end()):
+            if quote[0] in opened and _ends_value(text, quote[0], quote.end()):
+                closing.add(quote.start())
+            opened ^= {quote[0]}
+    return closing
 
 
 def _quoted_parts_end(
-    text: str, start: int, part: re.Match[str] | None, rule: _EscapedTextRule, known: dict[int, int]
+    text: str, start: int, part: re.Match[str] | None, rule: _EscapedTextRule, quotes: _QuoteEnds
 ) -> int:
     """Find the end of the value at ``start`` from its first ``part``, over each quoted part.
-
-    ``known`` keeps the end for each opening quote. Values that share a quote share the end.
 
     Returns:
         The position after the value.
@@ -296,19 +322,18 @@ def _quoted_parts_end(
         opening = part.start("quote")
         if opening < 0:
             break
-        if opening in known:
-            end = known[opening]
-            break
-        if opening > part.start() and _ends_value(text, part["quote"], end):
-            # The quote closes the text around the value, as in `\"token=x\", \"user\"`.
+        if opening in quotes.closing:
             end = opening
+            break
+        if opening in quotes.known:
+            end = quotes.known[opening]
             break
         opened.append(opening)
         end = _escaped_quote_end(text, part["quote"], end)
         if _ends_value(text, part["quote"], end):
             break
         part = rule.part.match(text, end)
-    known.update((opening, end) for opening in opened)
+    quotes.known.update((opening, end) for opening in opened)
     return end
 
 
@@ -365,7 +390,7 @@ def _escaped_value_spans(text: str, rule: _EscapedTextRule) -> Iterator[tuple[in
     known_words: dict[int, int] = {}
     part: re.Match[str] | None = None
     part_end = 0
-    known: dict[int, int] = {}
+    quotes = _QuoteEnds(_closing_quotes(text), {})
     for name in rule.name.finditer(text):
         gap = _ESCAPED_VALUE_START.match(text, name.end())
         start = gap.end() if gap else name.end()
@@ -375,7 +400,7 @@ def _escaped_value_spans(text: str, rule: _EscapedTextRule) -> Iterator[tuple[in
             part = rule.part.match(text, start)
             if part:
                 part_end = part.start("quote") if part["quote"] else part.end()
-        yield start, _quoted_parts_end(text, start, part, rule, known)
+        yield start, _quoted_parts_end(text, start, part, rule, quotes)
         if part and part.start("quote") == start:
             continue
         if rule.joined:
