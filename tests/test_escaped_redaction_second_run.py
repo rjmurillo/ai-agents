@@ -76,6 +76,8 @@ def test_a_second_run_keeps_the_text_after_the_quotes(before: str, value: str, a
             rf"--password:\"x,y\",Authorization=\"a\\{VALUE}\",my_token=\"k\" \"b\" ok",
             r"--password:\"[redacted]\" \"b\" ok",
         ),
+        (r"--token\": \"}, ok", "--token[redacted] [redacted]"),
+        (r"{\"c\": \"--token \\\"\\\"\", \"u\": 1}", r"{\"c\": \"--token [redacted] \"u\": 1}"),
     ],
 )
 def test_a_second_run_keeps_the_text_after_a_joined_mask(text: str, expected: str) -> None:

@@ -440,14 +440,15 @@ def _escaped_value_spans(
             yield start, plain_end
 
 
-def _plain_rule_spans(text: str) -> Iterator[tuple[int, int]]:
+def _plain_rule_spans(text: str) -> Iterator[tuple[int, int, bool]]:
     """Find what ``_SECRET_RULES`` mask when they run in their order.
 
     A rule reads the text that the rules before it left. ``origins`` maps that text back to
     the positions in the first text. The word ``Bearer`` that a rule writes has no position.
 
     Yields:
-        The start and end of each masked part of the first text. Parts can overlap.
+        The start and end of each masked part of the first text, and if it is the value of a
+        name, not a shape such as an email address. Parts can overlap.
     """
     origins = list(range(len(text)))
     for pattern, replacement in _SECRET_RULES:
@@ -465,7 +466,7 @@ def _plain_rule_spans(text: str) -> Iterator[tuple[int, int]]:
                 continue
             masked = [origin for origin in origins[start : match.end()] if origin >= 0]
             if masked:
-                yield masked[0], masked[-1] + 1
+                yield masked[0], masked[-1] + 1, pattern.groups > 0
             replaced = match.expand(replacement)
             new_text += [text[cursor : match.start()], replaced]
             new_origins += origins[cursor:kept]
@@ -497,13 +498,15 @@ def _escaped_text_masks(text: str) -> tuple[list[tuple[int, int]], set[int]]:
         The start and end of each mask, in order, and the start of each value of a name.
         Masks do not overlap.
     """
-    spans = [
-        _without_edges(text, start, end) if _ESCAPED_QUOTE.match(text, start) else (start, end)
-        for start, end in _plain_rule_spans(text)
-    ]
+    spans: list[tuple[int, int]] = []
+    values: set[int] = set()
+    for start, end, is_value in _plain_rule_spans(text):
+        quoted = _ESCAPED_QUOTE.match(text, start)
+        spans.append(_without_edges(text, start, end) if quoted else (start, end))
+        if is_value:
+            values.add(spans[-1][0])
     spans += [token.span() for token in _ESCAPED_TOKEN.finditer(text)]
     closing = _closing_quotes(text)
-    values: set[int] = set()
     for rule in _ESCAPED_TEXT_RULES:
         found = [_without_edges(text, *span) for span in _escaped_value_spans(text, rule, closing)]
         spans += found
