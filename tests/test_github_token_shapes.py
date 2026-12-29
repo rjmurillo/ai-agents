@@ -11,7 +11,7 @@ Each token here is made up.
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 import pytest
 
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+T = TypeVar("T")
 SKILLS = ".claude/skills"
 TIME_LIMIT_SECONDS = 5
 prefilter = import_cached_module(
@@ -94,7 +95,7 @@ def _leaked_parts(token: str, text: str) -> list[str]:
     return [body[i : i + 8] for i in range(len(body) - 7) if body[i : i + 8] in text]
 
 
-def _expect(actual: object, expected: object) -> None:
+def _expect(actual: T, expected: T) -> None:
     if actual != expected:
         pytest.fail(f"got {actual!r}, expected {expected!r}")
 
