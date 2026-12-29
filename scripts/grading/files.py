@@ -164,6 +164,15 @@ def matches(repo: Path, commit: str, pattern: str) -> list[str]:
     return [item.partition(":")[2] for item in done.stdout.split("\0") if item]
 
 
+def module_name(path: str) -> str:
+    """
+    Returns:
+        The name by which an import finds a Python file. A package has the name of its folder.
+    """
+    file = PurePosixPath(path)
+    return file.parent.name if file.name == "__init__.py" else file.stem
+
+
 def readers(repo: Path, commit: str, path: str) -> set[str]:
     """Find the test files that use a file, also through other helpers.
 
@@ -173,13 +182,12 @@ def readers(repo: Path, commit: str, path: str) -> set[str]:
     found: set[str] = set()
     seen, waiting = {path}, [path]
     while waiting:
-        current = PurePosixPath(waiting.pop())
-        name = current.parent.name if current.name == "__init__.py" else current.stem
-        word = rf"\b{re.escape(name)}\b"
+        current = waiting.pop()
+        word = rf"\b{re.escape(module_name(current))}\b"
         # The name of a test file stands in lists and comments. Only an import uses its code.
         # In an import of many lines, the name stands in a line of names.
         listed = rf"^\s+([A-Za-z0-9_ ]+,)* *{word}( as \w+)?\s*([,#)].*)?$"
-        pattern = rf"(from|import) .*{word}|{listed}" if is_test(current.as_posix()) else word
+        pattern = rf"(from|import) .*{word}|{listed}" if is_test(current) else word
         for hit in matches(repo, commit, pattern):
             if hit in seen:
                 continue

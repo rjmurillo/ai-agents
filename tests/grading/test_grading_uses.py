@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.grading.uses import code_of
+from scripts.grading.uses import code_of, taken
 from tests.lib.expectations import expect, expect_equal
 
 SOURCE = """\
@@ -167,6 +167,12 @@ def test_code_that_leaves_the_class_counts() -> None:
     expect(code_of(inside, name) != code_of(outside, name), "the class is not seen")
 
 
+def test_a_constant_that_changes_a_class_of_the_file_counts() -> None:
+    source = "class Conf:\n    pass\n\n\ndef test_a():\n    assert Conf.size\n"
+
+    expect(code_of(source, "test_a") != code_of(f"{source}\nOLD = Conf.put(2)\n", "test_a"), "no")
+
+
 def test_a_byte_order_mark_hides_nothing() -> None:
     marked, red = f"\ufeff{SKIPPED}", "assert should_run([])"
 
@@ -184,3 +190,20 @@ def test_a_test_that_calls_another_one_uses_it() -> None:
 
 def test_each_edit_of_a_text_that_does_not_parse_counts() -> None:
     expect(code_of("def test_(", "test_") != code_of("def test_(a", "test_"), "not seen")
+
+
+@pytest.mark.parametrize(
+    ("line", "names"),
+    [
+        ("from tests.helpers import want as given, more", {"test_a", "want"}),
+        ("from .helpers import want as given", {"test_a", "want"}),
+        ("from tests.helpers import more", {"test_a"}),
+        ("from tests import helpers as given", {"test_a", "helpers", "deep", "part"}),
+        ("from tests.helpers import *", {"test_a", "*", "given", "deep", "part"}),
+        ("from tests.others import given", None),
+    ],
+)
+def test_a_test_takes_only_what_it_uses_from_a_module(line: str, names: set[str] | None) -> None:
+    source = f"import json\n{line}\n\n\ndef test_a():\n    assert given.deep(json).part\n"
+
+    expect_equal(taken(source, "test_a", "helpers"), names)

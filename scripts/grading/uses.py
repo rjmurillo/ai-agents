@@ -120,16 +120,15 @@ def items_of(
                 yield item, names_of(item, made)
 
 
-def made_in(body: Iterable[ast.stmt]) -> set[str]:
+def made_in(body: Collection[ast.stmt]) -> set[str]:
     """
     Returns:
-        The names that a module gives to its own objects.
+        The names that a module gives to its own objects and classes.
     """
+    classes = {item.name for item in body if isinstance(item, ast.ClassDef)}
     plain = [item for item in body if not isinstance(item, ast.FunctionDef | ast.ClassDef)]
-    parts = (part for item in plain for part in ast.walk(item))
-    return {
-        part.id for part in parts if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Store)
-    }
+    parts = [part for item in plain for part in ast.walk(item) if isinstance(part, ast.Name)]
+    return classes | {part.id for part in parts if isinstance(part.ctx, ast.Store)}
 
 
 def reach(source: str, names: Collection[str]) -> tuple[list[str], set[str]]:
@@ -158,3 +157,32 @@ def code_of(source: str, test: str) -> list[str]:
         its classes.
     """
     return reach(source, test.split("::"))[0]
+
+
+def taken(source: str, test: str, module: str) -> set[str] | None:
+    """Find what a test takes from another module. It can also be a test of a shared class.
+
+    Returns:
+        The names in that module, or None when the file of the test does not import it. Then the
+        test can reach it only through a third file.
+    """
+    own = test.split("::")
+    known = reach(source, own)[1]
+    tree = ast.walk(ast.parse(source.removeprefix("\ufeff")))
+    imports = [item for item in tree if isinstance(item, ast.Import | ast.ImportFrom)]
+    parts = [part for item in imports for part in item.names]
+    inside = [
+        part.name
+        for item in imports
+        if isinstance(item, ast.ImportFrom) and _last(item.module) == module
+        for part in item.names
+    ]
+    names = {*own, *inside} & known
+    if "*" in inside or any(_last(part.name) == module for part in parts):
+        # What another import brings in does not come from this module.
+        return names | known - {part.asname or part.name for part in parts}
+    return names if inside else None
+
+
+def _last(name: str | None) -> str:
+    return (name or "").rpartition(".")[2]

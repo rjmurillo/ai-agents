@@ -7,9 +7,9 @@ import time
 from collections import defaultdict
 from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
-from scripts.grading.files import make_plan, show
+from scripts.grading.files import make_plan, module_name, show
 from scripts.grading.tree import check_out, clean_env, graded_commit, own_clone, set_up
-from scripts.grading.uses import code_of, reach
+from scripts.grading.uses import reach, taken
 from scripts.oneshot_cases.grade import is_report, read_testcases, smoke_report
 from scripts.recheck.tools import Done, run_process, tail
 
@@ -278,21 +278,16 @@ def blame_unseen(repo: Path, pair: Pair, plan: Plan, found: Comparison) -> None:
     unseen: defaultdict[str, list[str]] = defaultdict(list)
     for file, _, name in (label.partition("::") for label in found.not_passed):
         unseen[file] += [name]
-    for file in unseen.keys() - set(found.silent):
-        uses = {
-            name: reach(show(repo, pair.base, file), name.split("::"))[1] for name in unseen[file]
-        }
+    for file in unseen.keys() & plan.run.keys() - set(found.silent):
+        base = show(repo, pair.base, file)
         for path in plan.run[file]:
             old, new = (show(repo, commit, path) for commit in (pair.base, pair.merge))
-            changed = [
-                name
-                for name, known in uses.items()
-                if (
-                    code_of(old, name) != code_of(new, name)
-                    if path == file
-                    else reach(old, known)[0] != reach(new, known)[0]
-                )
-            ]
+            changed = []
+            for name in unseen[file]:
+                own = path == file
+                names = set(name.split("::")) if own else taken(base, name, module_name(path))
+                if names is None or reach(old, names)[0] != reach(new, names)[0]:
+                    changed += [name]
             if changed:
                 where = "" if path == file else f"{file}: "
                 what = f"{where}these tests do not pass on the base, and their code changed"

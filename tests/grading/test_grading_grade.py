@@ -217,22 +217,14 @@ def test_new_code_of_a_test_that_is_red_on_the_base_needs_a_ruling(
     expect("their code changed: test_red" in reasons[TEST_FILE][0], reasons[TEST_FILE][0])
 
 
-@pytest.mark.parametrize(
-    ("new", "asked"),
-    [("return 1", {"tests/helpers.py"}), ("return False\n\n\ndef more():\n    pass", set())],
-)
-def test_a_helper_of_a_test_that_is_red_on_the_base_needs_a_ruling(
-    repo: Repo, new: str, asked: set[str]
-) -> None:
-    helper = "def want():\n    return False\n"
-    red = (
-        f"from tests.helpers import want as given\n{GATE_TEST}\n\n"
-        'def test_red():\n    assert should_run(["a"]) is given()\n'
-    )
-    on_main(repo, {"tests/helpers.py": helper, TEST_FILE: red})
-    repo.commit({"tests/helpers.py": helper.replace("return False", new)})
+def test_a_helper_of_a_test_that_is_red_on_the_base_needs_a_ruling(repo: Repo) -> None:
+    near, far = "tests/helpers.py", "tests/deep.py"
+    red = "from tests.helpers import want\n\n\ndef test_red():\n    assert want() is True\n"
+    texts = {near: "from tests import deep\n\n\ndef want():\n    return deep.LOW\n"}
+    on_main(repo, {**texts, far: "LOW = False\n", TEST_FILE: f"{GATE_TEST}\n\n{red}"})
+    repo.commit({near: f"import json\n{texts[near]}", far: "LOW = 1\n"})
 
-    expect_equal(graded(repo)["needs_ruling"].keys(), asked)
+    expect_equal(graded(repo)["needs_ruling"].keys(), {far})
 
 
 def test_each_run_installs_the_packages_of_its_own_commit(
