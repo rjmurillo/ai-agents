@@ -19,7 +19,8 @@ local traces, and with trace paths relative to `--out`. Only this file can carry
 `receipt-write --agent-file` refuses an aggregate without the classes. A run with no readable
 trace is stored as `unknown`. The pass exits 3 when the file cannot be written.
 The pass moves the traces to `<out>/traces/` and deletes the host temp folder. The folder stays
-when the operator sends `--keep-temp`, or when the traces cannot be saved.
+when the traces cannot be saved. When the operator sends `--keep-temp`, the pass moves and deletes
+nothing.
 
 `--probe` (with `--agent`, not `--trust`) stages the same root as an agent pass, with the agent
 file kept under the staged plugin and the `agent` key removed from `settings.json` (ADR-057

@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
 
 TRACES = "traces"
 RESULT = "result.json"
+TRACE_PATH = re.compile(rb'"tracePath"\s*:\s*("(?:[^"\\]|\\.)*")')
 
 
 def _json_path(path: Path) -> bytes:
@@ -32,7 +34,8 @@ def _save_traces(box: Path, out: Path) -> None:
     """Copy each trace to `<out>/traces/<run folder>.jsonl` and point `result.json` at the copy.
 
     Raises:
-        OSError: A copy or the change of `result.json` failed. `result.json` is then unchanged.
+        OSError: A copy or the change of `result.json` failed, or `result.json` names a trace in
+            *box* that has no copy. `result.json` is then unchanged.
     """
     saved = {}
     for trace in sorted(box.glob("claude-eval-*/out/trace.jsonl")):
@@ -41,11 +44,14 @@ def _save_traces(box: Path, out: Path) -> None:
         shutil.copyfile(trace, target)
         saved[_json_path(trace)] = _json_path(target)
     result = out / RESULT
-    if not saved or not result.is_file():
+    if not result.is_file():
         return
     data = result.read_bytes()
     for old, new in saved.items():
         data = data.replace(old, new)
+    for path in TRACE_PATH.findall(data):
+        if Path(json.loads(path)).resolve().is_relative_to(box):
+            raise OSError(f"{RESULT} names a trace that has no copy: {path.decode()}")
     part = out / f"{RESULT}.part"
     part.write_bytes(data)
     part.replace(result)
@@ -64,8 +70,9 @@ def host_temp(out: Path) -> Generator[None]:
     temp = tempfile.TemporaryDirectory(
         prefix="agent-eval-", ignore_cleanup_errors=True, delete=False
     )
-    box = Path(temp.name)
-    os.environ["TMPDIR"] = temp.name
+    # Resolved, because a host can write resolved paths and `/tmp` can be a symlink.
+    box = Path(temp.name).resolve()
+    os.environ["TMPDIR"] = str(box)
     try:
         yield
     finally:
@@ -75,9 +82,11 @@ def host_temp(out: Path) -> Generator[None]:
             os.environ["TMPDIR"] = before
         try:
             _save_traces(box, out)
-        except OSError as err:
+        except (OSError, ValueError) as err:
             print(f"FAILED: cannot save the traces, kept {box}: {err}", file=sys.stderr)
         else:
-            temp.cleanup()
+            # Some Python 3.14 releases raise here even with `ignore_cleanup_errors`.
+            with suppress(OSError):
+                temp.cleanup()
             if box.exists():
                 print(f"FAILED: cannot delete {box}", file=sys.stderr)
