@@ -25,14 +25,6 @@ if TYPE_CHECKING:
 hub_run = runners.hub_run
 
 
-def _adr(case: runners.Case, *extra: str) -> dict:
-    module = runners.load("eval_adr_review_catch_rate.py")
-    entry = module.core.load_corpus(runners.REPO_ROOT / module.DEFAULT_CORPUS).entries[0].id
-    argv = ["--entries", entry, "--arms", "unassisted", "--output", str(case.out)]
-    case.main("eval_adr_review_catch_rate.py", *argv, *extra)
-    return case.result("meta")
-
-
 def _code_review(case: runners.Case, *extra: str, trials: int = 1) -> dict:
     args = cli.parse_args(["--output", str(case.out), *extra])
     corpus = cli.core.load_corpus(runners.REPO_ROOT / args.corpus)
@@ -51,7 +43,7 @@ def _gap(case: runners.Case, *extra: str) -> dict:
     return case.result("meta")
 
 
-@pytest.mark.parametrize("run", [_adr, _code_review, _gap])
+@pytest.mark.parametrize("run", [runners.adr_catch_rate, _code_review, _gap])
 def test_a_full_resume_names_no_transport(
     run: Callable[..., dict], hub_run: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

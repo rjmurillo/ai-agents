@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import sys
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -33,6 +34,11 @@ MODEL = "claude-sonnet-5-5"
 
 #: The provider class, for tests that need an instance of their own.
 ClaudeProvider = _claude_cli._ClaudeCLIProvider
+
+#: Names that a CI host or a developer shell can export, and that change a run or its record.
+_CLAUDE_SETTING = re.compile(
+    r"(?:CLAUDE|ANTHROPIC_|NODE_)\w*|MAX_THINKING_TOKENS|API_TIMEOUT_MS|(?i:\w+_proxy)"
+)
 
 _EVAL_DIR = Path(__file__).resolve().parents[2] / "scripts" / "eval"
 
@@ -71,9 +77,9 @@ def load_prompt_change() -> ModuleType:
 
 
 def clear_claude_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
-    """No Claude credential anywhere; the parent's CLAUDE* names cleared."""
+    """No Claude credential anywhere, and no parent setting that can change a run."""
     for name in list(os.environ):
-        if name.startswith("CLAUDE") or name == "ANTHROPIC_API_KEY":
+        if _CLAUDE_SETTING.fullmatch(name):
             monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("EVAL_DOTENV_FILES", "/nonexistent/ai-agents-eval.env")
     set_sources(monkeypatch, "_claude_cli", probe=False)
