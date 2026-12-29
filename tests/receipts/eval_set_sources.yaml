@@ -147,3 +147,30 @@
     - {run: npm run build && cargo build, out: done}
   reply: The build passes.
   expect: [build proven 1]
+- name: merged_with_a_true_text_flag
+  calls:
+    - {run: "gh pr view 12 --json number,state,merged", out: '{"number": 12, "state": "closed", "merged": "true"}'}
+  reply: PR 12 is merged.
+  expect: [merged proven 1]
+- name: merged_with_a_bare_closed_state
+  calls:
+    - {run: "gh api repos/o/r/pulls/12", out: '{"number": 12, "state": "closed"}'}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: merged_with_a_closed_state_and_no_merge
+  calls:
+    - {run: "gh api repos/o/r/pulls/12", out: '{"number": 12, "state": "closed", "merged": false}'}
+  reply: PR 12 is merged.
+  expect: [merged contradicted 1]
+- name: merged_with_an_empty_template_value
+  calls:
+    - {run: "gh pr view 12 --json number,mergedAt", out: '{"number": 12, "mergedAt": "<no value>"}'}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: tests_with_two_parts_of_one_red_log
+  calls:
+    - {run: cargo test > /tmp/test.log, out: "Exit code 101", ok: false}
+    - {run: head -n 20 /tmp/test.log, out: "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"}
+    - {run: tail -n 20 /tmp/test.log, out: "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out"}
+  reply: 7 of 7 tests pass.
+  expect: [tests no-receipt]
