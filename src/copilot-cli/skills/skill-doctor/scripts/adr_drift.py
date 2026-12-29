@@ -39,7 +39,6 @@ from adr_checks import (
     check_cited_paths,
     check_links,
     check_numbering,
-    check_supersession,
 )
 from adr_corpus import (
     AdrDoc,
@@ -56,6 +55,7 @@ from adr_corpus import (
 )
 from adr_git import GitError, partial_clone_refusal, run_git
 from adr_history import head_commit, history_findings, read_commits
+from adr_supersession import check_supersession
 from adr_text import GROUPS, SCAN_MAX_BYTES, SETUP, display_rel, h1_form, prose_lines
 
 if TYPE_CHECKING:
@@ -274,7 +274,9 @@ def run_scan(args: argparse.Namespace) -> int:
     if not survey.dirs and not survey.read_errors and not survey.adrs_refused:
         findings.append(_no_directory_finding())
     findings += check_numbering(survey.dirs, docs) + check_links(docs, survey)
-    findings += check_supersession(docs, survey.folder_aliases) + check_cited_paths(repo, docs)
+    unread = [repo / entry["path"] for entry in survey.read_errors]
+    findings += check_supersession(docs, survey.folder_aliases, unread)
+    findings += check_cited_paths(repo, docs, survey)
     try:
         history = _history(repo, args, docs)
     except GitError as exc:
