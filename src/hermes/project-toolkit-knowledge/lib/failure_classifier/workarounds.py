@@ -95,8 +95,11 @@ _SHELL_WORD = rf"(?:{_JOINED_PART}|[^\s\"'\\%s])+"
 _ESCAPED_BREAK = r"\\(?:[nrt]|u000[9ad])"
 _ESCAPED_SPACE = rf"(?:\s|(?<!\\)\\*{_ESCAPED_BREAK})"
 _AFTER_ESCAPED_BREAK = r"(?:(?<=\\[nrt])|(?<=\\u000[9ad]))"
-# A flag with no value ends its line, so the next line is not its value.
-_NO_FLAG_VALUE = r"(?:[ \t=]|(?<!\\)\\+(?:t|u0009))*(?:[-\r\n]|\\+(?:[nr]|u000[ad]))"
+# A flag with no value ends its line, so the next line is not its value. After a space, more than
+# one backslash can also be a shell line continuation. The value is then on the next line.
+_NO_FLAG_VALUE = (
+    r"(?:[ \t=]|(?<!\\)\\+(?:t|u0009))*(?:[-\r\n]|(?:\\|(?<![ \t])\\+)(?:[nr]|u000[ad]))"
+)
 _SCHEME = rf"(?:(?:bearer|basic|token){_ESCAPED_SPACE}+)?"
 _ESCAPED_VALUE_START = re.compile(rf"(?i){_ESCAPED_SPACE}*{_SCHEME}")
 _LEADING_QUOTE = r"(?P<quote>\\+[\"'])?"
@@ -460,17 +463,15 @@ def _without_edges(text: str, start: int, end: int) -> tuple[int, int]:
     return end - len(value.lstrip(_VALUE_EDGE)), start + len(value.rstrip(_VALUE_EDGE))
 
 
-def _redact_escaped_text(text: str) -> str:
-    """Mask each part that the rules for plain text or for escaped text find.
+def _escaped_text_masks(text: str) -> list[tuple[int, int]]:
+    """Find each part of ``text`` to mask, with the rules for plain text and for escaped text.
 
-    The mask is the union of both, so it covers each character of a value that the plain rules
-    mask, except after a value that is already a mask. An escaped quote before a mask stays only
-    if the same quote is after it. A second run reads one alone as the start of a value. A quote
-    after a mask goes with the quote before it, or if its partner is inside the mask. Two masks
-    with only quotes between them are one mask.
+    The masks are the union of both, so they cover each character of a value that the plain
+    rules mask, except after a value that is already a mask. Two masks with only quotes between
+    them are one mask.
 
     Returns:
-        The text with each masked part replaced by ``[redacted]``.
+        The start and end of each mask, in order. Masks do not overlap.
     """
     spans = [
         _without_edges(text, start, end) if _ESCAPED_QUOTE.match(text, start) else (start, end)
@@ -490,9 +491,22 @@ def _redact_escaped_text(text: str) -> str:
             masks.append((start, end))
         else:
             masks[-1] = (masks[-1][0], end)
+    return masks
+
+
+def _redact_escaped_text(text: str) -> str:
+    """Write each mask, and keep the quotes around it only as a pair.
+
+    A second run reads an escaped quote alone before a mask as the start of a value. So it stays
+    only if the same quote is after the mask. A quote after a mask goes with the quote before it,
+    or if its partner is inside the mask.
+
+    Returns:
+        The text with each masked part replaced by ``[redacted]``.
+    """
     parts: list[str] = []
     cursor = 0
-    for start, end in masks:
+    for start, end in _escaped_text_masks(text):
         kept = text[cursor:start]
         before = _QUOTES_BEFORE.search(kept)
         after = _QUOTE_AFTER.match(text, end)

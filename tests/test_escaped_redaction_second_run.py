@@ -166,5 +166,5 @@ def test_both_redactors_read_the_same_escaped_line_break(name: str) -> None:
 def test_a_token_on_the_escaped_line_after_a_mask_is_masked(before: str, token: str) -> None:
     masked = redact_text(f"{before}{token} next")
 
-    expect(token in masked, False)
-    expect(masked.endswith("[redacted] next"), True)
+    expect(masked.count(token), 0)
+    expect(masked[-len("[redacted] next") :], "[redacted] next")

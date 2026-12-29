@@ -274,6 +274,9 @@ def test_a_flag_on_an_escaped_line_is_masked() -> None:
         rf"a\n--password = \"two {VALUE}\"",
         rf"run --password \"two {VALUE}\"",
         rf"a\n--password \t-{VALUE}",
+        rf"run --password \\\n  {VALUE}",
+        rf"run --token=\\\r\n{VALUE}",
+        rf"run --token \\\\\\\n  {VALUE}",
     ]
 
     expect([text for text in texts if VALUE in redact_text(text)], [])

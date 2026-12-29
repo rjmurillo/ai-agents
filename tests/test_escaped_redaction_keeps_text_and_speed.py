@@ -167,6 +167,7 @@ def test_a_backslash_elsewhere_does_not_change_the_plain_rules(text: str) -> Non
     [
         r"gh auth login --with-token\nTraceback (most recent call last)",
         r"gh auth login --with-token --json x\n",
+        r"{\\\"log\\\": \\\"login --with-token\\\nTraceback\\\"}",
         r"gh auth login --with-token\t\u000a\"step two failed\" next",
         'C:\\x --with-token \n{"msg": "line two"}\nline 3',
     ],
