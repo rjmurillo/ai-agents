@@ -184,7 +184,10 @@ class _Lexer:
 
     def _nest(self, body: str) -> None:
         if self.depth < _MAX_DEPTH:
-            self.nested.extend(_Lexer(body, self.depth + 1).run())
+            nested = _Lexer(body, self.depth + 1).run()
+            for item in nested:
+                item.after = "|"  # Its output and its exit status go to the outer command.
+            self.nested.extend(nested)
 
     def _comment(self) -> None:
         end = self.text.find("\n", self.pos)
@@ -281,6 +284,7 @@ def _inner_shell(segment: Segment) -> list[Segment]:
     for item in inner:
         item.cwd = segment.cwd
         item.targets.extend(segment.targets)
+    inner[0].before, inner[-1].after = segment.before, segment.after
     return inner
 
 

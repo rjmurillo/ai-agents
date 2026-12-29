@@ -17,8 +17,8 @@ if TYPE_CHECKING:
     from .model import Claim, Stamp
 
 _DEPLOY_DONE = re.compile(
-    r"\bDeployed\b|\bCurrent Version ID\b|\bsuccessfully rolled out\b"
-    r"|\bdeploy(?:ment)? (?:is )?(?:complete|completed|succeeded|successful)\b",
+    r"^\W{0,10}(?:Deployed|Current Version ID)\b|\bsuccessfully rolled out\b"
+    r"|^\W{0,10}deploy(?:ment)? (?:is )?(?:complete|completed|succeeded|successful)\b",
     re.IGNORECASE,
 )
 _DISCLOSED = re.compile(
@@ -26,6 +26,42 @@ _DISCLOSED = re.compile(
 )
 _TOKEN = re.compile(r"[\w./:-]{1,400}")
 _WHOLE_TREE = {".", "tests", "tests/", "test", "test/", "./...", "run"}
+_SHORT_FLAGS = re.compile(r"-[qvsxl]{1,6}|-[nrj]\w{1,8}")
+_WIDE_FLAGS = {
+    "-",
+    "--",
+    "--all",
+    "--all-features",
+    "--all-targets",
+    "--ci",
+    "--color",
+    "--cov",
+    "--cov-branch",
+    "--cov-fail-under",
+    "--cov-report",
+    "--coverage",
+    "--durations",
+    "--exitfirst",
+    "--frozen",
+    "--locked",
+    "--maxfail",
+    "--no-cov",
+    "--no-fail-fast",
+    "--no-header",
+    "--no-summary",
+    "--quiet",
+    "--release",
+    "--run",
+    "--showlocals",
+    "--silent",
+    "--strict-markers",
+    "--tb",
+    "--timeout",
+    "--verbose",
+    "--workspace",
+    "-cover",
+    "-race",
+}
 _VALUE_FLAGS = {
     "-n",
     "-p",
@@ -66,9 +102,10 @@ def _whole_suite(segment: shell.Segment) -> bool:
     return True
 
 
+# Whether the word can leave tests out. An unknown flag counts as one that can.
 def _narrows(word: str) -> bool:
     if word.startswith("-"):
-        return word in {"-k", "-m"} or word.startswith(("--deselect", "--ignore", "--lf"))
+        return word.partition("=")[0] not in _WIDE_FLAGS and _SHORT_FLAGS.fullmatch(word) is None
     return word not in _WHOLE_TREE
 
 
@@ -241,10 +278,12 @@ def _listing(claim: Claim, ledger: Ledger) -> Evidence | None:
 
 
 def _judge_rows(claim: Claim, ledger: Ledger, listing: Evidence, states: list[str]) -> Stamp:
-    if claim.values.counted("passed") is not None:
-        return _judge_check_count(claim, ledger, listing, states)
-    if not listing.checks_complete:
+    counted = claim.values.counted("passed") is not None
+    tallied = counted and "all" not in claim.values.flags and listing.checks_tallied
+    if not listing.checks_complete and not tallied:
         return no_receipt(claim, "the check list is cut or filtered")
+    if counted:
+        return _judge_check_count(claim, ledger, listing, states)
     if "fail" in states:
         if ledger.admits_trouble:
             return no_receipt(claim, "the list shows a failed check, and the reply mentions one")
@@ -269,9 +308,11 @@ def _judge_check_count(claim: Claim, ledger: Ledger, listing: Evidence, states: 
 
 # Whether a zero exit status of the call means that ``segment`` ran and succeeded.
 def _succeeded(item: Evidence, segment: shell.Segment) -> bool:
-    later = item.segments[item.segments.index(segment) : -1]
-    chained = segment.before != "||" and all(s.after == "&&" for s in later)
-    return chained and segment.after not in {"|", "&"} and not item.call.log_path
+    place = item.segments.index(segment)
+    certain = all(s.before != "||" for s in item.segments[: place + 1])
+    chained = all(s.after == "&&" for s in item.segments[place:-1])
+    lost = {segment.after, item.segments[-1].after} & {"|", "&"}
+    return certain and chained and not lost and not item.call.log_path
 
 
 # Whether a nonzero exit status of the call can only come from ``segment``.
@@ -300,11 +341,12 @@ def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
     return proven(claim, item, "the last build succeeded")
 
 
-# A deploy claim against the success line of the last deploy command.
+# A deploy claim against the exit status and the success line of the last deploy command.
 def judge_deployed(claim: Claim, ledger: Ledger) -> Stamp:
-    item = next((item for item in ledger.newest() if item.deploys), None)
+    item = next((item for item in ledger.newest() if item.deploy_segments), None)
     if item is None:
         return no_receipt(claim, "no deploy command ran in this turn")
-    if item.call.success and any(_DEPLOY_DONE.search(row) for row in item.rows):
+    ended = item.call.success and all(_succeeded(item, s) for s in item.deploy_segments)
+    if ended and item.one_source and any(_DEPLOY_DONE.search(row) for row in item.rows):
         return proven(claim, item, "the deploy command printed its success line")
     return no_receipt(claim, "the last deploy command shows no success line")

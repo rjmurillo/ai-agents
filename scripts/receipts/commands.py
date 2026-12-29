@@ -207,6 +207,8 @@ _QUIET = {
     "wc",
     "}",
 }
+_PULL_COMMAND = re.compile(r"^pr |^api .{0,400}(?:/pulls\b|graphql)|^search prs\b")
+_PULL_SCRIPT = re.compile(r"(?:^|_)prs?_.{0,80}\.py$|_prs?\.py$")
 _ANY_GIT = {"--no-pager", "-C", "-c"}
 _FILE_ROWS = {"--name-only", "--name-status", "--numstat", "--quiet", "--shortstat", "--stat"}
 _DIFF_FLAGS = _ANY_GIT | _FILE_ROWS | {"--cached", "--exit-code", "--staged"}
@@ -319,6 +321,13 @@ def has_pattern_flag(segment: Segment) -> bool:
     return any(map(_PATTERN_FLAG.fullmatch, segment.argv[1:]))
 
 
+# Whether the segment asks GitHub about pull requests, or changes one.
+def reads_pulls(segment: Segment) -> bool:
+    words = " ".join(segment.argv[1:4])
+    known = segment.program == "gh" and _PULL_COMMAND.search(words) is not None
+    return known or _PULL_SCRIPT.search(segment.program) is not None
+
+
 # Whether the segment prints no result line, or only one from its input or its files.
 def shows_no_result(segment: Segment) -> bool:
     quiet_git = git_verb(segment) in _QUIET_GIT or _lists_rows(segment)
@@ -366,6 +375,11 @@ def is_deploy(segment: Segment) -> bool:
 def lists_checks(segment: Segment) -> bool:
     listed = segment.program == "gh" and segment.argv[1:3] == ["pr", "checks"]
     return (listed or segment.program == "get_pr_checks.py") and "--watch" not in flags(segment)
+
+
+# Whether the segment passes on only a part of its input rows.
+def cuts_rows(segment: Segment) -> bool:
+    return segment.program in {"head", "tail", "grep", "rg", "sed"}
 
 
 # Whether every flag of a check list is known to hide no row.

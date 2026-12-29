@@ -67,9 +67,19 @@ class CallFacts:
         return [segment for segment in self.segments if commands.lists_checks(segment)]
 
     @cached_property
-    def deploys(self) -> bool:
-        """Whether a command in this call deploys or publishes."""
-        return any(commands.is_deploy(segment) for segment in self.segments)
+    def deploy_segments(self) -> list[shell.Segment]:
+        """The commands that deploy or publish."""
+        return [segment for segment in self.segments if commands.is_deploy(segment)]
+
+    @cached_property
+    def reads_pulls(self) -> bool:
+        """Whether a pull request command is the one source of the states in this output."""
+        if not self.segments:
+            return "pull_request" in self.call.name
+        asked = [segment for segment in self.segments if commands.reads_pulls(segment)]
+        others = [segment for segment in self.segments if segment not in asked]
+        quiet = all(commands.shows_no_result(segment) for segment in others)
+        return bool(asked) and quiet and not self._shown_files
 
     # Whether this call runs ``git <verb>``. A dry run does not count.
     def runs_git(self, verb: str) -> bool:
@@ -106,7 +116,7 @@ class CallFacts:
         if self.reads_text:
             return len(self._shown_files) <= 1
         named = {target for segment in self.segments for target in _targets(segment)}
-        runs = [*self.test_segments, *self.build_segments]
+        runs = [*self.test_segments, *self.build_segments, *self.deploy_segments]
         quiet = all(commands.shows_no_result(s) for s in self.segments if s not in runs)
         return quiet and self._shown_files <= self.written_files | named
 

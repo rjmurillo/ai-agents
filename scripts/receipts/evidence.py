@@ -91,7 +91,7 @@ class Evidence(CallFacts):
         """The pull request states this call reports."""
         if self.call.name in _QUIET_TOOLS or self.reads_text:
             return []
-        found = outputs.pull_states(self.nodes)
+        found = outputs.pull_states(self.nodes) if self.reads_pulls else []
         if self._merges:
             found.extend(outputs.merge_lines(self.rows))
         named = self.named_pull
@@ -124,13 +124,20 @@ class Evidence(CallFacts):
     @cached_property
     def checks_complete(self) -> bool:
         """Whether the check list is whole: nothing filtered or cut it."""
-        if self.call.truncated or len(self.check_segments) != 1:
-            return False
-        segment = self.check_segments[0]
-        if segment.after == "|" or segment.targets or not commands.lists_all_checks(segment):
-            return False
-        tallied = any(not row.name for row in self.checks)
-        return not tallied and (segment.program == "gh" or bool(self.nodes))
+        cut = self.call.truncated or len(self.check_segments) != 1
+        cut = cut or any(
+            segment.after == "|" or segment.targets or not commands.lists_all_checks(segment)
+            for segment in self.check_segments
+        )
+        named = all(row.name for row in self.checks)
+        listed = any(segment.program == "gh" for segment in self.check_segments)
+        return not cut and named and (listed or bool(self.nodes))
+
+    @cached_property
+    def checks_tallied(self) -> bool:
+        """Whether the output counts the check runs by state, and no command cut the rows."""
+        cut = self.call.truncated or any(map(commands.cuts_rows, self.segments))
+        return not cut and not any(row.name for row in self.checks)
 
     @cached_property
     def _logs_default_branch(self) -> bool:

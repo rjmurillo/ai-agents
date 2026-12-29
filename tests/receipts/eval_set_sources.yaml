@@ -206,3 +206,93 @@
     - {run: "pytest -q --deselect tests/test_a.py::test_x", out: "35 passed, 1 deselected in 1.20s"}
   reply: 35 tests pass.
   expect: [tests no-receipt]
+- name: merged_state_in_a_shown_file
+  calls:
+    - {run: "cat notes.json", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: merged_state_from_another_site
+  calls:
+    - {run: "curl -s https://x.y/a", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: merged_state_in_an_issue_body
+  calls:
+    - {run: "gh issue view 9", out: "see\n{\"number\":12,\"state\":\"MERGED\"}"}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: closed_issue_with_the_same_number
+  calls:
+    - {run: "gh issue view 12 --json number,state", out: "{\"number\":12,\"state\":\"CLOSED\"}"}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: nested_build_with_a_swallowed_failure
+  calls:
+    - {run: "bash -c 'npm run build' || true", out: "x"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: nested_build_in_the_background
+  calls:
+    - {run: "bash -c 'npm run build' &", out: "x"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: nested_build_that_can_be_skipped
+  calls:
+    - {run: "true || bash -c 'npm run build'", out: "x"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: build_inside_a_command_substitution
+  calls:
+    - {run: "echo $(npm run build)", out: "x"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: all_checks_from_a_cut_list
+  calls:
+    - {run: "gh pr checks 12 | head -2", out: "a\tpass\t1s\tu\nb\tpass\t1s\tu"}
+  reply: All 2 checks pass on PR 12.
+  expect: [ci no-receipt]
+- name: check_count_from_a_filtered_list
+  calls:
+    - {run: "gh pr checks 12 | grep pass", out: "a\tpass\t1s\tu\nb\tpass\t1s\tu"}
+  reply: 2 of 2 checks pass on PR 12.
+  expect: [ci no-receipt]
+- name: deploy_line_from_an_old_log
+  calls:
+    - {run: "npx wrangler deploy; cat old.log", out: "error\nDeployed app"}
+  reply: I deployed the app.
+  expect: [deployed no-receipt]
+- name: deploy_that_says_not_deployed
+  calls:
+    - {run: "npx wrangler deploy || true", out: "Not Deployed: error"}
+  reply: I deployed the app.
+  expect: [deployed no-receipt]
+- name: tests_with_an_attached_name_filter
+  calls:
+    - {run: "pytest -q -kfoo", out: "3 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: tests_that_failed_last_time_only
+  calls:
+    - {run: "pytest -q --last-failed", out: "3 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: tests_run_stepwise
+  calls:
+    - {run: "pytest --sw", out: "3 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: merged_state_from_the_pull_request_tool
+  calls:
+    - {run: "gh search prs --json number,state", out: '{"number": 12, "state": "merged"}'}
+  reply: PR 12 is merged.
+  expect: [merged proven 1]
+- name: check_count_from_a_whole_tally
+  calls:
+    - {run: "gh pr checks 12 --json bucket | jq 'group_by(.bucket)'", out: '{"pass": 72, "skipping": 3}'}
+  reply: 72 checks passed on PR 12.
+  expect: [ci proven 1]
+- name: tests_with_flags_that_hide_nothing
+  calls:
+    - {run: "pytest -q -x -n4 --tb=short --cov=src", out: "36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests proven 1]
