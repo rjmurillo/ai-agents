@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# taste-lint: ignore file-size. Two skills ship this file as one standalone copy, so a
+# second module would need its own copy and parity test in each of them.
 """Redact secret/PII token shapes from free-text before it is emitted.
 
 Issue #1975 / REQ-008 Sec F4 (CWE-209 information disclosure, CWE-532 sensitive
@@ -29,9 +31,13 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from collections.abc import Iterable
+from bisect import bisect_right
+from collections import defaultdict
 from dataclasses import dataclass
-from typing import NoReturn
+from typing import TYPE_CHECKING, NamedTuple, NoReturn
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Iterator
 
 # Ordered: multi-line and specific token shapes first, broad shapes last, so a
 # specific match is not pre-empted by the generic hex rule.
@@ -129,14 +135,64 @@ _CREDENTIAL_PREFIX_BODY = (
 )
 _CREDENTIAL_ASSIGNMENT = re.compile(rf"(?i)((?<![A-Za-z0-9_\\ \t-]){_CREDENTIAL_PREFIX_BODY})")
 _CREDENTIAL_ASSIGNMENT_AT_CURSOR = re.compile(rf"(?i)({_CREDENTIAL_PREFIX_BODY})")
+# In escaped text, such as a JSON string in a log, a line break is a backslash and a letter.
+_ESCAPED_BREAK = r"\\(?:[nrt]|u000[9ad])"
+# Any backslash starts one, so a name after another escape or in a Windows path counts too.
+_ESCAPED_LINE = re.compile(r"\\[^\r\n]*")
+_ESCAPED_SPACE = rf"(?:\s|(?<!\\)\\*{_ESCAPED_BREAK})"
+_ESCAPED_LINE_GAP = f"{_ESCAPED_SPACE}*"
+_AFTER_ESCAPED_BREAK = r"(?i:(?<=\\[nrt])|(?<=\\u000[9ad]))"
+# A name can start right after a backslash: the letter of the escaped break then reads as the
+# first letter of the name. A `u` escape is a name character itself. A start inside one would
+# scan a long chain of them again from each one.
+_ESCAPED_LINE_NAME = re.compile(
+    r"(?i)(?:(?<![A-Za-z0-9_\\ \t-])|(?<=\\)(?!u[0-9a-f]{4}))"
+    rf"{_CREDENTIAL_KEY_QUOTE}{_CREDENTIAL_KEY}{_CREDENTIAL_KEY_QUOTE}{_ESCAPED_LINE_GAP}[:=]"
+)
+_ESCAPED_LINE_VALUE = re.compile(
+    rf"(?i){_ESCAPED_LINE_GAP}(?P<value>(?:(?:bearer|token|basic){_ESCAPED_SPACE}+)?)"
+    r"(?P<kind>\\*[\"']|[\[{(|>]|)"
+)
 _AUTHORIZATION_QUOTE = rf"(?:{_SERIALIZED_BACKSLASHES}[\"']|[\"'])?"
-_AUTHORIZATION_WRAPPER = re.compile(
-    rf"(?i)((?<![\w-]){_AUTHORIZATION_QUOTE}{_AUTHORIZATION_KEY_WORD}"
+_AUTHORIZATION_NAME = (
+    rf"{_AUTHORIZATION_QUOTE}{_AUTHORIZATION_KEY_WORD}"
     rf"{_AUTHORIZATION_QUOTE}\s*[:=]\s*{_AUTHORIZATION_QUOTE}"
-    r"(?:bearer|token|basic)\s+)"
+)
+_AUTHORIZATION_VALUE = (
     rf"((?:[A-Za-z0-9._\-+/=~]|{_SERIALIZED_BACKSLASHES}/|"
     rf"{_SERIALIZED_BACKSLASHES}u[0-9a-f]{{4}})+)"
 )
+_AUTHORIZATION_WRAPPER = re.compile(
+    rf"(?i)((?<![\w-]){_AUTHORIZATION_NAME}(?:bearer|token|basic)\s+){_AUTHORIZATION_VALUE}"
+)
+# This one never runs before the scan for names. The word after an escaped line break can be the
+# name of the next credential, and a mask on the name would hide it from that scan.
+_ESCAPED_AUTHORIZATION = re.compile(
+    rf"(?i)((?:(?<![\w-])|{_AFTER_ESCAPED_BREAK}){_AUTHORIZATION_NAME}"
+    rf"(?:bearer|token|basic){_ESCAPED_SPACE}+){_AUTHORIZATION_VALUE}"
+)
+_AUTHORIZATION_PLACEHOLDER = re.compile(r"(?i)(?:bearer|token|basic)\s+\*\*\*")
+# A mask that ends its value. The mask of a header does so only at a closing quote with no character
+# of a token or a variable after it. Other text after the mask can be the rest of the credential,
+# also an escaped break: `CORP\tom` holds one. A mask with no scheme ends at an escaped break.
+_MASKED_VALUE = re.compile(
+    rf"{_AUTHORIZATION_PLACEHOLDER.pattern}"
+    rf"(?=(?:\\*[\"'])+(?:\\*{_ESCAPED_BREAK}|(?![\w\\\"'$+/=~-])))"
+    rf"|\*\*\*(?=\\*{_ESCAPED_BREAK})"
+)
+_QUOTE = re.compile(r"\\*[\"']")
+_BACKSLASHES = re.compile(r"\\+")
+_LINE_REST = re.compile(r"[^\r\n]*")
+# A credential value in escaped text ends before one of these. The characters are the ones that
+# end a value in the scan for plain text, so `)` is not one of them.
+_VALUE_STOP = re.compile(rf"(?i)[\s,;}}\]]|\Z|(?P<slashes>\\*){_ESCAPED_BREAK}")
+_QUOTE_TOKEN = re.compile(r"(?<!\\)\\*[\"']")
+# What comes after a string in JSON or in a Python dict.
+_AFTER_STRING = re.compile(r"[ \t]*(?:[}\]]|,\s*[\"'])")
+_QUOTE_IN_WORD = re.compile(r"(?<=\w)\\*[\"'](?=\w)")
+# A scan for a closing bracket can read the whole text and find none. After this many, a value
+# in brackets stops at its line end with no scan, so the time stays linear.
+_MAX_FAILED_SCANS = 8
 _YAML_BLOCK_HEADER = re.compile(r"[|>](?:(?:[+-][1-9]?)|(?:[1-9][+-]?))?\s*(?:#.*)?")
 
 
@@ -177,6 +233,149 @@ def redact(text: str, *, include_hex: bool = True) -> RedactionResult:
     contract is a git SHA or other legitimate long-hex value.
     """
     return _apply_rules(text, [*_shape_rules(include_hex=include_hex), *_EMBEDDED_RULES])
+
+
+class _QuotePositions(NamedTuple):
+    """The end of each quote in a text, in text order, for each quote with its backslashes."""
+
+    closing: defaultdict[str, list[int]]
+    other: defaultdict[str, list[int]]
+
+
+def _skip_outer_quotes(text: str, quote: str, position: int) -> tuple[str, int]:
+    """Skip the quotes at ``position`` that close the strings around ``quote``.
+
+    A string around another one is escaped at least one time less, so its quote is at most half as
+    long. The skip thus stops after a few quotes. A single quote does not show how often its text
+    is escaped, so any double quote can close the string around it.
+
+    Returns:
+        The last quote and the position after it.
+    """
+    while (outer := _QUOTE.match(text, position)) and (
+        len(outer[0]) <= len(quote) // 2 or (quote == "'" and outer[0].endswith('"'))
+    ):
+        quote, position = outer[0], outer.end()
+    return quote, position
+
+
+def _quote_positions(text: str) -> _QuotePositions:
+    """Find the quotes that can close a value in escaped text, and the ones that cannot.
+
+    A closing quote comes before the end of a value, or before an escaped line break of the
+    same depth. In a string escaped n times, a quote has 2**n - 1 backslashes and a line break
+    has 2**(n - 1). A quote with no backslash does not show the depth. The quotes that close the
+    text around the value can come first. A quote inside a word is a part of the value and is in
+    neither list.
+
+    Returns:
+        The positions after the closing quotes and after the other ones.
+    """
+    positions = _QuotePositions(defaultdict(list), defaultdict(list))
+    for token in _QUOTE_TOKEN.finditer(text):
+        quote = token[0]
+        kinds = {quote}
+        # Backslashes escape each other in pairs. After an even number of them the quote can also
+        # be one with no backslash, and the backslashes are then the end of the value. Other text
+        # after the quote can be the rest of the credential.
+        if len(quote) % 2 and _AFTER_STRING.match(text, token.end()):
+            kinds.add(quote[-1])
+        for kind in kinds:
+            last_quote, end = _skip_outer_quotes(text, kind, token.end())
+            depth = len(last_quote) // 2
+            after = _VALUE_STOP.match(text, end)
+            slashes = after["slashes"] if after else None
+            if after and (slashes is None or not depth or depth == len(slashes) + 1):
+                positions.closing[kind].append(token.end())
+            elif not _QUOTE_IN_WORD.match(text, token.start()):
+                positions.other[kind].append(token.end())
+    return positions
+
+
+def _first_after(positions: list[int], start: int) -> int:
+    """Find the first of the sorted ``positions`` that is after ``start``.
+
+    Returns:
+        The position, or 0 if there is none.
+    """
+    index = bisect_right(positions, start)
+    return positions[index] if index < len(positions) else 0
+
+
+def _escaped_quoted_end(quotes: _QuotePositions, quote: str, start: int, line_end: int) -> int:
+    """Find the end of a value that ``quote`` opens before ``start``.
+
+    A value reaches a later line only if the next same quote closes it. An other quote before
+    that shows that the value was cut, and the value then stops at ``line_end``, so the next
+    lines of a log stay. The later lines of such a value stay readable.
+
+    Returns:
+        The position after the closing quote, or ``line_end``.
+    """
+    closing = _first_after(quotes.closing[quote], start)
+    other = _first_after(quotes.other[quote], start)
+    if closing and (closing <= line_end or not other or closing < other):
+        return closing
+    return line_end
+
+
+def _escaped_line_values(
+    text: str, value_end: Callable[[int], int | None]
+) -> Iterator[tuple[int, int]]:
+    """Find the value of each credential name that comes after a backslash on its line.
+
+    The assignment scan reads such a name as a part of the value before it, or misses it.
+    Here each name counts, also one inside the value of another name. ``value_end`` gives the
+    end of the value in ``text`` at its argument, or None if a bracket there has no end. A value
+    with no end stops at the end of its line.
+
+    Yields:
+        The start and end of each value. Values can overlap.
+    """
+    quotes: _QuotePositions | None = None
+    # A later value of the same kind that starts inside a closed one ends where that one ends.
+    # The scan thus stays linear when many values run to the same end.
+    ends: defaultdict[str, int] = defaultdict(int)
+    failed_scans = 0
+    for line in _ESCAPED_LINE.finditer(text):
+        for name in _ESCAPED_LINE_NAME.finditer(text, line.start(), line.end()):
+            value = _ESCAPED_LINE_VALUE.match(text, name.end())
+            if value and not _MASKED_VALUE.match(text, value.start("value")):
+                kind, end = value["kind"], line.end()
+                if value.end() > end and (rest := _LINE_REST.match(text, value.end())):
+                    end = rest.end()
+                if kind.endswith(("'", '"')):
+                    quotes = quotes or _quote_positions(text)
+                    end = _escaped_quoted_end(quotes, kind, value.end(), end)
+                elif ends[kind] > value.end():
+                    end = ends[kind]
+                elif failed_scans < _MAX_FAILED_SCANS or kind not in {"[", "{", "("}:
+                    if closed := value_end(value.start("kind")):
+                        end = ends[kind] = closed
+                    else:
+                        failed_scans += 1
+                yield value.start("value"), end
+
+
+def _merge_spans(
+    spans: Iterable[tuple[int, int]], needs_mask: Callable[[int, int], bool]
+) -> list[tuple[int, int]]:
+    """Join the spans that overlap and need a mask, in text order.
+
+    Returns:
+        Sorted spans with no overlap.
+    """
+    merged: list[tuple[int, int]] = []
+    for start, end in sorted(spans):
+        covered = merged[-1][1] if merged else 0
+        # The check reads the value, so a span inside the last one skips it.
+        if end <= covered or not needs_mask(start, end):
+            continue
+        if start < covered:
+            merged[-1] = (merged[-1][0], end)
+        else:
+            merged.append((start, end))
+    return merged
 
 
 def redact_ci_sink(
@@ -233,30 +432,21 @@ def redact_ci_sink(
         return count
 
     def _quote_prefix(value: str) -> str:
-        if not value:
-            return ""
-        if value[0] in "\"'":
-            return value[0]
-        if value[0] != "\\":
-            return ""
-        cursor = 0
-        while cursor < len(value) and value[cursor] == "\\":
-            cursor += 1
-        if cursor < len(value) and value[cursor] in "\"'":
-            return value[: cursor + 1]
-        return ""
+        quote = _QUOTE.match(value)
+        return quote[0] if quote else ""
 
     def _quote_at(position: int) -> str:
-        return _quote_prefix(out[position:])
+        quote = _QUOTE.match(out, position)
+        return quote[0] if quote else ""
 
     def _next_quote_candidate(position: int, quote: str) -> tuple[int, bool]:
         closing = out.find(quote, position)
         if closing < 0:
             return len(out), False
-        preceding_backslashes = _preceding_backslash_count(closing)
-        escaped = (
-            bool(preceding_backslashes % 2) if len(quote) == 1 else bool(preceding_backslashes)
-        )
+        if len(quote) == 1:
+            escaped = bool(_preceding_backslash_count(closing) % 2)
+        else:
+            escaped = out[closing - 1] == "\\"
         return closing + len(quote), not escaped
 
     def _quoted_value_end(start: int, quote: str) -> int:
@@ -271,12 +461,12 @@ def redact_ci_sink(
             position = tail_start
         return len(out)
 
-    def _structured_value_end(start: int) -> int:
+    def _structured_value_end(start: int) -> int | None:
         closing_for = {"[": "]", "{": "}", "(": ")"}
         stack = [closing_for[out[start]]]
         position = start + 1
         quote = ""
-        while position < len(out):
+        while stack and position < len(out):
             if quote:
                 position, closes_value = _next_quote_candidate(position, quote)
                 if closes_value:
@@ -286,18 +476,22 @@ def redact_ci_sink(
             if quote:
                 position += len(quote)
                 continue
+            backslashes = _BACKSLASHES.match(out, position)
+            if backslashes:
+                position = backslashes.end()
+                continue
             if out[position] in closing_for:
                 stack.append(closing_for[out[position]])
             elif out[position] == stack[-1]:
                 stack.pop()
-                if not stack:
-                    return position + 1
             position += 1
-        return len(out)
+        return None if stack else position
 
     def _yaml_block_value_end(start: int) -> int | None:
+        if not out.startswith(("|", ">"), start):
+            return None
         header_end = _line_end(start)
-        if not _YAML_BLOCK_HEADER.fullmatch(out[start:header_end]):
+        if not _YAML_BLOCK_HEADER.fullmatch(out, start, header_end):
             return None
         line_start = (
             max(
@@ -327,7 +521,7 @@ def redact_ci_sink(
                 position += 1
         return len(out)
 
-    def _value_end(start: int) -> int:
+    def _closed_value_end(start: int) -> int | None:
         if out.startswith("[redacted:", start):
             closing = out.find("]", start)
             if closing >= 0:
@@ -345,7 +539,10 @@ def redact_ci_sink(
             position += 1
         return position
 
-    def _redacted_assignment(prefix: str, value: str) -> str | None:
+    def _value_end(start: int) -> int:
+        return _closed_value_end(start) or len(out)
+
+    def _redacted_value(value: str) -> str | None:
         stripped = value.strip()
         placeholder = stripped
         placeholder_quote = _quote_prefix(placeholder)
@@ -357,8 +554,8 @@ def redact_ci_sink(
             placeholder = placeholder[len(placeholder_quote) : -len(placeholder_quote)]
         if (
             not stripped
-            or re.fullmatch(r"(?i)(?:bearer|token|basic)\s+\*\*\*", placeholder)
-            or re.fullmatch(r"\[redacted: [^\]]+\]", stripped)
+            or _AUTHORIZATION_PLACEHOLDER.fullmatch(placeholder)
+            or re.fullmatch(r"\[redacted: [^\]\\]+\]", stripped)
         ):
             return None
         leading_length = len(value) - len(value.lstrip())
@@ -374,29 +571,25 @@ def redact_ci_sink(
         quote = _quote_prefix(scalar)
         if quote:
             closing = scalar.endswith(quote) and len(scalar) > len(quote)
-            return f"{prefix}{leading}{quote}***{quote if closing else ''}{trailing}"
-        return f"{prefix}{leading}***{trailing}"
+            return f"{leading}{quote}***{quote if closing else ''}{trailing}"
+        return f"{leading}***{trailing}"
 
     def _authorization_placeholder_end(prefix: str, start: int) -> int | None:
         if not _AUTHORIZATION_KEY.search(prefix):
             return None
         quote = _quote_at(start)
         content_start = start + len(quote)
-        match = re.match(
-            r"(?i)(?:bearer|token|basic)\s+\*\*\*",
-            out[content_start:],
-        )
+        match = _AUTHORIZATION_PLACEHOLDER.match(out, content_start)
         if match is None:
             return None
-        end = content_start + match.end()
+        end = match.end()
         if quote and out.startswith(quote, end):
             end += len(quote)
         return end
 
     if redact_assignments:
-        redacted_parts: list[str] = []
+        values: list[tuple[int, int]] = []
         cursor = 0
-        assignment_count = 0
         while True:
             match = _CREDENTIAL_ASSIGNMENT.search(out, cursor)
             candidate_start = cursor
@@ -406,24 +599,33 @@ def redact_ci_sink(
             if cursor_match is not None and (match is None or cursor_match.start() < match.start()):
                 match = cursor_match
             if match is None:
-                redacted_parts.append(out[cursor:])
                 break
             value_start = match.end()
             value_end = _authorization_placeholder_end(match.group(1), value_start)
             if value_end is None:
                 value_end = _value_end(value_start)
-            replacement = _redacted_assignment(match.group(1), out[value_start:value_end])
-            redacted_parts.append(out[cursor : match.start()])
-            if replacement is None:
-                redacted_parts.append(out[match.start() : value_end])
-            else:
-                redacted_parts.append(replacement)
-                assignment_count += 1
+            values.append((value_start, value_end))
             cursor = value_end
+        values.extend(_escaped_line_values(out, _closed_value_end))
+        # A header here counts as an assignment, and a value found above can mask its scheme too.
+        # The rule below that keeps the scheme would then hide a name from the scans.
+        values.extend(header.span(2) for header in _ESCAPED_AUTHORIZATION.finditer(out))
 
-        out = "".join(redacted_parts)
+        # Each value found is masked, so a value from one scan never uncovers another.
+        redacted_parts: list[str] = []
+        cursor = 0
+        assignment_count = 0
+        for start, end in _merge_spans(
+            values, lambda start, end: _redacted_value(out[start:end]) is not None
+        ):
+            redacted_parts += [out[cursor:start], _redacted_value(out[start:end]) or "***"]
+            assignment_count += 1
+            cursor = end
+        out = "".join([*redacted_parts, out[cursor:]])
         reasons.extend(["credential-assignment"] * assignment_count)
 
+    out, authorization_count = _ESCAPED_AUTHORIZATION.subn(r"\1***", out)
+    reasons.extend(["authorization-header"] * authorization_count)
     embedded = _apply_rules(out, _EMBEDDED_RULES)
     return RedactionResult(
         text=embedded.text,
