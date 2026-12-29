@@ -92,7 +92,7 @@ class CallFacts:
     def reads_text(self) -> bool:
         """Whether the call only shows text that some other source wrote."""
         programs = {segment.program for segment in self.segments} - commands.SILENT_PROGRAMS
-        return bool(programs) and programs <= commands.TEXT_PROGRAMS | commands.SHOWS_FILES
+        return bool(self.segments) and programs <= commands.TEXT_PROGRAMS | commands.SHOWS_FILES
 
     @cached_property
     def written_files(self) -> set[str]:
@@ -101,6 +101,15 @@ class CallFacts:
         for segment in self.segments:
             found.update(shell.resolve(target, segment.cwd) for target in _targets(segment))
         return found - {"", "/dev/null"}
+
+    @cached_property
+    def copied_files(self) -> set[str]:
+        """The files that ``cp`` or ``mv`` put in place. Nothing shows who wrote their text."""
+        copies = [_operands(s) for s in self.segments if s.program in {"cp", "mv"}]
+        cwd = next((s.cwd for s in self.segments if s.program in {"cp", "mv"}), "")
+        named = {words[-1] for words in copies if words}
+        named |= {f"{words[-1]}/{basename(old)}" for words in copies for old in words[:-1]}
+        return {shell.resolve(path, cwd) for path in named} - {""}
 
     @cached_property
     def _shown_files(self) -> set[str]:

@@ -59,7 +59,7 @@ class Ledger:
 
     # Whether a command made this output, here or in the log that it shows.
     def has_source(self, item: Evidence) -> bool:
-        return not item.reads_text or self.origin(item) is not item
+        return not (item.reads_text and self.origin(item).reads_text)
 
     @cached_property
     def _last_writers(self) -> dict[str, Evidence | None]:
@@ -71,6 +71,7 @@ class Ledger:
             self.budget.check()
             source = None if _writes_own_words(item) else item
             yield from ((path, source) for path in _written_logs(item))
+            yield from ((path, None) for path in item.copied_files)
 
     # Whether a file of the tree that ``segment`` of ``item`` ran in changed later.
     def edited_after(self, item: Evidence, segment: Segment) -> bool:
