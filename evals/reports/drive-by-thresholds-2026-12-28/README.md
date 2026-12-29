@@ -55,7 +55,7 @@ The lower D3 and D4 means in PR #7775 came from 3 runs per arm on a 5-point scal
 
 - With 8 runs per arm the test finds only a large difference.
 - The plan named two classes, as the issue does. The tag `class:both-fail` was added after the runs, for the cases that the plan gives no pass. The tag `loaded-class` and its test were also added after the runs.
-- D8 is a weak discriminator. It passes at the threshold exactly, 4 runs per arm do not separate it at p < 0.05, and the judge was strict on answers that partly follow the policy. Its class follows from the threshold, not from the Fisher test.
+- D8 is a weak discriminator. It passes at the threshold exactly, 4 runs per arm do not separate it at p < 0.05, and the judge failed old answers that partly follow the policy. Its class follows from the threshold, not from the Fisher test.
 - The judges hold the policy of the new version. A pass on D1 or D8 shows that the model follows that policy, not that the policy is better.
 - The `expected_outcome` text of D3 starts with "Regression guard". That is what its author intended. The `class:both-fail` tag is what the planned runs show, and `loaded-class:regression-guard` is what the loaded runs show. The case text did not change after the runs.
 - D7: its judge file lists signals that must stay absent under "Expected signals". D7 passed all 8 runs, so the wording did no harm here. The judge file did not change.
