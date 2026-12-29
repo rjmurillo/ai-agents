@@ -1,4 +1,7 @@
-"""A second run of a ``name=value`` redactor changes nothing, and both redactors read alike."""
+"""Text that already has a mask: what a redactor keeps after the mask, and what it still masks.
+
+Both redactors read an escaped line break the same way.
+"""
 
 from __future__ import annotations
 
@@ -138,7 +141,7 @@ def test_a_quote_on_the_same_line_closes_the_value_before_a_word() -> None:
     expect(cleaned, r"password=[redacted] next \"c\" ok")
 
 
-@pytest.mark.parametrize("name", ["_ESCAPED_BREAK", "_ESCAPED_SPACE"])
+@pytest.mark.parametrize("name", ["_ESCAPED_BREAK", "_ESCAPED_SPACE", "_AFTER_ESCAPED_BREAK"])
 def test_both_redactors_read_the_same_escaped_line_break(name: str) -> None:
     expect(getattr(redact_secrets, name), getattr(workarounds, name))
 
@@ -160,6 +163,9 @@ def test_both_redactors_read_the_same_escaped_line_break(name: str) -> None:
     [
         r"password=[redacted]\n",
         r"password=\"[redacted]\"\r\n",
+        r"password=[redacted]\u000A",
+        r"password=[redacted]\u000D",
+        r"password=[redacted]\N",
         r"key=-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\u000a",
     ],
 )
@@ -168,3 +174,24 @@ def test_a_token_on_the_escaped_line_after_a_mask_is_masked(before: str, token: 
 
     expect(masked.count(token), 0)
     expect(masked[-len("[redacted] next") :], "[redacted] next")
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (r"curl -H \"", r"\"\necho done"),
+        (r"curl -H \'", r"\'\nHTTP/1.1 401 Unauthorized"),
+        (r"{\"headers\":[\"", r"\"],\"status\":401}"),
+        (r"{\\\"log\\\":\\\"", r"\\\"\\nstep two\\\"}"),
+        (r"C:\x \"", r" next"),
+    ],
+)
+def test_the_sink_keeps_the_text_after_a_masked_header(before: str, after: str) -> None:
+    header = f"{before}Authorization: Bearer "
+
+    expect(redact_secrets.redact_ci_sink(f"{header}{VALUE}{after}").text, f"{header}***{after}")
+
+
+@pytest.mark.parametrize("name", ["Authorization: ", "password="])
+def test_the_sink_masks_the_rest_of_a_value_after_a_mask(name: str) -> None:
+    expect_masked(redact_secrets.redact_ci_sink(rf"C:\x \"{name}Bearer ***${VALUE}\" next").text)

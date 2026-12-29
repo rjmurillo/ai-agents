@@ -141,6 +141,7 @@ _ESCAPED_BREAK = r"\\(?:[nrt]|u000[9ad])"
 _ESCAPED_LINE = re.compile(r"\\[^\r\n]*")
 _ESCAPED_SPACE = rf"(?:\s|(?<!\\)\\*{_ESCAPED_BREAK})"
 _ESCAPED_LINE_GAP = f"{_ESCAPED_SPACE}*"
+_AFTER_ESCAPED_BREAK = r"(?i:(?<=\\[nrt])|(?<=\\u000[9ad]))"
 # A name can start right after a backslash: the letter of the escaped break then reads as the
 # first letter of the name. A `u` escape is a name character itself. A start inside one would
 # scan a long chain of them again from each one.
@@ -167,10 +168,15 @@ _AUTHORIZATION_WRAPPER = re.compile(
 # This one never runs before the scan for names. The word after an escaped line break can be the
 # name of the next credential, and a mask on the name would hide it from that scan.
 _ESCAPED_AUTHORIZATION = re.compile(
-    rf"(?i)((?:(?<![\w-])|(?<=\\[nrt])|(?<=\\u000[9ad])){_AUTHORIZATION_NAME}"
+    rf"(?i)((?:(?<![\w-])|{_AFTER_ESCAPED_BREAK}){_AUTHORIZATION_NAME}"
     rf"(?:bearer|token|basic){_ESCAPED_SPACE}+){_AUTHORIZATION_VALUE}"
 )
 _AUTHORIZATION_PLACEHOLDER = re.compile(r"(?i)(?:bearer|token|basic)\s+\*\*\*")
+# The mask of a header, with nothing after it but quotes. Other text there can be the rest of
+# the credential.
+_MASKED_HEADER_VALUE = re.compile(
+    rf"{_AUTHORIZATION_PLACEHOLDER.pattern}(?=(?:\\*[\"'])*(?:[\s,;}}\]]|\Z|\\*{_ESCAPED_BREAK}))"
+)
 _QUOTE = re.compile(r"\\*[\"']")
 _BACKSLASHES = re.compile(r"\\+")
 _LINE_REST = re.compile(r"[^\r\n]*")
@@ -302,7 +308,8 @@ def _escaped_line_values(
     failed_scans = 0
     for line in _ESCAPED_LINE.finditer(text):
         for name in _ESCAPED_LINE_NAME.finditer(text, line.start(), line.end()):
-            if value := _ESCAPED_LINE_VALUE.match(text, name.end()):
+            value = _ESCAPED_LINE_VALUE.match(text, name.end())
+            if value and not _MASKED_HEADER_VALUE.match(text, value.start("value")):
                 kind, end = value["kind"], line.end()
                 if value.end() > end and (rest := _LINE_REST.match(text, value.end())):
                     end = rest.end()

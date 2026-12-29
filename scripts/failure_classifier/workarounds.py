@@ -94,9 +94,10 @@ _SHELL_WORD = rf"(?:{_JOINED_PART}|[^\s\"'\\%s])+"
 # inside another value.
 _ESCAPED_BREAK = r"\\(?:[nrt]|u000[9ad])"
 _ESCAPED_SPACE = rf"(?:\s|(?<!\\)\\*{_ESCAPED_BREAK})"
-_AFTER_ESCAPED_BREAK = r"(?:(?<=\\[nrt])|(?<=\\u000[9ad]))"
-# A flag with no value ends its line, so the next line is not its value. After a space, more than
-# one backslash can also be a shell line continuation. The value is then on the next line.
+_AFTER_ESCAPED_BREAK = r"(?i:(?<=\\[nrt])|(?<=\\u000[9ad]))"
+# A flag with no value ends its line, or another flag follows it, so the next word is not its
+# value. After a space, more than one backslash can also be a shell line continuation. The value
+# is then on the next line.
 _NO_FLAG_VALUE = (
     r"(?:[ \t=]|(?<!\\)\\+(?:t|u0009))*(?:[-\r\n]|(?:\\|(?<![ \t])\\+)(?:[nr]|u000[ad]))"
 )
