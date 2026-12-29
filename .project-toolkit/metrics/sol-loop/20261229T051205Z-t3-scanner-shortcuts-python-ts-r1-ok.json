@@ -28,11 +28,12 @@
   "findings": [
     {
       "claim": "A comparison in an optional parameter's default value can hide an unresolved name",
+      "evidence": "b0fe0eea9e: lookbehind rejects a spaced > or >>; new test row fails on 5774b47af",
       "file": "src/claude/skills/test/scripts/doc_accuracy.py",
       "fix": "Capture property names only from the declaration before each parameter's default value, and add this case to the regression tests.",
       "id": "S1",
       "line": 1976,
-      "outcome": "open",
+      "outcome": "fixed",
       "repro": "`unresolved(\"record Options(bool Flag = 1 > MissingLimit, int Next = 0);\", \"csharp\")` returns `{\"MissingLimit\"}` on the base and `set()` on the head",
       "severity": "should",
       "sol_only": false
