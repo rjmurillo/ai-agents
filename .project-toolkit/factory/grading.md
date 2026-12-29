@@ -1,0 +1,76 @@
+# Grading with the base tests
+
+A worker must not edit the tests that grade its own work. The grader enforces
+this rule on every pull request, in the factory and outside it. The code is in
+[`scripts/grading/`](../../scripts/grading/__main__.py).
+
+## What the grader does
+
+The job `Grade with the base tests (blocking)` in
+[`pytest.yml`](../../.github/workflows/pytest.yml) runs on each pull request.
+`Run Python Tests` is a required check, and it needs this job to succeed.
+
+1. It takes the grader from the base commit, not from the head.
+2. It merges the head into the base in a clone of its own.
+3. It puts the base text back in each existing test, test helper, pytest
+   setting, and frozen eval asset that the pull request touched. New test
+   files, and new files that can steer pytest, stay out.
+4. It runs those tests on the base and on the merge.
+5. It writes the run record. `restored` names each file that it put back. The
+   job uploads the record as the artifact `grade-record`.
+
+A base test that passes on the base must pass on the merge. If it does not, the
+touched file needs a ruling. A file that no run can grade also needs a ruling.
+
+## What a worker does
+
+- Before the pull request opens, commit and run
+  `uv run python -m scripts.grading`. Add `--pull-request <n>` when the pull
+  request exists. A red grade is a reason to repair the code, not the test.
+- When the task needs a different test, post the dispute comment that the grader
+  prints. Give the reason for each edit. Then route the ruling to June under the
+  [factory protocol](protocol.md#lights-out-escalation).
+- An issue has two rejected or open disputes. The count goes with the issue: a
+  new pull request for the same issue does not start it again. After the
+  second one, take the `Abandon` exit in the worker brief.
+- Take the after number of an eval with the graders, fixtures, and baselines of
+  the launch base. A change to one of them is its own pull request.
+
+## Who rules
+
+June, or a reviewer that June names, writes the ruling comment. The worker and
+its subagents do not rule. The reviewer reads the diff of each disputed file and
+accepts only an edit that the task needs. A label, a merge approval, or a
+settled thread is not a ruling. A new edit of the file voids the ruling.
+
+After the ruling, run the failed job again. The grader reads the comments on
+each run.
+
+## Before a merge
+
+The merge gate needs a green `Run Python Tests` on the exact head. The job file
+comes from the head, so this gate alone does not cover a pull request that
+touches `.github/workflows/pytest.yml`, `.github/actions/`,
+`scripts/ci/require_job_results.py`, or `scripts/grading/`. For such a pull
+request, the merger also runs the grader from `origin/main` on the exact head:
+
+```bash
+git fetch origin main
+git switch --detach origin/main
+uv run python -m scripts.grading --head <head-sha> --pull-request <n>
+```
+
+Exit code 0 passes. Put the head and the verdict in the pull request.
+
+## Known limits
+
+- Code under test runs as the same user as the grader, so it can forge a
+  result. [ADR-101](../architecture/ADR-101-enforcement-planes.md) accepts this
+  risk for each check that runs head code. The token of the job is read-only.
+- All agents use one GitHub login. The grader compares the names in the
+  comments, and cannot prove them.
+- A changed assertion that still passes on the base is restored and listed, but
+  needs no ruling. The new text gets its review with the diff.
+- Dependencies come from the lock file of the head.
+- One run has 150 seconds. A slower run shows nothing, and the file needs a
+  ruling.

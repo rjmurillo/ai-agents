@@ -20,7 +20,8 @@ if TYPE_CHECKING:
     from scripts.grading.files import Change, Plan
     from scripts.grading.tree import Pair
 
-RUN_SECONDS = 1200
+#: Three of these and the installs fit in the 10 minutes that a job of pytest.yml has.
+RUN_SECONDS = 150
 WORKERS = "auto"
 SHOWN_CHARS = 600
 PASSED, SKIPPED, FAILED = "passed", "skipped", "failed"

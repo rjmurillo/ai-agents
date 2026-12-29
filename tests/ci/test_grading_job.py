@@ -1,0 +1,90 @@
+"""The CI job that grades with the base tests, and the rules that send workers to it.
+
+Issue #8615. The job must run on every event, take the grader from the base, hold no
+write permission, and block ``test-result``.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from scripts.grading import run
+from tests.lib.expectations import expect, expect_equal
+
+ROOT = Path(__file__).resolve().parents[2]
+FACTORY = ROOT / ".project-toolkit" / "factory"
+JOB = "grading-restore-guard"
+RUNS = 3
+
+
+@pytest.fixture(name="jobs")
+def _jobs() -> dict[str, Any]:
+    path = ROOT / ".github" / "workflows" / "pytest.yml"
+    return yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
+
+
+def _step(job: dict[str, Any], key: str, text: str) -> dict[str, Any]:
+    found = [step for step in job["steps"] if text in step.get(key, "")]
+    expect_equal(len(found), 1)
+    return found[0]
+
+
+def test_the_job_has_no_gate_of_its_own(jobs: dict[str, Any]) -> None:
+    expect_equal({"needs", "if", "continue-on-error"} & jobs[JOB].keys(), set())
+
+
+def test_the_grader_comes_from_the_base(jobs: dict[str, Any]) -> None:
+    options = _step(jobs[JOB], "uses", "actions/checkout@")["with"]
+
+    expect_equal(options["ref"], "${{ github.event.pull_request.base.sha || github.sha }}")
+    expect_equal(options["fetch-depth"], 0)
+    expect(options["persist-credentials"] is False, "the login stays in the clone")
+
+
+def test_code_under_test_finds_no_token_that_can_write(jobs: dict[str, Any]) -> None:
+    expect_equal(jobs[JOB]["permissions"], {"contents": "read", "pull-requests": "read"})
+
+
+def test_the_job_blocks_on_the_grade(jobs: dict[str, Any]) -> None:
+    step = _step(jobs[JOB], "run", "scripts.grading")
+
+    command = "uv run --frozen --extra dev python -m scripts.grading --ci --record "
+    expect(step["run"].startswith(command), step["run"])
+    expect_equal({"if", "continue-on-error"} & step.keys(), set())
+
+
+def test_the_record_is_kept_when_the_grade_is_red(jobs: dict[str, Any]) -> None:
+    step = _step(jobs[JOB], "uses", "actions/upload-artifact@")
+
+    expect_equal(step["if"], "always()")
+
+
+def test_the_job_has_time_for_all_runs(jobs: dict[str, Any]) -> None:
+    expect(jobs[JOB]["timeout-minutes"] * 60 > RUNS * run.RUN_SECONDS, "the job stops first")
+
+
+def test_the_required_check_needs_the_grade(jobs: dict[str, Any]) -> None:
+    result = jobs["test-result"]
+    step = _step(result, "run", "require_job_results.py")
+
+    expect(JOB in result["needs"], "test-result does not need the job")
+    expect_equal(step["env"]["GRADING_RESTORE_RESULT"], f"${{{{ needs.{JOB}.result }}}}")
+    expect("--check GRADING_RESTORE_RESULT success" in step["run"], step["run"])
+
+
+def test_the_worker_brief_and_the_merge_rule_name_the_grader() -> None:
+    text = (FACTORY / "dispatcher" / "dispatcher.md").read_text(encoding="utf-8")
+    sections = {part.partition("\n")[0]: part for part in text.split("\n## ")}
+
+    expect("python -m scripts.grading" in sections["Worker brief"], "worker brief")
+    expect("../grading.md#before-a-merge" in sections["Merge train"], "merge train")
+
+
+def test_the_page_names_the_limits_that_the_code_has() -> None:
+    text = (FACTORY / "grading.md").read_text(encoding="utf-8")
+
+    expect(f"One run has {run.RUN_SECONDS} seconds" in text, "the time limit differs")

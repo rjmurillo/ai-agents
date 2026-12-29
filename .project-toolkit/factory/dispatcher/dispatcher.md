@@ -164,6 +164,15 @@ while the metric improves and stop after two consecutive iterations without
 improvement. Then do the [pre-PR self-review](#pre-pr-self-review). Open a PR
 with the scores, changed surfaces, and evidence.
 
+**Tests that grade the work.** The worker does not edit its way to a green
+grade. Commit, then run `uv run python -m scripts.grading` before the PR opens
+and after each push that touches a test, a pytest setting, or an eval asset. It
+puts the base text of those files back and grades the change with them. Repair
+the code when the grade is red. When the task needs a different test, post the
+dispute that the grader prints, and route the ruling to June. An issue has two
+disputes. Take the after number of the eval with the graders, fixtures, and
+baselines of the launch base. See [grading](../grading.md).
+
 - **Before cutover.** The local worker refreshes its branch against `main`
   and owns integration and merge under the full-send exact-head gate.
 - **After cutover.** Include the launch-base SHA and verify it before work.
@@ -267,7 +276,9 @@ and push on an already published branch. Reclassify the integrated diff and
 verify the resulting head. If the PR head or target moves during verification,
 discard the superseded merge evidence and repair inside the same slot. Recheck
 current-target ancestry, required CI, reviews and mergeability immediately
-before calling the exact-head merge. Read back the forge's merged state and
+before calling the exact-head merge. When the PR touches the job or the code
+that [grades with the base tests](../grading.md#before-a-merge), also run the
+grader from `origin/main` on that head. Read back the forge's merged state and
 confirm the merge commit and change on the target before advancing. A failed
 check keeps the front in place for repair. A non-factory merge can move the
 target between the final read and merge call. Check the resulting merge's

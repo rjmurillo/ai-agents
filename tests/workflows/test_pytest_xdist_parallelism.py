@@ -412,6 +412,7 @@ class TestAggregateJob:
                 "context-output-guard": "CONTEXT_OUTPUT_RESULT",
                 "count-ratchet-guard": "COUNT_RATCHET_RESULT",
                 "mutation-harness-guard": "MUTATION_HARNESS_RESULT",
+                "grading-restore-guard": "GRADING_RESTORE_RESULT",
                 "semantic-hooks-import": "SEMANTIC_HOOKS_IMPORT_RESULT",
             }[dependency]
             assert f"needs.{dependency}.result" in env[variable]
