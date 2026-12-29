@@ -1,10 +1,11 @@
 """The ``intake-sync`` and ``mark-attempted`` subcommands: label state on friction issues.
 
-Per-issue state lives in GitHub labels, so another agent can act on it. Only users with
-triage or write access can set a label, so a label is trusted state. The loop owns two
+Per-issue state lives in GitHub labels, so another agent can act on it. The loop owns two
 labels, ``needs_format`` and ``below_threshold`` (``config.state_labels``), and keeps them
-equal to the queue status. It never touches the ``unmeasured`` label (the friction judge
-sets it) and sets ``attempted`` only through ``mark-attempted``.
+equal to the queue status. The friction judge sets ``unmeasured``, and the loop sets
+``attempted`` only through ``mark-attempted``. A bot that triages issues can set these two
+as well, with no knowledge of the loop. The queue ignores such a label, and
+``intake-sync`` removes it.
 """
 
 from __future__ import annotations
@@ -19,9 +20,11 @@ from scripts.factory.loop_queue import STATUSES, fetch_queue
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Mapping
 
     from scripts.factory.loop_config import Config
     from scripts.factory.loop_core import Issue
+    from scripts.github_core.api import RepoInfo
 
 PERCENT = 100
 
@@ -92,6 +95,14 @@ def _comment_for(state: str, item: JsonObject, config: Config) -> str:
     return below_threshold_comment(item, config)
 
 
+def _bot_label_removals(bot_labels: Mapping[int, set[str]]) -> list[JsonObject]:
+    return [
+        {"issue": number, "action": "remove", "label": label, "comment": None}
+        for number, labels in bot_labels.items()
+        for label in sorted(labels)
+    ]
+
+
 def plan_sync(issues: list[Issue], queue: JsonObject, config: Config) -> list[JsonObject]:
     """Compare each trusted issue's intake labels with its status.
 
@@ -133,7 +144,7 @@ def _apply(owner: str, repo: str, action: JsonObject) -> None:
 def cmd_intake_sync(args: argparse.Namespace) -> tuple[int, JsonObject]:
     config = load_blueprint(args.blueprint)["config"]
     read = fetch_queue(config)
-    actions = plan_sync(read.issues, read.queue, config)
+    actions = _bot_label_removals(read.bot_labels) + plan_sync(read.issues, read.queue, config)
     if not args.dry_run:
         for action in actions:
             _apply(read.repo.owner, read.repo.repo, action)
@@ -144,11 +155,20 @@ def cmd_intake_sync(args: argparse.Namespace) -> tuple[int, JsonObject]:
     }
 
 
+def _remove_if_present(repo: RepoInfo, number: int, label: str) -> None:
+    if label in label_names(github.fetch_issue(repo.owner, repo.repo, number)):
+        github.remove_label(repo.owner, repo.repo, number, label)
+
+
 def cmd_mark_attempted(args: argparse.Namespace) -> tuple[int, JsonObject]:
     config = load_blueprint(args.blueprint)["config"]
     repo = github.current_repo()
     label = config["state_labels"]["attempted"]
     if not args.dry_run:
+        # GitHub records no event for a label that is already there. A bot's label must go
+        # first, or the queue would keep ignoring it.
+        if label in github.bot_set_labels(repo.owner, repo.repo, args.issue):
+            _remove_if_present(repo, args.issue, label)
         github.add_labels(repo.owner, repo.repo, args.issue, [label])
     action: Json = {
         "issue": args.issue,

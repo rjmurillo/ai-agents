@@ -234,9 +234,9 @@ def test_the_intake_rules_allow_only_the_intake_sync_labels_on_another_authors_i
     check_contains(
         _prompt("intake"),
         "Do not label or edit another author's issue body. One exception: `intake-sync` may "
-        "add or remove only `friction:needs-format` and `friction:below-threshold`, and post "
-        "its one comment, on trusted findings from other authors. Body edits and every other "
-        "label change stay forbidden.",
+        "add or remove only `friction:needs-format` and `friction:below-threshold`, post its "
+        "one comment, and remove a state label that a bot set, on trusted findings from other "
+        "authors. Body edits and every other label change stay forbidden.",
     )
 
 

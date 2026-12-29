@@ -16,7 +16,14 @@ from scripts.factory.loop_core import (
     load_json_strict,
     schema_errors,
 )
-from scripts.factory.loop_gate import blocked_by_count, failure_rate, gate_path, label_names
+from scripts.factory.loop_gate import (
+    blocked_by_count,
+    failure_rate,
+    gate_path,
+    label_names,
+    verdict_labels,
+    without_labels,
+)
 from scripts.factory.loop_judge import (
     JUDGE_SOURCE,
     is_judge_body,
@@ -387,9 +394,9 @@ def build_queue(
 ) -> JsonObject:
     """Build the queue from plain data. A malformed issue is listed as needs_format, never raised.
 
-    The queue reads no issue comments. State comes from GitHub facilities that only users
-    with triage or write access can set: a label (``config.state_labels``) or an issue
-    dependency. Those are trusted, so a comment never decides a status.
+    The queue reads no issue comments. State comes from a label (``config.state_labels``)
+    or an issue dependency, so a comment never decides a status. ``fetch_queue`` leaves out
+    the labels that a bot set.
 
     Args:
         issues: REST issues, with their labels and ``issue_dependencies_summary``. Pull
@@ -413,16 +420,31 @@ def build_queue(
 
 
 class QueueRead(NamedTuple):
+    """The queue and what it was built from. ``bot_labels`` has the ignored labels by issue."""
+
     repo: RepoInfo
     issues: list[Issue]
     queue: JsonObject
+    bot_labels: dict[int, set[str]]
+
+
+def _bot_verdicts(repo: RepoInfo, issues: Sequence[Issue], config: Config) -> dict[int, set[str]]:
+    # One events read for each issue that carries such a label.
+    found: dict[int, set[str]] = {}
+    for issue in issues:
+        verdicts = label_names(issue) & verdict_labels(config)
+        if verdicts and github.is_trusted(issue):
+            number = issue["number"]
+            found[number] = verdicts & github.bot_set_labels(repo.owner, repo.repo, number)
+    return {number: labels for number, labels in found.items() if labels}
 
 
 def fetch_queue(config: Config) -> QueueRead:
     """Read the open friction issues and the ledger, and build the queue.
 
     Returns:
-        The repository, the raw issues (with labels), and the queue.
+        The repository, the raw issues (with labels), the queue, and the labels that the
+        queue ignored because a bot set them.
 
     Raises:
         LoopError: The factory violations ledger cannot be used.
@@ -434,9 +456,11 @@ def fetch_queue(config: Config) -> QueueRead:
     repo = github.current_repo()
     issues = github.fetch_issues(repo.owner, repo.repo, config["issue_label"], "open")
     ledger = open_ledger(config, utc_now())
-    queue = build_queue(issues, config, shipped_state(ledger.read.records))
+    bot_labels = _bot_verdicts(repo, issues, config)
+    seen = [without_labels(i, bot_labels.get(i.get("number", -1), set())) for i in issues]
+    queue = build_queue(seen, config, shipped_state(ledger.read.records))
     queue["violations"] = cast("Json", violations)
-    return QueueRead(repo, issues, queue)
+    return QueueRead(repo, issues, queue, bot_labels)
 
 
 def cmd_queue(args: argparse.Namespace) -> tuple[int, JsonObject]:

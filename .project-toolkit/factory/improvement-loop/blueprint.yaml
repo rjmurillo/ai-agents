@@ -23,9 +23,9 @@ config:
   ledger_issue_title: "Factory improvement loop: cycle ledger"
   ledger_label: factory-loop
   cycle_marker: "<!-- factory-loop:cycle -->"
-  # Per-issue state lives in GitHub labels and dependencies, not in comments. Only users
-  # with triage or write access can set either, so they are trusted state. See the
-  # state note at the end of this file.
+  # Per-issue state lives in GitHub labels and dependencies, not in comments. The queue
+  # ignores an attempted or unmeasured label that a bot set. See the state note at the end
+  # of this file.
   state_labels:
     attempted: "friction:attempted"
     unmeasured: "friction:unmeasured"
@@ -384,8 +384,9 @@ stages:
 # Blockers and state live in GitHub native facilities, in this order: an issue
 # dependency (blocked by, blocking) for a prerequisite, a sub-issue for
 # decomposition, a label for state. Never an HTML marker comment, and never a state word
-# in a comment body. Only users with triage or write access can set a label or a
-# dependency, so both are trusted state. The queue reads no issue comments.
+# in a comment body. The queue reads no issue comments. A bot that triages issues can set
+# any label, so the queue ignores an attempted or unmeasured label whose newest event has
+# a bot as its actor, and intake-sync removes it.
 #
 # Label map (config.state_labels):
 #   friction:attempted        the loop worked the issue and no fix cleared the eval gate.

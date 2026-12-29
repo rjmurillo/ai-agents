@@ -61,14 +61,34 @@ def _rate_holds(failed_runs: int | None, total_runs: int | None, config: Config)
 def label_names(issue: Issue) -> set[str]:
     """Collect the label names of an issue.
 
-    Only users with triage or write access can set a label, so a label is trusted state.
-
     Returns:
         The names. A malformed label entry is skipped.
     """
     entries = issue.get("labels") or []
     names = [entry if isinstance(entry, str) else entry.get("name") for entry in entries]
     return {name for name in names if isinstance(name, str)}
+
+
+def verdict_labels(config: Config) -> set[str]:
+    """Name the labels that take an issue out of the queue on their own.
+
+    Returns:
+        The ``attempted`` and ``unmeasured`` labels. The two intake labels are not here:
+        ``intake-sync`` sets them from the body, whoever set them last.
+    """
+    labels = config["state_labels"]
+    return {labels["attempted"], labels["unmeasured"]}
+
+
+def without_labels(issue: Issue, names: set[str]) -> Issue:
+    """Copy an issue without some of its labels.
+
+    Returns:
+        The copy, with only the names of the labels that stay.
+    """
+    copy = issue.copy()
+    copy["labels"] = [{"name": name} for name in sorted(label_names(issue) - names)]
+    return copy
 
 
 def blocked_by_count(issue: Issue) -> int:
