@@ -1,0 +1,100 @@
+"""A second run of a ``name=value`` redactor changes nothing, and both redactors read alike."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from scripts import redact_secrets
+from scripts.failure_classifier import workarounds
+from scripts.failure_classifier.workarounds import redact_text
+from tests.redaction_test_helpers import OTHER, REDACTORS, VALUE, expect, expect_masked
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+def test_a_second_run_changes_nothing(redactor: Callable[[str], str]) -> None:
+    fields = rf"{{\"my_token\": \"two {OTHER}\", \"password\": \"{VALUE}\", \"user\": \"b c\"}}"
+    cleaned = redactor(rf"a\npassword={VALUE}\n{fields}")
+
+    expect_masked(cleaned)
+    expect(cleaned[-len(r"\", \"user\": \"b c\"}") :], r"\", \"user\": \"b c\"}")
+    expect(redactor(cleaned), cleaned)
+
+
+@pytest.mark.parametrize("value", [r"\"two words\"", r"\"word\"", r"\"a\\\"b c\""])
+def test_a_second_run_keeps_the_text_after_a_quoted_value(value: str) -> None:
+    cleaned = redact_text(rf"password={value} then \"b c\" end")
+
+    expect(cleaned, r"password=\"[redacted]\" then \"b c\" end")
+    expect(redact_text(cleaned), cleaned)
+
+
+@pytest.mark.parametrize(
+    ("before", "value", "after"),
+    [
+        ("password=", rf"\"{VALUE}\"", "\nError: text stays"),
+        ("API_KEY=", rf"\"{VALUE} words\"", "\nExit code 1"),
+        ("password=", rf"\"a {VALUE}\"", "\r\nERROR disk full"),
+        ("run --password=", rf"\"a {VALUE}\"", r",\"user\":\"bob\"}"),
+        ('{"log":"token=', rf"\"a {VALUE}\"", r"\nstep \"two\" ok"),
+        (r"{\"log\":\"token=", rf"\\\"a {VALUE}\\\"", r"\\nstep \\\"two\\\" ok"),
+    ],
+)
+def test_a_second_run_keeps_the_text_after_the_quotes(before: str, value: str, after: str) -> None:
+    cleaned = redact_text(before + value + after)
+    quote = value[: value.index('"') + 1]
+
+    expect(cleaned, f"{before}{quote}[redacted]{quote}{after}")
+    expect(redact_text(cleaned), cleaned)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            r"API_KEY=\"\", --env prod\nstep \"two\" ok",
+            r"API_KEY=[redacted] --env prod\nstep \"two\" ok",
+        ),
+        (rf"DB_PASSWORD=\"{VALUE}\"\nunknown \"b\" ok", r"DB_PASSWORD=[redacted] \"b\" ok"),
+        (
+            rf"API_KEY={VALUE}\npath=\"a b\"\nstep \"two\" ok",
+            r"API_KEY=[redacted]\nstep \"two\" ok",
+        ),
+        (r"password: \"\",path:\"x,y\" \"b\" ok", r"password: [redacted] \"b\" ok"),
+        (rf"password=\"a b\"{VALUE} \"c d\" ok", r"password=[redacted] \"c d\" ok"),
+        (
+            rf"--password:\"x,y\",Authorization=\"a\\{VALUE}\",my_token=\"k\" \"b\" ok",
+            r"--password:\"[redacted]\" \"b\" ok",
+        ),
+    ],
+)
+def test_a_second_run_keeps_the_text_after_a_joined_mask(text: str, expected: str) -> None:
+    cleaned = redact_text(text)
+
+    expect(cleaned, expected)
+    expect(redact_text(cleaned), cleaned)
+
+
+def test_a_value_that_goes_on_after_a_mask_is_masked() -> None:
+    expect_masked(redact_text(rf"password=\"[redacted]\"{VALUE} ok"))
+
+
+def test_an_open_quote_does_not_close_at_a_word_on_a_later_line() -> None:
+    next_lines = "\ninfo\nuser 'bob' ok"
+
+    expect(redact_text(rf"{{\"password\": 'a{VALUE}" + next_lines)[-len(next_lines) :], next_lines)
+
+
+def test_a_quote_on_the_same_line_closes_the_value_before_a_word() -> None:
+    cleaned = redact_text(rf"password=\"a {VALUE}.\"b next \"c\" ok")
+
+    expect(cleaned, r"password=[redacted] next \"c\" ok")
+
+
+@pytest.mark.parametrize("name", ["_ESCAPED_BREAK", "_ESCAPED_SPACE"])
+def test_both_redactors_read_the_same_escaped_line_break(name: str) -> None:
+    expect(getattr(redact_secrets, name), getattr(workarounds, name))

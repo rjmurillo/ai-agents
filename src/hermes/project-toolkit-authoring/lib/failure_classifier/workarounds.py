@@ -163,6 +163,8 @@ _VALUE_EDGE = " \t\r\n\f\v\"'\\"
 
 _VALUE_STOP = re.compile(rf"(?i)[\s,;}}\])]|\Z|(?P<slashes>\\*){_ESCAPED_BREAK}")
 _ESCAPED_QUOTE = re.compile(r"\\+[\"']")
+_MASKED_VALUE = re.compile(rf"(?P<quote>\\+[\"']|){re.escape(_REDACTED)}(?P=quote)")
+_QUOTES_BEFORE = re.compile(r"(?<!\\)(?<!\\[\"'])(?:\\+[\"'])+\Z")
 _OPENING_QUOTE = re.compile(r"(?<!\w)\\*[\"'](?=\w)")
 
 _PRIVATE_KEY = re.compile(
@@ -252,11 +254,26 @@ def _ends_value(text: str, quote: str, position: int) -> bool:
 
     Returns:
         True before a space, a separator, or an escaped line break of the depth of the quote.
+        Without a quote, the depth can be any.
     """
     stop = _VALUE_STOP.match(text, position)
     if stop is None:
         return False
-    return stop["slashes"] is None or len(stop["slashes"]) + 1 == len(quote) // 2
+    slashes = stop["slashes"]
+    return slashes is None or not quote or len(slashes) + 1 == len(quote) // 2
+
+
+def _is_masked(text: str, start: int) -> bool:
+    """Tell if an earlier run masked the value at ``start``.
+
+    The rules read on over an escaped quote or an escaped line break after such a value, and
+    would mask the text there.
+
+    Returns:
+        True for a mask, also between two same escaped quotes, that ends the value.
+    """
+    masked = _MASKED_VALUE.match(text, start)
+    return masked is not None and _ends_value(text, masked["quote"], masked.end())
 
 
 def _quoted_parts_end(
@@ -345,6 +362,8 @@ def _escaped_value_spans(text: str, rule: _EscapedTextRule) -> Iterator[tuple[in
     for name in rule.name.finditer(text):
         gap = _ESCAPED_VALUE_START.match(text, name.end())
         start = gap.end() if gap else name.end()
+        if _is_masked(text, start):
+            continue
         if start >= part_end:
             part = rule.part.match(text, start)
             if part:
@@ -377,6 +396,8 @@ def _plain_rule_spans(text: str) -> Iterator[tuple[int, int]]:
             kept = match.end(1) if pattern.groups else match.start()
             scheme = None if pattern.groups else _BEARER.match(text, kept, match.end())
             start = scheme.end() if scheme else kept
+            if _is_masked(text, start):
+                continue
             masked = [origin for origin in origins[start : match.end()] if origin >= 0]
             if masked:
                 yield masked[0], masked[-1] + 1
@@ -404,7 +425,8 @@ def _redact_escaped_text(text: str) -> str:
     """Mask each part that the rules for plain text or for escaped text find.
 
     The mask is the union of both, so it covers each character of a value that the plain rules
-    mask. Escaped quotes around a value stay, so a second run finds the same value.
+    mask. The escaped quotes around a mask both stay, or both go. A second run reads one alone
+    as the start of a value. Two masks with only quotes between them are one mask.
 
     Returns:
         The text with each masked part replaced by ``[redacted]``.
@@ -415,15 +437,24 @@ def _redact_escaped_text(text: str) -> str:
     ]
     for rule in _ESCAPED_TEXT_RULES:
         spans += [_without_edges(text, *span) for span in _escaped_value_spans(text, rule)]
-    parts: list[str] = []
-    cursor = 0
-    masked_to = -1
+    masks: list[tuple[int, int]] = []
     for start, end in sorted(spans):
+        masked_to = masks[-1][1] if masks else -1
         if end <= max(start, masked_to):
             continue
-        if start > masked_to:
-            parts += [text[cursor:start], _REDACTED]
-        cursor = masked_to = end
+        if masked_to < 0 or text[masked_to:start].strip("\\\"'"):
+            masks.append((start, end))
+        else:
+            masks[-1] = (masks[-1][0], end)
+    parts: list[str] = []
+    cursor = 0
+    for start, end in masks:
+        kept = text[cursor:start]
+        before = _QUOTES_BEFORE.search(kept)
+        after = _ESCAPED_QUOTE.match(text, end)
+        paired = before and after and before[0] == after[0]
+        parts += [kept[: before.start()] if before and not paired else kept, _REDACTED]
+        cursor = after.end() if after and not paired else end
     return "".join([*parts, text[cursor:]])
 
 

@@ -135,24 +135,6 @@ def test_escaped_text_without_a_credential_stays(redactor: Callable[[str], str],
     expect(redactor(text), text)
 
 
-@pytest.mark.parametrize("redactor", REDACTORS)
-def test_a_second_run_changes_nothing(redactor: Callable[[str], str]) -> None:
-    fields = rf"{{\"my_token\": \"two {OTHER}\", \"password\": \"{VALUE}\", \"user\": \"b c\"}}"
-    cleaned = redactor(rf"a\npassword={VALUE}\n{fields}")
-
-    expect_masked(cleaned)
-    expect(cleaned[-len(r"\", \"user\": \"b c\"}") :], r"\", \"user\": \"b c\"}")
-    expect(redactor(cleaned), cleaned)
-
-
-@pytest.mark.parametrize("value", [r"\"two words\"", r"\"word\"", r"\"a\\\"b c\""])
-def test_a_second_run_keeps_the_text_after_a_quoted_value(value: str) -> None:
-    cleaned = redact_text(rf"password={value} then \"b c\" end")
-
-    expect(cleaned, r"password=\"[redacted]\" then \"b c\" end")
-    expect(redact_text(cleaned), cleaned)
-
-
 @pytest.mark.parametrize(
     "text",
     [
