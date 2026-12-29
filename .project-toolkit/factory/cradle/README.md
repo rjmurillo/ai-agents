@@ -132,8 +132,9 @@ prints one JSON report. It names the run that it grades on stderr.
   tokens read from the cache, and the seconds. Do not add cache reads to fresh tokens:
   they have a different price. The cost is the number that Claude Code reports. The
   tokens come from the log on the host, with the calls for a compaction included.
-- `per_accepted` is the spend of all runs of the arm for each accepted result. The report
-  never accepts a run that did not complete, and it counts the spend of that run. The
+- `per_accepted` is the spend of all runs of the arm for each accepted result. A result is
+  one issue, so a run of a queue can have more than one, and `issues` has the grade of
+  each. The report never accepts a run that did not complete, and it counts the spend of that run. The
   value is null when the arm has no accepted result, or when a run did not measure the
   spend. `at_least` is the known part of the total, not of the value for each result.
 - `incomplete` lists what the comparison lacks: a second arm, three runs of each
@@ -159,9 +160,12 @@ The command exits with 2 in these cases:
 - The runs of one scenario differ in base or brief.
 
 A record does not hold the dollar limit, the time limit, or the call limit of its run.
-Use the same `--budget` in all arms. The two scenarios are short: a default run made 16
-and 24 requests and never compacted. They show that a setting works and what it costs
-on a small task. They cannot show which setting is better for a long session.
+Use the same `--budget`, `--timeout`, and `--max-requests` in all arms. A scenario with
+one issue is short: a default run of the first two made 16 and 24 requests and never
+compacted (2026-12-28). It shows that a setting works and what it costs on a small task.
+To compare settings for a long session, use a queue: `queue-8209-six-fixes` gives one
+session six issues. It needs higher limits than the defaults of 3600 seconds and 400
+calls. A run that reaches a limit does not count as complete, so none of its issues does.
 
 ## What a worker copy can reach
 
@@ -193,6 +197,13 @@ Add one JSON file to [`scenarios/`](scenarios/). The runner needs no change.
    passes with the fix and not at the launch base. List those in `accept.tests`. When a
    test has no result at the launch base, find out why first: its file may import code
    that only the fix adds, or the tests may have run out of time.
+
+A queue gives one session more than one issue. Its `accept` is a list with one object
+for each issue: the `issue` number beside the same three fields. All fixes must come
+after the one `base_sha`, and two issues cannot share a test file. Put each issue text
+in the body. `check-scenario` applies the fixes to the base, and a listed test must pass
+with the fix of its own issue alone and with all of them. `grade` prints a line for each
+issue, and it accepts the run when it accepts them all.
 
 ## What a run does not show
 
