@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import os
 import re
-from bisect import bisect_right
 from functools import lru_cache
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, unquote, unquote_to_bytes, urlsplit
@@ -42,9 +41,11 @@ _ESCAPE = re.compile(
     rb"|\\u[0-9A-Fa-f]{4}|\\[\"\\/bfnrt]"
 )
 
-#: The same without the escapes that hold a letter. In `\new%2Fkey` the `n` can
-#: be the first letter of a secret, so a second search reads it as a letter.
-_ESCAPE_NO_LETTER = re.compile(rb"%[0-9A-Fa-f]{2}|\\[\"\\/]")
+#: One UTF-8 character, a lone surrogate included, or one byte that is none.
+_CHARACTER = re.compile(
+    rb"[\x00-\x7f]|[\xc2-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}|[\xf0-\xf4][\x80-\xbf]{3}|.",
+    re.DOTALL,
+)
 
 #: A fixed word of the result schema, such as `ACCEPTED`.
 _STATUS_WORD = re.compile(r"[A-Z_]+")
@@ -81,46 +82,56 @@ def _gateway_secrets(env: Mapping[str, str]) -> list[str]:
     return parts + hidden + [unquote(part) for part in hidden]
 
 
-@lru_cache(maxsize=1024)
-def _decode(escape: bytes) -> bytes:
-    if escape.startswith(b"%"):
-        return bytes.fromhex(escape[1:].decode())
-    text: str = json.loads(b'"' + escape + b'"')
+def _decode(escape: re.Match[bytes]) -> bytes:
+    if escape[0].startswith(b"%"):
+        return unquote_to_bytes(escape[0])
+    text: str = json.loads(b'"' + escape[0] + b'"')
     return text.encode("utf-8", "surrogatepass")
 
 
-def _unescape(
-    data: bytes, escapes: re.Pattern[bytes] = _ESCAPE
-) -> tuple[bytes, list[tuple[int, int]]]:
-    """Decode each match of `escapes` once.
+def _json_escapes(character: bytes) -> list[bytes]:
+    """List the JSON escapes of one character.
 
     Returns:
-        The decoded bytes, and pairs of a position there and its position in
-        `data`, one pair at each end of an escape.
+        The pattern of the `\\u` form, and of the short form if there is one.
     """
-    pieces: list[bytes] = []
-    marks = [(0, 0)]
-    size = last = 0
-    for match in escapes.finditer(data):
-        decoded = _decode(match[0])
-        pieces += [data[last : match.start()], decoded]
-        size += match.start() - last
-        last = match.end()
-        marks += [(size, match.start()), (size + len(decoded), last)]
-        size += len(decoded)
-    return b"".join([*pieces, data[last:]]), marks
+    try:
+        text = character.decode("utf-8", "surrogatepass")
+    except UnicodeDecodeError:
+        return []
+    short = "\\/" if text == "/" else json.dumps(text, ensure_ascii=False)[1:-1]
+    units = re.findall(r"....", text.encode("utf-16-be", "surrogatepass").hex())
+    long = "".join(rf"\\u(?i:{unit})" for unit in units)
+    # Two equal branches would double the time with each character.
+    return [long.encode()] + ([re.escape(short).encode()] if short != text else [])
 
 
-def _find_all(data: bytes, wanted: bytes) -> Iterator[tuple[int, int]]:
-    """Find a secret in a text.
+@lru_cache(maxsize=256)
+def _spellings(secret: bytes) -> re.Pattern[bytes]:
+    """Build the pattern that finds a secret in each of its spellings.
 
-    Yields:
-        The start and the end of each match.
+    Each character can stand as it is, percent-encoded or as a JSON escape. The
+    pattern reads the text from the first character of the secret, so a stray
+    `\\` or `%` before it cannot change how the rest reads.
+
+    Returns:
+        The pattern. JSON doubles each backslash and plain text none, so a
+        secret with one gets a branch for each. One branch for both would need
+        exponential time on a long run of backslashes.
     """
-    start = data.find(wanted)
-    while start >= 0:
-        yield start, start + len(wanted)
-        start = data.find(wanted, start + len(wanted))
+    in_json, in_text = b"", b""
+    for character in _CHARACTER.findall(secret):
+        percent = b"".join(
+            b"(?:%%(?i:%02x)|%s)" % (byte, re.escape(bytes([byte]))) for byte in character
+        )
+        escapes = _json_escapes(character)
+        if character == b"\\":
+            in_json += b"(?:%s|%%5[cC])" % b"|".join(escapes)
+            in_text += b"(?:%s|%s)" % (escapes[0], percent)
+        else:
+            both = b"(?:%s)" % b"|".join([percent, *escapes])
+            in_json, in_text = in_json + both, in_text + both
+    return re.compile(in_json if in_json == in_text else in_json + b"|" + in_text)
 
 
 def _secret_spans(data: bytes, secrets: set[bytes]) -> Iterator[tuple[int, int]]:
@@ -129,30 +140,15 @@ def _secret_spans(data: bytes, secrets: set[bytes]) -> Iterator[tuple[int, int]]
     Yields:
         The start and the end of each match, in whole characters.
     """
-    for secret in secrets:
-        yield from _find_all(data, secret)
-    # Search the decoded text, so no spelling of a secret needs its own case. A
-    # secret that itself holds an escape can come back with that escape decoded.
-    looks = {look for part in secrets for look in (_unescape(part)[0], unquote_to_bytes(part))}
-    for escapes in (_ESCAPE, _ESCAPE_NO_LETTER):
-        yield from _decoded_spans(data, secrets | looks, escapes)
-
-
-def _decoded_spans(
-    data: bytes, secrets: set[bytes], escapes: re.Pattern[bytes]
-) -> Iterator[tuple[int, int]]:
-    """Find each secret in the decoded text.
-
-    Yields:
-        The start and the end of each match in `data`, in whole characters.
-    """
-    decoded, marks = _unescape(data, escapes)
-    for secret in secrets:
+    # A secret that itself holds an escape can come back with that escape decoded.
+    looks = {
+        look for part in secrets for look in (_ESCAPE.sub(_decode, part), unquote_to_bytes(part))
+    }
+    for secret in secrets | looks:
         if len(secret) < _MIN_SECRET_LENGTH:
             continue
-        for ends in _find_all(decoded, secret):
-            near = [marks[bisect_right(marks, (end, len(data))) - 1] for end in ends]
-            start, stop = (mark[1] + end - mark[0] for mark, end in zip(near, ends, strict=True))
+        for match in _spellings(secret).finditer(data):
+            start, stop = match.span()
             # A percent-encoded byte can equal a part of a character. Take it whole.
             while start and data[start] in _INSIDE_CHARACTER:
                 start -= 1
