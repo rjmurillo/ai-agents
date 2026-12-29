@@ -205,8 +205,9 @@ Details that decide what fires:
   supersede, replace, revert, deprecate, or drop, where ADR-N is still accepted
   and the commit did not touch it. "Superseded by ADR-M", "replaced with
   ADR-M" and "deprecated in favor of ADR-M" name the successor, so ADR-M does
-  not count, also with words between, as in "superseded by the new ADR-M". Neither does ADR-M when another
-  ADR follows the verb with no "by" or "in favor of" between, as in "ADR-M
+  not count, also with words between, as in "superseded by the new ADR-M".
+  Neither does ADR-M when another ADR follows the verb with no "by", "in favor
+  of", or (after "replaced" or "superseded") "with" between, as in "ADR-M
   supersedes ADR-N" or "ADR-M replaced ADR-N". The passive "ADR-N is
   superseded by ADR-M" still counts ADR-N. Every folder that holds ADR-N gets
   its own candidate.
