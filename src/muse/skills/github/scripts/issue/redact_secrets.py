@@ -133,7 +133,8 @@ _CREDENTIAL_ASSIGNMENT_AT_CURSOR = re.compile(rf"(?i)({_CREDENTIAL_PREFIX_BODY})
 _ESCAPED_BREAK = r"\\(?:[nrt]|u000[9ad])"
 # Any backslash starts one, so a name after another escape or in a Windows path counts too.
 _ESCAPED_LINE = re.compile(r"\\[^\r\n]*")
-_ESCAPED_LINE_GAP = rf"(?:\s|(?<!\\)\\*{_ESCAPED_BREAK})*"
+_ESCAPED_SPACE = rf"(?:\s|(?<!\\)\\*{_ESCAPED_BREAK})"
+_ESCAPED_LINE_GAP = f"{_ESCAPED_SPACE}*"
 # A name can start right after a backslash: the letter of the escaped break then reads as the
 # first letter of the name. A `u` escape is a name character itself. A start inside one would
 # scan a long chain of them again from each one.
@@ -142,7 +143,7 @@ _ESCAPED_LINE_NAME = re.compile(
     rf"{_CREDENTIAL_KEY_QUOTE}{_CREDENTIAL_KEY}{_CREDENTIAL_KEY_QUOTE}{_ESCAPED_LINE_GAP}[:=]"
 )
 _ESCAPED_LINE_VALUE = re.compile(
-    rf"(?i){_ESCAPED_LINE_GAP}(?P<value>(?:(?:bearer|token|basic)\s+)?)"
+    rf"(?i){_ESCAPED_LINE_GAP}(?P<value>(?:(?:bearer|token|basic){_ESCAPED_SPACE}+)?)"
     r"(?P<kind>\\*[\"']|[\[{(|>]|)"
 )
 _AUTHORIZATION_QUOTE = rf"(?:{_SERIALIZED_BACKSLASHES}[\"']|[\"'])?"
@@ -150,12 +151,13 @@ _AUTHORIZATION_WRAPPER = re.compile(
     rf"(?i)((?:(?<![\w-])|(?<=\\[nrt])|(?<=\\u000[9ad]))"
     rf"{_AUTHORIZATION_QUOTE}{_AUTHORIZATION_KEY_WORD}"
     rf"{_AUTHORIZATION_QUOTE}\s*[:=]\s*{_AUTHORIZATION_QUOTE}"
-    r"(?:bearer|token|basic)\s+)"
+    rf"(?:bearer|token|basic){_ESCAPED_SPACE}+)"
     rf"((?:[A-Za-z0-9._\-+/=~]|{_SERIALIZED_BACKSLASHES}/|"
     rf"{_SERIALIZED_BACKSLASHES}u[0-9a-f]{{4}})+)"
 )
 _AUTHORIZATION_PLACEHOLDER = re.compile(r"(?i)(?:bearer|token|basic)\s+\*\*\*")
 _QUOTE = re.compile(r"\\*[\"']")
+_BACKSLASHES = re.compile(r"\\+")
 _YAML_BLOCK_HEADER = re.compile(r"[|>](?:(?:[+-][1-9]?)|(?:[1-9][+-]?))?\s*(?:#.*)?")
 
 
@@ -198,6 +200,26 @@ def redact(text: str, *, include_hex: bool = True) -> RedactionResult:
     return _apply_rules(text, [*_shape_rules(include_hex=include_hex), *_EMBEDDED_RULES])
 
 
+def _escaped_quoted_end(text: str, quote: str, start: int) -> int:
+    """Find the end of a value that ``quote`` opens before ``start``, in escaped text.
+
+    The closing quote comes before the end of a value, or before an escaped line break of the
+    same depth. In a string escaped n times, a quote has 2**n - 1 backslashes and a line break
+    has 2**(n - 1). A quote with no backslash does not show the depth.
+
+    Returns:
+        The position after the closing quote, or the end of the text.
+    """
+    depth = len(quote) // 2
+    more_backslashes = rf"\\{{{depth - 1}}}" if depth else r"\\*"
+    closing = re.compile(
+        rf"{re.escape(quote)}(?<!\\{re.escape(quote)})"
+        rf"(?=[\s,;}}\]]|\Z|{more_backslashes}{_ESCAPED_BREAK})",
+        re.IGNORECASE,
+    ).search(text, start)
+    return closing.end() if closing else len(text)
+
+
 def _escaped_line_values(text: str, value_end: Callable[[int], int]) -> Iterator[tuple[int, int]]:
     """Find the value of each credential name that comes after a backslash on its line.
 
@@ -217,20 +239,30 @@ def _escaped_line_values(text: str, value_end: Callable[[int], int]) -> Iterator
                 continue
             kind = value["kind"]
             if ends.get(kind, 0) <= value.end():
-                ends[kind] = value_end(value.start("kind"))
+                ends[kind] = (
+                    _escaped_quoted_end(text, kind, value.end())
+                    if kind.endswith(("'", '"'))
+                    else value_end(value.start("kind"))
+                )
             yield value.start("value"), ends[kind]
 
 
-def _merge_spans(spans: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
-    """Join the spans that overlap, in text order.
+def _merge_spans(
+    spans: Iterable[tuple[int, int]], needs_mask: Callable[[int, int], bool]
+) -> list[tuple[int, int]]:
+    """Join the spans that overlap and need a mask, in text order.
 
     Returns:
         Sorted spans with no overlap.
     """
     merged: list[tuple[int, int]] = []
     for start, end in sorted(spans):
-        if merged and start < merged[-1][1]:
-            merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+        covered = merged[-1][1] if merged else 0
+        # The check reads the value, so a span inside the last one skips it.
+        if end <= covered or not needs_mask(start, end):
+            continue
+        if start < covered:
+            merged[-1] = (merged[-1][0], end)
         else:
             merged.append((start, end))
     return merged
@@ -343,6 +375,10 @@ def redact_ci_sink(
             quote = _quote_at(position)
             if quote:
                 position += len(quote)
+                continue
+            backslashes = _BACKSLASHES.match(out, position)
+            if backslashes:
+                position = backslashes.end()
                 continue
             if out[position] in closing_for:
                 stack.append(closing_for[out[position]])
@@ -476,7 +512,7 @@ def redact_ci_sink(
         cursor = 0
         assignment_count = 0
         for start, end in _merge_spans(
-            span for span in values if _redacted_value(out[slice(*span)]) is not None
+            values, lambda start, end: _redacted_value(out[start:end]) is not None
         ):
             replacement = _redacted_value(out[start:end])
             redacted_parts += [out[cursor:start], "***" if replacement is None else replacement]
