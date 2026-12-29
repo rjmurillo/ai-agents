@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import shlex
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 import yaml
@@ -29,6 +29,10 @@ from scripts.validation import check_agent_skill_discriminator as discriminator
 from scripts.validation.agent_skill_discriminator_baseline import (
     DEFAULT_BASELINE_NAME,
 )
+from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "agent-skill-discriminator-check.yml"
@@ -39,6 +43,7 @@ _WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "agent-skill-discriminator-ch
 _DISCRIMINATOR_SOURCES = (
     "scripts/validation/check_agent_skill_discriminator.py",
     "scripts/validation/agent_skill_discriminator_baseline.py",
+    "scripts/validation/agent_skill_discriminator_body.py",
     "scripts/validation/portability_*.py",
 )
 
@@ -242,3 +247,72 @@ def test_a_rendered_agent_is_scored_under_its_baseline_path(*, with_link: bool) 
 
     if observed != [link]:
         pytest.fail(f"expected {[link]}, got {observed}")
+
+
+# The tests below cover issue #7829: a body edit re-runs the check and cancels nothing.
+
+
+_PARSED = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
+
+
+def _changed_files_step() -> Mapping[str, str | dict[str, str]]:
+    steps = _PARSED["jobs"]["validate-discriminator"]["steps"]
+    return next(step for step in steps if "PR_NUMBER" in step.get("env", ()))
+
+
+def test_body_edits_still_trigger_the_check() -> None:
+    # PyYAML reads the bare key `on` as the boolean True.
+    types = _PARSED[True]["pull_request"]["types"]
+
+    expect("edited" in types, f"no edited trigger in {types}")
+
+
+def test_the_scoring_step_reads_the_current_body() -> None:
+    """Edit runs overlap, so none may score the body from its own event."""
+    step = _changed_files_step()
+
+    # The whole mapping, so a PR_BODY from the event fails here.
+    expect_equal(
+        step["env"],
+        {
+            "PR_NUMBER": "${{ github.event.pull_request.number }}",
+            "GH_TOKEN": "${{ github.token }}",
+            "CHANGED_FILES": "${{ steps.changed.outputs.files }}",
+        },
+    )
+    expect('--pr-number "${PR_NUMBER}"' in step["run"], f"run: {step['run']}")
+    expect_equal(_PARSED["permissions"], {"contents": "read", "pull-requests": "read"})
+
+
+def test_only_an_edited_run_gets_a_group_of_its_own() -> None:
+    """The run id is unique, so no later run shares the group and cancels it.
+
+    Every other run shares the PR's group, so a push still cancels the run on
+    the older commit.
+    """
+    shared = "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}"
+    own = "${{ github.event.action == 'edited' && format('-edited-{0}', github.run_id) || '' }}"
+
+    expect_equal(_PARSED["concurrency"], {"group": shared + own, "cancel-in-progress": True})
+
+
+def test_no_condition_skips_an_edited_run() -> None:
+    """A skipped job would replace a failed result on the same commit with a pass."""
+    jobs = _PARSED["jobs"]
+    # Exact conditions, so a new one of any kind fails here.
+    changed_paths = "needs.check-paths.outputs.should-run-discriminator"
+    expect_equal(
+        {name: job.get("if") for name, job in jobs.items()},
+        {
+            "check-paths": None,
+            "validate-discriminator": f"{changed_paths} == 'true'",
+            "skip-discriminator": f"{changed_paths} != 'true'",
+        },
+    )
+
+    steps = jobs["check-paths"]["steps"] + jobs["validate-discriminator"]["steps"]
+    by_id = {step["id"]: step.get("if") for step in steps if "id" in step}
+    not_a_pr = "github.event_name != 'workflow_dispatch' && github.event_name != 'schedule'"
+    changed_files_only = "needs.check-paths.outputs.full-corpus != 'true'"
+    expect_equal(by_id, {"filter": not_a_pr, "changed": changed_files_only})
+    expect_equal(_changed_files_step()["if"], changed_files_only)

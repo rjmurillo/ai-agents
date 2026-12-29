@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/7829-discriminator-edit-runs",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "396f58ea30c68decebc0e6cf1a22a9e43b9e7281dbcbb0305e3a8abf4823fd6e",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "86579ac2d3ead6567491d739f735a0f99a6fd71e",
+  "key": "fix/7829-discriminator-edit-runs",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-29T01:23:49Z",
+  "verdict": ""
+}

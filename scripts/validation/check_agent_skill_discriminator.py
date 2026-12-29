@@ -32,7 +32,8 @@ An agent scoring 2 or more FAILS the check unless one escape hatch is present:
 - Agent frontmatter contains ``isolation_required: true`` (with a rationale),
   or
 - The PR description carries the token ``[skill-discriminator: <rationale>]``
-  (passed via ``--pr-body`` / ``PR_BODY``), or
+  (passed via ``--pr-body`` / ``PR_BODY``; ``--pr-number`` reads
+  the current text instead, issue #7829), or
 - ``--baseline`` names a recorded baseline (issue #4087) and the agent's
   score has not risen above the value recorded there.
 
@@ -58,6 +59,7 @@ Exit codes follow ADR-035:
         answer or that found no tracked agent; a --update-baseline run
         started from outside the repo root it was told to write into; or a
         --update-baseline that would raise a recorded ceiling score
+    3 - External error: the current PR body could not be read
 
 Related: ADR-006 (thin workflows / testable modules), ADR-042 (Python-first),
 ADR-036 (Two-Source Agent Templates), ADR-064 (skills are the single
@@ -89,6 +91,10 @@ if _VALIDATION_PACKAGE_SENTINEL.is_file() and str(_PROJECT_ROOT) not in sys.path
 from scripts.hook_utilities.frontmatter_block import (  # noqa: E402
     split_frontmatter as _split_frontmatter_block,
 )
+from scripts.validation import (  # noqa: E402
+    agent_skill_discriminator_body,
+    portability_common,
+)
 from scripts.validation.agent_skill_discriminator_baseline import (  # noqa: E402
     AGENT_CORPUS_ROOTS,
     DEFAULT_BASELINE_NAME,
@@ -99,11 +105,6 @@ from scripts.validation.agent_skill_discriminator_baseline import (  # noqa: E40
     is_regression,
     refuse_dirty_scoring_inputs,
     validate_baseline_scores,
-)
-from scripts.validation.portability_common import (  # noqa: E402
-    load_baseline,
-    resolve_checked_baseline,
-    write_baseline,
 )
 
 AUDIT_PATH = ".project-toolkit/audits/2026-05-10-agent-skill-classification-audit.md"
@@ -648,6 +649,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="PR description text; scanned for the override token (env: PR_BODY).",
     )
     parser.add_argument(
+        "--pr-number",
+        default="",
+        help="Score the current description of this PR in GITHUB_REPOSITORY, not --pr-body.",
+    )
+    parser.add_argument(
         "--baseline",
         type=Path,
         default=None,
@@ -747,7 +753,9 @@ def _resolve_baseline_scope(
     if args.baseline is None and not args.update_baseline:
         return changed_override, None, None
 
-    baseline_path = resolve_checked_baseline(repo_root, args.baseline, DEFAULT_BASELINE_NAME)
+    baseline_path = portability_common.resolve_checked_baseline(
+        repo_root, args.baseline, DEFAULT_BASELINE_NAME
+    )
     if baseline_path is None:
         # resolve_checked_baseline already explained the refusal.
         return changed_override, None, 2
@@ -816,7 +824,7 @@ def _update_baseline(
     # that would have caught it as a new path (thread PRRT_kwDOQoWRls6doW4x).
     if baseline_path.is_file():
         try:
-            existing = load_baseline(baseline_path)
+            existing = portability_common.load_baseline(baseline_path)
         except (FileNotFoundError, ValueError, KeyError, json.JSONDecodeError):
             existing = {}
         increased = {
@@ -850,7 +858,7 @@ def _update_baseline(
                 )
             return 2
 
-    return write_baseline(
+    return portability_common.write_baseline(
         baseline_path,
         proposed,
         (
@@ -869,15 +877,10 @@ def _update_baseline(
     )
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Entry point. Returns an ADR-035 exit code."""
-    parser = build_parser()
-    args = parser.parse_args(argv)
-
-    repo_root = Path(args.repo_root).resolve()
+def _repo_root_problem(repo_root: Path) -> str:
+    # Why this root cannot be scored, or an empty string.
     if not repo_root.is_dir():
-        print(f"Repo root not found: {repo_root}", file=sys.stderr)
-        return 2
+        return f"Repo root not found: {repo_root}"
 
     # Fail closed on an empty corpus rather than degrade to c2-only scoring.
     # c2 alone maxes out at 1 against a threshold of 2, so a run with no
@@ -885,13 +888,32 @@ def main(argv: list[str] | None = None) -> int:
     # cannot fail reports PASS forever (the ADR-109 B1 install-parity gate did
     # exactly this). Issue #5684.
     if not _pipeline_dirs(repo_root):
-        print(
+        looked_for = ", ".join(rel for rel, _ in PIPELINE_SOURCES)
+        return (
             "No pipeline source directory found under "
-            f"{repo_root} (cannot score c1/c3). Looked for: "
-            + ", ".join(rel for rel, _ in PIPELINE_SOURCES)
-            + ".",
-            file=sys.stderr,
+            f"{repo_root} (cannot score c1/c3). Looked for: {looked_for}."
         )
+    return ""
+
+
+def _body_to_score(args: argparse.Namespace) -> str:
+    body: str = args.pr_body
+    if args.pr_number:
+        repository = os.environ.get("GITHUB_REPOSITORY", "")
+        body = agent_skill_discriminator_body.current_pr_body(repository, args.pr_number)
+        print(f"Read the current body of PR {args.pr_number}: {len(body)} characters")
+    return body
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Entry point. Returns an ADR-035 exit code."""
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    repo_root = Path(args.repo_root).resolve()
+    problem = _repo_root_problem(repo_root)
+    if problem:
+        print(problem, file=sys.stderr)
         return 2
 
     changed = _split_changed_arg(args.changed_files, os.environ.get("CHANGED_FILES"))
@@ -903,7 +925,10 @@ def main(argv: list[str] | None = None) -> int:
         changed = changed_override
 
     try:
-        result = run_check(repo_root, changed, args.pr_body)
+        result = run_check(repo_root, changed, _body_to_score(args))
+    except agent_skill_discriminator_body.BodyReadError as exc:
+        print(f"Could not read the current PR body, {exc}", file=sys.stderr)
+        return 3
     except (OSError, UnicodeError, ValueError) as exc:
         print(f"Config error: {exc}", file=sys.stderr)
         return 2
@@ -921,7 +946,7 @@ def main(argv: list[str] | None = None) -> int:
             # shared with the portability ratchets, whose values are unbounded
             # counts. validate_baseline_scores adds the 0..3 bound this gate
             # needs on top of it, in the same fail-closed path.
-            loaded = load_baseline(baseline_path)
+            loaded = portability_common.load_baseline(baseline_path)
             validate_baseline_scores(loaded)
         except (OSError, ValueError) as exc:
             print(f"Could not read baseline {baseline_path}: {exc}", file=sys.stderr)

@@ -208,6 +208,8 @@ PR scripts and `github_core` import with the SDK blocked.
 
 Every command here accepts `--output-format {json,human,auto}`. Pass `json` when you parse stdout.
 
+A `Bash(git *--output*)` deny rule can match a whole shell command (context-mode does this), so it blocks `git` before `--output-format`. Run them in separate tool calls. Never split or build the string to get past the match.
+
 | Script | Purpose | Key Parameters |
 |--------|---------|----------------|
 | `get_pull_requests.py` | List PRs with filters | `--state`, `--label`, `--author`, `--base`, `--head`, `--search`, `--limit`, `--current-branch` |
