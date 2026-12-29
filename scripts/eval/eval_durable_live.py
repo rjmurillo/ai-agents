@@ -30,8 +30,8 @@ into copies of the records. Whether to keep that clause is an open owner decisio
 
 Exit codes (AGENTS.md): 0 every task produced a record. 1 the comparison is
 WORSE or UNVERIFIED. 2 invalid arguments, corpus, or control files. 3 a
-harness failure left a task without a record. 4 `--live` without
-`--use-stored-login`, or the harness CLI is not on PATH.
+harness failure left a task without a record, or the records gave no valid
+report. 4 `--live` without `--use-stored-login`, or the harness CLI is not on PATH.
 """
 
 from __future__ import annotations

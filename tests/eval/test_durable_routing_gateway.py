@@ -388,14 +388,22 @@ def _with_headers(headers: str) -> dict[str, str]:
         ({"ANTHROPIC_AUTH_TOKEN": "tok/en\U0001f511&key"}, r"tok%2Fen\ud83d\udd11\u0026key"),
         ({"ANTHROPIC_AUTH_TOKEN": r"new\token\key"}, r"new\token\key new\\token\\key"),
         ({"ANTHROPIC_AUTH_TOKEN": r"new%41token\key"}, r"new%41token\\key"),
-        ({"ANTHROPIC_AUTH_TOKEN": r"C:\new-token-value"}, r"C:\new-token-value"),
-        ({"ANTHROPIC_AUTH_TOKEN": "100%abcdef-token-1"}, "100%abcdef-token-1"),
     ],
 )
 def test_each_form_of_a_gateway_secret_is_removed(env: dict[str, str], leaked: str) -> None:
     seen = redaction.redact_gateway_secrets(leaked, env).strip('"')
 
     expect_equal(set(seen.split()), {"[redacted]"})
+
+
+@pytest.mark.parametrize(
+    ("before", "token"), [("C:\\", "new-token-value"), ("100%", "abcdef-token-1")]
+)
+def test_a_secret_that_completes_an_escape_is_removed(before: str, token: str) -> None:
+    """The decoded text loses the first letters of the token, the raw text does not."""
+    seen = redaction.redact_gateway_secrets(before + token, {"ANTHROPIC_AUTH_TOKEN": token})
+
+    expect_equal(seen, f"{before}[redacted]")
 
 
 def test_a_near_match_of_a_backslash_run_is_fast() -> None:
@@ -434,7 +442,7 @@ def test_text_without_a_secret_is_kept() -> None:
 
     expect_equal(redaction.redact_gateway_secrets(text, env), text)
     expect_equal(redaction.redact_gateway_secrets(text, {}), text)
-    # A token that looks percent-encoded is a literal, so its decoded form stays.
+    # The decoded form of this token is too short to be a secret, so it stays.
     literal = {"ANTHROPIC_AUTH_TOKEN": "%41%42%43"}
     expect_equal(redaction.redact_gateway_secrets("xx ABC yy", literal), "xx ABC yy")
 
