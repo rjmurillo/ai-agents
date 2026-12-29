@@ -29,15 +29,17 @@ into copies of the records. Whether to keep that clause is an open owner decisio
 #5768; the minutes file format is in `_human_minutes.py`.
 
 Exit codes (AGENTS.md): 0 every task produced a record. 1 the comparison is
-WORSE or UNVERIFIED. 2 invalid arguments, corpus, or control files. 3 a
-harness failure left a task without a record, or the records gave no valid
-report. 4 `--live` without `--use-stored-login`, or the harness CLI is not on PATH.
+WORSE or UNVERIFIED. 2 invalid arguments, corpus, or control files, or an
+unusable gateway URL. 3 a harness failure left a task without a record, or the
+records gave no valid report. 4 `--live` without `--use-stored-login`, or the
+harness CLI is not on PATH.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -63,7 +65,7 @@ from _outcome_record import DurableOutcomeError
 from _routing_scenario import RoutingCorpusError, Scenario, load_corpus, load_extension_corpus
 from _run_changes import write_patch
 from eval_transport import redaction
-from eval_transport.gateway_check import GatewayUnusableError
+from eval_transport.gateway_check import GatewayUnusableError, base_url_problem
 from eval_transport.record import reported_transport
 
 #: One JSON object of a report.
@@ -356,6 +358,19 @@ def _run_live(
     return EXIT_HARNESS_FAILURE if failed and code == EXIT_OK else code
 
 
+def _live_refusal(args: argparse.Namespace) -> tuple[str, int] | None:
+    """Find what stops `--live` before the first launch: the message and the exit code."""
+    if not args.use_stored_login:
+        payer = f"stored {args.harness} login"
+        if args.harness == "claude":
+            payer += ", or the gateway when its base URL and auth token are both exported"
+        return f"--live needs --use-stored-login (bills to the {payer})", EXIT_AUTH
+    if shutil.which(args.harness) is None:
+        return f"{args.harness} is not on PATH", EXIT_AUTH
+    problem = base_url_problem(os.environ) if args.harness == "claude" else None
+    return (f"live run refused, {problem}", EXIT_CONFIG) if problem else None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     problem = _validate(args)
@@ -375,16 +390,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not args.live:
         print(json.dumps(plan_report(scenarios, texts, args), indent=2))
         return EXIT_OK
-    if not args.use_stored_login:
-        payer = f"stored {args.harness} login"
-        if args.harness == "claude":
-            payer += ", or the gateway when its base URL and auth token are both exported"
-        message = f"--live needs --use-stored-login (bills to the {payer})"
+    refusal = _live_refusal(args)
+    if refusal is not None:
+        message, code = refusal
         print(f"error: {message}", file=sys.stderr)
-        return EXIT_AUTH
-    if shutil.which(args.harness) is None:
-        print(f"error: {args.harness} is not on PATH", file=sys.stderr)
-        return EXIT_AUTH
+        return code
     try:
         return _run_live(scenarios, texts, args)
     except GatewayUnusableError:

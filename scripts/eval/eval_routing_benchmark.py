@@ -23,10 +23,10 @@ auto-updates between rows stops the run: that row and every later row are writte
 Exit codes (AGENTS.md): 0 the plan holds at least one planned combination, or a
 live run finished with no harness failure. 1 nothing is plannable, or the plan
 has problems (every combination rejected, or a config harness the matrix does
-not classify). 2 invalid config, matrix, corpus, or arguments, or an installed
-harness CLI that differs from its matrix pin. 3 a live run hit a harness
-failure, or a harness CLI version could not be read. 4 `--live` without the
-credentials it needs.
+not classify). 2 invalid config, matrix, corpus, or arguments, an unusable
+gateway URL, or an installed harness CLI that differs from its matrix pin. 3 a
+live run hit a harness failure, or a harness CLI version could not be read. 4
+`--live` without the credentials it needs.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ from _routing_plan import Plan, PlanRow, build_plan
 from _routing_result import RunStatus, result_to_dict
 from _routing_run import run_planned
 from _routing_scenario import RoutingCorpusError, Scenario, load_corpus
-from eval_transport.gateway_check import GatewayUnusableError
+from eval_transport.gateway_check import GatewayUnusableError, base_url_problem
 from eval_transport.record import transport_record
 from eval_transport.redaction import redact_gateway_values
 
@@ -354,6 +354,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     except LiveGateError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_AUTH
+    runs_claude = any(row.harness == "claude" for row in plan.planned)
+    problem = base_url_problem(os.environ) if runs_claude else None
+    if problem:
+        print(f"error: live run refused, {problem}", file=sys.stderr)
+        return EXIT_CONFIG
     try:
         require_pinned_versions(
             {row.harness: row.harness_version for row in plan.planned}, installed_version

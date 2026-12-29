@@ -275,7 +275,8 @@ The isolated runners (`eval_runtime_parity.py`, `eval_control_ablation.py`,
 token, so they skip the gateway step and use the stored login as before. The
 durable and routing runners (`eval_durable_live.py`, `eval_routing_benchmark.py`)
 take the pair for their Claude children, and need their `--use-stored-login` or
-`--real-home` flag as before. Those children get no proxy setting and no
+`--real-home` flag as before. Both exit 2 before the first call when the base URL
+is not usable, and 3 when the gateway does not answer. Those children get no proxy setting and no
 `NODE_EXTRA_CA_CERTS`. The `claude-api` cell does not reach a gateway. It posts to
 `https://api.anthropic.com` with `x-api-key` (`_anthropic_api.py`), so a hub
 token there gets HTTP 401.
