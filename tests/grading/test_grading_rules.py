@@ -349,6 +349,25 @@ def test_a_test_that_loses_its_passing_cases_is_broken(
     assert bool(run.compare([test.file], base, {test: left}).broken) is broken
 
 
+@pytest.mark.parametrize(
+    ("base", "merge", "again", "passes"),
+    [
+        ({"": "passed"}, {"": "failed"}, {"": "passed"}, True),
+        ({"": "passed"}, {"": "failed"}, {"": "failed"}, False),
+        ({"NOTSET]": "skipped"}, {"bad]": "failed"}, {"bad]": "passed"}, True),
+        ({"NOTSET]": "skipped"}, {"bad]": "failed"}, {"bad]": "skipped"}, False),
+        ({"NOTSET]": "skipped"}, {"bad]": "failed"}, {}, False),
+        ({"NOTSET]": "skipped"}, {"bad]": "failed"}, None, False),
+        ({"a]": "passed"}, {"a]": "passed", "bad]": "failed"}, {"a]": "passed"}, False),
+        ({"old]": "failed"}, {"old]": "failed", "b]": "failed"}, {"b]": "passed"}, True),
+    ],
+)
+def test_a_failure_clears_only_when_the_same_case_passes_again(
+    base: dict[str, str], merge: dict[str, str], again: dict[str, str] | None, *, passes: bool
+) -> None:
+    assert run.passes_again(base, merge, again) is passes
+
+
 def test_a_problem_of_an_unknown_file_counts_against_each_touched_one() -> None:
     plan = files.Plan()
     plan.run["tests/test_a.py"].add("tests/test_a.py")

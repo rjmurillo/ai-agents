@@ -13,7 +13,7 @@ from scripts.oneshot_cases.grade import is_report, read_testcases, smoke_report
 from scripts.recheck.tools import Done, run_process, tail
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Collection, Mapping, Sequence
     from pathlib import Path
     from xml.etree.ElementTree import Element
 
@@ -177,6 +177,22 @@ def compare(files: Collection[str], base: Outcomes, merge: Outcomes) -> Comparis
     return Comparison(broken, vanished, not_passed, sorted(set(files) - speaking))
 
 
+def passes_again(
+    base: Mapping[str, str], merge: Mapping[str, str], again: Mapping[str, str] | None
+) -> bool:
+    """A failure is a matter of luck only when the same case runs again and passes.
+
+    Returns:
+        Whether each case that failed on the merge, and not on the base, passes in the rerun.
+    """
+    blamed = [
+        case
+        for case, result in merge.items()
+        if result == FAILED and base.get(case, PASSED) == PASSED
+    ]
+    return again is not None and all(again.get(case) == PASSED for case in blamed)
+
+
 def run_at(
     repo: Path, pair: Pair, plan: Plan, *, merged: bool, only: Collection[Test] = ()
 ) -> tuple[Outcomes, RunFacts]:
@@ -210,7 +226,8 @@ def grade(repo: Path, pair: Pair, edits: Collection[Change]) -> tuple[Plan, Resu
     if failed:
         # A test that fails only sometimes is not evidence against the change.
         again, runs["again"] = run_at(repo, pair, plan, merged=True, only=failed)
-        passes = failed - compare(plan.run, base, again).broken.keys()
+        still = compare(plan.run, base, again).broken
+        passes = {t for t in failed - still.keys() if passes_again(base[t], merge[t], again.get(t))}
         broken = {test: how for test, how in found.broken.items() if test not in passes}
         found = found._replace(broken=broken)
     blame(plan, found)
