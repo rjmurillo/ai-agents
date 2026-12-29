@@ -358,6 +358,13 @@ def validate_skill_rewrite_evidence(repo_root: Path) -> bool:
     )
 
 
+def validate_correction_cases(repo_root: Path) -> bool:
+    """Fail when an eval case made from a repeated correction breaks its rules (#8207)."""
+    base_ref = require_base_ref(repo_root, "correction case check")
+    script = "scripts/validation/check_correction_cases.py"
+    return _run_workflow_validator(repo_root, script, "--base-ref", base_ref)
+
+
 def validate_agent_skill_doc_review(repo_root: Path) -> bool:
     """Fail when a changed skill or agent has no page edit and no review trailer.
 

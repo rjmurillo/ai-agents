@@ -98,6 +98,7 @@ from checks_ci_parity import (
     validate_agent_skill_discriminator,
     validate_agent_skill_doc_review,
     validate_closure_manifest,
+    validate_correction_cases,
     validate_dependency_drift,
     validate_hook_contracts,
     validate_import_boundaries,
@@ -583,6 +584,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # identities match HEAD and whose per-run labels recompute to PASS. Blocks
     # only gated changes; every other prompt edit stays advisory (ADR-057).
     _Gate("Skill Rewrite Evidence (ADR-127)", _root_only(validate_skill_rewrite_evidence)),
+    _Gate("Correction Eval Cases", _root_only(validate_correction_cases)),
     _Gate("Memory Placement", _root_only(validate_memory_placement)),
     # The eight gates below are the eight validators the CI job
     # "Validate Vendor Portability" runs. They are kept together, and

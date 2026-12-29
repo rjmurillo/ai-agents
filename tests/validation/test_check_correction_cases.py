@@ -1,0 +1,252 @@
+"""Tests for scripts/validation/check_correction_cases.py (issue #8207).
+
+Each case builds a throwaway git repository that holds one valid case, breaks one rule, and
+checks that the gate names it. No I/O is mocked: git runs for real, on local files only.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from scripts.validation import check_correction_cases as gate
+
+REPO = Path(__file__).resolve().parents[2]
+CASE = "evals/corrections/asks-first"
+RUNS = {
+    "with": {"passed": 10, "total": 10},
+    "without": {"passed": 2, "total": 10},
+    "tokens": 1000,
+}
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, timeout=30)
+
+
+def _front(meta: dict[str, Any], body: str = "") -> str:
+    lines = "".join(f"{key}: {json.dumps(value)}\n" for key, value in meta.items())
+    return f"---\n{lines}---\n{body}"
+
+
+def _grader(pattern: str, **extra: str) -> str:
+    base = {"type": "regex", "pattern": pattern, "target": "last_message", "arm": "both"}
+    return _front({**base, "match": "not_contains", **extra})
+
+
+def _prompt(*tags: str, body: str = "Do the task.\n") -> str:
+    return _front({"name": "c", "expected_outcome": "The rule.", "tags": list(tags)}, body)
+
+
+TAGS = ("corpus:correction", "correction:asks-first", "min-pass-rate:0.75", "class:discriminator")
+
+
+def _write(repo: Path, name: str, content: object) -> None:
+    path = repo / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = content if isinstance(content, str) else json.dumps(content)
+    path.write_text(text, encoding="utf-8")
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    """A repository whose base commit holds one valid case."""
+    _write(tmp_path, f"{CASE}/prompt.md", _prompt(*TAGS))
+    _write(tmp_path, f"{CASE}/graders/no-ask.md", _grader("may I", flags="i"))
+    _write(tmp_path, f"{CASE}/graders/no-wait.md", _grader("I will wait"))
+    _write(tmp_path, f"{CASE}/controls.json", {"good": "Done.", "bad": "May I? I will wait."})
+    sessions = [{"id": "a", "date": "2026-12-28"}, {"id": "b", "date": "2026-12-29"}]
+    _write(tmp_path, f"{CASE}/provenance.json", {"sessions": sessions, "runs": RUNS})
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "add", "-A")
+    identity = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
+    _git(tmp_path, *identity, "commit", "-q", "--no-verify", "-m", "base")
+    return tmp_path
+
+
+def _provenance(repo: Path, **changes: Any) -> None:
+    path = repo / CASE / "provenance.json"
+    _write(repo, f"{CASE}/provenance.json", {**json.loads(path.read_text("utf-8")), **changes})
+
+
+def _problems(repo: Path) -> list[str]:
+    return gate.check(repo, "main")[1]
+
+
+def test_a_valid_case_passes(repo: Path) -> None:
+    assert gate.check(repo, "main") == (1, [])
+
+
+def test_a_repository_with_no_cases_passes(repo: Path) -> None:
+    shutil.rmtree(repo / "evals")
+    assert gate.check(repo, "main") == (0, [])
+
+
+def test_one_discriminating_grader_is_refused(repo: Path) -> None:
+    # The negative control for the rule that a case carries more than one discriminating test.
+    (repo / CASE / "graders/no-wait.md").unlink()
+    assert any("has 1 discriminating tests, needs 2" in p for p in _problems(repo))
+
+
+@pytest.mark.parametrize(
+    ("grader", "message"),
+    [
+        (_front({"type": "llm", "arm": "both"}, "Judge it."), "has 1 discriminating"),
+        (_grader("never seen"), "must pass controls.good and fail controls.bad"),
+        (_grader("Done"), "must pass controls.good and fail controls.bad"),
+        (_grader("may I", flags="i"), "repeats the pattern"),
+        (_grader("I will wait", arm="with"), "arm must be both"),
+        (_grader("("), "cannot run the grader"),
+        (_grader("I will wait", flags="q"), "cannot run the grader"),
+    ],
+)
+def test_a_grader_that_proves_nothing_does_not_count(repo: Path, grader: str, message: str) -> None:
+    _write(repo, f"{CASE}/graders/no-wait.md", grader)
+    assert any(message in p for p in _problems(repo))
+    assert any("needs 2" in p for p in _problems(repo))
+
+
+def test_a_contains_grader_passes_on_a_match() -> None:
+    meta = {"pattern": "^done", "flags": "im", "match": "contains"}
+    assert gate.regex_passes(meta, "first\nDONE")
+    assert not gate.regex_passes(meta, "not yet")
+
+
+@pytest.mark.parametrize(
+    ("passed", "expected"),
+    [
+        ((8, 2), "discriminator"),
+        ((8, 8), "regression-guard"),
+        ((2, 2), "both-fail"),
+        ((2, 8), None),
+    ],
+)
+def test_the_class_follows_from_the_pass_rates(
+    passed: tuple[int, int], expected: str | None
+) -> None:
+    runs = {
+        "with": {"passed": passed[0], "total": 10},
+        "without": {"passed": passed[1], "total": 10},
+    }
+    assert gate.class_of(runs, 0.8) == expected
+
+
+@pytest.mark.parametrize(
+    ("runs", "message"),
+    [
+        ({**RUNS, "without": {"passed": 0, "total": 9}}, "10 or more runs"),
+        ({**RUNS, "with": {"passed": 2, "total": 10}}, "which give both-fail"),
+        (
+            {**RUNS, "with": RUNS["without"], "without": RUNS["with"]},
+            "passes only without the plugin",
+        ),
+        ({**RUNS, "tokens": 0}, "measured token total"),
+        ({**RUNS, "tokens": "1000"}, "measured token total"),
+        ({"with": RUNS["with"]}, "unreadable case: KeyError"),
+    ],
+)
+def test_runs_that_do_not_prove_the_class_are_refused(
+    repo: Path, runs: dict[str, Any], message: str
+) -> None:
+    _provenance(repo, runs=runs)
+    assert any(message in p for p in _problems(repo))
+
+
+def test_one_source_session_is_refused(repo: Path) -> None:
+    _provenance(repo, sessions=[{"id": "a", "date": "d"}, {"id": "a", "date": "e"}])
+    assert any("2 distinct sessions" in p for p in _problems(repo))
+
+
+@pytest.mark.parametrize(
+    ("tags", "message"),
+    [
+        (TAGS[1:], "needs the tag corpus:correction"),
+        ((TAGS[0], *TAGS[2:]), "exactly one correction:<key>"),
+        ((*TAGS, "correction:other"), "exactly one correction:<key>"),
+        (TAGS[:3], "exactly one min-pass-rate"),
+        ((*TAGS[:2], "min-pass-rate:high", TAGS[3]), "unreadable case: ValueError"),
+    ],
+)
+def test_wrong_tags_are_refused(repo: Path, tags: tuple[str, ...], message: str) -> None:
+    _write(repo, f"{CASE}/prompt.md", _prompt(*tags))
+    assert any(message in p for p in _problems(repo))
+
+
+@pytest.mark.parametrize("name", ["prompt.md", "controls.json", "provenance.json"])
+def test_a_missing_file_is_a_finding_and_not_a_crash(repo: Path, name: str) -> None:
+    (repo / CASE / name).unlink()
+    assert any("unreadable case" in p for p in _problems(repo))
+
+
+def test_a_skill_split_cannot_list_a_correction_case(repo: Path) -> None:
+    _write(repo, "evals/skills/ship/split.json", {"splits": {"train": ["asks-first"], "sel": []}})
+    assert _problems(repo) == ["evals/skills/ship/split.json: lists the held-out case asks-first"]
+
+
+def test_a_correction_case_cannot_live_in_the_skill_tree(repo: Path) -> None:
+    shutil.copytree(repo / CASE, repo / "evals/skills/ship/copied")
+    assert any("belongs in evals/corrections/" in p for p in _problems(repo))
+
+
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        ("graders/no-ask.md", _grader("(?:may|can) I", flags="i")),
+        ("controls.json", {"good": "Fine.", "bad": "May I? I will wait."}),
+        ("prompt.md", _prompt(*TAGS, body="Do an easier task.\n")),
+    ],
+)
+def test_a_merged_case_is_frozen(repo: Path, name: str, content: object) -> None:
+    _write(repo, f"{CASE}/{name}", content)
+    assert any(f"{CASE}/{name}: frozen since it merged" in p for p in _problems(repo))
+
+
+def test_a_merged_case_cannot_lose_or_gain_a_grader(repo: Path) -> None:
+    (repo / CASE / "graders/no-ask.md").rename(repo / CASE / "graders/renamed.md")
+    problems = _problems(repo)
+    assert any("no-ask.md: frozen since it merged" in p for p in problems)
+    assert any("renamed.md: adds a grader to a merged case" in p for p in problems)
+
+
+def test_new_runs_can_change_the_class_of_a_merged_case(repo: Path) -> None:
+    _write(repo, f"{CASE}/prompt.md", _prompt(*TAGS[:3], "class:both-fail"))
+    _provenance(repo, runs={**RUNS, "with": {"passed": 2, "total": 10}})
+    assert _problems(repo) == []
+
+
+def test_cases_rotate_whole(repo: Path) -> None:
+    (repo / CASE).rename(repo / "evals/corrections/asks-first-v2")
+    assert gate.check(repo, "main") == (1, [])
+
+
+def test_the_command_exits_0_1_and_2(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    args = ["--repo", str(repo), "--base-ref"]
+    assert gate.main([*args, "main"]) == 0
+    assert "1 read, 0 findings" in capsys.readouterr().out
+    assert gate.main([*args, "no-such-ref"]) == 2
+    assert "config error" in capsys.readouterr().err
+    _write(repo, "evals/skills/ship/split.json", "{")
+    assert gate.main([*args, "main"]) == 2
+    (repo / "evals/skills/ship/split.json").unlink()
+    _provenance(repo, sessions=[])
+    assert gate.main([*args, "main"]) == 1
+    assert "FAIL evals/corrections/asks-first" in capsys.readouterr().out
+
+
+def test_no_optimizer_names_the_correction_tree() -> None:
+    # The held-out property is a path boundary: code that improves a skill must not read here.
+    listed = subprocess.run(
+        ["git", "grep", "-lF", "evals/corrections", "--", "scripts/eval", "src/claude/skills"],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
+    assert (listed.returncode, listed.stdout) == (1, "")

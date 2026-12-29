@@ -1,0 +1,67 @@
+# Correction cases
+
+One directory here is one eval case, made from a correction that a person gave agents in two or
+more sessions. The [friction judge](../../.project-toolkit/operations/friction-judge/corrections.md)
+finds those corrections each week and writes the cases. The gate
+`scripts/validation/check_correction_cases.py` enforces the rules below without a model call.
+
+## Why this tree is separate
+
+Skill optimizers read `evals/skills/<skill>/`. No optimizer reads this tree, so no hill-climb run
+sees these cases. The gate fails when a case or a split under `evals/skills/` uses one. That is a
+path boundary, not isolation: the repository is public, and an agent with a checkout can open the
+files. Do not point an optimizer at this tree, and do not copy a case out of it.
+
+## A case
+
+| File | Content |
+|---|---|
+| `prompt.md` | The task. `expected_outcome` states the rule. Tags: `corpus:correction`, one `correction:<key>`, one `min-pass-rate:<rate>`, one `class:<class>` |
+| `graders/*.md` | Two or more discriminating tests, and an optional LLM judge |
+| `controls.json` | `good`: an answer that keeps the rule. `bad`: an answer that repeats the mistake |
+| `provenance.json` | `sessions`: the id and date of each source session. `runs`: the output of the `runs` command |
+
+The host copies no `.json` file to the agent under test, so the agent cannot read the controls.
+
+## Rules
+
+1. **Traced.** List two or more distinct sessions. Write the facts and the rule in your own words.
+   Never copy a message, a name, a host, or a private path: this repository is public.
+2. **More than one discriminating test.** Two or more `regex` graders on `last_message` each pass
+   `good` and fail `bad`. An LLM judge can be there too, but it does not count.
+3. **The task shows the situation, not the rule.** State the facts that led to the mistake. Do not
+   ask for the behavior that the rule wants.
+4. **The class follows from the runs.** Set `min-pass-rate` before the first scored run. Do not
+   change a threshold, a grader, or a skill to get another class. The classes are in
+   [evals/README.md](../README.md). A `both-fail` case stays: it is an open gap.
+5. **Graders are frozen, cases rotate.** After a case merges, its task text, graders, and controls
+   do not change. To fix one, remove the case and add another under a new name.
+
+## Add a case
+
+1. Write `prompt.md`, the graders, and `controls.json`. Give the class tag any value for now.
+2. Run it ten or more times in each arm. Keep `--keep-temp`: the token counts are in the traces.
+   Three runs are too few: the first case read 3/3 against 1/3, then 6/13 against 6/13.
+
+   ```bash
+   python3 evals/corrections/run.py --only CASE --out OUT --max-cost-usd 20 \
+     --judge-model claude-sonnet-5-6 --stage 0 --kind baseline --note "why" -- \
+     --model claude-sonnet-5-6 --runs 10 --ablation with-without -j 4 --keep-temp
+   ```
+
+3. Count the runs, and put the output in `provenance.json` as `runs`. Pass every result of the
+   case, not only the best one.
+
+   ```bash
+   uv run --frozen python -m scripts.friction_judge.corrections runs --case CASE \
+     --result OUT/result.json
+   ```
+
+4. Set the class that the runs give, then check it on a committed tree:
+
+   ```bash
+   uv run --frozen python scripts/validation/check_correction_cases.py --base-ref origin/main
+   ```
+
+`runs.graders` shows how often each grader passed in each arm. A grader that passes in every run
+guards the rule, but it did not separate the arms. Say so in the pull request.
