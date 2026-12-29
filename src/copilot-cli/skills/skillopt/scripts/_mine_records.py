@@ -41,6 +41,10 @@ _COMPACTION_PREFIX = "This session is being continued from a previous conversati
 _PR_WATCH_RE = re.compile(
     r"Update on pull request #\d+ \(\S+\),? which T3 Code is watching for you:"
 )
+# The envelope T3 Code puts on a message that an agent, not the user, sent to the thread.
+_T3_AGENT_RE = re.compile(
+    r"\[T3 Code: (?:the agent in T3 thread \"|this message came through T3 Code's tools, not from)"
+)
 _TASK_NOTIFICATION_TAG = "<task-notification>"
 _RESUME_RE = re.compile(r"continue (?:from )?where you left off\W*", re.IGNORECASE)
 _SYSTEM_REMINDER_RE = re.compile(r"<system-reminder>.*?</system-reminder>", re.DOTALL)
@@ -60,7 +64,7 @@ def is_harness_turn(record: dict[str, Any], text: str) -> bool:
     # Text fallbacks match the envelope the harness generates, not a mention of it.
     if body.startswith((_TASK_NOTIFICATION_TAG, _COMPACTION_PREFIX)):
         return True
-    if _PR_WATCH_RE.match(body):
+    if _PR_WATCH_RE.match(body) or _T3_AGENT_RE.match(body):
         return True
     if _RESUME_RE.fullmatch(body):
         return True
@@ -228,7 +232,9 @@ def aggregate(records: Iterable[dict[str, Any]], window: int = 2) -> dict[str, d
     Window tuning (measured on one corpus of 306 skill invocations): window=1
     attributes 0 corrections (users rarely correct in the literal next turn);
     window=2 attributes 77 across 28 skills (discriminating); larger windows add
-    noise. Default 2. Corrections are a WEAK ranking signal, not a gate label.
+    noise. Default 2. Corrections are a WEAK ranking signal, not a gate label:
+    the cues matched 0 of 22 messages a person typed on 2026-12-26 to 2026-12-29,
+    and a judge found corrections among them. A zero here is not proof of none.
     """
     stats: dict[str, dict[str, int]] = {}
     # [name, age_in_user_turns, credited] for skills still in window. Each
@@ -243,7 +249,9 @@ def aggregate(records: Iterable[dict[str, Any]], window: int = 2) -> dict[str, d
             stats[name]["invocations"] += 1
             recent.append([name, 0, False])
         text = user_text(record)
-        if text is not None and not is_harness_turn(record, text):  # a human turn
+        # A record that holds only tool results has no text. It is not a human turn, so it
+        # must not use up the window.
+        if text and text.strip() and not is_harness_turn(record, text):
             recent = _advance_window(stats, recent, text, window)
     return stats
 

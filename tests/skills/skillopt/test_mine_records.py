@@ -309,6 +309,36 @@ class TestHarnessTurnsAreNotCorrections:
         stats = ms.aggregate([skill_use("a"), result])
         assert stats["a"]["corrections"] == 0
 
+    @pytest.mark.parametrize("results", [1, 2, 25])
+    def test_tool_results_do_not_age_the_window(self, results: int) -> None:
+        # Issue #8207: two tool results used up the default window, so a skill that
+        # called any tool could never earn the correction that followed it.
+        block = {"type": "tool_result", "tool_use_id": "t", "content": "ok"}
+        tool_result = {"type": "user", "message": {"content": [block]}}
+        recs = [skill_use("a"), *[tool_result] * results, user("that's wrong")]
+        assert ms.aggregate(recs, window=2)["a"]["corrections"] == 1
+
+    @pytest.mark.parametrize(
+        "envelope",
+        [
+            '[T3 Code: the agent in T3 thread "mcp:launch:26c1" sent this message.]',
+            "[T3 Code: this message came through T3 Code's tools, not from the user typing.]",
+        ],
+    )
+    def test_t3_agent_message_is_skipped(self, envelope: str) -> None:
+        recs = [skill_use("a"), user(envelope + "\nThe count is wrong"), user("next")]
+        assert ms.aggregate(recs)["a"]["corrections"] == 0
+        recs = [skill_use("a"), *[user(envelope)] * 3, user("that's wrong")]
+        assert ms.aggregate(recs)["a"]["corrections"] == 1
+
+    def test_human_text_about_t3_code_still_counts(self) -> None:
+        recs = [skill_use("a"), user("T3 Code: the agent in T3 thread x is wrong")]
+        assert ms.aggregate(recs)["a"]["corrections"] == 1
+
+    def test_human_turns_still_age_the_window(self) -> None:
+        recs = [skill_use("a"), user("thanks"), user("next"), user("that's wrong")]
+        assert ms.aggregate(recs, window=2)["a"]["corrections"] == 0
+
     def test_meta_false_is_a_normal_turn(self) -> None:
         recs = [skill_use("a"), _harness("that's wrong", isMeta=False)]
         assert ms.aggregate(recs)["a"]["corrections"] == 1
