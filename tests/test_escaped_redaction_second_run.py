@@ -184,6 +184,11 @@ def test_a_token_on_the_escaped_line_after_a_mask_is_masked(before: str, token: 
         (r"{\"headers\":[\"", r"\"],\"status\":401}"),
         (r"{\\\"log\\\":\\\"", r"\\\"\\nstep two\\\"}"),
         (r"C:\x \"", r" next"),
+        (r"C:\x \"", r"\""),
+        (r"C:\x \"", r"\" \"b\" end"),
+        (r"sh -c (\"", r"\") end"),
+        (r"C:\x \"", r"\"|cat"),
+        (r"C:\x '", r"'.\nstep two"),
     ],
 )
 def test_the_sink_keeps_the_text_after_a_masked_header(before: str, after: str) -> None:
@@ -197,9 +202,77 @@ def test_the_sink_keeps_the_text_after_a_masked_header(before: str, after: str) 
     [
         f"Bearer ***${VALUE}",
         rf"Basic CORP\tom:{VALUE}",
+        rf"Basic AAAA\"{VALUE}",
+        rf"Basic AAAA\"\{VALUE}",
+        rf'Basic AAAA""{VALUE}',
         rf"Basic AAAA\n{VALUE}",
         rf"Basic AAAA\\r\\n{VALUE}",
     ],
 )
 def test_the_sink_masks_the_rest_of_a_header_after_a_mask(value: str) -> None:
     expect_masked(redact_secrets.redact_ci_sink(rf"C:\x \"Authorization: {value}\" next").text)
+
+
+@pytest.mark.parametrize("value", [VALUE, f"two {VALUE}", "AKIA" + "ABCD1234" * 2, "***"])
+@pytest.mark.parametrize(
+    ("before", "quote", "after"),
+    [
+        (r'{"log":"step\nTOKEN=', r"\"", '","status":"failed"}'),
+        (r'{"log":"step\nTOKEN=', "'", '", "status": "failed"}'),
+        (r"{\"log\":\"step\\nTOKEN=", r"\\\"", r"\",\"status\":\"failed\"}"),
+        (r"{\"log\":\"step\\nTOKEN=", r"\\\"", r"\"\nstep two"),
+        (r'{"log":"{\"l\":\"C:\\\\x my_token: ', r"\\\"", r'\"}","status":"failed"}'),
+    ],
+)
+def test_the_sink_keeps_the_fields_after_a_quote_that_closes_two_strings(
+    before: str, quote: str, after: str, value: str
+) -> None:
+    masked = redact_secrets.redact_ci_sink(f"{before}{quote}{value}{quote}{after}").text
+
+    expect(masked, f"{before}{quote}***{quote}{after}")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            rf"{{\"log\": \"export TOKEN=\\\"{VALUE}\\\"\", \"status\": \"failed\"}}",
+            r"{\"log\": \"export TOKEN=[redacted] \"status\": \"failed\"}",
+        ),
+        (
+            rf"{{\"cmd\": \"curl -H \\\"token: {VALUE}\\\"\", \"status\": \"failed\"}}",
+            r"{\"cmd\": \"curl -H \\\"token: [redacted] \"status\": \"failed\"}",
+        ),
+    ],
+)
+def test_a_quote_that_closes_two_strings_ends_the_value(text: str, expected: str) -> None:
+    expect(redact_text(text), expected)
+
+
+@pytest.mark.parametrize("break_", [r"\n", r"\r\n", r"\\n"])
+def test_the_sink_keeps_the_escaped_line_after_a_mask(break_: str) -> None:
+    text = rf'{{"log":"step{break_}TOKEN=***{break_}error=E42 code 3"}}'
+
+    expect(redact_secrets.redact_ci_sink(text).text, text)
+
+
+def test_the_sink_masks_a_value_that_goes_on_after_a_mask() -> None:
+    expect_masked(redact_secrets.redact_ci_sink(rf"a\npassword=***{VALUE} next").text)
+
+
+@pytest.mark.parametrize("token", ["AKIA" + "ABCD1234" * 2, "ghp_" + "a1" * 12, "sk-" + "a1" * 12])
+@pytest.mark.parametrize(
+    "text",
+    [
+        r"export API_TOKENS=\"{token}\",\"{secret}\"; next",
+        r"my_secret=\"{token}\",{secret}; next",
+        r"run --token \"{token}\",\"{secret}\" next",
+        r"my_secret=\"{token}\"\n{secret} next",
+    ],
+)
+def test_a_known_token_does_not_uncover_the_value_after_it(text: str, token: str) -> None:
+    masked = redact_text(text.format(token=token, secret=VALUE))
+
+    expect_masked(masked)
+    expect(masked.count(token), 0)
+    expect(masked[-len(" next") :], " next")

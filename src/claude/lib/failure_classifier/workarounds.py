@@ -19,7 +19,7 @@ Every string that leaves this module passes ``redact_text`` and a length cap.
 Stricter than ``scripts/redact_secrets.py`` on plain text: that script is the canonical
 redactor, but it is a top-level script outside the mirrored lib packages, and
 the mirror rewrites only ``scripts.<package>`` imports. A lib module cannot
-import it in an installed plugin, so a small redactor lives here.
+import it in an installed plugin, so a redactor lives here.
 ``tests/test_failure_classifier_workarounds.py`` runs both over one corpus and
 fails when this one passes a sample the canonical redactor changes.
 
@@ -260,12 +260,28 @@ def _escaped_quote_end(text: str, quote: str, start: int) -> int:
     return line_end
 
 
+def _skip_outer_quotes(text: str, quote: str, position: int) -> tuple[str, int]:
+    """Skip the quotes at ``position`` that close the strings around ``quote``.
+
+    A string around another one is escaped at least one time less, so its quote is at most half as
+    long. The skip thus stops after a few quotes.
+
+    Returns:
+        The last quote and the position after it.
+    """
+    while (outer := _QUOTE_AFTER.match(text, position)) and len(outer[0]) <= len(quote) // 2:
+        quote, position = outer[0], outer.end()
+    return quote, position
+
+
 def _ends_value(text: str, quote: str, position: int) -> bool:
     """Tell if a value can end at ``position``, after ``quote``.
 
     Returns:
         True before a space, a separator, or an escaped line break of the depth of the quote.
+        The quotes that close the text around the value can come first.
     """
+    quote, position = _skip_outer_quotes(text, quote, position)
     stop = _VALUE_STOP.match(text, position)
     if stop is None:
         return False
@@ -439,7 +455,9 @@ def _plain_rule_spans(text: str) -> Iterator[tuple[int, int]]:
             kept = match.end(1) if pattern.groups else match.start()
             scheme = None if pattern.groups else _BEARER.match(text, kept, match.end())
             start = scheme.end() if scheme else kept
-            if _is_masked(text, start):
+            # The rules read on after a mask that one of them wrote, so only a mask from the first
+            # text counts.
+            if _is_masked(text, start) and origins[text.index(_REDACTED, start)] >= 0:
                 continue
             masked = [origin for origin in origins[start : match.end()] if origin >= 0]
             if masked:

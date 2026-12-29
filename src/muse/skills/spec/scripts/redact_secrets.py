@@ -172,11 +172,12 @@ _ESCAPED_AUTHORIZATION = re.compile(
     rf"(?:bearer|token|basic){_ESCAPED_SPACE}+){_AUTHORIZATION_VALUE}"
 )
 _AUTHORIZATION_PLACEHOLDER = re.compile(r"(?i)(?:bearer|token|basic)\s+\*\*\*")
-# The mask of a header that ends there. Other text there can be the rest of the credential. With no
-# closing quote, an escaped break is such text too: the user name in `CORP\tom` holds one.
-_MASKED_HEADER_VALUE = re.compile(
+# A mask that ends its value. The mask of a header does so only at a closing quote. Other text after
+# it can be the rest of the credential, also an escaped break: `CORP\tom` holds one.
+_MASKED_VALUE = re.compile(
     rf"{_AUTHORIZATION_PLACEHOLDER.pattern}"
-    rf"(?=(?:\\*[\"'])*(?:[\s,;}}\]]|\Z)|(?:\\*[\"'])+\\*{_ESCAPED_BREAK})"
+    rf"(?=(?:\\*[\"'])+(?:\\*{_ESCAPED_BREAK}|(?![\w\\\"'])))"
+    rf"|\*\*\*(?=\\*{_ESCAPED_BREAK})"
 )
 _QUOTE = re.compile(r"\\*[\"']")
 _BACKSLASHES = re.compile(r"\\+")
@@ -238,13 +239,31 @@ class _QuotePositions(NamedTuple):
     other: defaultdict[str, list[int]]
 
 
+def _skip_outer_quotes(text: str, quote: str, position: int) -> tuple[str, int]:
+    """Skip the quotes at ``position`` that close the strings around ``quote``.
+
+    A string around another one is escaped at least one time less, so its quote is at most half as
+    long. The skip thus stops after a few quotes. A single quote does not show how often its text
+    is escaped, so any double quote can close the string around it.
+
+    Returns:
+        The last quote and the position after it.
+    """
+    while (outer := _QUOTE.match(text, position)) and (
+        len(outer[0]) <= len(quote) // 2 or (quote == "'" and outer[0].endswith('"'))
+    ):
+        quote, position = outer[0], outer.end()
+    return quote, position
+
+
 def _quote_positions(text: str) -> _QuotePositions:
     """Find the quotes that can close a value in escaped text, and the ones that cannot.
 
     A closing quote comes before the end of a value, or before an escaped line break of the
     same depth. In a string escaped n times, a quote has 2**n - 1 backslashes and a line break
-    has 2**(n - 1). A quote with no backslash does not show the depth. A quote inside a word is
-    a part of the value and is in neither list.
+    has 2**(n - 1). A quote with no backslash does not show the depth. The quotes that close the
+    text around the value can come first. A quote inside a word is a part of the value and is in
+    neither list.
 
     Returns:
         The positions after the closing quotes and after the other ones.
@@ -252,8 +271,9 @@ def _quote_positions(text: str) -> _QuotePositions:
     positions = _QuotePositions(defaultdict(list), defaultdict(list))
     for token in _QUOTE_TOKEN.finditer(text):
         quote = token[0]
-        depth = len(quote) // 2
-        after = _VALUE_STOP.match(text, token.end())
+        last_quote, end = _skip_outer_quotes(text, quote, token.end())
+        depth = len(last_quote) // 2
+        after = _VALUE_STOP.match(text, end)
         slashes = after["slashes"] if after else None
         if after and (slashes is None or not depth or depth == len(slashes) + 1):
             positions.closing[quote].append(token.end())
@@ -310,7 +330,7 @@ def _escaped_line_values(
     for line in _ESCAPED_LINE.finditer(text):
         for name in _ESCAPED_LINE_NAME.finditer(text, line.start(), line.end()):
             value = _ESCAPED_LINE_VALUE.match(text, name.end())
-            if value and not _MASKED_HEADER_VALUE.match(text, value.start("value")):
+            if value and not _MASKED_VALUE.match(text, value.start("value")):
                 kind, end = value["kind"], line.end()
                 if value.end() > end and (rest := _LINE_REST.match(text, value.end())):
                     end = rest.end()
