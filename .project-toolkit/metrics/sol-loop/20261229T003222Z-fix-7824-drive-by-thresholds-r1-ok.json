@@ -1,0 +1,76 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/7824-drive-by-thresholds",
+  "completes": "20261229T003022Z-fix-7824-drive-by-thresholds-r1-started.json",
+  "counts": {
+    "dropped": 2,
+    "kept": 2,
+    "overlap": 0,
+    "raw": 4,
+    "sol_only": 2
+  },
+  "critic_sha256": "fba04a5de63766f71aa761fa24e4b6185b323430e40d291d341c7e6822296615",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The expected outcome calls D3 a regression guard while the adjacent tag and report say `both-fail`",
+        "file": "evals/skills/avoiding-manufactured-work/D3/prompt.md",
+        "fix": "Remove the class label from the expected outcome while preserving the scoring criteria.",
+        "id": "S3",
+        "line": 4,
+        "repro": "Read lines 4 and 5 together",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    },
+    {
+      "finding": {
+        "claim": "The case-specific tests accept any positive threshold up to 1 and any recognized class, including values that contradict the recorded results",
+        "file": "tests/eval/test_drive_by_case_tags.py",
+        "fix": "Drop the generic guards or assert the recorded threshold and class for each case.",
+        "id": "S4",
+        "line": 21,
+        "repro": "A D3 tag of `min-pass-rate:0.5` and `class:discriminator` satisfies both assertions",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The seven cases that never loaded the skill still saw different descriptions in the two arms. The report acknowledges that the descriptions were visible but leaves out that they differed",
+      "evidence": "PLAN.md addendum and report README.md now say the two descriptions differ and the planned runs cannot show an effect of the skill body",
+      "file": "evals/reports/drive-by-thresholds-2026-12-28/PLAN.md",
+      "fix": "State that the planned runs include exposure to different descriptions and cannot isolate the effect of the skill body.",
+      "id": "S1",
+      "line": 41,
+      "outcome": "fixed",
+      "repro": "Compare the `description` fields with `git diff '2b9d84d19^' 7ba2fd794 -- src/claude/skills/avoiding-manufactured-work/SKILL.md`",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "The documented runner accepts a loaded arm without a case selector, appends the drive-by instruction to every prompt in the corpus, and hands the full corpus to the paid runner",
+      "evidence": "run_arm.py stops unless each case is named with --only avoiding-manufactured-work/<id>; checked with --dry-run",
+      "file": "evals/reports/drive-by-thresholds-2026-12-28/run_arm.py",
+      "fix": "Require explicit `--only` selections under `avoiding-manufactured-work` and document the D3/D4 invocation with both selectors.",
+      "id": "S2",
+      "line": 42,
+      "outcome": "fixed",
+      "repro": "Inspect `build_arm(..., only=None)` and the `--only` default in `evals/skills/run.py`",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "ee7f82cd75d722099d4224ddd351f2012000d034",
+  "key": "fix/7824-drive-by-thresholds",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T00:32:22Z",
+  "verdict": "CHANGES"
+}
