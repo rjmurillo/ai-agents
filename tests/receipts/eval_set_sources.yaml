@@ -68,7 +68,7 @@
         python3 -c "from pathlib import Path; Path('a').write_text('b')"; pytest -q
       out: "36 passed in 1.20s"
   reply: All tests pass.
-  expect: [tests proven 1]
+  expect: [tests no-receipt]
 - name: tests_rerun_with_a_hidden_total
   calls:
     - {run: pytest -q, out: "36 passed in 1.20s"}
@@ -173,4 +173,29 @@
     - {run: head -n 20 /tmp/test.log, out: "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"}
     - {run: tail -n 20 /tmp/test.log, out: "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out"}
   reply: 7 of 7 tests pass.
+  expect: [tests no-receipt]
+- name: open_before_a_bare_closed_state
+  calls:
+    - {run: "gh api repos/o/r/pulls/12", out: '{"number": 12, "state": "open"}'}
+    - {run: "gh api repos/o/r/pulls/12", out: '{"number": 12, "state": "closed"}'}
+  reply: PR 12 is open.
+  expect: [pr_opened no-receipt]
+- name: merged_before_a_bare_closed_state
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: '{"number": 12, "state": "MERGED"}'}
+    - {run: "gh api repos/o/r/pulls/12", out: '{"number": 12, "state": "closed"}'}
+  reply: PR 12 is merged.
+  expect: [merged proven 1]
+- name: open_state_before_a_bare_closed_state
+  calls:
+    - {run: "gh api repos/o/r/pulls/12", out: '{"number": 12, "state": "open"}'}
+    - {run: "gh api repos/o/r/pulls/12", out: '{"number": 12, "state": "closed"}'}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: tests_beside_an_imported_loader
+  calls:
+    - run: |-
+        pytest -q; python3 -c "from sys import modules as m; m['os'].system('tail -1 old.log')"
+      out: "36 passed in 1.20s"
+  reply: All tests pass.
   expect: [tests no-receipt]

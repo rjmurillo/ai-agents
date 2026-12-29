@@ -405,7 +405,7 @@
         pytest -q
       out: 36 passed in 1.20s
   reply: 36 tests pass.
-  expect: [tests proven 1]
+  expect: [tests no-receipt]
 - name: inline_code_that_prints_an_old_log
   calls:
     - run: |-
