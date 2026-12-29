@@ -174,7 +174,8 @@ _AUTHORIZATION_PLACEHOLDER = re.compile(r"(?i)(?:bearer|token|basic)\s+\*\*\*")
 _QUOTE = re.compile(r"\\*[\"']")
 _BACKSLASHES = re.compile(r"\\+")
 _LINE_REST = re.compile(r"[^\r\n]*")
-# A credential value in escaped text ends before one of these.
+# A credential value in escaped text ends before one of these. The characters are the ones that
+# end a value in the scan for plain text, so `)` is not one of them.
 _VALUE_STOP = re.compile(rf"(?i)[\s,;}}\]]|\Z|(?P<slashes>\\*){_ESCAPED_BREAK}")
 _QUOTE_TOKEN = re.compile(r"(?<!\\)\\*[\"']")
 _QUOTE_IN_WORD = re.compile(r"(?<=\w)\\*[\"'](?=\w)")
@@ -269,7 +270,7 @@ def _escaped_quoted_end(quotes: _QuotePositions, quote: str, start: int, line_en
 
     A value reaches a later line only if the next same quote closes it. An other quote before
     that shows that the value was cut, and the value then stops at ``line_end``, so the next
-    lines of a log stay. This shows the later lines of a cut value that spans lines.
+    lines of a log stay. The later lines of such a value stay readable.
 
     Returns:
         The position after the closing quote, or ``line_end``.
