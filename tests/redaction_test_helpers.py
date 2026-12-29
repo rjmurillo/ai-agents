@@ -13,8 +13,14 @@ T = TypeVar("T")
 
 VALUE = "Xk9vvTail"
 OTHER = "Qa1zzHead"
+
+
+def sink_text(text: str) -> str:
+    return redact_ci_sink(text).text
+
+
 REDACTORS = [
-    pytest.param(lambda text: redact_ci_sink(text).text, id="redact_ci_sink"),
+    pytest.param(sink_text, id="redact_ci_sink"),
     pytest.param(redact_text, id="redact_text"),
 ]
 

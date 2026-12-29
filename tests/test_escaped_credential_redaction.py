@@ -14,7 +14,14 @@ import pytest
 
 from scripts.failure_classifier.workarounds import redact_text
 from scripts.redact_secrets import redact_ci_sink
-from tests.redaction_test_helpers import OTHER, REDACTORS, VALUE, expect, expect_masked
+from tests.redaction_test_helpers import (
+    OTHER,
+    REDACTORS,
+    VALUE,
+    expect,
+    expect_masked,
+    sink_text,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -119,6 +126,7 @@ def test_the_value_of_one_line_does_not_hide_the_name_on_the_next(
         rf"password=ab\n{VALUE} token=b",
         rf"password=ab\n{VALUE}token=b",
         rf"password=\"ab\"\\new{VALUE}",
+        rf"a\npassword=\"a b\"\\new{VALUE}",
         rf"password=ab\n{VALUE};token=b",
         rf"password=ab\n{VALUE}&token=b",
         rf'{{"Proxy-Authorization":"Basic{VALUE}"}}',
@@ -131,7 +139,7 @@ def test_a_backslash_in_a_value_does_not_end_it(redactor: Callable[[str], str], 
 def test_the_sink_masks_all_of_a_quoted_proxy_header() -> None:
     text = f'{{"Proxy-Authorization":"Basic user:{VALUE}"}}'
 
-    expect_masked(redact_ci_sink(text).text)
+    expect_masked(sink_text(text))
 
 
 @pytest.mark.parametrize("scheme", ["Basic", "token"])
@@ -208,7 +216,7 @@ def test_a_header_inside_a_url_is_masked_to_its_end() -> None:
 @pytest.mark.parametrize("quote", ['"', "'"])
 def test_the_sink_keeps_the_lines_after_an_escaped_quoted_value(quote: str, times: int) -> None:
     text = _escape(f"a\npassword={quote}two {VALUE}{quote}\nINFO start\nINFO end", times)
-    cleaned = redact_ci_sink(text).text
+    cleaned = sink_text(text)
 
     expect_masked(cleaned)
     last_lines = _escape("\nINFO start\nINFO end", times)
@@ -218,7 +226,7 @@ def test_the_sink_keeps_the_lines_after_an_escaped_quoted_value(quote: str, time
 def test_the_sink_masks_a_nested_value_on_an_escaped_line() -> None:
     text = _escape(f'password="{OTHER}"\nx token:{{"k" : {VALUE}}}', 1)
 
-    expect_masked(redact_ci_sink(text).text)
+    expect_masked(sink_text(text))
 
 
 @pytest.mark.parametrize(
@@ -228,6 +236,7 @@ def test_the_sink_masks_a_nested_value_on_an_escaped_line() -> None:
         rf'a\b password="x --token "y z" {VALUE}"',
         rf'a\b password="https://u:p"w@host {VALUE}"',
         rf'a\b password="Bearer {chr(10)}abcdefgh\n{VALUE}',
+        rf"a\u000abearer {VALUE}",
     ],
 )
 def test_a_backslash_in_the_text_does_not_uncover_a_nested_value(text: str) -> None:

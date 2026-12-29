@@ -16,7 +16,7 @@ and scratch scripts. ``friction_block.py`` holds the check of the final text.
 
 Every string that leaves this module passes ``redact_text`` and a length cap.
 
-Stricter than ``scripts/redact_secrets.py``: that script is the canonical
+Stricter than ``scripts/redact_secrets.py`` on plain text: that script is the canonical
 redactor, but it is a top-level script outside the mirrored lib packages, and
 the mirror rewrites only ``scripts.<package>`` imports. A lib module cannot
 import it in an installed plugin, so a small redactor lives here.
@@ -92,8 +92,8 @@ _SHELL_WORD = rf"(?:{_JOINED_PART}|[^\s\"'\\%s])+"
 # and a quote has backslashes before it. The rules for plain text then read the next name as a
 # part of a value, or miss it. The rules below find the value of each name, also of a name
 # inside another value.
-_ESCAPED_BREAK = r"(?:[nrt]|u000[9ad])"
-_ESCAPED_SPACE = rf"(?:\s|(?<!\\)\\+{_ESCAPED_BREAK})"
+_ESCAPED_BREAK = r"\\(?:[nrt]|u000[9ad])"
+_ESCAPED_SPACE = rf"(?:\s|(?<!\\)\\*{_ESCAPED_BREAK})"
 _AFTER_ESCAPED_BREAK = r"(?:(?<=\\[nrt])|(?<=\\u000[9ad]))"
 _SCHEME = rf"(?:(?:bearer|basic|token){_ESCAPED_SPACE}+)?"
 _ESCAPED_VALUE_START = re.compile(rf"(?i){_ESCAPED_SPACE}*{_SCHEME}")
@@ -103,8 +103,8 @@ _LEADING_QUOTE = r"(?P<quote>\\+[\"'])?"
 class _EscapedTextRule(NamedTuple):
     """How to find a credential value in escaped text.
 
-    ``plain`` reads the characters of a value up to a quote or an escape. ``joined`` reads one
-    quoted part or escape that continues the value, for a value that is a shell word. ``part``
+    ``plain`` reads the characters of a value. For a shell word it stops at a quote or a
+    backslash. ``joined`` reads one quoted part or escape that continues a shell word. ``part``
     reads up to an escaped quote that opens a quoted part of the value. For a shell word the
     quote can come after other characters. For the other rules it must come first.
     """
@@ -121,7 +121,8 @@ def _shell_word_rule(name: str, stops: str) -> _EscapedTextRule:
         re.compile(name),
         re.compile(rf"{plain}+"),
         re.compile(rf"(?:\\+(?![\\\"'])[\s\S]|{plain})*{_LEADING_QUOTE}"),
-        re.compile(_JOINED_PART, re.MULTILINE),
+        # The quotes can belong to the text around the value, so a part stays on its line.
+        re.compile(r"\"(?:[^\"\\\n]|\\[\s\S])*(?:\"|$)|'[^'\n]*(?:'|$)|\\[\s\S]", re.MULTILINE),
     )
 
 
@@ -151,8 +152,11 @@ _ESCAPED_TEXT_RULES: tuple[_EscapedTextRule, ...] = (
     ),
 )
 _BEARER = re.compile(r"(?i)bearer\s+")
-# The quotes, spaces, and backslashes around a value stay, so a second run finds the same value.
+# The quotes, spaces, and backslashes around a value stay.
 _VALUE_EDGE = " \t\r\n\f\v\"'\\"
+
+_VALUE_STOP = re.compile(rf"(?i)[\s,;}}\])]|\Z|(?P<slashes>\\*){_ESCAPED_BREAK}")
+_OPENING_QUOTE = re.compile(r"(?<!\w)\\*[\"'](?=\w)")
 
 _PRIVATE_KEY = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"
@@ -160,7 +164,7 @@ _PRIVATE_KEY = re.compile(
     re.DOTALL,
 )
 # Each rule masks what comes after its group, or the full match if it has no group. The bearer
-# rule keeps its scheme word.
+# rule keeps its scheme word. ``_plain_rule_spans`` depends on this.
 _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
@@ -220,41 +224,63 @@ def _escaped_quote_end(text: str, quote: str, start: int) -> int:
     """Find the end of a part that ``quote`` opens before ``start``.
 
     It runs to the same quote with the same number of backslashes, also over real line
-    breaks. An open one, as in a cut log, runs to the end of its line.
+    breaks. An open one, as in a cut log, runs to the end of its line. If the next same quote
+    is on a later line and opens a word, the first one is open too.
 
     Returns:
         The position after the closing quote, or the end of the line.
     """
     # The pattern starts with the quote itself, so the search is fast.
     closing = re.compile(rf"{re.escape(quote)}(?<!\\{re.escape(quote)})").search(text, start)
-    if closing:
-        return closing.end()
     line_end = text.find("\n", start)
-    return len(text) if line_end < 0 else line_end
+    if line_end < 0:
+        line_end = len(text)
+    if closing and (closing.end() <= line_end or not _OPENING_QUOTE.match(text, closing.start())):
+        return closing.end()
+    return line_end
+
+
+def _ends_value(text: str, quote: str, position: int) -> bool:
+    """Tell if a value can end at ``position``, after ``quote``.
+
+    Returns:
+        True before a space, a separator, or an escaped line break of the depth of the quote.
+    """
+    stop = _VALUE_STOP.match(text, position)
+    if stop is None:
+        return False
+    return stop["slashes"] is None or len(stop["slashes"]) + 1 == len(quote) // 2
 
 
 def _quoted_parts_end(
-    text: str, part: re.Match[str] | None, rule: _EscapedTextRule, known: dict[int, int]
+    text: str, start: int, part: re.Match[str] | None, rule: _EscapedTextRule, known: dict[int, int]
 ) -> int:
-    """Find the end of a value from its first ``part``, over each quoted part.
+    """Find the end of the value at ``start`` from its first ``part``, over each quoted part.
 
     ``known`` keeps the end for each opening quote. Values that share a quote share the end.
 
     Returns:
         The position after the value.
     """
-    end = 0
+    end = start
     opened: list[int] = []
     while part:
         end = part.end()
         opening = part.start("quote")
         if opening < 0:
             break
+        # A quote after other characters, with no word after it, closes the text around the value.
+        if opening > start and _ends_value(text, part["quote"], end):
+            end = opening
+            break
         if opening in known:
             end = known[opening]
             break
         opened.append(opening)
-        part = rule.part.match(text, _escaped_quote_end(text, part["quote"], end))
+        end = _escaped_quote_end(text, part["quote"], end)
+        if _ends_value(text, part["quote"], end):
+            break
+        part = rule.part.match(text, end)
     known.update((opening, end) for opening in opened)
     return end
 
@@ -320,7 +346,9 @@ def _escaped_value_spans(text: str, rule: _EscapedTextRule) -> Iterator[tuple[in
             part = rule.part.match(text, start)
             if part:
                 part_end = part.start("quote") if part["quote"] else part.end()
-        yield start, _quoted_parts_end(text, part, rule, known)
+        yield start, _quoted_parts_end(text, start, part, rule, known)
+        if part and part.start("quote") == start:
+            continue
         if rule.joined:
             yield start, _shell_word_end(text, start, rule.joined, plain_ends, known_words)
         elif start >= plain_end and (value := rule.plain.match(text, start)):

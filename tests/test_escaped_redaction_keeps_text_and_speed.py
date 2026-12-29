@@ -8,8 +8,14 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.failure_classifier.workarounds import redact_text
-from scripts.redact_secrets import redact_ci_sink
-from tests.redaction_test_helpers import OTHER, REDACTORS, VALUE, expect, expect_masked
+from tests.redaction_test_helpers import (
+    OTHER,
+    REDACTORS,
+    VALUE,
+    expect,
+    expect_masked,
+    sink_text,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -20,10 +26,32 @@ MAX_GROWTH = 10
 NOISE_FLOOR_SECONDS = 0.01
 # ``redact_text`` reads 20,000 characters at most, so its large text must be shorter than that.
 SIZED_REDACTORS = [
-    pytest.param(lambda text: redact_ci_sink(text).text, 15_000, id="redact_ci_sink"),
+    pytest.param(sink_text, 15_000, id="redact_ci_sink"),
     pytest.param(redact_text, 4_900, id="redact_text"),
 ]
 MAX_SECONDS = 2
+NEXT_LINES = (
+    '\nINFO user "bob" ok\n  File "app.py", line 3\necho \\"done\\" now\n{"log": "ok"}\nexit 1\n'
+)
+
+
+def _seconds(redactor: Callable[[str], str], text: str) -> float:
+    """Measure the processor time, so other processes on the machine do not count.
+
+    Returns:
+        The shortest of three runs.
+    """
+    runs = []
+    for _ in range(3):
+        start = time.process_time()
+        redactor(text)
+        runs.append(time.process_time() - start)
+    return min(runs)
+
+
+def _expect_linear(small: float, large: float) -> None:
+    if large > max(small, NOISE_FLOOR_SECONDS) * MAX_GROWTH:
+        pytest.fail(f"{large:.2f} seconds for {GROWTH} times the text, {small:.2f} before")
 
 
 @pytest.mark.parametrize("text", ["icon \ue000 next", "C:\\dir icon \ue000 next"])
@@ -42,11 +70,21 @@ def test_a_private_use_character_stays(text: str) -> None:
         r're.compile("\npassword=(")',
         rf"x\npassword=[{VALUE}",
         rf'{{"msg": "deploy\nexport DB_PASSWORD=\"{VALUE}\""}}',
+        rf'out\ntoken="{VALUE} cut',
+        f'x\\npassword:\n  "{VALUE} two',
     ],
 )
 def test_the_sink_keeps_the_lines_after_a_value_with_no_end(line: str) -> None:
-    next_lines = "\nERROR step 3 failed\nexit 1\n"
-    cleaned = redact_ci_sink(line + next_lines).text
+    cleaned = sink_text(line + NEXT_LINES)
+
+    expect_masked(cleaned)
+    expect(cleaned[-len(NEXT_LINES) :], NEXT_LINES)
+
+
+@pytest.mark.parametrize("line", [r'echo "password=\""', rf"x\npassword=\"{VALUE} cut"])
+def test_text_keeps_the_lines_after_a_quote_with_no_partner(line: str) -> None:
+    next_lines = '\nline 2\necho \\"done\\" now\nexit 1\n'
+    cleaned = redact_text(line + next_lines)
 
     expect_masked(cleaned)
     expect(cleaned[-len(next_lines) :], next_lines)
@@ -59,10 +97,30 @@ def test_the_sink_keeps_the_lines_after_a_value_with_no_end(line: str) -> None:
         f"x\\npassword=({OTHER}\nx\\npassword=(\n{VALUE}\n)\n",
         f'x\\npassword="a"b\n{VALUE}"\n',
         f'x\\npassword=\\"a\\"b\n{VALUE}\\"\n',
+        f"x\\npassword=[a,\\npassword=[{OTHER}\n{VALUE}]\n",
+        f'x\\npassword="{OTHER} token=y {VALUE}"',
     ],
 )
 def test_the_sink_masks_a_value_that_closes_on_a_later_line(text: str) -> None:
-    expect_masked(redact_ci_sink(text).text)
+    expect_masked(sink_text(text))
+
+
+def test_text_keeps_the_lines_after_a_name_inside_a_value() -> None:
+    next_lines = '\nINFO user "bob" ok\nexit 1\n'
+    cleaned = redact_text(rf'a\b password="{OTHER} token={VALUE}"' + next_lines)
+
+    expect_masked(cleaned)
+    expect(cleaned[-len(next_lines) :], next_lines)
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+def test_a_quote_that_closes_the_text_around_a_value_opens_nothing(
+    redactor: Callable[[str], str],
+) -> None:
+    cleaned = redactor(rf"a\nmsg=\"token={VALUE}\" user=\"b c\"")
+
+    expect_masked(cleaned)
+    expect(cleaned[-len(r" user=\"b c\"") :], r" user=\"b c\"")
 
 
 @pytest.mark.parametrize("redactor", REDACTORS)
@@ -89,9 +147,37 @@ def test_escaped_text_without_a_credential_stays(redactor: Callable[[str], str],
 
 @pytest.mark.parametrize("redactor", REDACTORS)
 def test_a_second_run_changes_nothing(redactor: Callable[[str], str]) -> None:
-    cleaned = redactor(rf"a\npassword={VALUE}\n{{\"my_token\": \"two {OTHER}\"}}")
+    fields = rf"{{\"my_token\": \"two {OTHER}\", \"password\": \"{VALUE}\", \"user\": \"b c\"}}"
+    cleaned = redactor(rf"a\npassword={VALUE}\n{fields}")
 
+    expect_masked(cleaned)
+    expect(cleaned[-len(r"\", \"user\": \"b c\"}") :], r"\", \"user\": \"b c\"}")
     expect(redactor(cleaned), cleaned)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Authorization: Basic YWxpY2U6 next",
+        "authorization=Bearer abcdefgh next",
+        "Bearer abcdefgh next",
+        "see ghp_" + "a1" * 12 + " next",
+        "https://user:pass@host/path",
+        "run --token abc --name x",
+        "password='two\nlines' next",
+        "API_KEY=abc; echo done",
+        "API_KEY=ghp_" + "a1" * 12 + "!tail next",
+        "mail someone@example.com next",
+        "x_ghs_" + "b2" * 12 + " next",
+        "sha " + "0f" * 16 + " next",
+        'password="ghp_' + "a1" * 12 + ' tail" next',
+    ],
+)
+def test_a_backslash_elsewhere_does_not_change_the_plain_rules(text: str) -> None:
+    masked = redact_text(text)
+
+    expect(masked.count("[redacted]"), 1)
+    expect(redact_text(text + " \\"), masked + " \\")
 
 
 @pytest.mark.parametrize(
@@ -124,29 +210,31 @@ def test_a_second_run_changes_nothing(redactor: Callable[[str], str]) -> None:
 def test_the_time_grows_with_the_text(
     redactor: Callable[[str], str], small_chars: int, prefix: str, unit: str
 ) -> None:
-    def seconds(chars: int) -> float:
-        text = prefix + unit * (chars // len(unit))
-        runs = []
-        for _ in range(3):
-            start = time.perf_counter()
-            redactor(text)
-            runs.append(time.perf_counter() - start)
-        return min(runs)
+    small, large = (
+        _seconds(redactor, prefix + unit * (chars // len(unit)))
+        for chars in (small_chars, small_chars * GROWTH)
+    )
 
-    small = max(seconds(small_chars), NOISE_FLOOR_SECONDS)
-    large = seconds(small_chars * GROWTH)
+    _expect_linear(small, large)
 
-    if large > small * MAX_GROWTH:
-        pytest.fail(f"{large:.2f} seconds for {GROWTH} times the text, {small:.2f} before")
+
+@pytest.mark.parametrize("end", [" ", "\n"])
+def test_the_sink_reads_many_quote_depths_as_fast_as_one(end: str) -> None:
+    def values(depths: list[int]) -> str:
+        return "".join((r"x\npassword=" + "\\" * depth + '"X' + end) * 8 for depth in depths)
+
+    one = _seconds(sink_text, values([150] * 301))
+    many = _seconds(sink_text, values(list(range(301))))
+
+    if many > one * 2:
+        pytest.fail(f"{many:.2f} seconds for many quote depths, {one:.2f} for one")
 
 
 @pytest.mark.parametrize("redactor", REDACTORS)
 def test_many_quote_depths_stay_fast(redactor: Callable[[str], str]) -> None:
     text = "".join(r"\npassword=" + "\\" * depth + '\\"X' for depth in range(1, 170))
 
-    start = time.perf_counter()
-    redactor(text)
-    seconds = time.perf_counter() - start
+    seconds = _seconds(redactor, text)
 
     if seconds > MAX_SECONDS:
         pytest.fail(f"{seconds:.2f} seconds for {len(text)} characters")
@@ -156,9 +244,7 @@ def test_many_quote_depths_stay_fast(redactor: Callable[[str], str]) -> None:
 def test_the_sink_reads_a_long_run_of_backslashes_once(before: str) -> None:
     text = f"{before}password=[" + "\\" * 32_000
 
-    start = time.perf_counter()
-    redact_ci_sink(text)
-    seconds = time.perf_counter() - start
+    seconds = _seconds(sink_text, text)
 
     if seconds > MAX_SECONDS:
         pytest.fail(f"{seconds:.2f} seconds for {len(text)} characters")
@@ -166,7 +252,7 @@ def test_the_sink_reads_a_long_run_of_backslashes_once(before: str) -> None:
 
 @pytest.mark.parametrize(
     ("redactor", "mask"),
-    [(lambda text: redact_ci_sink(text).text, "***"), (redact_text, "[redacted]")],
+    [(sink_text, "***"), (redact_text, "[redacted]")],
     ids=["redact_ci_sink", "redact_text"],
 )
 def test_plain_text_keeps_the_output_it_had(redactor: Callable[[str], str], mask: str) -> None:
