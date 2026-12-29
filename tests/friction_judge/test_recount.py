@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, override
 
@@ -67,6 +68,13 @@ class Host:
         for index, mark in enumerate(marks):
             moment = start + timedelta(hours=index)
             self.session(f"{prefix}{index:02}", moment, failed=mark == "x")
+
+    def sessions_without_reply(self, prefix: str, start: datetime, count: int) -> None:
+        stamp = iso_z(start + timedelta(hours=1))
+        row = {"type": "user", "timestamp": stamp, "message": {"content": "start"}}
+        for index in range(count):
+            path = self.folder / f"{prefix}{index}.jsonl"
+            path.write_text(json.dumps(row) + "\n", encoding="utf-8")
 
     def found(self, start: str = CYCLE_START) -> list[Finding]:
         window = datetime.fromisoformat(start), datetime.fromisoformat(NOW)
@@ -437,19 +445,95 @@ def test_a_session_open_at_the_merge_counts_only_before_it(host: Host) -> None:
     expect_equal((seen["measurable"], seen["moved"]), (True, True))
 
 
-def test_a_run_created_before_the_merge_does_not_test_the_fix(host: Host) -> None:
+def _open_red_issue(host: Host) -> None:
     host.gh.add_runs(datetime.fromisoformat(CYCLE_START), "xxx")
     host.open_issue(host.found()[0])
     host.gh.runs.clear()
+
+
+def test_a_run_created_before_the_merge_does_not_test_the_fix(host: Host) -> None:
+    _open_red_issue(host)
     host.gh.add_runs(DAY, "xx.")
     host.gh.add_runs(MERGE - timedelta(minutes=5), "x")
-    host.gh.add_runs(MERGE + timedelta(minutes=5), "...")
+    host.gh.add_runs(MERGE + timedelta(minutes=5), "....")
     seen = host.compare(RED, MERGE)
-    expect_equal((seen["after"]["failed_runs"], seen["after"]["total_runs"]), (0, 3))
+    old, new = seen["before"], seen["after"]
+    expect_equal((old["failed_runs"], old["total_runs"]), (3, 4))
+    expect_equal((new["failed_runs"], new["total_runs"], seen["moved"]), (0, 4, True))
+
+
+def test_a_rerun_after_the_merge_stays_a_run_from_before_it(host: Host) -> None:
+    _open_red_issue(host)
+    host.gh.add_runs(MERGE - timedelta(hours=6), "xxx..")
+    host.gh.add_runs(MERGE, "...")
+    for run in host.gh.runs[3:5]:
+        run["updated_at"] = iso_z(MERGE + timedelta(hours=1))
+    seen = host.compare(RED, MERGE)
+    expect_equal((seen["before"]["total_runs"], seen["measurable"]), (5, False))
+
+
+def test_a_session_with_no_agent_reply_does_not_test_the_fix(host: Host) -> None:
+    host.sessions("a", DAY, "xxx..")
+    host.sessions_without_reply("b", MERGE, 5)
+    seen = host.compare(KEY, MERGE)
+    expect_equal((seen["after"]["total_runs"], seen["measurable"]), (0, False))
+
+
+def test_a_copied_call_that_fails_again_counts(host: Host) -> None:
+    host.sessions("a", DAY, "x..")
+    host.sessions("b", MERGE, "x..")
+    path = host.folder / "b00.jsonl"
+    call, result = path.read_text(encoding="utf-8").splitlines()
+    copied = {**json.loads(call), "forkedFrom": {"sessionId": "a00"}}
+    path.write_text(f"{json.dumps(copied)}\n{result}\n", encoding="utf-8")
+    seen = host.compare(KEY, MERGE)
+    expect_equal((seen["after"]["failed_runs"], seen["after"]["total_runs"]), (1, 3))
+
+
+def test_a_call_from_before_the_window_that_fails_inside_it_counts(host: Host) -> None:
+    host.sessions("a", DAY, "x..")
+    host.session("crossing", DAY - timedelta(days=9), failed=True)
+    path = host.folder / "crossing.jsonl"
+    call, result = path.read_text(encoding="utf-8").splitlines()
+    late = {**json.loads(result), "timestamp": iso_z(DAY + timedelta(hours=5))}
+    path.write_text(f"{call}\n{json.dumps(late)}\n", encoding="utf-8")
+    host.sessions("b", MERGE, "x...")
+    seen = host.compare(KEY, MERGE)
+    expect_equal((seen["before"]["failed_runs"], seen["before"]["total_runs"]), (2, 4))
+    expect_equal((seen["after"]["failed_runs"], seen["moved"]), (1, True))
+
+
+def test_the_red_workflow_report_agrees_with_the_issue_at_the_same_cutoff(host: Host) -> None:
+    end = datetime.fromisoformat(NOW)
+    host.gh.add_runs(datetime.fromisoformat(CYCLE_START), "xxx..")
+    host.gh.add_runs(end - timedelta(minutes=5), "x")
+    host.open_issue(host.found()[0])
+    host.file([])
+    target = recount.Host(CONFIG, host.gh, host.env)
+    report = recount.report(target, end, RED, recurrence.Period(until=NOW))
+    expect_equal((report["failed_runs"], report["total_runs"]), (3, 5))
+    expect_equal(host.status()[:2], (3, 5))
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="root reads all")
+def test_an_unreadable_project_leaves_the_count_and_says_why(host: Host) -> None:
+    host.sessions("new", datetime.fromisoformat(CYCLE_START), "xxxxx")
+    body = host.open_issue(host.found()[0])
+    readable = host.folder.with_name(f"{host.folder.name}-2")
+    readable.mkdir()
+    (host.folder / "new00.jsonl").rename(readable / "new00.jsonl")
+    host.folder.chmod(0)
+    try:
+        plan = host.file([])
+    finally:
+        host.folder.chmod(0o700)
+    expect_equal(host.gh.issues[OPEN_ISSUE]["body"], body)
+    expect("transcripts unavailable" in plan["not_updated"][KEY], str(plan["not_updated"]))
 
 
 def test_the_report_agrees_with_the_issue(host: Host) -> None:
     host.sessions("a", DAY, "xx.xxx")
+    host.sessions_without_reply("b", DAY, 3)
     host.open_issue(host.found("2026-12-07T00:00:00Z")[0])
     host.file([])
     report = recount.report(
@@ -459,6 +543,7 @@ def test_the_report_agrees_with_the_issue(host: Host) -> None:
         recurrence.Period(),
     )
     expect_equal((report["failed_runs"], report["total_runs"]), host.status()[:2])
+    expect_equal((report["failed_runs"], report["total_runs"]), (5, 9))
     expect_equal(report["failed_sessions"], ["a00", "a01", "a03", "a04", "a05"])
 
 
