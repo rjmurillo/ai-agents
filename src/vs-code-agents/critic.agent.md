@@ -6,7 +6,6 @@ tools:
   - read
   - edit
   - search
-  - cloudmcp-manager/*
   - serena/*
   - memory
 role: coordinator

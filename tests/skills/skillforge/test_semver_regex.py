@@ -1,9 +1,9 @@
 """Tests for the SkillForge SemVer pattern.
 
 The pattern follows SemVer 2.0.0. Before this, it accepted ``01.0.0`` and
-rejected the valid ``1.0.0-rc-hotfix``. ``discover_skills.py`` and
-``validate-skill.py`` keep a fallback copy for when ``_constants`` cannot be
-imported, so these tests also pin the copies to the same text.
+rejected the valid ``1.0.0-rc-hotfix``. ``validate-skill.py`` keeps a fallback
+copy for when ``_constants`` cannot be imported, so these tests also pin the
+copy to the same text.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from _constants import SEMVER_REGEX
 
 sys.path[:] = _SAVED_SYS_PATH
 
-_FALLBACK_FILES = ("discover_skills.py", "validate-skill.py")
+_FALLBACK_FILES = ("validate-skill.py",)
 _ASSIGNMENT = re.compile(r'SEMVER_REGEX = (r"[^"\n]+")')
 
 

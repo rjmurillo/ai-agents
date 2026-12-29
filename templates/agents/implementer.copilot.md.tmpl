@@ -12,7 +12,6 @@ tools_vscode:
 tools_copilot:
   - $toolset:executor
   - $toolset:github-code
-  - cloudmcp-manager/*
   - serena/*
 ---
 
