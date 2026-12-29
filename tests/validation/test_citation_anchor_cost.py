@@ -2,14 +2,13 @@
 
 ``_same_line_segment`` and ``_anchor_candidates`` run once per citation. Each
 used to run ``_BACKTICK_SPAN`` over the whole line again, so 160 citations on
-one line took about 20 seconds. The scan counts below are the real guard. The
-wall-clock budget is loose on purpose, so a busy runner does not fail it.
+one line took about 20 seconds. These tests count scans and read no clock, so a
+busy runner cannot fail them.
 """
 
 from __future__ import annotations
 
 import re
-import time
 from collections.abc import Iterator
 
 import pytest
@@ -20,7 +19,6 @@ from scripts.validation import citation_anchors as anchors
 from tests.validation.citation_freshness_helpers import TARGET
 
 CITATIONS = 160
-BUDGET_SECONDS = 5.0
 
 
 class _CountingPattern:
@@ -113,15 +111,16 @@ def test_segments_rejoin_to_the_line_and_keep_their_own_citation() -> None:
         assert f"{TARGET}:{number} " in segment
 
 
-def test_many_citations_on_adjacent_lines_finish_inside_the_budget() -> None:
+def test_scans_grow_with_the_citation_count_and_not_faster(
+    backtick_passes: _CountingPattern,
+) -> None:
     line = _crafted_line(CITATIONS)
     matches = list(anchors._CITATION.finditer(line))
 
-    started = time.perf_counter()
     for index, match in enumerate(matches):
         segment = anchors._same_line_segment(line, matches, index)
         anchors._anchor_candidates([line, segment, line], match.group(0))
-    elapsed = time.perf_counter() - started
 
     assert len(matches) == CITATIONS
-    assert elapsed < BUDGET_SECONDS
+    # One pass splits the line. Two harvest it, and two harvest each segment.
+    assert backtick_passes.passes == 1 + 2 + 2 * CITATIONS
