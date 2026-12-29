@@ -421,7 +421,7 @@ Changes to prompts, skills, and agent definitions can alter LLM behavior. ADR-05
 Eval runs for this repository are subscription runs: no API key and no spend approval (see [Eval runs are subscription runs](evals/README.md#eval-runs-are-subscription-runs)). A `<harness>-subscription` cell needs that harness CLI on PATH and logged in. Set `EVAL_PROVIDER` first. With it unset, a run uses the metered `claude-api` cell and stops without `ANTHROPIC_API_KEY`. `--dry-run` needs no credential. See the [billing matrix](scripts/eval/README.md#providers-the-harness-x-billing-matrix).
 
 ```bash
-# Every command below reads this. It runs on the claude CLI login:
+# Live commands below use this unless they pass --provider. It runs on the claude CLI login:
 export EVAL_PROVIDER=claude-subscription
 
 # Auto-detect changes and route to correct evaluator:

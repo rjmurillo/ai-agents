@@ -22,7 +22,8 @@ transport, and they start them without asking:
 - `codex-cli`: set `EVAL_PROVIDER=codex-cli` on a machine with a signed-in
   `codex` CLI. Also set `EVAL_CODEX_ALLOW_UNVERIFIED_MODEL=1`: `codex exec` does
   not report which model answered, and the cell refuses to score without that
-  opt-in. Record the loss with the result.
+  opt-in. Record the loss with the result. Do not use that result for a claim about
+  one model, such as a model pin.
 - A T3 thread that runs one of the two.
 
 `copilot-cli` is a subscription cell too; see

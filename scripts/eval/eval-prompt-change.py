@@ -1465,7 +1465,7 @@ def _run_or_exit(
         if _eval_common.is_billing_error_message(str(error)):
             print(
                 "ERROR: eval blocked, the provider account has no credit. "
-                "Set EVAL_PROVIDER=claude-subscription and run again; "
+                "Pass --provider claude-subscription and run again; "
                 f"the request is not at fault: {error}",
                 file=sys.stderr,
             )

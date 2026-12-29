@@ -15,7 +15,8 @@ Running it against the live API (AC-2: one F002 run; AC-3: the committed report
 under ``evals/security-spike/control/<RUN_ID>/``; AC-4: the ADR-058 follow-on
 note) takes ~N calls against an ~8K-token system prompt. The recorded run
 (``20260531T184905Z-60538bcf``) used the API. The CLI transports drop
-``temperature``, so they cannot repeat it. Importing or unit-testing this
+``temperature``, so they cannot repeat it. Eval runs here use no API key
+(``evals/README.md``), so do not start a new one. Importing or unit-testing this
 harness makes no call.
 
 The verdict vocabulary (``IDENTIFY | OK | ESCALATE``) and its extractor are the

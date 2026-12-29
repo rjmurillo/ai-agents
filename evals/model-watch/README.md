@@ -68,13 +68,13 @@ each open claim to a stop notice before it re-raises. The notice holds the
 redacted error and the re-run command. A failed notice edit is added to the
 report error and never replaces it.
 
-If the final edit fails after paid work, the run does not stop. The model stays
+If the final edit fails after live work, the run does not stop. The model stays
 handled because the claim exists. Its entry gets `issue: "claimed"` and an
 `issue_error`, shown in report.md. The claim gets a notice that the run
 finished and must not be re-run, because the result is in the job summary and
 the artifact. The artifact keeps the rendered report in `issue-<model>.md` and
 the notice in `issue-<model>-notice.md`. The job exits 3 at the end. If the
-notice edit fails too, the claim still reads "in progress" although the paid
+notice edit fails too, the claim still reads "in progress" although the live
 run finished. The entry's `issue_error` then says `notice failed`. Read report.md
 before you re-run that model, or you pay twice.
 
@@ -145,7 +145,8 @@ prose. `tests/eval/test_model_watch_clock.py` pins the threshold. The deferral
 reasons quoted above must match the code.
 
 The credential preflight is described under "Spend". It defers a model before
-the claim, so a live run with no transport set files no issue and makes no call.
+the claim, so a live run that is not forced, with no transport and no key set,
+files no issue and makes no call.
 
 Each finished corpus row prints one progress line to stderr (model, corpus,
 status, detail, seconds). A live row keeps `elapsed_s` in `report.json`. In
@@ -193,7 +194,8 @@ non-smoke live run on the default transport with an empty `ANTHROPIC_API_KEY`
 defers the model (DEFERRED, "live run needs EVAL_PROVIDER=claude-cli") and files nothing.
 The command prints one `::warning title=model-watch::` annotation, and each
 DEFERRED row names the cause. Set `EVAL_PROVIDER=claude-cli` and run it again.
-The preflight reads only the environment variable, not a repo-root `.env`. A
+The preflight reads `ANTHROPIC_API_KEY` only from the environment, not from a
+repo-root `.env`. A
 forced `--model` run, a `--smoke` run, or another transport has no such check.
 A missing credential there makes the runner fail, and the corpus reports
 FAILED.

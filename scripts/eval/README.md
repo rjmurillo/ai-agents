@@ -6,7 +6,8 @@ Live runs are subscription runs. Set `EVAL_PROVIDER=claude-cli` (or pass
 `--provider claude-cli`) before you drop `--dry-run`. This repository sets no
 API key for evals, and no run needs a spend approval. `eval_runtime_parity.py`
 ignores `EVAL_PROVIDER` for its grader: pass `--grader-provider
-claude-subscription`. The rule is in
+claude-subscription`. `eval-model-panel.py` takes the provider from its panel:
+pass `--panel-config` with subscription tiers. The rule is in
 [`evals/README.md`](../../evals/README.md#eval-runs-are-subscription-runs).
 
 ## Quick Start
@@ -42,7 +43,7 @@ uv run python scripts/eval/eval_runtime_parity.py --dry-run
 # Pilot: run the first 2 agent-vs-baseline fixtures live, once per variant,
 # and print each response with its grade. Writes nothing under runs/ or
 # reports/, so the pilot never counts toward the corpus results:
-python3 scripts/eval/eval-agent-vs-baseline.py --agent security \
+EVAL_PROVIDER=claude-cli python3 scripts/eval/eval-agent-vs-baseline.py --agent security \
   --fixtures evals/security-spike/fixtures --pilot 2
 ```
 
@@ -528,7 +529,8 @@ client-echoed model.
 
 GitHub-routed Copilot calls all returned HTTP 402 (monthly quota exceeded) on
 2026-09-24, so every copilot `VERIFIED` cell in the checked-in matrix was
-probed through the documented BYOK path instead:
+probed through the documented BYOK path instead. This is the record of that
+probe, not the route for new runs, because it needs a metered key:
 
 ```bash
 COPILOT_PROVIDER_TYPE=anthropic \
@@ -619,9 +621,10 @@ versions without sending a model request.
 
 ### Copilot BYOK passthrough (issue #5404)
 
-When GitHub-routed Copilot quota is exhausted (HTTP 402, see "Copilot: the
-client-label finding and BYOK" above), `--harnesses copilot` and
-`--harnesses both` can still run through the documented BYOK provider path. `runtime_env` in `_runtime_harness.py` passes six BYOK variables
+`--harnesses copilot` and `--harnesses both` accept the documented BYOK provider
+path. It needs a metered vendor key, so eval runs here do not use it. When the
+GitHub-routed Copilot quota is exhausted (HTTP 402), wait for the reset or run
+`--harnesses claude`. `runtime_env` in `_runtime_harness.py` passes six BYOK variables
 (`copilot help environment`, Copilot CLI 1.0.89) through to the Copilot
 subprocess: `COPILOT_PROVIDER_TYPE`, `COPILOT_PROVIDER_BASE_URL`,
 `COPILOT_PROVIDER_API_KEY`, `COPILOT_PROVIDER_BEARER_TOKEN`,
@@ -653,12 +656,10 @@ BYOK model. It does not prove anything about GitHub-routed models: BYOK
 replaces GitHub model routing for the run, the same limit noted above for
 `eval_harness_capability.py`.
 
-Example, BYOK Anthropic:
+Example, Copilot on its subscription login (`COPILOT_GITHUB_TOKEN`, `GH_TOKEN`,
+or `GITHUB_TOKEN`):
 
 ```bash
-COPILOT_PROVIDER_TYPE=anthropic \
-COPILOT_PROVIDER_BASE_URL=https://api.anthropic.com \
-COPILOT_PROVIDER_API_KEY=<key> \
 uv run python scripts/eval/eval_runtime_parity.py \
   --fixtures scripts/eval/examples/runtime-parity-fixtures.json \
   --harnesses copilot \
@@ -853,7 +854,8 @@ those exact strings, and using one of them inside a genuine blocking question
 is not itself a defect; the `semantic` assertion is what actually grades
 whether a response reopens the interaction. Running the corpus live needs a
 CLI that can authenticate inside the isolated profile (`claude` uses its stored
-login; `copilot` needs `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, or `GITHUB_TOKEN`),
+login unless `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` is exported, so
+unset the key first; `copilot` needs `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, or `GITHUB_TOKEN`),
 and the grader credential:
 pass `--grader-provider claude-subscription`, which uses the `claude` login. The
 default `anthropic` grader reads `ANTHROPIC_API_KEY`, which this repository does
@@ -891,7 +893,7 @@ python3 scripts/eval/eval-e2e-delivery.py \
     --fixtures scripts/eval/examples/e2e-delivery-fixtures.json --dry-run
 
 # Live run, 3 runs per cell (flakiness protocol), write a report:
-python3 scripts/eval/eval-e2e-delivery.py \
+EVAL_PROVIDER=claude-cli python3 scripts/eval/eval-e2e-delivery.py \
     --fixtures scripts/eval/examples/e2e-delivery-fixtures.json \
     --runs 3 --output artifacts/e2e-delivery.json
 ```
@@ -951,7 +953,7 @@ git fetch origin refs/pull/5181/head:refs/tmp/pr5181
 uv run python scripts/eval/eval_adr_review_catch_rate.py --validate-corpus --arms unassisted,assisted,control
 
 # Live run. Resume after a failure by repeating the command with the same --checkpoint.
-uv run python scripts/eval/eval_adr_review_catch_rate.py \
+EVAL_PROVIDER=claude-cli uv run python scripts/eval/eval_adr_review_catch_rate.py \
     --arms unassisted,assisted --workers 4 \
     --checkpoint /path/to/rows.jsonl --output /path/to/results.json
 ```
@@ -1379,9 +1381,8 @@ Six families need a model, because a model reads the autoplan table and the pare
 
 ```bash
 # 144 calls, about 504,000 tokens (about $1.51 at the sonnet input rate), from the
-# runner's own dry-run estimate, not a measured run. The run needs the credential
-# of the selected cell. EVAL_PROVIDER=claude-subscription needs no API key.
-uv run python scripts/eval/eval-rule-activation.py \
+# runner's own dry-run estimate, not a measured run. This cell needs no API key.
+EVAL_PROVIDER=claude-cli uv run python scripts/eval/eval-rule-activation.py \
   --scenarios evals/_archive/skill-scenarios-v1/skill-scenarios/autoplan.json --output run.json
 uv run python scripts/eval/eval_autoplan_routes.py --model-results run.json
 ```
@@ -1513,7 +1514,7 @@ agent variant) once per candidate model, then compares the per-fixture pass rate
 across models and emits a scored verdict (Issue #2840, acceptance criterion 2).
 
 ```bash
-scripts/eval/eval-model-sweep.py \
+EVAL_PROVIDER=claude-cli scripts/eval/eval-model-sweep.py \
   --agent security \
   --fixtures evals/security-spike/fixtures \
   --models claude-opus-5-5 \
@@ -1768,7 +1769,8 @@ placeholders for the owner to set, not a routing policy.
 
 ```bash
 uv run python scripts/eval/eval_routing_benchmark.py            # dry run, zero spend
-uv run python scripts/eval/eval_routing_benchmark.py --live --output RESULTS.jsonl
+uv run python scripts/eval/eval_routing_benchmark.py --live --real-home \
+  --max-invocations N --output RESULTS.jsonl
 ```
 
 The dry run loads the config, the #5423 capability matrix, and the #5425
@@ -1787,7 +1789,8 @@ named. Nothing is normalized away.
 
 `--live` is the only way to spend. Pass `--real-home` with it: `claude` requires
 that flag, and `claude` and `codex` then use their stored subscription logins.
-The runner removes `ANTHROPIC_API_KEY` from the `claude` environment. Any other
+When the gateway base URL and auth token are both exported, as in a `claudex`
+session, `claude` uses the gateway instead. The runner removes `ANTHROPIC_API_KEY` from the `claude` environment. Any other
 planned harness needs a credential from `HARNESS_AUTH_ENV` in
 `_runtime_harness.py`. When a harness has no credential, the run exits 4 before a
 process starts. It then reads

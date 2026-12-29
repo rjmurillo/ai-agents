@@ -1796,7 +1796,7 @@ class TestMainCLI:
 
         assert code == 4
         err = capsys.readouterr().err
-        assert "Set EVAL_PROVIDER=claude-subscription" in err
+        assert "Pass --provider claude-subscription" in err
         assert "error=billing" in err
 
     @pytest.mark.parametrize(
@@ -1849,7 +1849,7 @@ class TestMainCLI:
         )
 
         assert code == 4
-        assert "Set EVAL_PROVIDER=claude-subscription" in capsys.readouterr().err
+        assert "Pass --provider claude-subscription" in capsys.readouterr().err
 
     def test_other_400_still_exits_3(self, tmp_path, monkeypatch):
         code = self._run_with_error(
