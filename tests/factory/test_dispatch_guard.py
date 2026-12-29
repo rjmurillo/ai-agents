@@ -139,7 +139,7 @@ def test_every_end_frees_the_slot_and_has_a_route(
     said: str | None, recorded: str, opened: list[str]
 ) -> None:
     worker = {"issue": 7, "thread_id": "t", "attempts": [{"run": "r", "kind": "launch"}]}
-    event = {"kind": "ended", "issue": 7, "outcome": said, "evidence": ["link"]}
+    event = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": said, "evidence": ["link"]}
     state, result = _run(_state(worker), events=[event], workers=[])
     expect_equal(state["active_workers"], [])
     expect_equal(state["finished"][0]["outcome"], recorded)
@@ -149,7 +149,7 @@ def test_every_end_frees_the_slot_and_has_a_route(
 
 
 def test_a_replayed_end_changes_nothing() -> None:
-    event = {"kind": "ended", "issue": 7, "outcome": "stalled"}
+    event = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "stalled"}
     state, _ = _run(_state({"issue": 7}), events=[event], workers=[])
     again, _ = _run(state, events=[event], workers=[])
     expect_equal(again["issue_bounds"], state["issue_bounds"])
@@ -175,7 +175,7 @@ def test_the_cap_counts_workers_across_cycles_and_then_refuses_a_pick() -> None:
         state, decision = _pick(state, cycle * 10)
         expect_equal(decision["action"], "launch")
         state["active_workers"].append({"issue": 7, "thread_id": f"t{cycle}"})
-        end = {"kind": "ended", "issue": 7, "outcome": "stalled"}
+        end = {"kind": "ended", "issue": 7, "thread_id": f"t{cycle}", "outcome": "stalled"}
         state, _ = _run(state, cycle * 10 + 1, events=[end], workers=[])
     expect_equal(_open(state), ["attempt_cap"])
     state, decision = _pick(state, 90)
@@ -213,7 +213,7 @@ def test_a_clear_needs_an_owner_a_disposition_and_evidence(field: str) -> None:
 
 def test_a_merge_removes_the_bounds() -> None:
     state, _ = _run(_state({"issue": 7}), events=[_failure(1)], workers=[_read(7)])
-    event = {"kind": "ended", "issue": 7, "outcome": "merged"}
+    event = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "merged"}
     state, _ = _run(state, 2, events=[event], workers=[])
     expect_equal(state["issue_bounds"], {})
 
@@ -257,6 +257,38 @@ def test_a_fresh_worker_does_not_restart_the_failure_count() -> None:
     expect_equal(state["issue_bounds"]["7"]["worker_attempts"], 2)
 
 
+@pytest.mark.parametrize("event", ["ended", "failure"])
+def test_an_event_from_an_earlier_thread_never_ends_the_new_worker(event: str) -> None:
+    facts = (
+        _failure(3, thread_id="old")
+        if event == "failure"
+        else {"kind": "ended", "issue": 7, "thread_id": "old", "outcome": "stalled"}
+    )
+    before = [_failure(1, thread_id="old"), _failure(2, thread_id="old")]
+    state = _state({"issue": 7, "thread_id": "new"})
+    state, _ = _run(state, events=[*before, facts], workers=[_read(7)])
+    expect_equal([row["thread_id"] for row in state["active_workers"]], ["new"])
+    expect_equal(state["finished"], [])
+
+
+def test_an_unknown_failure_that_repeats_ends_the_worker() -> None:
+    state = _state({"issue": 7})
+    for number in (1, 2, 3):
+        state, _ = _run(
+            state,
+            number,
+            events=[_failure(number, outcome="paused")],
+            workers=[_read(7)] if number < 3 else [],
+        )
+    expect_equal(state["finished"][0]["reason"], "same_failure")
+
+
+def test_a_failure_in_the_cycle_that_ended_a_worker_does_not_open_an_exception() -> None:
+    events = [_failure(n) for n in (1, 2, 3, 4)]
+    state, _ = _run(_state({"issue": 7}), events=events, workers=[])
+    expect_equal(_open(state), [])
+
+
 def test_a_launch_that_never_resolves_leaves_the_queue() -> None:
     state, _ = _pick(_state(), 1)
     state["pending_launch"] = {"issue": 7, "clientRequestId": "q"}
@@ -279,7 +311,11 @@ def test_an_unknown_failure_goes_to_june() -> None:
 
 def test_the_state_never_holds_error_text() -> None:
     secret = "token sk-not-a-real-one was refused"
-    events = [_failure(1, secret), {"kind": "cycle_failed", "source": "gh", "error": secret}]
+    events = [
+        _failure(1, secret),
+        {"kind": "cycle_failed", "source": "gh", "error": secret},
+        {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": secret},
+    ]
     state, result = _run(_state({"issue": 7}), events=events, workers=[_read(7)])
     expect("sk-not" not in json.dumps([state, result]), "the error text is in the output")
 
@@ -358,17 +394,23 @@ def test_a_second_call_in_one_cycle_does_not_count_twice() -> None:
     expect_equal(state["active_workers"][0]["silence"]["cycles"], 1)
 
 
-def test_one_cause_that_hides_every_worker_is_a_failed_cycle() -> None:
+def test_one_cause_that_hides_every_worker_is_a_failed_cycle_with_a_longer_bound() -> None:
     state = _state({"issue": 7}, {"issue": 8})
     rows = [{"issue": issue, "readable": False} for issue in (7, 8)]
-    for cycle in range(1, LIMITS["unreadable_cycles"] + 2):
+    for cycle in range(1, LIMITS["all_unreadable_cycles"]):
         state, _ = _run(state, cycle, workers=rows)
     expect_equal(len(state["active_workers"]), 2)
     expect_equal([row["step"] for row in state["exceptions"]], ["cycle:t3_read"])
+    state, _ = _run(state, LIMITS["all_unreadable_cycles"], workers=rows)
+    expect_equal(state["active_workers"], [])
 
 
 @pytest.mark.parametrize(
-    "facts", [{"relay_ok": False}, {"workers": [{"issue": 7, "readable": False}]}]
+    "facts",
+    [
+        {"relay_ok": False, "workers": [{"issue": 7, "readable": False}]},
+        {"workers": [{"issue": 7, "readable": False}]},
+    ],
 )
 def test_an_outage_never_ends_a_worker(facts: dict) -> None:
     state = _state({"issue": 7}, quota_outage=None if "relay_ok" in facts else {"at": "x"})
@@ -377,10 +419,28 @@ def test_an_outage_never_ends_a_worker(facts: dict) -> None:
     expect_equal(len(state["active_workers"]), 1)
 
 
-def test_an_outage_stops_the_failure_count() -> None:
-    events = [_failure(n) for n in (1, 2, 3)]
-    state, _ = _run(_state({"issue": 7}, quota_outage={"at": "x"}), events=events)
-    expect_equal(state["issue_bounds"]["7"]["failures"], {})
+def test_an_outage_stops_the_failure_count_and_removes_what_it_caused() -> None:
+    events = [_failure(1, outcome="never_started"), _failure(2, outcome="never_started")]
+    events.append(_failure(3, "a real error"))
+    state, _ = _run(_state({"issue": 7}), events=events, workers=[_read(7)])
+    state["quota_outage"] = {"at": "x"}
+    state, _ = _run(state, 2, events=[_failure(n, outcome="never_started") for n in (4, 5, 6)])
+    kept = [entry["outcome"] for entry in state["issue_bounds"]["7"]["failures"].values()]
+    expect_equal(kept, ["failed"])
+
+
+def test_a_pick_waits_for_the_end_of_an_outage() -> None:
+    state, decision = _pick(_state(quota_outage={"at": "x"}), 1)
+    expect_equal(decision["action"], "refuse")
+
+
+def test_a_cycle_that_never_reads_its_workers_is_refused() -> None:
+    with pytest.raises(guard.InputError, match="needs 'workers'"):
+        _run(_state({"issue": 7}))
+    state, _ = _run(_state({"issue": 7}), workers=[_read(7)])
+    _run(state, 1)
+    with pytest.raises(guard.InputError, match="needs 'workers'"):
+        _run(state, 2)
 
 
 def test_a_worker_that_the_runner_leaves_out_stops_the_cycle() -> None:
@@ -408,6 +468,29 @@ def test_new_work_restarts_the_run_count() -> None:
     expect_equal(_open(state), ["no_handoff"])
 
 
+def test_a_push_seen_while_unreadable_does_not_count_the_old_runs() -> None:
+    old = LIMITS["runs_without_handoff"] + 10
+    state, _ = _run(_state({"issue": 7}), workers=[_read(7, run_count=old, progress="a")])
+    silent = {"issue": 7, "readable": False, "progress": "b"}
+    state, _ = _run(state, 2, workers=[silent])
+    state, _ = _run(state, 3, workers=[_read(7, run_count=old + 1, progress="b")])
+    expect_equal(len(state["active_workers"]), 1)
+    expect_equal(state["active_workers"][0]["stillness"]["run"], old + 1)
+
+
+def test_a_null_progress_is_never_new_work() -> None:
+    state = _state({"issue": 7})
+    for cycle in range(1, LIMITS["unreadable_cycles"] + 1):
+        row = {"issue": 7, "readable": False, "progress": "a" if cycle % 2 else None}
+        state, _ = _run(state, cycle, workers=[row])
+    expect_equal(state["active_workers"], [])
+
+
+def test_a_read_that_shows_no_open_pr_beats_the_saved_pr() -> None:
+    _, result = _silent(_state({"issue": 7, "pr": 9}), LIMITS["unreadable_cycles"], open_pr=None)
+    expect_equal(result["decisions"][0]["route"], "fresh_worker")
+
+
 def test_one_hung_run_reaches_a_bound_unless_it_waits_for_the_train() -> None:
     limit = LIMITS["cycles_without_progress"]
     train = {"waiting": [{"issue": 8, "pr": 9}], "active": None}
@@ -427,9 +510,25 @@ def test_the_worker_that_holds_the_train_keeps_its_slot() -> None:
     expect_equal(_open(state), ["unknown"])
 
 
+def test_the_train_worker_has_no_handoff_bound_and_an_abandon_keeps_its_slot() -> None:
+    state = _state({"issue": 7}, merge_train={"waiting": [], "active": {"issue": 7}})
+    runs = LIMITS["runs_without_handoff"] + 1
+    state, _ = _run(state, workers=[_read(7, run_count=runs)])
+    expect_equal(_open(state), [])
+    end = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "abandoned"}
+    state, _ = _run(state, 2, events=[end], workers=[_read(7)])
+    expect_equal(len(state["active_workers"]), 1)
+    expect_equal(_open(state), ["unknown"])
+
+
+def test_an_issue_that_holds_the_train_is_not_launched() -> None:
+    state = _state(merge_train={"waiting": [], "active": {"issue": 7}})
+    expect_equal(_pick(state, 1)[1]["action"], "refuse")
+
+
 def test_a_stall_takes_the_worker_out_of_the_train_queue() -> None:
     train = {"waiting": [{"issue": 7}, {"issue": 8}], "active": None}
-    event = {"kind": "ended", "issue": 7, "outcome": "stalled"}
+    event = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "stalled"}
     state, _ = _run(_state({"issue": 7}, merge_train=train), events=[event], workers=[])
     expect_equal(state["merge_train"]["waiting"], [{"issue": 8}])
 
@@ -464,12 +563,40 @@ def test_an_issue_with_an_owner_is_not_launched_again(where: str) -> None:
     expect_equal(_pick(state, 1)[1]["action"], "refuse")
 
 
-def test_a_pick_needs_a_read_of_the_workers_and_a_live_relay() -> None:
-    pick = {"kind": "pick", "issue": 9}
-    with pytest.raises(guard.InputError, match="read of every active worker"):
-        _run(_state({"issue": 7}), events=[pick])
-    _, result = _run(_state(), relay_ok=False, events=[pick])
+def test_a_pick_needs_a_live_relay() -> None:
+    _, result = _run(_state(), relay_ok=False, events=[{"kind": "pick", "issue": 9}])
     expect_equal(result["decisions"][-1]["action"], "refuse")
+
+
+def test_a_refused_pick_allows_no_launch() -> None:
+    state, _ = _pick_capped()
+    state["active_workers"].append({"issue": 7})
+    state, _ = _run(state, 2, workers=[_read(7)])
+    expect_equal(_open(state), ["attempt_cap", "unguarded_launch"])
+
+
+def test_one_launch_decision_covers_one_worker() -> None:
+    state, _ = _pick(_state(), 1)
+    state["active_workers"].append({"issue": 7})
+    state, _ = _run(state, 2, workers=[_read(7)])
+    end = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "stalled"}
+    state, _ = _run(state, 3, events=[end], workers=[])
+    state["active_workers"].append({"issue": 7})
+    state, _ = _run(state, 4, workers=[_read(7)])
+    expect_equal(_open(state), ["unguarded_launch"])
+
+
+def test_an_end_that_the_runner_wrote_itself_still_counts() -> None:
+    state = _state()
+    for number in range(LIMITS["worker_attempts_per_issue"]):
+        cycle = 3 * number + 1
+        state, decision = _pick(state, cycle)
+        expect_equal(decision["action"], "launch")
+        state["active_workers"].append({"issue": 7})
+        state, _ = _run(state, cycle + 1, workers=[_read(7)])
+        state["finished"].append({"issue": 7, "outcome": "stalled"})
+        state["active_workers"] = []
+    expect_equal(_pick(state, 90)[1]["action"], "refuse")
 
 
 # Abandoned issues.
@@ -493,7 +620,7 @@ def test_an_old_abandon_goes_to_june_until_the_body_changes(
 
 
 def test_a_cleared_abandon_can_launch_and_a_body_edit_clears_it() -> None:
-    event = {"kind": "ended", "issue": 7, "outcome": "abandoned"}
+    event = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "abandoned"}
     state, _ = _run(_state({"issue": 7}), events=[event], workers=[])
     old = (START + timedelta(minutes=1)).isoformat()
     expect_equal(_pick(state, 2, body_edited_at=old)[1]["action"], "refuse")
@@ -501,39 +628,109 @@ def test_a_cleared_abandon_can_launch_and_a_body_edit_clears_it() -> None:
     state, decision = _pick(state, 3, body_edited_at=new)
     expect_equal(decision["action"], "launch")
     expect_equal(state["exceptions"][0]["cleared"]["disposition"], "rewrite")
-    expect_equal(_pick(state, 4)[1]["action"], "launch")
+    expect_equal(_pick(state, 4, body_edited_at=new)[1]["action"], "launch")
+
+
+def test_an_edit_counts_from_the_abandon_and_not_from_the_guard() -> None:
+    times = [(START + timedelta(minutes=m)).isoformat() for m in (10, 40)]
+    end = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "abandoned"}
+    state, _ = _run(_state({"issue": 7}), 2, events=[{**end, "abandoned_at": times[0]}], workers=[])
+    expect_equal(_pick(state, 3, body_edited_at=times[1])[1]["action"], "launch")
+
+
+def test_a_closed_issue_keeps_the_launch_of_its_live_worker() -> None:
+    state, _ = _run(_state({"issue": 7}), workers=[_read(7)])
+    state, _ = _run(state, 2, events=[{"kind": "issue_closed", "issue": 7}], workers=[_read(7)])
+    state, _ = _run(state, 3, workers=[_read(7)])
+    expect_equal(_open(state), [])
 
 
 def test_a_closed_issue_closes_its_exceptions() -> None:
-    end = {"kind": "ended", "issue": 7, "outcome": "abandoned"}
+    end = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "abandoned"}
     state, _ = _run(_state({"issue": 7}), events=[end], workers=[])
     state, _ = _run(state, 2, events=[{"kind": "issue_closed", "issue": 7}])
     expect_equal(_open(state), [])
-    expect_equal(state["issue_bounds"], {})
+
+
+@pytest.mark.parametrize("way", ["edit", "close"])
+def test_an_act_that_a_worker_can_do_never_restarts_the_budget(way: str) -> None:
+    old = [{"issue": 7, "outcome": "stalled"}] * (LIMITS["worker_attempts_per_issue"] - 1)
+    end = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "abandoned"}
+    state, _ = _run(_state({"issue": 7}, finished=old), events=[end], workers=[])
+    edited = (START + timedelta(hours=2)).isoformat()
+    if way == "close":
+        state, _ = _run(state, 2, events=[{"kind": "issue_closed", "issue": 7}])
+        expect_equal(_open(state), [])
+    state, decision = _pick(state, 5, body_edited_at=edited)
+    expect_equal(decision["action"], "refuse")
+    expect_equal(_open(state), ["attempt_cap"])
 
 
 # Failed cycles and reports.
 
 
-def test_a_failed_cycle_is_reported_even_after_the_next_healthy_cycle() -> None:
+def test_a_failed_cycle_is_reported_even_after_a_healthy_cycle() -> None:
     state, result = _run(_state(), relay_ok=False)
     expect_equal([row["name"] for row in result["reports"]], ["cycle_failed"])
-    state, _ = _run(state, 1)
-    expect_equal(_open(state), ["cycle_failed"])
-    state, result = _run(state, 2)
+    for cycle in (1, 2, 2):
+        state, _ = _run(state, cycle)
+        expect_equal(_open(state), ["cycle_failed"])
+    state, result = _run(state, 3)
     expect_equal(_open(state), [])
     expect_equal(len(result["reports"]), 1)
-    event = {"kind": "reported", "id": result["reports"][0]["id"], "at": "2026-12-29T01:05:00Z"}
-    _, result = _run(state, 3, events=[event])
+    event = {"kind": "reported", "id": result["reports"][0]["id"], "at": "2026-12-29T01:35:00Z"}
+    _, result = _run(state, 4, events=[event])
     expect_equal(result["reports"], [])
 
 
-def test_the_same_failed_cycle_source_keeps_one_row() -> None:
+def _gh(cycle: int) -> dict:
+    return {"kind": "cycle_failed", "source": "gh", "error": f"HTTP 502 kind {cycle}"}
+
+
+def test_a_source_that_stays_broken_keeps_one_row() -> None:
     state = _state()
-    for cycle in (1, 2, 3):
-        event = {"kind": "cycle_failed", "source": "gh", "error": f"HTTP 502 kind {cycle}"}
-        state, _ = _run(state, cycle, events=[event])
-    expect_equal([row["seen"]["cycles"] for row in state["exceptions"]], [3])
+    for cycle in range(1, 6):
+        state, _ = _run(state, cycle)
+        state, _ = _run(state, cycle, events=[_gh(cycle)])
+    expect_equal([row["seen"]["cycles"] for row in state["exceptions"]], [5])
+
+
+def test_a_source_that_flaps_reopens_its_row_for_a_day() -> None:
+    state = _state()
+    for cycle in range(1, 31):
+        state, _ = _run(state, cycle, events=[_gh(cycle)] if cycle % 3 == 0 else [])
+    expect_equal(len(state["exceptions"]), 1)
+    for cycle in (100, 101):
+        state, _ = _run(state, cycle)
+    state, _ = _run(state, 200, events=[_gh(200)])
+    expect_equal(len(state["exceptions"]), 2)
+
+
+def test_another_failed_source_does_not_close_an_open_row() -> None:
+    state, _ = _run(_state(), 1, events=[_gh(1)])
+    for cycle in (2, 3, 4):
+        state, _ = _run(state, cycle, relay_ok=False)
+    expect_equal(_open(state), ["cycle_failed", "cycle_failed"])
+
+
+def test_two_exceptions_in_one_call_have_two_ids() -> None:
+    kind = {"outcome": "launch_rejected"}
+    events = [_failure(n, step=step, **kind) for step in "ab" for n in (ord(step), 1, 2)]
+    events = [{**row, "id": f"r{n}"} for n, row in enumerate(events)]
+    state, _ = _run(_state(), events=events)
+    ids = [row["id"] for row in state["exceptions"]]
+    expect_equal(len(set(ids)), 2)
+    clear = {"kind": "clear", "by": "june", "disposition": "relaunch", "evidence": "link"}
+    state, _ = _run(state, 2, events=[{**clear, "id": name} for name in ids])
+    expect_equal(state["issue_bounds"]["7"]["failures"], {})
+    expect_equal(_pick(state, 3)[1]["action"], "launch")
+
+
+def test_a_message_about_an_expired_exception_does_not_stop_the_cycle() -> None:
+    clear = {"kind": "clear", "by": "june", "disposition": "close", "evidence": "link"}
+    events = [{**clear, "id": "gone"}, {"kind": "reported", "id": "gone"}]
+    _, result = _run(_state(), events=events)
+    expect_equal([row["action"] for row in result["decisions"]], ["no such exception"] * 2)
 
 
 def test_an_open_exception_is_reported_each_day_and_a_closed_one_expires() -> None:
@@ -571,9 +768,14 @@ def _pick_capped() -> tuple[dict, dict]:
         {"events": ["x"]},
         {"events": [{"kind": "snooze"}]},
         {"events": [{"kind": "ended", "issue": 0}]},
+        {
+            "events": [
+                {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "stalled", "log": "x"}
+            ]
+        },
         {"events": [{"kind": "failure", "issue": 7, "id": "r", "error": " "}]},
         {"events": [{"kind": "cycle_failed", "source": "Raw Text!", "error": "x"}]},
-        {"events": [{"kind": "reported", "id": "nothing"}]},
+        {"events": [{"kind": "ended", "issue": 7, "outcome": "stalled"}]},
     ],
 )
 def test_facts_that_break_the_contract_are_refused(facts: dict) -> None:
@@ -590,6 +792,12 @@ def test_facts_that_break_the_contract_are_refused(facts: dict) -> None:
         {"issue_bounds": []},
         {"pending_launch": "x"},
         {"pending_launch": {"thread": "x"}},
+        {"exceptions": [{"id": "x"}]},
+        {"issue_bounds": {"7": {}}},
+        {"issue_bounds": {"7": {"worker_attempts": 1, "failures": {"a": ["r"]}}}},
+        {"merge_train": [1]},
+        {"merge_train": {"active": "x"}},
+        {"merge_train": {"waiting": ["x"]}},
     ],
 )
 def test_a_state_that_breaks_the_contract_is_refused(fields: dict) -> None:
@@ -679,7 +887,7 @@ def _flat(name: str) -> str:
             "dispatcher/README.md",
             (
                 "Never drop `issue_bounds` or an open exception to save space.",
-                "Import `issue_bounds`, `exceptions` and `workers_read_in` unchanged",
+                "Import `issue_bounds`, `exceptions` and `guard_cycles` unchanged",
                 "Never add it as an empty object by hand.",
             ),
         ),

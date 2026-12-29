@@ -10,7 +10,8 @@ outcome. The program adds these fields to the state (README, "State contract"):
 - ``issue_bounds``: for each issue, the workers that ended without a merge and the IDs of
   each failure signature. A new cycle does not restart them.
 - ``exceptions``: work that has no automatic route. June owns each open row.
-- ``workers_read_in``: the last cycle that read every active worker.
+- ``guard_cycles``: this cycle and the one before it, and the last cycle that read every
+  active worker.
 - ``silence`` and ``stillness`` on a worker, and ``reason`` on a new finished entry.
 
 The clocks count healthy cycles, not hours, so an outage or a paused schedule never ends
@@ -58,6 +59,7 @@ LIMITS = (
     "runs_without_handoff",
     "cycles_without_progress",
     "unreadable_cycles",
+    "all_unreadable_cycles",
     "report_hours",
     "closed_exception_days",
 )
@@ -67,6 +69,8 @@ ENDED = ("merged", "abandoned", "stalled")
 FAILED = ("failed", "never_started", "provider_failure", "launch_rejected", "launch_unresolved")
 #: Failures with no cause in their text, so any two of them on one step are the same failure.
 NO_CAUSE = ("never_started", "launch_rejected", "launch_unresolved")
+#: Failures that an outage causes, so an outage removes them from the counts.
+OUTAGE = ("never_started", "provider_failure")
 #: Outcomes that only this program gives.
 DERIVED = (
     "same_failure",
@@ -81,6 +85,26 @@ DERIVED = (
 )
 OUTCOMES = frozenset(ENDED + FAILED + DERIVED)
 DISPOSITIONS = ("relaunch", "rewrite", "close", "blocked_human")
+#: What an ``ended`` event may add to the finished entry, because the ledger is public.
+FINISHED_FIELDS = frozenset(
+    {"abandoned_at", "attempt_receipt", "evidence", "finished_at", "head", "pointer", "pr", "step"}
+)
+EXCEPTION_FIELDS = frozenset(
+    {
+        "id",
+        "issue",
+        "name",
+        "entered_at",
+        "exited_at",
+        "pointer",
+        "step",
+        "head",
+        "evidence",
+        "seen",
+        "last_reported_at",
+        "cleared",
+    }
+)
 #: The order in which one set of facts applies. A pick comes last, so it sees every result.
 EVENT_ORDER = ("reported", "clear", "ended", "failure", "cycle_failed", "issue_closed", "pick")
 
@@ -146,6 +170,35 @@ def _text(row: Row, key: str, name: str) -> str:
     return value
 
 
+def _section(owner: Row, key: str) -> Row:
+    value = owner.get(key)
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise InputError(f"{key} is not an object")
+    return value
+
+
+def _check_exceptions(rows: list[Row]) -> None:
+    for row in rows:
+        lost = EXCEPTION_FIELDS - set(row)
+        if lost or not isinstance(row["seen"], dict) or "cycle" not in row["seen"]:
+            raise InputError(f"exception {row.get('id')!r} is not complete: {sorted(lost)}")
+    if len({str(row["id"]) for row in rows}) != len(rows):
+        raise InputError("two exceptions have the same id")
+
+
+def _check_bounds(bounds: Row) -> None:
+    for issue, row in bounds.items():
+        if (
+            not isinstance(row, dict)
+            or not isinstance(row.get("worker_attempts"), int)
+            or not isinstance(row.get("failures"), dict)
+            or not all(isinstance(f, dict) and "runs" in f for f in row["failures"].values())
+        ):
+            raise InputError(f"issue_bounds of {issue} is not complete")
+
+
 def check_routes(config: Row) -> None:
     """Check that the config bounds every loop and routes every outcome.
 
@@ -188,6 +241,15 @@ class Guard:
             self.state[key] = _rows(self.state, key)
         for row in self.state["active_workers"]:
             _issue(row, "a row of active_workers")
+        _check_exceptions(self.state["exceptions"])
+        _check_bounds(_section(self.state, "issue_bounds"))
+        self.train = _section(self.state, "merge_train")
+        _section(self.train, "active")
+        _rows(self.train, "waiting")
+        cycles = self.state["guard_cycles"] = dict(_section(self.state, "guard_cycles"))
+        if cycles.get("current") != self.cycle:
+            cycles.update(before=cycles.get("current"), current=self.cycle)
+        self.cycles: Row = cycles
         self.decisions: list[Row] = []
         self.ended_now: set[int] = set()
         self._seed_bounds()
@@ -202,8 +264,6 @@ class Guard:
                     self._bounds(_issue(row, "a row of finished"))["worker_attempts"] += 1
             for row in self._launched():
                 self._bounds(row["issue"])["launch"] = "before the guard"
-        if not isinstance(self.state["issue_bounds"], dict):
-            raise InputError("issue_bounds is not an object")
 
     def _launched(self) -> list[Row]:
         pending = self.state.get("pending_launch")
@@ -232,12 +292,12 @@ class Guard:
         return next((row for row in workers if row["issue"] == issue), None)
 
     def _holds_train(self, issue: int) -> bool:
-        active = (self.state.get("merge_train") or {}).get("active")
-        return isinstance(active, dict) and active.get("issue") == issue
+        return _section(self.train, "active").get("issue") == issue
 
     def _waits_for_train(self, issue: int) -> bool:
-        waiting = (self.state.get("merge_train") or {}).get("waiting") or []
-        return self._holds_train(issue) or any(row.get("issue") == issue for row in waiting)
+        return self._holds_train(issue) or any(
+            row.get("issue") == issue for row in _rows(self.train, "waiting")
+        )
 
     def _open_rows(self, issue: int) -> list[Row]:
         rows: list[Row] = self.state["exceptions"]
@@ -251,27 +311,25 @@ class Guard:
 
     def _raise(self, issue: int | None, name: str, evidence: object, source: Row) -> None:
         """Open an exception, or count it again when the same one is already open."""
-        step = source.get("step")
+        key = (issue, name, source.get("step"))
         rows: list[Row] = self.state["exceptions"]
-        for row in rows:
-            if row["exited_at"] is None and (row["issue"], row["name"], row["step"]) == (
-                issue,
-                name,
-                step,
-            ):
-                self._tick(row["seen"])
-                row["evidence"] = evidence
-                self._decide(issue, name, exception=row["id"])
-                return
-        owner = issue if issue is not None else step
+        same = [row for row in rows if (row["issue"], row["name"], row["step"]) == key]
+        if same and (same[-1]["exited_at"] is None or self._flaps(same[-1])):
+            row = same[-1]
+            row.update(evidence=evidence, exited_at=None, cleared=None)
+            self._tick(row["seen"])
+            self._decide(issue, name, exception=row["id"])
+            return
+        label = f"{name}:{issue if issue is not None else source.get('step')}:{self.stamp}"
+        taken = sum(str(row["id"]).startswith(label) for row in rows)
         row = {
-            "id": f"{name}:{owner}:{self.stamp}",
+            "id": f"{label}:{taken}" if taken else label,
             "issue": issue,
             "name": name,
             "entered_at": self.stamp,
             "exited_at": None,
             "pointer": source.get("pointer"),
-            "step": step,
+            "step": source.get("step"),
             "head": source.get("head"),
             "evidence": evidence,
             "seen": {"cycle": self.cycle, "cycles": 1},
@@ -281,14 +339,16 @@ class Guard:
         rows.append(row)
         self._decide(issue, name, exception=row["id"])
 
+    def _flaps(self, row: Row) -> bool:
+        """Tell if a failed cycle comes back within a day, which reopens its row."""
+        closed = self.now - _moment(row["exited_at"], "exception 'exited_at'")
+        return row["name"] == "cycle_failed" and closed < timedelta(
+            hours=self.limits["report_hours"]
+        )
+
     def _close(self, row: Row, by: str, disposition: str, evidence: object) -> None:
         row["exited_at"] = self.stamp
         row["cleared"] = {"by": by, "disposition": disposition, "evidence": evidence}
-        issue = row["issue"]
-        if issue is None:
-            return
-        # A clear gives the issue a new budget. The launch mark of a live worker stays.
-        self._bounds(issue).update(worker_attempts=0, failures={}, cleared_at=self.stamp)
 
     def _finish(self, issue: int, outcome: str, reason: str, source: Row) -> bool:
         """Move a worker to ``finished``, which frees its slot in this same state.
@@ -301,28 +361,35 @@ class Guard:
             self.decisions.append({"issue": issue, "outcome": reason, "action": "ignored"})
             return False
         entry: Row = {"issue": issue, "outcome": outcome, "finished_at": self.stamp}
-        for key in ("thread_id", "pr", "attempts"):
-            if key in worker:
-                entry[key] = worker[key]
+        entry.update({k: worker[k] for k in ("thread_id", "pr", "attempts") if worker.get(k)})
         entry.update({k: v for k, v in source.items() if k not in ("kind", "issue", "outcome")})
         if reason != outcome:
             entry["reason"] = reason
         if outcome == "abandoned":
-            entry.setdefault("abandoned_at", self.stamp)
+            entry.setdefault("abandoned_at", entry["finished_at"])
         self.state["active_workers"].remove(worker)
-        self._bounds(issue).pop("launch", None)
+        self._forget_launch(issue)
         self.state["finished"].append(entry)
-        train = self.state.get("merge_train")
-        if isinstance(train, dict) and isinstance(train.get("waiting"), list):
-            train["waiting"] = [row for row in train["waiting"] if row.get("issue") != issue]
+        if "waiting" in self.train:
+            waiting = _rows(self.train, "waiting")
+            self.train["waiting"] = [row for row in waiting if row.get("issue") != issue]
         self.ended_now.add(issue)
         return True
 
+    def _forget_launch(self, issue: int) -> None:
+        for key in ("launch", "live"):
+            self._bounds(issue).pop(key, None)
+
+    def _holds_grant(self, issue: int, reason: str, source: Row) -> bool:
+        """Keep the slot of a worker whose merge grant can still act, and tell June."""
+        if self._holds_train(issue):
+            self._raise(issue, "unknown", f"{reason} while the worker holds the train", source)
+            return True
+        return False
+
     def _stall(self, issue: int, reason: str, source: Row) -> None:
         """End an attempt as stalled and send the issue to its route, or to June at the cap."""
-        if self._holds_train(issue):
-            # A grant can still merge, so the slot stays reserved and June looks at it.
-            self._raise(issue, "unknown", f"{reason} while the worker holds the train", source)
+        if self._holds_grant(issue, reason, source):
             return
         if not self._finish(issue, "stalled", reason, source):
             return
@@ -337,41 +404,64 @@ class Guard:
             self._decide(issue, reason, worker_attempts=bounds["worker_attempts"])
 
     def _on_reported(self, event: Row) -> None:
+        at = event.get("at") or self.stamp
+        _moment(at, "reported 'at'")
         row = self._exception(event)
-        row["last_reported_at"] = event.get("at") or self.stamp
-        _moment(row["last_reported_at"], "reported 'at'")
+        if row is not None:
+            row["last_reported_at"] = at
 
-    def _exception(self, event: Row) -> Row:
+    def _exception(self, event: Row) -> Row | None:
         wanted = _text(event, "id", f"event {event['kind']}")
         rows: list[Row] = self.state["exceptions"]
         found = next((row for row in rows if row["id"] == wanted), None)
         if found is None:
-            raise InputError(f"event {event['kind']} names no exception: {wanted}")
+            # An old message can name a row that expired, so it must not stop the cycle.
+            self.decisions.append({"exception": wanted, "action": "no such exception"})
         return found
 
     def _on_clear(self, event: Row) -> None:
-        row = self._exception(event)
         by, evidence = _text(event, "by", "event clear"), _text(event, "evidence", "event clear")
         if event.get("disposition") not in DISPOSITIONS:
             raise InputError(f"event clear needs a disposition from {DISPOSITIONS}")
-        if row["exited_at"] is None:
-            self._close(row, by, event["disposition"], evidence)
+        row = self._exception(event)
+        if row is None or row["exited_at"] is not None:
+            return
+        self._close(row, by, event["disposition"], evidence)
+        if row["issue"] is not None:
+            # Only June gives an issue a new budget. A worker can edit or close an issue, so
+            # neither act does. The launch mark of a live worker stays.
+            self._bounds(row["issue"]).update(worker_attempts=0, failures={}, cleared_at=self.stamp)
 
     def _on_ended(self, event: Row) -> None:
         issue, outcome = _issue(event, "event ended"), event.get("outcome")
+        if not self._is_current(issue, _text(event, "thread_id", "event ended")):
+            self.decisions.append({"issue": issue, "outcome": outcome, "action": "ignored"})
+            return
+        extra = set(event) - FINISHED_FIELDS - {"kind", "issue", "outcome", "thread_id"}
+        if extra:
+            raise InputError(
+                f"event ended has fields that no finished entry holds: {sorted(extra)}"
+            )
         source = {**event, "evidence": event.get("evidence") or []}
         if outcome == "merged":
             if self._finish(issue, "merged", "merged", source):
                 self.state["issue_bounds"].pop(str(issue), None)
                 self._decide(issue, "merged")
         elif outcome == "abandoned":
+            if self._holds_grant(issue, "abandoned", source):
+                return
             if self._finish(issue, "abandoned", "abandoned", source):
                 self._bounds(issue)["worker_attempts"] += 1
                 self._raise(issue, "abandoned", source["evidence"], source)
         elif outcome == "stalled":
             self._stall(issue, "stalled", source)
         else:
-            self._stall(issue, "unknown", {**source, "reported_as": str(outcome)[:40]})
+            self._stall(issue, "unknown", {**source, "reported_as": signature(str(outcome))})
+
+    def _is_current(self, issue: int, thread: object) -> bool:
+        """Tell if a thread is the worker that owns the issue now, not an earlier one."""
+        owner = (self._worker(issue) or {}).get("thread_id")
+        return not owner or not thread or owner == thread
 
     def _on_failure(self, event: Row) -> None:
         issue, run = _issue(event, "event failure"), _text(event, "id", "event failure")
@@ -384,27 +474,29 @@ class Guard:
         if self.state.get("quota_outage"):
             self.decisions.append({"issue": issue, "outcome": outcome, "action": "quota_outage"})
             return
-        failures: dict[str, list[str]] = self._bounds(issue)["failures"]
-        if any(run in runs for runs in failures.values()):
+        failures: Row = self._bounds(issue)["failures"]
+        if any(run in entry["runs"] for entry in failures.values()):
             self.decisions.append({"issue": issue, "outcome": outcome, "action": "ignored"})
             return
-        runs = failures.setdefault(mark, [])
+        runs = failures.setdefault(mark, {"outcome": outcome, "runs": []})["runs"]
         runs.append(run)
         source = {
-            "pointer": run,
+            "pointer": event["id"],
             "step": event.get("step"),
             "head": event.get("head"),
             "evidence": [f"failure {mark} in {len(runs)} runs", *runs],
         }
-        if outcome not in FAILED:
-            self._raise(issue, "unknown", source["evidence"], source)
-        elif len(runs) < self.limits["same_failure"] or issue in self.ended_now:
+        ended = issue in self.ended_now or not self._is_current(issue, event.get("thread_id"))
+        if len(runs) >= self.limits["same_failure"] and not ended:
+            if self._worker(issue) is None:
+                self._raise(issue, "repeat_failure", source["evidence"], source)
+                self._hold_launch(issue)
+            else:
+                self._stall(issue, "same_failure", source)
+        elif outcome in FAILED:
             self._decide(issue, str(outcome), signature=mark, count=len(runs))
-        elif self._worker(issue) is None:
-            self._raise(issue, "repeat_failure", source["evidence"], source)
-            self._hold_launch(issue)
         else:
-            self._stall(issue, "same_failure", source)
+            self._raise(issue, "unknown", source["evidence"], source)
 
     def _hold_launch(self, issue: int) -> None:
         """Move a launch with no known result to its exception, so the queue can move on."""
@@ -412,7 +504,7 @@ class Guard:
         if pending and pending.get("issue") == issue:
             self._open_rows(issue)[-1]["pending_launch"] = pending
             self.state["pending_launch"] = None
-            self._bounds(issue).pop("launch", None)
+            self._forget_launch(issue)
 
     def _on_cycle_failed(self, event: Row) -> None:
         name = _text(event, "source", "event cycle_failed")
@@ -426,30 +518,35 @@ class Guard:
         issue = _issue(event, "event issue_closed")
         for row in self._open_rows(issue):
             self._close(row, "issue closed", "close", event.get("evidence"))
-        if not any(row["issue"] == issue for row in self._launched()):
-            self.state["issue_bounds"].pop(str(issue), None)
 
     def _on_pick(self, event: Row) -> None:
         issue = _issue(event, "event pick")
-        if self.state["active_workers"] and self.state.get("workers_read_in") != self.cycle:
-            raise InputError("a pick needs a read of every active worker in the same cycle")
-        times = {
-            key: _moment(event[key], f"pick {key!r}") if event.get(key) else None
-            for key in ("body_edited_at", "abandoned_at")
-        }
-        self._reopen_old_abandon(issue, **times)
-        edited_at = times["body_edited_at"]
-        for row in self._open_rows(issue):
-            entered = _moment(row["entered_at"], "exception 'entered_at'")
-            if row["name"] == "abandoned" and edited_at and edited_at > entered:
-                self._close(row, "issue body edit", "rewrite", event["body_edited_at"])
+        edited, given = event.get("body_edited_at"), event.get("abandoned_at")
+        edited_at = _moment(edited, "pick 'body_edited_at'") if edited else None
+        abandoned = [row for row in self._open_rows(issue) if row["name"] == "abandoned"]
+        last: Row = next(
+            (r for r in reversed(self.state["finished"]) if r.get("issue") == issue), {}
+        )
+        if last.get("outcome") == "abandoned":
+            given = last.get("abandoned_at")
+        since = _moment(given, "pick 'abandoned_at'") if given else None
+        if edited_at and since and edited_at > since:
+            for row in abandoned:
+                self._close(row, "issue body edit", "rewrite", edited)
+        elif (last.get("outcome") == "abandoned" or since) and not (
+            self._open_rows(issue) or self._bounds(issue).get("cleared_at")
+        ):
+            # An abandon from before this program has no exception row, and nobody owns it.
+            self._raise(issue, "abandoned", last.get("evidence"), {})
         bounds = self._bounds(issue)
         if bounds["worker_attempts"] >= self.limits["worker_attempts_per_issue"]:
             if not self._open_rows(issue):
                 self._raise(issue, "attempt_cap", "the issue is at its attempt cap", {})
         blocked = [row["id"] for row in self._open_rows(issue)]
         owned = any(row["issue"] == issue for row in self._launched())
-        launch = not blocked and not owned and self.facts["relay_ok"]
+        owned = owned or self._holds_train(issue)
+        frozen = self.state.get("quota_outage") or not self.facts["relay_ok"]
+        launch = not blocked and not owned and not frozen
         if launch:
             bounds["launch"] = self.cycle
         self.decisions.append(
@@ -465,24 +562,16 @@ class Guard:
             }
         )
 
-    def _reopen_old_abandon(
-        self, issue: int, body_edited_at: datetime | None, abandoned_at: datetime | None
-    ) -> None:
-        # An abandon from before this program has no exception row, and nobody owns it.
-        entries = [row for row in self.state["finished"] if row.get("issue") == issue]
-        last = entries[-1] if entries else {}
-        if last.get("outcome") == "abandoned" and last.get("abandoned_at"):
-            abandoned_at = _moment(last["abandoned_at"], "finished 'abandoned_at'")
-        elif last.get("outcome") != "abandoned" and abandoned_at is None:
-            return
-        if self._open_rows(issue) or self._bounds(issue).get("cleared_at"):
-            return
-        if abandoned_at and body_edited_at and body_edited_at > abandoned_at:
-            return
-        self._raise(issue, "abandoned", last.get("evidence"), {})
-
     def _check_launches(self) -> None:
-        """Show June each launch that this program did not allow."""
+        """Find each launch and each end that did not go through this program."""
+        live = {row["issue"] for row in self.state["active_workers"]}
+        for key, bounds in list(self.state["issue_bounds"].items()):
+            if bounds.get("live") and int(key) not in live:
+                self._forget_launch(int(key))
+                bounds["worker_attempts"] += 1
+                self.decisions.append(
+                    {"issue": int(key), "action": "counted an end that the guard did not write"}
+                )
         for row in self._launched():
             bounds = self._bounds(row["issue"])
             if "launch" not in bounds:
@@ -491,6 +580,16 @@ class Guard:
                 self._raise(
                     row["issue"], "unguarded_launch", evidence, {"pointer": row.get("thread_id")}
                 )
+        for issue in live:
+            self._bounds(issue)["live"] = True
+
+    def _forget_outage_failures(self) -> None:
+        for bounds in self.state["issue_bounds"].values():
+            bounds["failures"] = {
+                mark: entry
+                for mark, entry in bounds["failures"].items()
+                if entry.get("outcome") not in OUTAGE
+            }
 
     def _read_workers(self) -> None:
         reads = {_issue(row, "a row of workers"): row for row in _rows(self.facts, "workers")}
@@ -498,14 +597,15 @@ class Guard:
         missing = [row["issue"] for row in workers if row["issue"] not in reads]
         if missing:
             raise InputError(f"'workers' has no row for active workers {missing}")
-        self.state["workers_read_in"] = self.cycle
+        self.cycles["workers_read"] = self.cycle
         if self.state.get("quota_outage"):
             return
         silent = [row for row in workers if reads[row["issue"]].get("readable") is not True]
+        limit = self.limits["unreadable_cycles"]
         if len(silent) > 1 and len(silent) == len(workers):
-            # One cause hides every worker, so no single worker gets the blame.
+            # One cause can hide every worker, so June hears now and the workers get longer.
             self._on_cycle_failed({"source": "t3_read", "error": "no worker thread was readable"})
-            return
+            limit = self.limits["all_unreadable_cycles"]
         for worker in workers:
             read = reads[worker["issue"]]
             moved = self._note_progress(worker, read)
@@ -513,25 +613,27 @@ class Guard:
                 worker.pop("silence", None)
                 self._read_stillness(worker, read)
             else:
-                self._read_silence(worker, read, moved=moved)
+                self._read_silence(worker, read, limit=limit, moved=moved)
 
     def _note_progress(self, worker: Row, read: Row) -> bool:
         """Restart the clock of a worker when GitHub shows new work from it."""
         still, progress = worker.get("stillness"), read.get("progress")
-        if still is not None and progress == still["progress"]:
+        if still is not None and progress in (None, still["progress"]):
+            # A failed GitHub read gives null, so null is never new work.
             return False
-        runs = read.get("run_count")
-        # The runs of a worker with no work on GitHub count from its first run.
-        worker["stillness"] = {"progress": progress, "run": runs if progress and runs else 0}
+        # The runs of a worker with no work on GitHub count from its first run. Null means
+        # that the thread was unreadable, so the next good read sets the start.
+        start = read.get("run_count") if progress else 0
+        worker["stillness"] = {"progress": progress, "run": start}
         return still is not None
 
-    def _read_silence(self, worker: Row, read: Row, *, moved: bool) -> None:
+    def _read_silence(self, worker: Row, read: Row, *, limit: int, moved: bool) -> None:
         issue = worker["issue"]
         if moved:
             worker.pop("silence", None)
         silence = worker.setdefault("silence", {"since": self.stamp})
         cycles = self._tick(silence)
-        if cycles < self.limits["unreadable_cycles"]:
+        if cycles < limit:
             self.decisions.append({"issue": issue, "action": "wait", "unreadable_cycles": cycles})
             return
         thread = worker.get("thread_id")
@@ -542,8 +644,9 @@ class Guard:
             ],
             "pointer": thread,
         }
-        if read.get("open_pr") or worker.get("pr"):
-            source["pr"] = read.get("open_pr") or worker.get("pr")
+        open_pr = read["open_pr"] if "open_pr" in read else worker.get("pr")
+        if open_pr:
+            source["pr"] = open_pr
         self._stall(issue, "unreadable_open_pr" if "pr" in source else "unreadable", source)
 
     def _read_stillness(self, worker: Row, read: Row) -> None:
@@ -554,6 +657,8 @@ class Guard:
             worker.pop("stillness")
             return
         still = worker["stillness"]
+        if still["run"] is None:
+            still["run"] = runs
         cycles, idle = self._tick(still), runs - still["run"]
         if (
             idle >= self.limits["runs_without_handoff"]
@@ -565,10 +670,16 @@ class Guard:
             )
 
     def _close_recovered_cycles(self) -> None:
-        for row in self.state["exceptions"]:
-            if row["name"] == "cycle_failed" and row["exited_at"] is None:
-                if row["seen"]["cycle"] != self.cycle:
-                    self._close(row, "next healthy cycle", "close", self.stamp)
+        """Close the failed cycles after one whole cycle in which nothing failed."""
+        rows = [
+            row
+            for row in self.state["exceptions"]
+            if row["name"] == "cycle_failed" and row["exited_at"] is None
+        ]
+        recent = (self.cycles["current"], self.cycles["before"])
+        if not any(row["seen"]["cycle"] in recent for row in rows):
+            for row in rows:
+                self._close(row, "next healthy cycle", "close", self.stamp)
 
     def _prune(self) -> None:
         keep = timedelta(days=self.limits["closed_exception_days"])
@@ -578,6 +689,12 @@ class Guard:
             if row["exited_at"] is None
             or self.now - _moment(row["exited_at"], "exception 'exited_at'") < keep
         ]
+
+        self.state["issue_bounds"] = {
+            issue: row
+            for issue, row in self.state["issue_bounds"].items()
+            if row["worker_attempts"] or row["failures"] or len(row) > 2
+        }
 
     def _reports(self) -> list[Row]:
         """List the exceptions that June has not seen, or has not seen for a day."""
@@ -591,6 +708,13 @@ class Guard:
                 due.append(row)
         keys = ("id", "issue", "name", "entered_at", "exited_at", "seen", "evidence")
         return [{key: row[key] for key in keys} for row in due]
+
+    def _needs_read(self) -> bool:
+        return (
+            bool(self.state["active_workers"])
+            and not self.state.get("quota_outage")
+            and self.cycles.get("workers_read") != self.cycle
+        )
 
     def run(self) -> Row:
         """Apply the facts.
@@ -612,11 +736,15 @@ class Guard:
         for event in events:
             if event.get("kind") not in EVENT_ORDER:
                 raise InputError(f"event kind {event.get('kind')!r} is not one of {EVENT_ORDER}")
+        if self.state.get("quota_outage"):
+            self._forget_outage_failures()
+        self._check_launches()
         for kind in EVENT_ORDER:
-            if kind == "issue_closed":
-                self._check_launches()
-                if relay_ok and "workers" in self.facts:
+            if kind == "issue_closed" and relay_ok:
+                if "workers" in self.facts:
                     self._read_workers()
+                elif self._needs_read():
+                    raise InputError("the first call of a cycle needs 'workers'")
             for event in events:
                 if event["kind"] == kind:
                     getattr(self, f"_on_{kind}")(event)

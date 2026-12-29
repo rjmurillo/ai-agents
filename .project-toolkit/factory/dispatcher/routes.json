@@ -6,6 +6,7 @@
     "runs_without_handoff": 60,
     "cycles_without_progress": 96,
     "unreadable_cycles": 12,
+    "all_unreadable_cycles": 48,
     "report_hours": 24,
     "closed_exception_days": 14
   },

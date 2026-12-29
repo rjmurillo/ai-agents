@@ -31,22 +31,26 @@ Each cycle:
    If its PR closes unmerged before admission, confirm the worker has no
    active or queued work and no valid open replacement handoff. Then remove
    the waiting entry and release the worker slot.
-   Record a documented abandon as `abandoned`. Otherwise record `stalled` with
-   the closed PR as evidence, so the issue can be picked again.
+   Give the guard an `ended` event for each worker that ended: `abandoned` for a
+   documented abandon, otherwise `stalled` with the closed PR as evidence, so the
+   issue can be picked again. Only the guard writes the finished entry and frees
+   the slot.
    If the last run of any active worker, a train grant included, never started
    or ended on a provider error, and no fallback run of that
    worker started, apply the [OpenAI fallback](#openai-fallback) and skip the
    stall handling below for that worker.
    For a worker that ended without a handoff, merge or abandon report, send one stall
    nudge naming where it stopped. Configure the idle thread to its
-   [saved route](#saved-routes) before the send. If still inactive at the cycle after a stall nudge, record it
-   as stalled and free its worker slot. If a worker waits on a decision it can
+   [saved route](#saved-routes) before the send. If still inactive at the cycle after a stall nudge, give
+   the guard an `ended` event with the outcome `stalled`. If a worker waits on a decision it can
    make from its brief, direct it to decide. Workers never prompt Richard.
    Record each worker run that started, and close the count of each finished
    attempt, under [attempts per merged PR](#attempts-per-merged-pr).
    Apply the [retry budget](#retry-budget) to every call in the cycle.
    If the last cycle has no finish time, report `cycle_failed` with the source
-   `last_cycle`.
+   `last_cycle`. Read each issue that has an open exception, and give an
+   `issue_closed` event for each closed one. Read June's
+   [exception clears](README.md#exception-clears), and give each one as a `clear`.
 3. Pull the queue in milestone order: first the v0.7.0 milestone (gh issue list --repo rjmurillo/ai-agents --milestone "v0.7.0" --state open). When the current milestone has no eligible issues left, fall through to the next milestone in order, which today is Future (gh issue list --repo rjmurillo/ai-agents --milestone "Future" --state open). Work one milestone at a time: never pull from a later milestone while an earlier one still has eligible issues. Skip, recording the reason in state: issues labeled friction (the self-improvement loop thread owns those), issues labeled blocked:human that carry a valid statement under the protocol's [blocked:human rule](../protocol.md#the-blockedhuman-label) (report each one to June, see step 6), issues with an open blocked-by dependency (read the issue's native dependency relationships, not comments), issues already owned by an active worker or another live T3 thread, and issues with an open exception, which June owns. A thread that the guard ended is not live. An abandoned issue is not a skip: give it to the guard as a `pick` with its body edit time. The guard launches it after a body edit and gives it to June otherwise. A blocked:human label is invalid unless a comment names a step that meets the protocol test (a step only Richard can perform, or an irreversible decision, with hard block proof). A check disposition, design choice, review call, or agent or June judgment never meets it. For an invalid label, reread the issue in the same cycle. If it is still invalid, post a comment that links the rule, then remove the label with `set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --remove-labels blocked:human`. Reread the comments once more. If a valid statement appeared, restore the label and skip the issue (`set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --labels blocked:human`). Otherwise apply the other skip conditions above; an issue that passes them is eligible.
 4. Capacity: at most 6 active workers, at most 2 new launches per cycle. Pick in priority order inside the active milestone: priority:P0 before priority:P1 before priority:P2 before priority:P3 before unlabeled, then oldest issue number within a tier. Priority is the only sort key; do not re-rank a tier by measured cost, because cost is expressed through the priority label.
 5. Give each candidate to the [dispatch guard](#dispatch-guard) as a `pick`.
@@ -277,13 +281,16 @@ Run it from the checked-in revision that this cycle reads:
 python3 scripts/factory/dispatch_guard.py --state STATE.json --facts FACTS.json --out NEXT.json
 ```
 
-Run it twice in each cycle, with the same `cycle` ID. First, after step 2 reads
-the workers. Second, in step 5, with one `pick` for each candidate issue. `--out`
-is the state to store. Store it with the runner's own atomic write. The program
-keeps every field that it does not own.
+Use the same `cycle` ID for each call in a cycle. The first call comes after step
+2 reads the workers. The second comes in step 5, with one `pick` for each
+candidate issue. Call it again for a failure or a report that comes later in the
+cycle. A repeated call counts nothing twice. `--out` is the state to store. Store
+it with the runner's own atomic write. The program keeps every field that it does
+not own.
 
 Exit 0 means that the decisions stand. Exit 2 means that the state or the facts
-break the contract, and exit 3 means that a file did not open. On exit 2 or 3,
+break the contract, and exit 3 means that a file did not open. On any other exit
+than 0,
 correct the facts and run it once more. If it fails again, launch and nudge
 nothing in this cycle, and report a failed cycle to June under step 7.
 
@@ -303,7 +310,7 @@ Facts:
 
 - `relay_ok` is false when T3 gives no answer to a call that names no worker, such
   as `t3_thread_list`. The program then opens the failed cycle on its own.
-- `workers` needs one row for every active worker. Set `readable` to false when
+- `workers` needs one row for every active worker in the first call of a cycle. Set `readable` to false when
   `t3_thread_read` fails, whatever the error. `run_count` is the number of runs on
   the thread. `progress` is the newest work of that worker on GitHub: the pushed
   head SHA, or the link of its newest issue comment when it has no branch. Use
@@ -312,8 +319,8 @@ Facts:
 
 | Kind | Fields | Use |
 | --- | --- | --- |
-| `ended` | `issue`, `outcome`, `evidence` | A worker merged, abandoned, or stalled. A valid handoff is not an end. Extra fields go to the finished entry. |
-| `failure` | `issue`, `id`, `outcome`, `step`, `error` | One failed run, call, or required check. `id` is its run, request, or check run ID. `step` is a stable name, such as the check name. |
+| `ended` | `issue`, `thread_id`, `outcome`, `evidence` | A worker merged, abandoned, or stalled. A valid handoff is not an end. It can also hold `pr`, `head`, `step`, `pointer`, `finished_at`, `abandoned_at`, and `attempt_receipt`. |
+| `failure` | `issue`, `thread_id`, `id`, `outcome`, `step`, `error` | One failed run, call, or required check. Leave out `thread_id` for a launch. `id` is its run, request, or check run ID. `step` is a stable name, such as the check name. |
 | `cycle_failed` | `source`, `error` | A read or write that the cycle needs failed. `source` is a short name, such as `gh`. |
 | `issue_closed` | `issue` | An issue with an open exception closed. |
 | `pick` | `issue`, `body_edited_at`, `abandoned_at` | A candidate from step 4. Give `abandoned_at` when an archived entry holds the last abandon. |
@@ -340,14 +347,18 @@ Routes:
 Bounds, all in `routes.json`:
 
 - **Worker attempts.** An issue gets `worker_attempts_per_issue` workers that end
-  without a merge. The last one opens the `attempt_cap` exception. This count is
+  without a merge. The last one opens the `attempt_cap` exception. Only a `clear`
+  from June or a merge restarts the count. A body edit or a reopen does not. This is
   not the run count in [attempts per merged PR](#attempts-per-merged-pr).
 - **Same failure.** The same outcome, step, and error in `same_failure` separate
   runs ends the worker as `stalled`. The signature ignores times, IDs, and
   durations. The count belongs to the issue, so a new cycle or a fresh worker does
   not restart it.
 - **Unreadable worker.** After `unreadable_cycles` cycles in a row the slot is free
-  and the issue goes back to the queue. New work on GitHub restarts the count.
+  and the issue goes back to the queue. New work on GitHub restarts the count. When
+  two or more workers are active and none is readable, one cause can hide them all.
+  The guard then opens a failed cycle at once, and the bound is
+  `all_unreadable_cycles`.
 - **No handoff.** `runs_without_handoff` runs or `cycles_without_progress` cycles
   with no new work on GitHub end the worker and open an exception. A worker that
   waits for the train is exempt.
@@ -356,8 +367,10 @@ Bounds, all in `routes.json`:
 
 The guard counts cycles in which T3 answered, so an outage or a paused schedule
 ends no worker. It ends no worker in quota outage mode. It never frees the active
-train slot, and opens an exception instead. An ended row leaves the state in the
-same write that opens its exception.
+train slot, and opens an exception instead. An event that names an earlier thread
+never ends the worker that owns the issue now. An ended worker leaves
+`active_workers` in the same write that opens its exception. If the runner removes
+a worker without the guard, the guard still counts it as an attempt.
 
 ## Merge train
 
@@ -492,7 +505,9 @@ A [merge train](#merge-train) grant is not an attempt, because it integrates
 finished work. Add each run ID once, so a resumed cycle cannot count a run
 twice. When a worker finishes, for any outcome, first add each missing run
 that counts as an attempt, so never a grant. Then copy its `attempts` unchanged
-to the [finished entry](README.md#state-contract) and set `finished_at`. For an
+to the [finished entry](README.md#state-contract) and set `finished_at`. The
+[dispatch guard](#dispatch-guard) makes that copy when you store the missing runs
+on the worker before you give it the `ended` event. For an
 abandon, `finished_at` equals `abandoned_at`.
 
 A finished entry, with the fields that this count reads:

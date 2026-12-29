@@ -51,14 +51,15 @@ The state record holds seven things:
 4. Failures: the source (`gh`, `t3`, or the tool that failed), the time, and the error line. A spent [retry budget](dispatcher.md#retry-budget) adds the call, the step, the count, and the routes tried.
 5. `blocked_human_reports`: `{issue, first_reported_at, last_reported_at}` per valid open `blocked:human` label.
 6. `issue_bounds`: for each issue, `worker_attempts`, the `failures` by signature with
-   their run IDs, the `launch` that the guard allowed, and `cleared_at`. The ledger
+   their run IDs, the `launch` that the guard allowed, `live` while a worker owns
+   the issue, and `cleared_at`. The ledger
    is public, so a signature is a hash and never the error text.
 7. `exceptions`: work that June owns. Each row holds `id`, `issue` (null for a failed
    cycle), `name`, `entered_at`, `exited_at`, `pointer`, `step`, `head`, `evidence`,
    `seen`, `last_reported_at`, and `cleared`. A closed row stays for 14 days.
 
 Only the [dispatch guard](dispatcher.md#dispatch-guard) writes items 6 and 7, the
-`workers_read_in` field, and the `silence` and `stillness` counters on a worker. A
+`guard_cycles` field, and the `silence` and `stillness` counters on a worker. A
 finished entry that the guard writes has a `reason` when the outcome alone does not
 say why the worker ended.
 
@@ -351,6 +352,23 @@ Record shape (`factory-dispatcher-state/v1`):
   observations report proposed picks in the task thread.
 - `cutover` records who lifted observe-only and when.
 
+### Exception clears
+
+June closes an [exception](../protocol.md#exception-state) with a comment on #8236.
+The comment has the heading `Factory dispatcher exception clear` and a fenced JSON
+block with one event for the [dispatch guard](dispatcher.md#dispatch-guard):
+
+```json
+{"kind": "clear", "id": "<exception id>", "by": "june", "disposition": "relaunch", "evidence": "<link>"}
+```
+
+The runner already reads every comment on #8236 for the finished history. Require
+`rjmurillo` as author and an unedited body, as for an archive comment. Give the
+guard each clear whose `id` is an open exception in the state. Leave out the others,
+because they are done. The issue is locked, so this is the same trust as the ledger.
+A worker never posts there. Before cutover, June's local runner puts the event in
+the facts itself.
+
 ## T3 runner bindings
 
 The [factory director](../director.md) invokes this dispatch policy. Its T3
@@ -444,7 +462,7 @@ Cutover steps:
      Preserve any train entries, grant arguments and run IDs, incidents and
      promotions already present. Reconcile outstanding actions before granting
      a slot. Workers with legacy merge authority must finish before admission.
-   - Import `issue_bounds`, `exceptions` and `workers_read_in` unchanged, and the
+   - Import `issue_bounds`, `exceptions` and `guard_cycles` unchanged, and the
      `silence` and `stillness` counters of each worker. Without them the counts of
      each issue restart.
    - Set `mode` to `live`, put June's name and time in `cutover`, and clear
@@ -523,6 +541,7 @@ and PR or evidence link. Dispatch event lines cover the following:
 - The dispatch guard lists an [exception](../protocol.md#exception-state) under
   `reports`. Put its `id` in the line. In the next cycle, find that `id` in a completed
   final message, then give the guard a `reported` event with the time of that message.
+  A runner that gets a receipt for its message at once gives the event at once.
 - A cycle failed. The line starts with `FAILED CYCLE` and names the source.
 
 Record the compact receipt required by the director charter in the task

@@ -97,28 +97,32 @@ with no automatic route becomes an exception. The
 `exceptions` list of the dispatcher state. June owns every open exception. A
 worker cannot open one, and cannot invent another state in which work waits.
 
-The worker slot is free while an exception is open. One case differs: the active
-merge train slot stays reserved, because its grant can still merge.
+An exception that ends a worker frees its slot. Three exceptions do not end the
+worker, so it keeps its slot and its work: the active merge train slot, whose grant
+can still merge, an `unguarded_launch`, and an `unknown` failure that did not
+repeat.
 
 1. The dispatcher reports the exception to June in the cycle that opens it, and
    each day while it stays open.
-2. June reads the evidence. For `unreadable`, `unguarded_launch`, or a held
-   `pending_launch`, June first finds out if the earlier thread or launch can still
-   act.
+2. June reads the evidence. For an `unguarded_launch`, a held `pending_launch`, or an
+   `attempt_cap` whose last worker was unreadable, June first finds out if the
+   earlier thread or launch can still act.
 3. June picks one disposition in the same day:
    - `relaunch`: the cause is gone. The issue goes back to the queue with a new
      budget.
    - `rewrite`: the issue text is wrong or too large. June edits the body or splits
-     the issue. A body edit after an abandon records this disposition on its own.
+     the issue. A body edit after an abandon records this disposition on its own, but gives
+     no new budget.
    - `close`: the work is done, a duplicate, or not worth its cost. June closes the
      issue with the evidence.
    - `blocked_human`: the next step meets the
      [blocked:human rule](#the-blockedhuman-label). June applies that rule first.
-4. June gives the dispatcher the `clear` event with the disposition and a link to
-   the evidence. A clear with no evidence is refused.
+4. June posts the [exception clear](dispatcher/README.md#exception-clears) with the
+   disposition and a link to the evidence. A clear with no evidence is refused.
 
-A `cycle_failed` exception has no issue. The next healthy cycle closes it, and the
-report still goes to June. If it stays open for a day, June repairs the source.
+A `cycle_failed` exception has no issue. One whole cycle in which nothing failed
+closes it, and the report still goes to June. The same source opens the same row
+again when it fails within a day. If it stays open for a day, June repairs the source.
 
 ## Quota outage mode
 
