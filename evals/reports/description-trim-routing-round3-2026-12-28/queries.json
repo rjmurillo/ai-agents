@@ -1,0 +1,218 @@
+[
+ {
+  "id": "adr-generator:verbatim",
+  "skill": "adr-generator",
+  "kind": "verbatim",
+  "query": "draft ADR-NNN"
+ },
+ {
+  "id": "adr-generator:close",
+  "skill": "adr-generator",
+  "kind": "close",
+  "query": "Write up ADR-134 recording why we picked Postgres over Cosmos DB for the policy store, using the repo ADR template."
+ },
+ {
+  "id": "adr-generator:paraphrase",
+  "skill": "adr-generator",
+  "kind": "paraphrase",
+  "query": "We just settled on event-sourced config storage; draft the architectural decision record for it and mark ADR-089 as replaced."
+ },
+ {
+  "id": "adr-generator:ind-r2-4",
+  "skill": "adr-generator",
+  "kind": "heldout-r2",
+  "query": "ADR-131 needs a new amendment section recording the Copilot listing decision. Add it; the review panel already signed off last week."
+ },
+ {
+  "id": "adr-review:verbatim",
+  "skill": "adr-review",
+  "kind": "verbatim",
+  "query": "review this ADR"
+ },
+ {
+  "id": "adr-review:close",
+  "skill": "adr-review",
+  "kind": "close",
+  "query": "ADR-127 is drafted; get the architect, critic and security agents to debate it until they reach consensus."
+ },
+ {
+  "id": "adr-review:paraphrase",
+  "skill": "adr-review",
+  "kind": "paraphrase",
+  "query": "I edited the decision file under docs/architecture/decisions, so run it past the panel of agents over multiple rounds and tell me whether they all agree."
+ },
+ {
+  "id": "adr-review:ind-r2-3",
+  "skill": "adr-review",
+  "kind": "heldout-r2",
+  "query": "The debate on ADR-133 ended with three open findings. Apply those to the ADR text and update the status line."
+ },
+ {
+  "id": "ai-agents-external-claims:verbatim",
+  "skill": "ai-agents-external-claims",
+  "kind": "verbatim",
+  "query": "verify an external claim"
+ },
+ {
+  "id": "ai-agents-external-claims:close",
+  "skill": "ai-agents-external-claims",
+  "kind": "close",
+  "query": "This brief cites a vendor saying 87 percent cost savings; check it against the primary source before it goes in our report."
+ },
+ {
+  "id": "ai-agents-external-claims:paraphrase",
+  "skill": "ai-agents-external-claims",
+  "kind": "paraphrase",
+  "query": "A blog quotes a number and attributes it to a Microsoft paper; trace the citation chain back to confirm it is really there before we copy it."
+ },
+ {
+  "id": "ai-agents-external-claims:ind-heldout-2",
+  "skill": "ai-agents-external-claims",
+  "kind": "heldout-final",
+  "query": "Someone cited a vendor's benchmark in the PR. Confirm it holds up using primary documentation."
+ },
+ {
+  "id": "llm-council:verbatim",
+  "skill": "llm-council",
+  "kind": "verbatim",
+  "query": "ask the council"
+ },
+ {
+  "id": "llm-council:close",
+  "skill": "llm-council",
+  "kind": "close",
+  "query": "Put this to the council: should we adopt a monorepo? Get parallel answers from several vendors and a chairman verdict."
+ },
+ {
+  "id": "llm-council:paraphrase",
+  "skill": "llm-council",
+  "kind": "paraphrase",
+  "query": "I need several different frontier models to weigh in on this hard call, rank their answers, and give me a final ruling."
+ },
+ {
+  "id": "llm-council:ind-r2-4",
+  "skill": "llm-council",
+  "kind": "heldout-r2",
+  "query": "Take my draft decision memo and run it past a cross-vendor panel for Borda ranking, since I want opinions rather than a line-by-line diff review."
+ },
+ {
+  "id": "skill-doctor:verbatim",
+  "skill": "skill-doctor",
+  "kind": "verbatim",
+  "query": "diagnose skill usage"
+ },
+ {
+  "id": "skill-doctor:close",
+  "skill": "skill-doctor",
+  "kind": "close",
+  "query": "Score how my installed capabilities did in recent local sessions and draft edits backed by evidence."
+ },
+ {
+  "id": "skill-doctor:paraphrase",
+  "skill": "skill-doctor",
+  "kind": "paraphrase",
+  "query": "Why did the deployment helper never trigger last week? Grade usage from the session transcripts."
+ },
+ {
+  "id": "skill-doctor:ind-r2-2",
+  "skill": "skill-doctor",
+  "kind": "heldout-r2",
+  "query": "Score how well each skill is being used and propose evidence-based description changes."
+ },
+ {
+  "id": "skillforge:verbatim",
+  "skill": "skillforge",
+  "kind": "verbatim",
+  "query": "create a skill"
+ },
+ {
+  "id": "skillforge:close",
+  "skill": "skillforge",
+  "kind": "close",
+  "query": "I need a new reusable capability for generating release notes; check whether an existing one fits, else create it."
+ },
+ {
+  "id": "skillforge:paraphrase",
+  "skill": "skillforge",
+  "kind": "paraphrase",
+  "query": "Before I add a PostToolUse hook, recommend which existing capability fits this goal or help me author a new one."
+ },
+ {
+  "id": "skillforge:ind-r2-1",
+  "skill": "skillforge",
+  "kind": "heldout-r2",
+  "query": "Create a new skill for triaging flaky CI and wire up its SKILL.md."
+ },
+ {
+  "id": "stuck-detection:verbatim",
+  "skill": "stuck-detection",
+  "kind": "verbatim",
+  "query": "check stuck loop"
+ },
+ {
+  "id": "stuck-detection:close",
+  "skill": "stuck-detection",
+  "kind": "close",
+  "query": "The agent keeps retrying the same failing tool call; check whether it is in a loop and nudge it."
+ },
+ {
+  "id": "stuck-detection:paraphrase",
+  "skill": "stuck-detection",
+  "kind": "paraphrase",
+  "query": "Detect when a model is burning tokens repeating the same topic, and reset the tracked history after it recovers."
+ },
+ {
+  "id": "stuck-detection:ind-r2-4",
+  "skill": "stuck-detection",
+  "kind": "heldout-r2",
+  "query": "The agent keeps retrying the same grep. Look at repeated tool failures only, without semantic similarity analysis or intent tracking."
+ },
+ {
+  "id": "using-serena-symbols:verbatim",
+  "skill": "using-serena-symbols",
+  "kind": "verbatim",
+  "query": "how do I find a symbol"
+ },
+ {
+  "id": "using-serena-symbols:close",
+  "skill": "using-serena-symbols",
+  "kind": "close",
+  "query": "Trace all references to the method SaveCache and show the structure of storage.py via the LSP symbol tools."
+ },
+ {
+  "id": "using-serena-symbols:paraphrase",
+  "skill": "using-serena-symbols",
+  "kind": "paraphrase",
+  "query": "Text search is too imprecise here; find where this class is defined and who uses it using language-server navigation."
+ },
+ {
+  "id": "using-serena-symbols:ind-r2-3",
+  "skill": "using-serena-symbols",
+  "kind": "heldout-r2",
+  "query": "Give me the structure of src/lib/router.py as symbols, not by reading the whole file."
+ },
+ {
+  "id": "ai-agents-research-methodology:close",
+  "skill": "ai-agents-research-methodology",
+  "kind": "close",
+  "query": "I have a hunch that shorter descriptions improve routing; what evidence do I need before it becomes an accepted change?"
+ },
+ {
+  "id": "memory-consolidate:close",
+  "skill": "memory",
+  "kind": "close",
+  "query": "Do a reflective cleanup pass on Serena notes: merge duplicate topic files, convert relative dates like last Tuesday to absolute ones, and tidy the index."
+ },
+ {
+  "id": "taste-lints:close",
+  "skill": "review",
+  "kind": "close",
+  "query": "Check file size, naming conventions and structured logging invariants with the custom lints."
+ },
+ {
+  "id": "skill-bootstrap:close",
+  "skill": "skill-bootstrap",
+  "kind": "close",
+  "query": "Mine this repo's git history, reviews and agent sessions to author a whole project library of reusable capabilities and evaluate it."
+ }
+]
