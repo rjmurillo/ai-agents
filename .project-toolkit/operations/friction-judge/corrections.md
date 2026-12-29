@@ -22,22 +22,42 @@ cycle's scan cost, so it cannot trip the abort rule. It reports its own cost.
    it could not read and the first message it found, so read the real coverage there.
 2. **Label.** Start one judge agent on the scorer model in `config.json`. Give it only the
    section [Label rubric](#label-rubric) and `$CORR/corrections.json`. Save its JSON list
-   to `$CORR/labels.json`.
-3. **Report.** Pass the judge's transcript, so the cost is measured and not estimated.
+   to `$CORR/labels.json`. Keep the agent id that the `Agent` tool returns.
+3. **Report.** Pass the judge's own transcript, not this session's, so the cost is measured.
 
    ```bash
+   LABELER=$(find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" \
+     -path '*/subagents/agent-AGENT_ID.jsonl')
    uv run --frozen python -m scripts.friction_judge.corrections report --run-dir "$CORR" \
-     --labels "$CORR/labels.json" --transcript JUDGE_TRANSCRIPT
+     --labels "$CORR/labels.json" --transcript "$LABELER"
    ```
+
+   When no such file exists, leave `--transcript` out and write `unmeasured` for T.
 
    Exit 0: each repeated correction has a case. Exit 1 with an `error`: fix the named labels.
    Exit 1 with `uncovered` keys: continue.
-4. **Write a case for each uncovered key**, on a branch from `origin/main`, by the
-   [case rules](../../../evals/corrections/README.md). Read the two source messages on the
-   host to understand the failure. Never copy them: this repository is public.
-5. **Open one pull request** with the cases. Put the report's counts, `label_tokens`, and the
-   eval tokens in the body. It merges through the normal review gates.
-6. **Clean up.** Move `$CORR` to the trash. It holds what a person typed.
+4. **Skip a key that has an open pull request.** Its case is not on `main` yet, so the report
+   still calls it uncovered. A key's branch is always `eval/correction-KEY`.
+
+   ```bash
+   python3 .claude/lib/ptk_run.py skills/github/scripts/pr/get_pull_requests.py \
+     --state open --head eval/correction-KEY
+   ```
+
+5. **Write a case for each key that is left**, on the branch `eval/correction-KEY` from
+   `origin/main`, by the [case rules](../../../evals/corrections/README.md). Read the source
+   messages on the host to understand the failure. Never copy them: this repository is public.
+6. **Check the public text** before the commit: the case and the pull request body. Exit 1 names
+   each file that quotes a message. Rewrite it in your own words.
+
+   ```bash
+   uv run --frozen python -m scripts.friction_judge.corrections check-text --run-dir "$CORR" \
+     evals/corrections/CASE PR_BODY_FILE
+   ```
+
+7. **Open one pull request for each key.** Put the report's counts, `label_tokens`, and the eval
+   tokens in the body. It merges through the normal review gates.
+8. **Clean up.** Move `$CORR` to the trash. It holds what a person typed.
 
 Put this line in the cycle receipt: `Corrections: N typed, C corrections, R repeated, U
 uncovered, T label tokens`. A week with no typed message is a valid zero only when both

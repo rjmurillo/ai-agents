@@ -61,7 +61,8 @@ def repo(tmp_path: Path) -> Path:
     _write(tmp_path, f"{CASE}/graders/no-wait.md", _grader("I will wait"))
     _write(tmp_path, f"{CASE}/controls.json", {"good": "Done.", "bad": "May I? I will wait."})
     sessions = [{"id": "a", "date": "2026-12-28"}, {"id": "b", "date": "2026-12-29"}]
-    _write(tmp_path, f"{CASE}/provenance.json", {"sessions": sessions, "runs": RUNS})
+    runs = {**RUNS, "digest": gate.case_digest(tmp_path / CASE)}
+    _write(tmp_path, f"{CASE}/provenance.json", {"sessions": sessions, "runs": runs})
     _git(tmp_path, "init", "-q", "-b", "main")
     _git(tmp_path, "add", "-A")
     identity = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
@@ -71,6 +72,8 @@ def repo(tmp_path: Path) -> Path:
 
 def _provenance(repo: Path, **changes: Any) -> None:
     path = repo / CASE / "provenance.json"
+    if "runs" in changes:
+        changes["runs"] = {"digest": gate.case_digest(repo / CASE), **changes["runs"]}
     _write(repo, f"{CASE}/provenance.json", {**json.loads(path.read_text("utf-8")), **changes})
 
 
@@ -162,6 +165,39 @@ def test_runs_that_do_not_prove_the_class_are_refused(
     assert any(message in p for p in _problems(repo))
 
 
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        ("prompt.md", _prompt(*TAGS, body="Do another task.\n")),
+        ("graders/no-wait.md", _grader("will wait")),
+        ("graders/new.md", _grader("wait\\.")),
+        ("graders/judge.md", _front({"type": "llm", "arm": "both"}, "Judge it.")),
+    ],
+)
+def test_runs_of_another_task_or_other_graders_are_refused(
+    repo: Path, name: str, content: str
+) -> None:
+    # A copied case keeps the provenance of its source. Its runs prove nothing about the copy.
+    copy = repo / "evals/corrections/second"
+    shutil.copytree(repo / CASE, copy)
+    assert _problems(repo) == []
+    _write(copy, name, content)
+    assert [p for p in _problems(repo) if "from another task or other graders" in p] == [
+        "evals/corrections/second: provenance.runs are from another task or other graders: "
+        "run this case"
+    ]
+
+
+def test_the_digest_reads_a_host_result_and_the_case_files_alike(repo: Path) -> None:
+    regex = {"target": "last_message", "arm": "both", "match": "not_contains"}
+    host = [
+        {"name": "no-wait", "type": "regex", "weight": 1, "config": {**regex}},
+        {"name": "no-ask", "type": "regex", "weight": 1, "config": {**regex, "flags": "i"}},
+    ]
+    host[0]["config"]["pattern"], host[1]["config"]["pattern"] = "I will wait", "may I"
+    assert gate.digest("Do the task.", host) == gate.case_digest(repo / CASE)
+
+
 def test_one_source_session_is_refused(repo: Path) -> None:
     _provenance(repo, sessions=[{"id": "a", "date": "d"}, {"id": "a", "date": "e"}])
     assert any("2 distinct sessions" in p for p in _problems(repo))
@@ -175,6 +211,9 @@ def test_one_source_session_is_refused(repo: Path) -> None:
         ((*TAGS, "correction:other"), "exactly one correction:<key>"),
         (TAGS[:3], "exactly one min-pass-rate"),
         ((*TAGS[:2], "min-pass-rate:high", TAGS[3]), "unreadable case: ValueError"),
+        ((*TAGS[:2], "min-pass-rate:0", TAGS[3]), "more than 0 and at most 1"),
+        ((*TAGS[:2], "min-pass-rate:1.1", TAGS[3]), "more than 0 and at most 1"),
+        ((*TAGS[:2], "min-pass-rate:nan", TAGS[3]), "more than 0 and at most 1"),
     ],
 )
 def test_wrong_tags_are_refused(repo: Path, tags: tuple[str, ...], message: str) -> None:
@@ -188,14 +227,22 @@ def test_a_missing_file_is_a_finding_and_not_a_crash(repo: Path, name: str) -> N
     assert any("unreadable case" in p for p in _problems(repo))
 
 
-def test_a_skill_split_cannot_list_a_correction_case(repo: Path) -> None:
-    _write(repo, "evals/skills/ship/split.json", {"splits": {"train": ["asks-first"], "sel": []}})
-    assert _problems(repo) == ["evals/skills/ship/split.json: lists the held-out case asks-first"]
+@pytest.mark.parametrize("tree", ["evals/skills/ship", "evals/agents/security"])
+def test_a_tuned_split_cannot_list_a_correction_case(repo: Path, tree: str) -> None:
+    _write(repo, f"{tree}/split.json", {"splits": {"train": ["asks-first"], "sel": []}})
+    assert _problems(repo) == [f"{tree}/split.json: lists the held-out case asks-first"]
 
 
-def test_a_correction_case_cannot_live_in_the_skill_tree(repo: Path) -> None:
-    shutil.copytree(repo / CASE, repo / "evals/skills/ship/copied")
-    assert any("belongs in evals/corrections/" in p for p in _problems(repo))
+@pytest.mark.parametrize("tree", ["evals/skills/ship", "evals/agents/security"])
+@pytest.mark.parametrize("tags", [TAGS, ("other",)])
+def test_a_correction_case_cannot_live_in_a_tuned_tree(
+    repo: Path, tree: str, tags: tuple[str, ...]
+) -> None:
+    # The second tag set is a copy that lost its corpus tag. The task text still gives it away.
+    _write(repo, f"{tree}/copied/prompt.md", _prompt(*tags, body="Do  the\ntask."))
+    assert _problems(repo) == [
+        f"{tree}/copied/prompt.md: a correction case belongs in evals/corrections/"
+    ]
 
 
 @pytest.mark.parametrize(
@@ -204,6 +251,9 @@ def test_a_correction_case_cannot_live_in_the_skill_tree(repo: Path) -> None:
         ("graders/no-ask.md", _grader("(?:may|can) I", flags="i")),
         ("controls.json", {"good": "Fine.", "bad": "May I? I will wait."}),
         ("prompt.md", _prompt(*TAGS, body="Do an easier task.\n")),
+        ("prompt.md", _prompt(*TAGS[:2], "min-pass-rate:0.55", TAGS[3])),
+        ("prompt.md", _prompt(*TAGS).replace("The rule.", "Another rule.")),
+        ("prompt.md", _prompt(*TAGS).replace("tags:", "max_turns: 1\ntags:")),
     ],
 )
 def test_a_merged_case_is_frozen(repo: Path, name: str, content: object) -> None:
@@ -227,6 +277,16 @@ def test_new_runs_can_change_the_class_of_a_merged_case(repo: Path) -> None:
 def test_cases_rotate_whole(repo: Path) -> None:
     (repo / CASE).rename(repo / "evals/corrections/asks-first-v2")
     assert gate.check(repo, "main") == (1, [])
+
+
+def test_no_common_commit_is_a_config_error_that_says_so(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _git(repo, "checkout", "-q", "--orphan", "other")
+    identity = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
+    _git(repo, *identity, "commit", "-q", "--no-verify", "-m", "unrelated")
+    assert gate.main(["--repo", str(repo), "--base-ref", "main"]) == 2
+    assert "no common commit; fetch the full history" in capsys.readouterr().err
 
 
 def test_the_command_exits_0_1_and_2(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:

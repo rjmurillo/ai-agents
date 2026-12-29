@@ -1,0 +1,178 @@
+"""Read the messages a person typed to an agent, for ``corrections.py`` (issue #8207).
+
+Two sources hold them: the T3 Code store, and the Claude Code transcripts of terminal sessions.
+Each message comes with the agent text before it. Both sources are read-only, and secrets are
+redacted before any text leaves this module.
+"""
+
+from __future__ import annotations
+
+import mmap
+import re
+import sqlite3
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from scripts.failure_classifier import redact_text
+from scripts.friction_judge.sources import iso_z
+from scripts.friction_judge.transcripts import (
+    TranscriptsUnavailableError,
+    is_eval_session,
+    iter_records,
+    transcript_files,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from datetime import datetime
+    from pathlib import Path
+
+CONTEXT_MESSAGES = 3
+MAX_TEXT = 2000
+_TYPED_MARK = re.compile(rb'"promptSource"\s*:\s*"typed"')
+
+_T3_TYPED = """
+SELECT m.thread_id, m.created_at, json_extract(m.payload_json, '$.text')
+FROM orchestration_v2_projection_messages AS m
+JOIN orchestration_v2_projection_threads AS t ON t.thread_id = m.thread_id
+JOIN projection_projects AS p ON p.project_id = t.project_id
+WHERE m.role = 'user' AND json_extract(m.payload_json, '$.createdBy') = 'user'
+  AND m.created_at >= ? AND m.created_at < ? AND p.title = ?
+ORDER BY m.created_at
+"""
+_T3_BEFORE = """
+SELECT json_extract(payload_json, '$.text')
+FROM orchestration_v2_projection_messages
+WHERE thread_id = ? AND role = 'assistant' AND created_at < ?
+ORDER BY created_at DESC LIMIT ?
+"""
+
+
+class CorrectionsError(Exception):
+    """A step cannot continue. ``code`` is the exit code."""
+
+    def __init__(self, message: str, code: int) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class Turn:
+    """One message a person typed, with the agent text before it."""
+
+    source: str
+    session: str
+    timestamp: str
+    text: str
+    before: list[str]
+
+
+def _clip(text: str) -> str:
+    return redact_text(text)[:MAX_TEXT]
+
+
+def t3_turns(store: Path, project: str, since: str, until: str) -> list[Turn]:
+    """Messages typed in T3 Code threads of ``project``. The store is opened read-only.
+
+    Returns:
+        The typed messages, oldest first.
+
+    Raises:
+        CorrectionsError: The store is absent or cannot be read.
+    """
+    if not store.is_file():
+        message = f"no T3 store at {store}"
+        raise CorrectionsError(message, 3)
+    try:
+        db = sqlite3.connect(f"{store.resolve().as_uri()}?mode=ro", uri=True, timeout=10)
+        try:
+            rows = db.execute(_T3_TYPED, (since, until, project)).fetchall()
+            return [
+                Turn(
+                    source="t3",
+                    session=str(thread),
+                    timestamp=stamp,
+                    text=_clip(text or ""),
+                    before=[
+                        _clip(row[0] or "")
+                        for row in reversed(
+                            db.execute(_T3_BEFORE, (thread, stamp, CONTEXT_MESSAGES)).fetchall()
+                        )
+                    ],
+                )
+                for thread, stamp, text in rows
+            ]
+        finally:
+            db.close()
+    except sqlite3.Error as exc:
+        message = f"cannot read the T3 store: {exc}"
+        raise CorrectionsError(message, 3) from exc
+
+
+def _text(record: dict[str, Any]) -> str:
+    message = record.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return ""
+    blocks = (b.get("text") for b in content if isinstance(b, dict) and b.get("type") == "text")
+    return "\n".join(b for b in blocks if isinstance(b, str))
+
+
+def _typed(record: dict[str, Any]) -> bool:
+    # Claude Code marks a terminal prompt "typed". A T3 prompt reads "sdk" whether a person or
+    # an agent wrote it, so those come from the T3 store.
+    return (
+        record.get("type") == "user"
+        and record.get("promptSource") == "typed"
+        and "forkedFrom" not in record
+    )
+
+
+def _may_hold_typed(path: Path) -> bool:
+    # Transcripts reach gigabytes and few hold a typed message, so scan the bytes before
+    # decoding any line. An empty file cannot be mapped.
+    if path.stat().st_size == 0:
+        return False
+    with path.open("rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        return _TYPED_MARK.search(data) is not None
+
+
+def session_turns(path: Path, since: str, until: str) -> Iterator[Turn]:
+    """Messages typed at a terminal in one Claude Code transcript.
+
+    Yields:
+        Each typed message in the window.
+    """
+    before: list[str] = []
+    for record in iter_records(path):
+        text = _text(record).strip()
+        if not text:
+            continue
+        if record.get("type") == "assistant":
+            before = [*before, _clip(text)][-CONTEXT_MESSAGES:]
+        elif _typed(record) and since <= str(record.get("timestamp") or "") < until:
+            yield Turn("claude", path.stem, str(record["timestamp"]), _clip(text), before)
+
+
+def claude_turns(root: Path, config: dict[str, Any], since: datetime, until: str) -> list[Turn]:
+    """Messages typed at a terminal in the factory's Claude Code sessions.
+
+    Returns:
+        The typed messages, by file and then by time.
+
+    Raises:
+        CorrectionsError: ``root`` holds no transcripts of the project.
+    """
+    try:
+        files = transcript_files(root, config["slug_contains"], since)
+    except TranscriptsUnavailableError as exc:
+        raise CorrectionsError(exc.reason, 3) from exc
+    prefixes, patterns = config["exclude_branch_prefixes"], config["exclude_cwd_patterns"]
+    return [
+        turn
+        for path in files
+        if _may_hold_typed(path) and not is_eval_session(path, prefixes, patterns)
+        for turn in session_turns(path, iso_z(since), until)
+    ]

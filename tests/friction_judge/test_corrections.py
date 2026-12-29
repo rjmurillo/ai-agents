@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from scripts.friction_judge import corrections
+from scripts.validation.check_correction_cases import digest
 
 NOW = datetime(2026, 12, 29, tzinfo=UTC)
 SINCE, UNTIL = "2026-11-29T00:00:00Z", "2026-12-29T00:00:00Z"
@@ -276,7 +277,7 @@ def _result(tmp_path: Path, tag: str, day: str, **changes: Any) -> dict[str, Any
         "with": [_run(tmp_path, f"{tag}w", True)],
         "without": [_run(tmp_path, f"{tag}o", False)],
     }
-    case = {"dir": "evals/asks", "arms": arms}
+    case = {"dir": "evals/asks", "arms": arms, "promptMarkdown": "Do it.", "graders": []}
     return {"partial": False, "startedAt": f"{day}T00:00:00Z", "cases": [case], **changes}
 
 
@@ -296,7 +297,48 @@ def test_runs_pools_every_result_and_leaves_out_cache_reads(
         "models": ["m1"],
         "date": "2026-12-29",
         "tokens": 444,
+        "digest": digest("Do it.", []),
     }
+
+
+def test_runs_refuses_results_that_do_not_pool(tmp_path: Path) -> None:
+    first = _result(tmp_path, "a", "2026-12-28")
+    other = _result(tmp_path, "b", "2026-12-28")
+    other["cases"][0]["promptMarkdown"] = "Do another task."
+    for second, message in ((first, "counted twice"), (other, "different tasks or graders")):
+        with pytest.raises(corrections.CorrectionsError, match=message) as caught:
+            corrections.count_runs([first, second], "asks")
+        assert caught.value.code == 1
+
+
+def test_runs_names_a_file_that_is_not_a_host_result(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "r.json"
+    for text in ("{}", "[]"):
+        path.write_text(text, encoding="utf-8")
+        assert corrections.main(["runs", "--case", "asks", "--result", str(path)]) == 1
+        assert "not a host result" in capsys.readouterr().err
+
+
+def test_check_text_names_the_file_and_never_the_words(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    turn = {"id": "c1", "text": "one two three four five six", "before": ["a b c d e f g"]}
+    (tmp_path / "corrections.json").write_text(json.dumps({"turns": [turn]}), encoding="utf-8")
+    case = tmp_path / "case"
+    (case / "graders").mkdir(parents=True)
+    body = tmp_path / "body.md"
+    body.write_text("My own words.", encoding="utf-8")
+    argv = ["check-text", "--run-dir", str(tmp_path), str(case), str(body)]
+    (case / "prompt.md").write_text("One two three four five.", encoding="utf-8")
+    assert corrections.main(argv) == 0
+    assert json.loads(capsys.readouterr().out) == {"files": 2, "quotes": []}
+    for text in ("say One, two three four five six", "x b c d e f g"):
+        (case / "graders" / "g.md").write_text(text, encoding="utf-8")
+        assert corrections.main(argv) == 1
+        assert json.loads(capsys.readouterr().out)["quotes"] == [f"{case}/graders/g.md: quotes c1"]
+    assert corrections.main([*argv, str(tmp_path / "missing.md")]) == 2
 
 
 def test_runs_refuses_a_result_that_would_give_a_wrong_count(tmp_path: Path) -> None:

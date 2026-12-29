@@ -7,10 +7,10 @@ finds those corrections each week and writes the cases. The gate
 
 ## Why this tree is separate
 
-Skill optimizers read `evals/skills/<skill>/`. No optimizer reads this tree, so no hill-climb run
-sees these cases. The gate fails when a case or a split under `evals/skills/` uses one. That is a
-path boundary, not isolation: the repository is public, and an agent with a checkout can open the
-files. Do not point an optimizer at this tree, and do not copy a case out of it.
+Optimizers read `evals/skills/` and `evals/agents/`. No optimizer reads this tree, so no
+hill-climb run sees these cases. The gate fails when a case or a split in those two trees uses
+one. That is a path boundary, not isolation: the repository is public, and an agent with a
+checkout can open the files. Do not point an optimizer at this tree, and do not copy a case out of it.
 
 ## A case
 
@@ -34,8 +34,9 @@ The host copies no `.json` file to the agent under test, so the agent cannot rea
 4. **The class follows from the runs.** Set `min-pass-rate` before the first scored run. Do not
    change a threshold, a grader, or a skill to get another class. The classes are in
    [evals/README.md](../README.md). A `both-fail` case stays: it is an open gap.
-5. **Graders are frozen, cases rotate.** After a case merges, its task text, graders, and controls
-   do not change. To fix one, remove the case and add another under a new name.
+5. **Graders are frozen, cases rotate.** After a case merges, its prompt, graders, and controls do
+   not change. Only the `class:` tag can, when new runs give another class. To fix a case, remove
+   it and add another under a new name.
 
 ## Add a case
 
@@ -50,7 +51,8 @@ The host copies no `.json` file to the agent under test, so the agent cannot rea
    ```
 
 3. Count the runs, and put the output in `provenance.json` as `runs`. Pass every result of the
-   case, not only the best one.
+   case, not only the best one. Its `digest` ties the runs to this task and these graders, so an
+   edit to either needs new runs.
 
    ```bash
    uv run --frozen python -m scripts.friction_judge.corrections runs --case CASE \

@@ -1,20 +1,24 @@
 """Turn repeated owner corrections into eval cases (issue #8207).
 
-A cue list cannot find corrections: over 30 days it matched none of the messages the owner
-typed. So the split is: this module finds the typed messages and counts, and the judge
-agent labels each one.
+A cue list cannot find corrections: it matched 0 of the 22 messages the owner typed from
+2026-12-26 to 2026-12-29. So the split is: this module finds the typed messages and counts,
+and the judge agent labels each one.
 
     uv run --frozen python -m scripts.friction_judge.corrections collect --run-dir DIR
     uv run --frozen python -m scripts.friction_judge.corrections report --run-dir DIR
         --labels FILE [--transcript PATH --since ISO]
     uv run --frozen python -m scripts.friction_judge.corrections runs --case NAME
         --result FILE [--result FILE]
+    uv run --frozen python -m scripts.friction_judge.corrections check-text --run-dir DIR
+        PATH [PATH]
 
 ``collect`` writes ``corrections.json`` into the run directory: each message a person typed in
 the window, with the agent text before it. The file is private to the host. ``report`` reads
 the judge's labels and lists each correction that repeats in two or more sessions, with the
 eval cases under ``evals/corrections/`` that cover it. ``runs`` counts the host results of a new
 case into the ``runs`` object of its ``provenance.json``, so no one types a count or a cost.
+``check-text`` reads each file or directory that will be public and names the ones that quote a
+collected message.
 
 A label is ``{"id": "c1", "correction": false}`` or ``{"id": "c1", "correction": true,
 "key": "kebab-key", "rule": "one sentence"}``. ``rule`` is the behavior the owner asked for,
@@ -24,7 +28,8 @@ message.
 EXIT CODES (ADR-035):
     0 - Success. For ``report``: every repeated correction has a case.
     1 - Logic: ``report`` found a repeated correction with no case, a label breaks its contract,
-        or ``runs`` read a result that is partial or holds a run that did not finish.
+        ``runs`` read a result that is partial, repeated, or holds a run that did not finish,
+        or ``check-text`` found a quote.
     2 - Usage or configuration: a missing or unreadable file.
     3 - External: no source of typed messages could be read.
 """
@@ -33,12 +38,10 @@ from __future__ import annotations
 
 import argparse
 import json
-import mmap
 import os
 import re
-import sqlite3
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -46,19 +49,14 @@ from typing import TYPE_CHECKING, Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.eval.skill_cases import CaseTreeError, load_case
-from scripts.failure_classifier import redact_text
 from scripts.friction_judge.filing import private_file
 from scripts.friction_judge.sources import iso_z
-from scripts.friction_judge.transcripts import (
-    TranscriptsUnavailableError,
-    is_eval_session,
-    iter_records,
-    run_tokens,
-    transcript_files,
-)
+from scripts.friction_judge.transcripts import iter_records, run_tokens
+from scripts.friction_judge.typed_turns import CorrectionsError, Turn, claude_turns, t3_turns
+from scripts.validation.check_correction_cases import digest
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Callable, Iterable
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CASES_ROOT = REPO_ROOT / "evals" / "corrections"
@@ -68,157 +66,8 @@ KEY_TAG = "correction:"
 KEY_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 REPEAT_SESSIONS = 2
 WINDOW_DAYS = 30
-CONTEXT_MESSAGES = 3
-MAX_TEXT = 2000
-_TYPED_MARK = re.compile(rb'"promptSource"\s*:\s*"typed"')
 # A rule that shares this many words in a row with the message is a quote of it.
 QUOTE_WORDS = 6
-
-_T3_TYPED = """
-SELECT m.thread_id, m.created_at, json_extract(m.payload_json, '$.text')
-FROM orchestration_v2_projection_messages AS m
-JOIN orchestration_v2_projection_threads AS t ON t.thread_id = m.thread_id
-JOIN projection_projects AS p ON p.project_id = t.project_id
-WHERE m.role = 'user' AND json_extract(m.payload_json, '$.createdBy') = 'user'
-  AND m.created_at >= ? AND m.created_at < ? AND p.title = ?
-ORDER BY m.created_at
-"""
-_T3_BEFORE = """
-SELECT json_extract(payload_json, '$.text')
-FROM orchestration_v2_projection_messages
-WHERE thread_id = ? AND role = 'assistant' AND created_at < ?
-ORDER BY created_at DESC LIMIT ?
-"""
-
-
-class CorrectionsError(Exception):
-    """A step cannot continue. ``code`` is the exit code."""
-
-    def __init__(self, message: str, code: int) -> None:
-        super().__init__(message)
-        self.code = code
-
-
-@dataclass(frozen=True)
-class Turn:
-    """One message a person typed, with the agent text before it."""
-
-    source: str
-    session: str
-    timestamp: str
-    text: str
-    before: list[str]
-
-
-def _clip(text: str) -> str:
-    return redact_text(text)[:MAX_TEXT]
-
-
-def t3_turns(store: Path, project: str, since: str, until: str) -> list[Turn]:
-    """Messages typed in T3 Code threads of ``project``. The store is opened read-only.
-
-    Returns:
-        The typed messages, oldest first.
-
-    Raises:
-        CorrectionsError: The store is absent or cannot be read.
-    """
-    if not store.is_file():
-        message = f"no T3 store at {store}"
-        raise CorrectionsError(message, 3)
-    try:
-        db = sqlite3.connect(f"{store.resolve().as_uri()}?mode=ro", uri=True, timeout=10)
-        try:
-            rows = db.execute(_T3_TYPED, (since, until, project)).fetchall()
-            return [
-                Turn(
-                    source="t3",
-                    session=str(thread),
-                    timestamp=stamp,
-                    text=_clip(text or ""),
-                    before=[
-                        _clip(row[0] or "")
-                        for row in reversed(
-                            db.execute(_T3_BEFORE, (thread, stamp, CONTEXT_MESSAGES)).fetchall()
-                        )
-                    ],
-                )
-                for thread, stamp, text in rows
-            ]
-        finally:
-            db.close()
-    except sqlite3.Error as exc:
-        message = f"cannot read the T3 store: {exc}"
-        raise CorrectionsError(message, 3) from exc
-
-
-def _text(record: dict[str, Any]) -> str:
-    message = record.get("message")
-    content = message.get("content") if isinstance(message, dict) else None
-    if isinstance(content, str):
-        return content
-    if not isinstance(content, list):
-        return ""
-    blocks = (b.get("text") for b in content if isinstance(b, dict) and b.get("type") == "text")
-    return "\n".join(b for b in blocks if isinstance(b, str))
-
-
-def _typed(record: dict[str, Any]) -> bool:
-    # Claude Code marks a terminal prompt "typed". A T3 prompt reads "sdk" whether a person or
-    # an agent wrote it, so those come from the T3 store.
-    return (
-        record.get("type") == "user"
-        and record.get("promptSource") == "typed"
-        and "forkedFrom" not in record
-    )
-
-
-def _may_hold_typed(path: Path) -> bool:
-    # Transcripts reach gigabytes and few hold a typed message, so scan the bytes before
-    # decoding any line. An empty file cannot be mapped.
-    if path.stat().st_size == 0:
-        return False
-    with path.open("rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
-        return _TYPED_MARK.search(data) is not None
-
-
-def session_turns(path: Path, since: str, until: str) -> Iterator[Turn]:
-    """Messages typed at a terminal in one Claude Code transcript.
-
-    Yields:
-        Each typed message in the window.
-    """
-    before: list[str] = []
-    for record in iter_records(path):
-        text = _text(record).strip()
-        if not text:
-            continue
-        if record.get("type") == "assistant":
-            before = [*before, _clip(text)][-CONTEXT_MESSAGES:]
-        elif _typed(record) and since <= str(record.get("timestamp") or "") < until:
-            yield Turn("claude", path.stem, str(record["timestamp"]), _clip(text), before)
-
-
-def claude_turns(root: Path, config: dict[str, Any], since: datetime, until: str) -> list[Turn]:
-    """Messages typed at a terminal in the factory's Claude Code sessions.
-
-    Returns:
-        The typed messages, by file and then by time.
-
-    Raises:
-        CorrectionsError: ``root`` holds no transcripts of the project.
-    """
-    try:
-        files = transcript_files(root, config["slug_contains"], since)
-    except TranscriptsUnavailableError as exc:
-        raise CorrectionsError(exc.reason, 3) from exc
-    prefixes, patterns = config["exclude_branch_prefixes"], config["exclude_cwd_patterns"]
-    return [
-        turn
-        for path in files
-        if _may_hold_typed(path) and not is_eval_session(path, prefixes, patterns)
-        for turn in session_turns(path, iso_z(since), until)
-    ]
 
 
 def collect(run_dir: Path, store: Path, root: Path, now: datetime, days: int) -> dict[str, Any]:
@@ -232,7 +81,7 @@ def collect(run_dir: Path, store: Path, root: Path, now: datetime, days: int) ->
     """
     config = json.loads(CONFIG.read_text(encoding="utf-8"))
     since, until = now - timedelta(days=days), iso_z(now)
-    readers = {
+    readers: dict[str, Callable[[], list[Turn]]] = {
         "t3": lambda: t3_turns(store, config["repo"]["name"], iso_z(since), until),
         "claude": lambda: claude_turns(root, config["sources"]["transcripts"], since, until),
     }
@@ -394,7 +243,7 @@ def _run_usage(run: dict[str, Any]) -> tuple[int, set[str]]:
         raise CorrectionsError(f"a run did not finish: {run.get('error')}", 1)
     for record in iter_records(Path(run["tracePath"])):
         if record.get("type") == "result":
-            usage = record["modelUsage"]
+            usage: Any = record["modelUsage"]
             fields = ("inputTokens", "outputTokens", "cacheCreationInputTokens")
             return sum(row[f] for row in usage.values() for f in fields), set(usage)
     raise CorrectionsError(f"no usage in {run['tracePath']}", 1)
@@ -406,22 +255,32 @@ def count_runs(results: list[dict[str, Any]], case: str) -> dict[str, Any]:
     Returns:
         The ``runs`` object of ``provenance.json``: pass counts for each arm, the passes of each
         grader, the models, the last date, and the fresh tokens of the runs. The host reports the
-        judge's cost in USD only, so ``tokens`` leaves the judge out.
+        judge's cost in USD only, so ``tokens`` leaves the judge out. ``digest`` names the task
+        and graders that ran.
 
     Raises:
-        CorrectionsError: A result is partial, lacks the case, or holds a run that did not finish.
+        CorrectionsError: A result is partial, lacks the case, repeats a run, holds a run that
+            did not finish, or ran another task or other graders than the first result.
     """
     counts: dict[str, Any] = {arm: {"passed": 0, "total": 0} for arm in ("with", "without")}
     graders: dict[str, dict[str, int]] = {}
     models: set[str] = set()
     tokens = 0
+    digests: set[str] = set()
+    traces: set[str] = set()
     for result in results:
         found = [c for c in result["cases"] if Path(c["dir"]).name == case]
         if result["partial"] or len(found) != 1:
             raise CorrectionsError(f"a result is partial or does not hold the case {case}", 1)
+        digests.add(digest(found[0]["promptMarkdown"], found[0]["graders"]))
+        if len(digests) > 1:
+            raise CorrectionsError("the results ran different tasks or graders", 1)
         for arm, count in counts.items():
             for run in found[0]["arms"][arm]:
                 used, served = _run_usage(run)
+                if run["tracePath"] in traces:
+                    raise CorrectionsError(f"a run is counted twice: {run['tracePath']}", 1)
+                traces.add(run["tracePath"])
                 tokens += used
                 models |= served
                 count["total"] += 1
@@ -430,7 +289,35 @@ def count_runs(results: list[dict[str, Any]], case: str) -> dict[str, Any]:
                     passes = graders.setdefault(grader["name"], {"with": 0, "without": 0})
                     passes[arm] += grader["passed"]
     date = max(result["startedAt"] for result in results)[:10]
-    return {**counts, "graders": graders, "models": sorted(models), "date": date, "tokens": tokens}
+    return {
+        **counts,
+        "graders": graders,
+        "models": sorted(models),
+        "date": date,
+        "tokens": tokens,
+        "digest": digests.pop(),
+    }
+
+
+def quoted_in(run_dir: Path, paths: list[Path]) -> dict[str, Any]:
+    """Look for collected messages in text that will be public.
+
+    Returns:
+        The number of files read, and each file that quotes a message with that message's id. It
+        never returns the quoted words.
+    """
+    turns = json.loads((run_dir / "corrections.json").read_text(encoding="utf-8"))["turns"]
+    files = [f for p in paths for f in (sorted(p.rglob("*")) if p.is_dir() else [p])]
+    texts = {str(f): f.read_text(encoding="utf-8") for f in files if not f.is_dir()}
+    return {
+        "files": len(texts),
+        "quotes": [
+            f"{name}: quotes {turn['id']}"
+            for name, text in texts.items()
+            for turn in turns
+            if any(quotes(text, said) for said in (turn["text"], *turn["before"]))
+        ],
+    }
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -453,6 +340,9 @@ def build_parser() -> argparse.ArgumentParser:
     runs = sub.add_parser("runs", help="count the host results of a case for its provenance")
     runs.add_argument("--case", required=True)
     runs.add_argument("--result", type=Path, action="append", required=True)
+    text = sub.add_parser("check-text", help="find quotes of a collected message in public text")
+    text.add_argument("--run-dir", type=Path, required=True)
+    text.add_argument("paths", type=Path, nargs="+")
     return parser
 
 
@@ -466,7 +356,12 @@ def main(argv: list[str] | None = None) -> int:
             result = collect(args.run_dir, args.t3_store, root, datetime.now(UTC), args.days)
         elif args.command == "runs":
             loaded = [json.loads(path.read_text(encoding="utf-8")) for path in args.result]
-            result = count_runs(loaded, args.case)
+            try:
+                result = count_runs(loaded, args.case)
+            except (KeyError, TypeError) as exc:
+                raise CorrectionsError(f"not a host result: {exc!r}", 1) from exc
+        elif args.command == "check-text":
+            result = quoted_in(args.run_dir, args.paths)
         else:
             tokens = run_tokens(args.transcript, args.since) if args.transcript else None
             result = report(args.run_dir, args.labels, tokens)
@@ -477,7 +372,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
-    return 1 if result.get("uncovered") else 0
+    return 1 if result.get("uncovered") or result.get("quotes") else 0
 
 
 if __name__ == "__main__":
