@@ -188,7 +188,10 @@ def test_a_symlinked_temp_folder_is_resolved_for_the_host(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (tmp_path / "real").mkdir()
-    (tmp_path / "link").symlink_to(tmp_path / "real")
+    try:
+        (tmp_path / "link").symlink_to(tmp_path / "real")
+    except OSError as err:
+        pytest.skip(f"no symlinks on this computer: {err}")
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "link"))
     with run.host_temp.host_temp(tmp_path / "out"):
         verify_equal(Path(os.environ["TMPDIR"]).parent, tmp_path / "real")
@@ -213,7 +216,12 @@ def test_a_child_process_puts_its_temp_files_in_the_folder(
     script = "import tempfile; print(tempfile.gettempdir())"
     with run.host_temp.host_temp(tmp_path / "out"):
         done = subprocess.run(
-            [sys.executable, "-c", script], capture_output=True, text=True, check=True, timeout=60
+            [sys.executable, "-c", script],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            check=True,
+            timeout=60,
         )
         verify_equal(done.stdout.strip(), os.environ["TMPDIR"])
 
