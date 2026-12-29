@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# taste-lint: ignore naming, hyphenated CLI name is the shipped entrypoint.
 """Tiered model-panel sweep CLI (issue #3042).
 
 Sweeps each unit (agent/skill) across a tiered model panel by invoking the
