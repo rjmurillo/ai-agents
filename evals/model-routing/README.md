@@ -38,17 +38,23 @@ that still passes the acceptance fixtures?
   to 24 fixtures most gaps stay unproven, so a verdict routes down unless the
   measured gap exceeds the margin.
 
-Reproduce. First make one child run per subject and model. An exit code of 1
-with a written `report.json` is the flaky-halt flag, not a failure; the rollup
-still reads that report. `eval-model-sweep.py` stops at the first such exit, so
+Reproduce. The recorded numbers came from the direct vendor APIs. New runs use
+the subscription CLIs ([rule](../README.md#eval-runs-are-subscription-runs)).
+That is another transport, so do not compare their scores with the table.
+
+First make one child run per subject and model. An exit code of 1 with a written
+`report.json` is the flaky-halt flag, not a failure; the rollup still reads that
+report. `eval-model-sweep.py` stops at the first such exit, so
 drive the base evaluator directly:
 
 ```bash
 python3 scripts/eval/eval-agent-vs-baseline.py --agent critic \
   --fixtures evals/critic-spike/fixtures --model claude-haiku-4-5 --n-runs 3 \
+  --provider claude-subscription \
   --run-id "sweep-claude-haiku-4-5-$(python3 -c 'import uuid; print(uuid.uuid4().hex[:8])')"
 # Skill variant: add --skill-path .claude/skills/<skill>/SKILL.md and name the
-# run sweep-skill-<skill>-<model>-<hex8>. GPT-6 models: add --provider openai.
+# run sweep-skill-<skill>-<model>-<hex8>. GPT-6 models: set
+# EVAL_CODEX_ALLOW_UNVERIFIED_MODEL=1 and use --provider codex-subscription.
 ```
 
 Then roll up:

@@ -4,7 +4,9 @@ Behavioral evaluation tools for prompt, skill, and agent changes. Implements ADR
 
 Live runs are subscription runs. Set `EVAL_PROVIDER=claude-cli` (or pass
 `--provider claude-cli`) before you drop `--dry-run`. This repository sets no
-API key for evals, and no run needs a spend approval. The rule is in
+API key for evals, and no run needs a spend approval. `eval_runtime_parity.py`
+ignores `EVAL_PROVIDER` for its grader: pass `--grader-provider
+claude-subscription`. The rule is in
 [`evals/README.md`](../../evals/README.md#eval-runs-are-subscription-runs).
 
 ## Quick Start
@@ -815,7 +817,7 @@ uv run python scripts/eval/eval_runtime_parity.py \
   --fixtures tests/evals/completion-terminal-runtime-fixtures.json \
   --model claude-opus-5-5 \
   --harnesses claude \
-  --grader-provider anthropic \
+  --grader-provider claude-subscription \
   --grader-model claude-sonnet-5-5 \
   --output artifacts/runtime-parity/completion-terminal/report.json \
   --workspace-root "$(mktemp -d)"

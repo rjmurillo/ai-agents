@@ -20,7 +20,9 @@ transport, and they start them without asking:
 - `claude-cli`: set `EVAL_PROVIDER=claude-cli` in a `claudex` session, or on a
   machine with a signed-in `claude` CLI.
 - `codex-cli`: set `EVAL_PROVIDER=codex-cli` on a machine with a signed-in
-  `codex` CLI.
+  `codex` CLI. Also set `EVAL_CODEX_ALLOW_UNVERIFIED_MODEL=1`: `codex exec` does
+  not report which model answered, and the cell refuses to score without that
+  opt-in. Record the loss with the result.
 - A T3 thread that runs one of the two.
 
 No API-key secret is set for eval spend. No eval credential or spend decision

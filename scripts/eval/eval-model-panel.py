@@ -8,10 +8,11 @@ a degradation report (see `_model_panel_core`). Two frontier tiers set the
 pass/fail reference band; lower tiers are observed for degradation, never gating.
 
 Spend boundary: `--dry-run` validates the panel and prints the planned harness
-invocations with ZERO API spend. A live run costs (units x tiers x n-runs x 2)
-model calls across two vendors, so the panel and run budget are an owner
-decision (#3042); the harness, dry-run, and report land first behind offline
-tests.
+invocations with ZERO API spend. A live run makes (units x tiers x n-runs x 2)
+model calls. The default panel names metered providers and is for offline tests.
+For a live run, pass `--panel-config` with subscription tiers, for example
+`scripts/eval/panels/owner-copilot-cli.json`. No run needs a spend approval
+(`evals/README.md`, "Eval runs are subscription runs").
 
 Exit codes (AGENTS.md): 0 ok, 2 config (bad panel/args), 3 external (a harness
 invocation failed during a live run).
