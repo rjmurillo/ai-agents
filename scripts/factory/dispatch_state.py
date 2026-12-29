@@ -22,6 +22,7 @@ from scripts.factory.dispatch_rules import (
     read_moment,
     read_rows,
     read_section,
+    signature,
 )
 
 
@@ -59,17 +60,31 @@ class DispatchState:
         self.decisions: list[Row] = []
         self.ended_now: set[int] = set()
         self._seed_bounds()
+        if self.state.get("mode") == "live":
+            self._hide_errors()
 
     def _seed_bounds(self) -> None:
         # The first run counts the workers that ended, and trusts the workers that started,
         # before this program existed.
         if "issue_bounds" not in self.state:
             self.state["issue_bounds"] = {}
-            for row in self.state["finished"]:
+            ended: list[Row] = list(self.state["finished"])
+            for row in read_rows(self.facts, "history"):
+                # An interrupted move to the archive leaves an entry in both places.
+                if row not in ended:
+                    ended.append(row)
+            for row in ended:
                 if row.get("outcome") in ("stalled", "abandoned"):
                     self._bounds(read_issue(row, "a row of finished"))["worker_attempts"] += 1
             for row in self._launched():
                 self._bounds(row["issue"])["launch"] = "before the guard"
+
+    def _hide_errors(self) -> None:
+        """Replace the error text in ``failures``, because the live record is public."""
+        rows = self.state.get("failures")
+        for row in rows if isinstance(rows, list) else []:
+            if isinstance(row, dict) and "error" in row:
+                row["signature"] = signature(str(row.pop("error")))
 
     def _launched(self) -> list[Row]:
         pending = self.state.get("pending_launch")
@@ -281,6 +296,12 @@ class DispatchState:
         worker.pop("silence", None)
         if "stillness" in worker:
             worker["stillness"] = {"progress": worker["stillness"]["progress"], "run": None}
+
+    @staticmethod
+    def _stopped_early(events: list[Row]) -> bool:
+        """Tell if the cycle failed before it could read the workers. It then picks nothing."""
+        kinds = {event["kind"] for event in events}
+        return "cycle_failed" in kinds and "pick" not in kinds
 
     def _close_recovered_cycles(self) -> None:
         """Close the failed cycles after one whole cycle in which nothing failed."""

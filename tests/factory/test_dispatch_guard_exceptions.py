@@ -315,6 +315,43 @@ def test_the_file_runs_alone_and_writes_the_next_state(tmp_path: Path) -> None:
     )
 
 
+def test_the_documented_facts_run(tmp_path: Path) -> None:
+    text = (ROOT / ".project-toolkit/factory/dispatcher/dispatch-guard.md").read_text("utf-8")
+    facts = json.loads(re.findall(r"```json\n(.*?)```", text, re.DOTALL)[0])
+    worker = {"issue": facts["workers"][0]["issue"], "thread_id": "<thread ID>"}
+    expect_equal(guard.main(_files(tmp_path, new_state(worker), facts)), guard.EXIT_OK)
+    written = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
+    expect_equal((written["active_workers"], len(written["finished"])), ([], 1))
+
+
+@pytest.mark.parametrize("mode", ["live", "observe-only"])
+def test_a_live_state_holds_no_error_text(mode: str) -> None:
+    row = {"source": "gh", "error": "secret text"}
+    state, _ = run_cycle(new_state(mode=mode, failures=[row, "old"]))
+    expect_equal("secret text" in json.dumps(state), mode != "live")
+    expect_equal(state["failures"][0]["source"], "gh")
+
+
+def test_an_issue_that_closes_loses_its_failures_and_keeps_its_attempts() -> None:
+    state, _ = run_cycle(new_state({"issue": 7}), events=[failure(1)], workers=[worker_read(7)])
+    closed = {"kind": "issue_closed", "issue": 7}
+    live, _ = run_cycle(state, 2, events=[closed], workers=[worker_read(7)])
+    expect_equal(len(live["issue_bounds"]["7"]["failures"]), 1)
+    end = {"kind": "ended", "issue": 7, "outcome": "abandoned", "thread_id": "t"}
+    state, _ = run_cycle(state, 2, events=[end, closed], workers=[worker_read(7)])
+    expect_equal(state["issue_bounds"]["7"], {"worker_attempts": 1, "failures": {}})
+    expect_equal(open_names(state), [])
+
+
+def test_a_cycle_that_fails_before_the_worker_read_still_reaches_june() -> None:
+    lost = {"kind": "cycle_failed", "source": "gh", "error": "HTTP 502"}
+    state, result = run_cycle(new_state({"issue": 7}), events=[lost])
+    expect_equal([row["step"] for row in state["exceptions"]], ["cycle:gh"])
+    expect_equal(len(result["reports"]), 1)
+    with pytest.raises(rules.InputError, match="workers"):
+        run_cycle(new_state({"issue": 7}), events=[lost, {"kind": "pick", "issue": 8}])
+
+
 @pytest.mark.parametrize("state", ["{", "[]", {"schema": "other"}])
 def test_bad_input_exits_2_and_writes_nothing(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], state: object

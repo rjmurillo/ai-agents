@@ -199,6 +199,9 @@ class Guard(DispatchState):
         issue = read_issue(event, "event issue_closed")
         for row in self._open_rows(issue):
             self._close(row, "issue closed", "close", event.get("evidence"))
+        if self._worker(issue) is None:
+            # The attempts stay, so a worker that closes its issue gains no budget.
+            self._bounds(issue)["failures"] = {}
 
     def _settle_abandon(self, issue: int, event: Row) -> None:
         """Close the abandon after a body edit, or make sure that June owns it."""
@@ -256,7 +259,11 @@ class Guard(DispatchState):
         """Find each launch and each end that did not go through this program."""
         self._end_extra_workers()
         live = {row["issue"]: row.get("thread_id") for row in self.state["active_workers"]}
+        launched = {row["issue"] for row in self._launched()}
         for key, bounds in list(self.state["issue_bounds"].items()):
+            if bounds.get("launch") != self.cycle and int(key) not in launched:
+                # A decision that nobody used ends with its cycle.
+                bounds.pop("launch", None)
             if "live" in bounds and bounds["live"] != live.get(int(key), "no worker"):
                 self._forget_launch(int(key))
                 bounds["worker_attempts"] += 1
@@ -424,7 +431,7 @@ class Guard(DispatchState):
             if kind == "issue_closed" and relay_ok:
                 if "workers" in self.facts:
                     self._read_workers()
-                elif self._needs_read():
+                elif self._needs_read() and not self._stopped_early(events):
                     raise InputError("the first call of a cycle needs 'workers'")
             for event in events:
                 if event["kind"] == kind:

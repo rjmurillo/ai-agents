@@ -281,6 +281,12 @@ def test_an_issue_that_holds_the_train_is_not_launched() -> None:
     expect_equal(open_names(state), ["unknown"])
 
 
+def test_a_pick_of_a_live_train_holder_opens_no_exception() -> None:
+    state = new_state({"issue": 7}, merge_train={"waiting": [], "active": {"issue": 7}})
+    state, decision = pick(state, 1)
+    expect_equal((decision["action"], open_names(state)), ("refuse", []))
+
+
 def test_a_stall_takes_the_worker_out_of_the_train_queue() -> None:
     train = {"waiting": [{"issue": 7}, {"issue": 8}], "active": None}
     event = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "stalled"}
@@ -289,6 +295,17 @@ def test_a_stall_takes_the_worker_out_of_the_train_queue() -> None:
 
 
 # Launches.
+
+
+def test_a_launch_decision_that_nobody_used_ends_with_its_cycle() -> None:
+    state, decision = pick(new_state(), 1)
+    expect_equal(decision["action"], "launch")
+    same, _ = run_cycle({**state, "active_workers": [{"issue": 7}]}, 1, workers=[worker_read(7)])
+    expect_equal(open_names(same), [])
+    state, _ = run_cycle(state, 2, workers=[])
+    state["active_workers"] = [{"issue": 7, "thread_id": "a"}]
+    state, _ = run_cycle(state, 3, workers=[worker_read(7)])
+    expect_equal(open_names(state), ["unguarded_launch"])
 
 
 def test_a_launch_that_the_guard_did_not_allow_reaches_june_once() -> None:

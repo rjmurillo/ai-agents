@@ -145,6 +145,17 @@ def test_attempts_from_before_the_guard_count_once() -> None:
     expect_equal(state["issue_bounds"]["7"]["worker_attempts"], 3)
 
 
+def test_the_first_run_counts_archived_attempts_once() -> None:
+    rows = [{"issue": 7, "outcome": "stalled", "thread_id": name} for name in "abc"]
+    state = new_state(finished=rows[:1])
+    events = [{"kind": "pick", "issue": 7}]
+    state, result = run_cycle(state, events=events, history=rows)
+    expect_equal(state["issue_bounds"]["7"]["worker_attempts"], 3)
+    expect_equal(result["decisions"][-1]["action"], "refuse")
+    state, _ = run_cycle(state, 2, history=rows)
+    expect_equal(state["issue_bounds"]["7"]["worker_attempts"], 3)
+
+
 def test_a_clear_gives_a_new_budget_and_a_new_launch() -> None:
     state, _ = pick(new_state(finished=[{"issue": 7, "outcome": "stalled"}] * 3), 1)
     clear = {"kind": "clear", "id": state["exceptions"][0]["id"], "by": "june"}
