@@ -35,13 +35,15 @@ on:
 
 # A push replaces the run on the older commit. An `edited` run gets its own
 # group: a superseded run on the same commit would show as cancelled, which
-# reads as a failed check to anyone who watches the PR (Issue #7829).
+# reads as a failed check to anyone who watches the PR (Issue #7829). Runs can
+# then overlap, so the script reads the current PR body when it scores.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'edited' && format('-edited-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   check-paths:
@@ -109,6 +111,8 @@ jobs:
         if: needs.check-paths.outputs.full-corpus != 'true'
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
           CHANGED_FILES: ${{ steps.changed.outputs.files }}
         run: |
           python3 scripts/validation/check_agent_skill_discriminator.py --baseline scripts/validation/agent_skill_discriminator_baseline.json

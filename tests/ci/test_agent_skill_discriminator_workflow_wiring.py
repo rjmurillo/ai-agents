@@ -253,8 +253,19 @@ class TestBodyEditsDoNotCancelRuns:
         assert "edited" in workflow[True]["pull_request"]["types"]
 
         steps = workflow["jobs"]["validate-discriminator"]["steps"]
-        bodies = [step["env"]["PR_BODY"] for step in steps if "PR_BODY" in step.get("env", {})]
-        assert bodies == ["${{ github.event.pull_request.body }}"]
+        envs = [step["env"] for step in steps if "PR_BODY" in step.get("env", {})]
+        assert len(envs) == 1
+        assert envs[0]["PR_BODY"] == "${{ github.event.pull_request.body }}"
+
+    def test_the_scoring_step_can_read_the_current_body(self) -> None:
+        """Edit runs overlap, so an older run must not score the body from its event."""
+        workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
+        steps = workflow["jobs"]["validate-discriminator"]["steps"]
+        env = next(step["env"] for step in steps if "PR_BODY" in step.get("env", {}))
+
+        assert env["PR_NUMBER"] == "${{ github.event.pull_request.number }}"
+        assert env["GH_TOKEN"] == "${{ github.token }}"
+        assert workflow["permissions"] == {"contents": "read", "pull-requests": "read"}
 
     def test_only_an_edited_run_gets_a_group_of_its_own(self) -> None:
         """The run id is unique, so no later run shares the group and cancels it."""
@@ -271,7 +282,24 @@ class TestBodyEditsDoNotCancelRuns:
 
     def test_no_job_skips_an_edited_run(self) -> None:
         """A skipped job would replace a failed result on the same commit with a pass."""
-        workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
+        jobs = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+        # Exact conditions, so a new one of any kind fails here.
+        changed_paths = "needs.check-paths.outputs.should-run-discriminator"
+        assert {name: job.get("if") for name, job in jobs.items()} == {
+            "check-paths": None,
+            "validate-discriminator": f"{changed_paths} == 'true'",
+            "skip-discriminator": f"{changed_paths} != 'true'",
+        }
 
-        for name, job in workflow["jobs"].items():
-            assert "github.event.action" not in str(job.get("if", "")), name
+        manual_or_weekly = (
+            "github.event_name != 'workflow_dispatch' && github.event_name != 'schedule'"
+        )
+        changed_files_only = "needs.check-paths.outputs.full-corpus != 'true'"
+        steps = [step for name in jobs for step in jobs[name]["steps"]]
+        conditions = [step["if"] for step in steps if "if" in step]
+        assert conditions == [
+            manual_or_weekly,
+            changed_files_only,
+            changed_files_only,
+            "needs.check-paths.outputs.full-corpus == 'true'",
+        ]

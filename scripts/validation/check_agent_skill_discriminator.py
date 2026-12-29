@@ -32,7 +32,8 @@ An agent scoring 2 or more FAILS the check unless one escape hatch is present:
 - Agent frontmatter contains ``isolation_required: true`` (with a rationale),
   or
 - The PR description carries the token ``[skill-discriminator: <rationale>]``
-  (passed via ``--pr-body`` / ``PR_BODY``), or
+  (passed via ``--pr-body`` / ``PR_BODY``; ``--pr-number`` / ``PR_NUMBER``
+  reads the current text instead, issue #7829), or
 - ``--baseline`` names a recorded baseline (issue #4087) and the agent's
   score has not risen above the value recorded there.
 
@@ -100,6 +101,7 @@ from scripts.validation.agent_skill_discriminator_baseline import (  # noqa: E40
     refuse_dirty_scoring_inputs,
     validate_baseline_scores,
 )
+from scripts.validation.agent_skill_discriminator_body import current_pr_body  # noqa: E402
 from scripts.validation.portability_common import (  # noqa: E402
     load_baseline,
     resolve_checked_baseline,
@@ -648,6 +650,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="PR description text; scanned for the override token (env: PR_BODY).",
     )
     parser.add_argument(
+        "--pr-number",
+        default=os.environ.get("PR_NUMBER", ""),
+        help=(
+            "Read the current description of this PR in GITHUB_REPOSITORY. "
+            "--pr-body is the fallback when the read fails (env: PR_NUMBER)."
+        ),
+    )
+    parser.add_argument(
         "--baseline",
         type=Path,
         default=None,
@@ -903,7 +913,10 @@ def main(argv: list[str] | None = None) -> int:
         changed = changed_override
 
     try:
-        result = run_check(repo_root, changed, args.pr_body)
+        pr_body = current_pr_body(
+            args.pr_body, os.environ.get("GITHUB_REPOSITORY", ""), args.pr_number
+        )
+        result = run_check(repo_root, changed, pr_body)
     except (OSError, UnicodeError, ValueError) as exc:
         print(f"Config error: {exc}", file=sys.stderr)
         return 2
