@@ -172,6 +172,7 @@ _ESCAPED_AUTHORIZATION = re.compile(
 _AUTHORIZATION_PLACEHOLDER = re.compile(r"(?i)(?:bearer|token|basic)\s+\*\*\*")
 _QUOTE = re.compile(r"\\*[\"']")
 _BACKSLASHES = re.compile(r"\\+")
+_LINE_REST = re.compile(r"[^\r\n]*")
 _YAML_BLOCK_HEADER = re.compile(r"[|>](?:(?:[+-][1-9]?)|(?:[1-9][+-]?))?\s*(?:#.*)?")
 
 
@@ -214,7 +215,7 @@ def redact(text: str, *, include_hex: bool = True) -> RedactionResult:
     return _apply_rules(text, [*_shape_rules(include_hex=include_hex), *_EMBEDDED_RULES])
 
 
-def _escaped_quoted_end(text: str, quote: str, start: int) -> int:
+def _escaped_quoted_end(text: str, quote: str, start: int, stop: int) -> int | None:
     """Find the end of a value that ``quote`` opens before ``start``, in escaped text.
 
     The closing quote comes before the end of a value, or before an escaped line break of the
@@ -222,7 +223,7 @@ def _escaped_quoted_end(text: str, quote: str, start: int) -> int:
     has 2**(n - 1). A quote with no backslash does not show the depth.
 
     Returns:
-        The position after the closing quote, or the end of the text.
+        The position after the closing quote, or None if there is none before ``stop``.
     """
     depth = len(quote) // 2
     more_backslashes = rf"\\{{{depth - 1}}}" if depth else r"\\*"
@@ -230,15 +231,53 @@ def _escaped_quoted_end(text: str, quote: str, start: int) -> int:
         rf"{re.escape(quote)}(?<!\\{re.escape(quote)})"
         rf"(?=[\s,;}}\]]|\Z|{more_backslashes}{_ESCAPED_BREAK})",
         re.IGNORECASE,
-    ).search(text, start)
-    return closing.end() if closing else len(text)
+    ).search(text, start, stop)
+    return closing.end() if closing else None
 
 
-def _escaped_line_values(text: str, value_end: Callable[[int], int]) -> Iterator[tuple[int, int]]:
+def _escaped_value_end(
+    text: str,
+    value: re.Match[str],
+    line_end: int,
+    value_end: Callable[[int, int], int | None],
+    endless: set[str],
+) -> int:
+    """Find the end of ``value``, a match of ``_ESCAPED_LINE_VALUE`` in ``text``.
+
+    A value with no end stops at the end of its line, so the next lines of a log stay. A value
+    reaches a later line only if it closes there and its own line has no closing quote.
+
+    ``endless`` keeps each kind that had a value with no end in the whole text. The next values
+    of that kind read only their line, so the scan stays linear.
+
+    Returns:
+        The position after the value.
+    """
+    kind, start = value["kind"], value.end()
+    if start > line_end and (rest := _LINE_REST.match(text, start)):
+        line_end = rest.end()
+    quoted = kind.endswith(("'", '"'))
+    same_quote = re.compile(rf"(?<!\\){re.escape(kind)}")
+    one_line = kind in endless or (quoted and bool(same_quote.search(text, start, line_end)))
+    stop = line_end if one_line else len(text)
+    if quoted:
+        end = _escaped_quoted_end(text, kind, start, stop)
+    else:
+        end = value_end(value.start("kind"), stop)
+    if not (end or one_line):
+        endless.add(kind)
+    return end or line_end
+
+
+def _escaped_line_values(
+    text: str, value_end: Callable[[int, int], int | None]
+) -> Iterator[tuple[int, int]]:
     """Find the value of each credential name that comes after a backslash on its line.
 
     The assignment scan reads such a name as a part of the value before it, or misses it.
-    Here each name counts, also one inside the value of another name.
+    Here each name counts, also one inside the value of another name. ``value_end`` gives the
+    end of the value in ``text`` at its first argument, or None if the value has no end before
+    its second argument.
 
     Yields:
         The start and end of each value. Values can overlap.
@@ -246,16 +285,13 @@ def _escaped_line_values(text: str, value_end: Callable[[int], int]) -> Iterator
     # A later value of the same kind that starts inside an earlier one ends where that one
     # ends. The scan thus stays linear when many values run to the same end.
     ends: defaultdict[str, int] = defaultdict(int)
+    endless: set[str] = set()
     for line in _ESCAPED_LINE.finditer(text):
         for name in _ESCAPED_LINE_NAME.finditer(text, line.start(), line.end()):
             if value := _ESCAPED_LINE_VALUE.match(text, name.end()):
                 kind = value["kind"]
                 if ends[kind] <= value.end():
-                    ends[kind] = (
-                        _escaped_quoted_end(text, kind, value.end())
-                        if kind.endswith(("'", '"'))
-                        else value_end(value.start("kind"))
-                    )
+                    ends[kind] = _escaped_value_end(text, value, line.end(), value_end, endless)
                 yield value.start("value"), ends[kind]
 
 
@@ -334,18 +370,8 @@ def redact_ci_sink(
         return count
 
     def _quote_prefix(value: str) -> str:
-        if not value:
-            return ""
-        if value[0] in "\"'":
-            return value[0]
-        if value[0] != "\\":
-            return ""
-        cursor = 0
-        while cursor < len(value) and value[cursor] == "\\":
-            cursor += 1
-        if cursor < len(value) and value[cursor] in "\"'":
-            return value[: cursor + 1]
-        return ""
+        quote = _QUOTE.match(value)
+        return quote[0] if quote else ""
 
     def _quote_at(position: int) -> str:
         quote = _QUOTE.match(out, position)
@@ -373,12 +399,12 @@ def redact_ci_sink(
             position = tail_start
         return len(out)
 
-    def _structured_value_end(start: int) -> int:
+    def _structured_value_end(start: int, stop: int) -> int | None:
         closing_for = {"[": "]", "{": "}", "(": ")"}
         stack = [closing_for[out[start]]]
         position = start + 1
         quote = ""
-        while position < len(out):
+        while stack and position < stop:
             if quote:
                 position, closes_value = _next_quote_candidate(position, quote)
                 if closes_value:
@@ -396,16 +422,14 @@ def redact_ci_sink(
                 stack.append(closing_for[out[position]])
             elif out[position] == stack[-1]:
                 stack.pop()
-                if not stack:
-                    return position + 1
             position += 1
-        return len(out)
+        return None if stack else position
 
     def _yaml_block_value_end(start: int) -> int | None:
         if not out.startswith(("|", ">"), start):
             return None
         header_end = _line_end(start)
-        if not _YAML_BLOCK_HEADER.fullmatch(out[start:header_end]):
+        if not _YAML_BLOCK_HEADER.fullmatch(out, start, header_end):
             return None
         line_start = (
             max(
@@ -435,7 +459,7 @@ def redact_ci_sink(
                 position += 1
         return len(out)
 
-    def _value_end(start: int) -> int:
+    def _closed_value_end(start: int, stop: int) -> int | None:
         if out.startswith("[redacted:", start):
             closing = out.find("]", start)
             if closing >= 0:
@@ -444,7 +468,7 @@ def redact_ci_sink(
         if yaml_block_end is not None:
             return yaml_block_end
         if start < len(out) and out[start] in "[{(":
-            return _structured_value_end(start)
+            return _structured_value_end(start, stop)
         quote = _quote_at(start)
         if quote:
             return _quoted_value_end(start, quote)
@@ -452,6 +476,9 @@ def redact_ci_sink(
         while not _is_value_boundary(position):
             position += 1
         return position
+
+    def _value_end(start: int) -> int:
+        return _closed_value_end(start, len(out)) or len(out)
 
     def _redacted_value(value: str) -> str | None:
         stripped = value.strip()
@@ -517,7 +544,9 @@ def redact_ci_sink(
                 value_end = _value_end(value_start)
             values.append((value_start, value_end))
             cursor = value_end
-        values.extend(_escaped_line_values(out, _value_end))
+        values.extend(_escaped_line_values(out, _closed_value_end))
+        # A header here counts as an assignment, and a value found above can mask its scheme too.
+        # The rule below that keeps the scheme would then hide a name from the scans.
         values.extend(header.span(2) for header in _ESCAPED_AUTHORIZATION.finditer(out))
 
         # Each value found is masked, so a value from one scan never uncovers another.
