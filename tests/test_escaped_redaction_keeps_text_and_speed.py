@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from typing import TYPE_CHECKING
 
@@ -236,6 +237,22 @@ def test_the_time_grows_with_a_run_before_a_value(unit: str) -> None:
 )
 def test_the_sink_masks_a_value_on_one_line_once(text: str, expected: str) -> None:
     expect(sink_text(text), expected)
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+def test_the_text_after_two_quotes_around_a_value_stays(redactor: Callable[[str], str]) -> None:
+    cleaned = redactor(rf"x \n password=\\\\\\\"{VALUE}\\\\\\\"\\\"\" next")
+    expect_masked(cleaned)
+    expect(cleaned[-5:], " next")
+
+
+@pytest.mark.parametrize("dump", [json.dumps, repr])
+@pytest.mark.parametrize("backslashes", [1, 2])
+def test_the_sink_keeps_the_field_after_a_value_that_ends_in_a_backslash(
+    dump: Callable[[object], str], backslashes: int
+) -> None:
+    record = {"cwd": "C:\\work", "password": VALUE + "\\" * backslashes, "user": "bob", "n": 1}
+    expect(sink_text(dump(record)), dump({**record, "password": "***"}))
 
 
 @pytest.mark.parametrize("end", [" ", "\n"])

@@ -174,7 +174,7 @@ _ESCAPED_AUTHORIZATION = re.compile(
 _AUTHORIZATION_PLACEHOLDER = re.compile(r"(?i)(?:bearer|token|basic)\s+\*\*\*")
 # A mask that ends its value. The mask of a header does so only at a closing quote with no character
 # of a token or a variable after it. Other text after the mask can be the rest of the credential,
-# also an escaped break: `CORP\tom` holds one.
+# also an escaped break: `CORP\tom` holds one. A mask with no scheme ends at an escaped break.
 _MASKED_VALUE = re.compile(
     rf"{_AUTHORIZATION_PLACEHOLDER.pattern}"
     rf"(?=(?:\\*[\"'])+(?:\\*{_ESCAPED_BREAK}|(?![\w\\\"'$+/=~-])))"
@@ -272,14 +272,17 @@ def _quote_positions(text: str) -> _QuotePositions:
     positions = _QuotePositions(defaultdict(list), defaultdict(list))
     for token in _QUOTE_TOKEN.finditer(text):
         quote = token[0]
-        last_quote, end = _skip_outer_quotes(text, quote, token.end())
-        depth = len(last_quote) // 2
-        after = _VALUE_STOP.match(text, end)
-        slashes = after["slashes"] if after else None
-        if after and (slashes is None or not depth or depth == len(slashes) + 1):
-            positions.closing[quote].append(token.end())
-        elif not _QUOTE_IN_WORD.match(text, token.start()):
-            positions.other[quote].append(token.end())
+        # Backslashes escape each other in pairs. After an even number of them the quote can also
+        # be one with no backslash, and the backslashes are then the end of the value.
+        for kind in {quote, quote[-1]} if len(quote) % 2 else {quote}:
+            last_quote, end = _skip_outer_quotes(text, kind, token.end())
+            depth = len(last_quote) // 2
+            after = _VALUE_STOP.match(text, end)
+            slashes = after["slashes"] if after else None
+            if after and (slashes is None or not depth or depth == len(slashes) + 1):
+                positions.closing[kind].append(token.end())
+            elif not _QUOTE_IN_WORD.match(text, token.start()):
+                positions.other[kind].append(token.end())
     return positions
 
 

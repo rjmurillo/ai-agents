@@ -264,7 +264,8 @@ def _skip_outer_quotes(text: str, quote: str, position: int) -> tuple[str, int]:
     """Skip the quotes at ``position`` that close the strings around ``quote``.
 
     A string around another one is escaped at least one time less, so its quote is at most half as
-    long. The skip thus stops after a few quotes.
+    long. The skip thus stops after a few quotes. Each ``quote`` here has a backslash, so this does
+    not need the rule for a single quote that ``redact_secrets.py`` has.
 
     Returns:
         The last quote and the position after it.
