@@ -43,6 +43,11 @@ class Evidence(CallFacts):
         return outputs.run_totals(self.rows) if self.one_source else []
 
     @cached_property
+    def shows_failed_tests(self) -> bool:
+        """Whether any test-run total in the output has failures, whatever its source is."""
+        return any(total.failed for total in outputs.run_totals(self.rows))
+
+    @cached_property
     def shas(self) -> set[str]:
         """SHAs in a named place. File reads and agent reports give none."""
         if self.call.name in _QUIET_TOOLS:

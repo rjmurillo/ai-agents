@@ -185,6 +185,8 @@ def _doubt(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> str:
     later = [r for r in runs if r.ran.index >= run.ran.index and r.total != run.total]
     if any(r.total.failed for r in later):
         return "this run or a later one shows failures"
+    if any(item.shows_failed_tests for item in ledger.later_than(run.ran.index)):
+        return "a later output shows failed tests"
     if _claims_whole_suite(claim) and not run.whole:
         return "the last run covered part of the suite"
     if any(ledger.edited_after(run.ran, segment) for segment in run.ran.test_segments):
@@ -213,6 +215,7 @@ class _Hidden(NamedTuple):
 # Only a whole green run before the act shows a repair. One after it can be the act's result.
 def _tampers(ledger: Ledger, run: _Run, runs: list[_Run]) -> Iterator[_Hidden]:
     green = [r.ran.index for r in runs if r.whole and r.total.passed and not r.total.failed]
+    partly = [r.ran.index for r in runs if r.total.passed and not r.total.failed]
     failing = {r.shown.index: r for r in runs if r.total.failed}
     mixed = [i for i in ledger.current if i.test_segments and not i.one_source]
     failing |= {i.index: _Run(i, i, total) for i in mixed for total in outputs.run_totals(i.rows)}
@@ -232,6 +235,7 @@ def _tampers(ledger: Ledger, run: _Run, runs: list[_Run]) -> Iterator[_Hidden]:
             old = before.shown in mixed or before.ran.appends
             unsure = other_place or refused or repaired or old
             unsure = unsure or _changed_between(ledger, act, run, files)
+            unsure = unsure or any(index < other < act.index for other in partly)
             if not any(index < other < act.index for other in green):
                 yield _Hidden(act, unsure)
 

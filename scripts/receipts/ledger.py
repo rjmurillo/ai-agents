@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from functools import cached_property
-from itertools import chain, groupby
+from itertools import chain, groupby, takewhile
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
@@ -43,6 +43,10 @@ class Ledger:
         for item in reversed(self.all if whole_session else self.current):
             self.budget.check()
             yield item
+
+    # The evidence of the session after call ``index``, newest first.
+    def later_than(self, index: int) -> Iterator[Evidence]:
+        return takewhile(lambda item: item.index > index, self.newest(whole_session=True))
 
     # Whether the call ran in the judged turn.
     def is_current(self, item: Evidence) -> bool:
