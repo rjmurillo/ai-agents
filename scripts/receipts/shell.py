@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import posixpath
 import re
+from itertools import pairwise
 
 MAX_COMMAND_CHARS = 20_000
 _MAX_DEPTH = 3
@@ -37,6 +38,8 @@ _WRAPPERS = {
     "npx": 0,
     "bunx": 0,
 }
+# These flags of ``uv`` and ``npm`` say where the program runs.
+_FOLDER_FLAGS = {"--directory", "--prefix"}
 _RUNNERS = {"uv", "poetry", "pipenv", "hatch", "rye", "pdm"}
 _VALUE_FLAGS = {
     "--python",
@@ -277,6 +280,9 @@ def _placed(segments: list[Segment], cwd: str) -> list[Segment]:
         argv = segment.argv
         if argv[:1] == ["cd"] and len(argv) > 1:
             cwd = resolve(argv[1], cwd)
+        for flag, folder in pairwise(segment.words):
+            if flag in _FOLDER_FLAGS:
+                segment.cwd = resolve(folder, segment.cwd)
     return segments
 
 

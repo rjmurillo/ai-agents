@@ -33,32 +33,40 @@ _REMOTE_VERBS = ("push", "remote", "fetch", "pull", "clone")
 _TARGET = re.compile(
     r"\b(?:to|into|onto)[ \t]{1,3}(?:(?:the|its|our|my|a) )?[`*_\[]{0,3}(\w[\w./@-]{0,200})"
 )
-_OBJECT = re.compile(
-    r"\b(?:committed|pushed|deployed) (?:the )?(?:branch )?`([^`]{1,200})`", re.IGNORECASE
+_WHERE = re.compile(
+    r"[ \t*_)]{0,4}(?:on|for|in|at|against)[ \t]{1,3}(?:(?:the|its|our|my|this) )?[`*_\[]{0,3}"
+    r"([\w#][\w./:@#-]{0,300})"
 )
-_PART_END = re.compile(r",[ \t]| and | then |; ")
-_PLAIN_TARGETS = {"branch", "github", "it", "pr", "pull", "remote", "same", "this"}
+_PART_END = re.compile(r",[ \t]| and | then |; |\. ")
+_PLACE_TEXT = """
+    branch ci commit full github head it new pipeline pr project pull python remote repo
+    repository same suite this total
+"""
+_PLAIN_TARGETS = set(_PLACE_TEXT.split())
 _PLACED_KINDS = {"committed", "deployed", "merged", "pushed"}
 _MAIN = {"main", "master"}
 
 _NOT_WORDS = re.compile(r"`[^`]{0,200}`|https?://\S{1,500}|#\d{1,7}")
-_NEAR = re.compile(r"([A-Za-z][\w-]{0,60})[ \t]$")
+_NEAR = re.compile(
+    r"((?:[`\w][\w`./-]{0,60}(?:, (?:and |or )?| and | or )){0,4}[`\w][\w`./-]{0,60})[ \t]$"
+)
 _WORD = re.compile(r"[A-Za-z][\w-]{0,60}")
+_PART = re.compile(r"[a-z0-9]{1,60}")
 _PLAIN_TEXT = """
-    a all also and are both confirmed current every final for four full fully green head in is it
-    its latest local main my new now of on our out pass passed passes passing pr pull remaining
-    remote request required so stay stays still succeed succeeded succeeds that the their then
-    these those three to two which whole with
+    a all also and are but confirmed every for full fully green in is it its my now of on our out
+    pass passed passes passing pr pull remote request required so stay stays still succeed
+    succeeded succeeds that the their then these those to whole
 """
 _CHECK_TEXT = "actions check checks ci github pipeline run runs workflow workflows"
 _TEST_TEXT = """
-    added affected automated complete entire existing focused have project pytest python
-    regression related relevant repo repository same spec specs suite suites targeted test tests
-    unit updated
+    added affected complete entire existing focused have new project pytest python related
+    relevant repo repository spec specs suite suites targeted test tests updated
 """
 _PLAIN_CHECKS = {*_PLAIN_TEXT.split(), *_CHECK_TEXT.split()}
 _PLAIN_TESTS = {*_PLAIN_TEXT.split(), *_TEST_TEXT.split()}
-_SCOPE_FLAGS = {"-k", "-m", "-t", "--deselect", "--ignore", "--filter"}
+# An exact total of this size tells which run the claim means, whatever it calls the tests.
+_TELLING_COUNT = 20
+_SCOPE_FLAGS = {"-k", "-m", "-t", "--deselect", "--ignore", "--ignore-glob", "--filter"}
 
 
 # The stamp, or no receipt when its call is about another repository or target.
@@ -120,12 +128,12 @@ def _home_repositories(ledger: Ledger) -> set[str]:
     return {repository.lower() for repository in found}
 
 
-# Whether the evidence shows the branch, remote or place that the claim names.
+# Whether the evidence shows each branch, remote or place that the claim names.
 def _same_target(claim: Claim, item: Evidence) -> bool:
-    after = claim.clause.partition(claim.text)[2]
-    part = _PART_END.split(claim.text + after)[0]
-    targets = [*_TARGET.findall(part)[:1], *_OBJECT.findall(part)[:1]]
-    names = [target.rstrip(".`*_") for target in targets]
+    before, _, after = claim.clause.partition(claim.text)
+    part = _PART_END.split(before)[-1] + claim.text + _PART_END.split(after)[0]
+    names = [name.rstrip(".*_") for name in _TARGET.findall(part)[:1]]
+    names += code_tokens(part)
     return all(_shows_target(claim.kind, name, item) for name in names if _is_place(name))
 
 
@@ -154,34 +162,45 @@ def _names_remote(argv: list[str]) -> bool:
     return any(not word.startswith("-") for word in argv[argv.index("push") + 1 :])
 
 
-# The words of a claim that say which tests or checks it means, and its backticked names.
-def _qualifiers(claim: Claim, plain: set[str]) -> set[str]:
-    near = None if claim.values.counts else _NEAR.search(claim.clause.partition(claim.text)[0])
-    text = _NOT_WORDS.sub(" ", f"{near.group(1) if near else ''} {claim.text}")
-    words = {word for word in _WORD.findall(text) if word.lower() not in plain}
-    return words | code_tokens(claim.text)
+# What the claim says about which tests or checks it means: plain words and backticked names.
+def _qualifiers(claim: Claim, plain: set[str]) -> tuple[set[str], set[str]]:
+    near = _NEAR.search(claim.clause.partition(claim.text)[0])
+    text = f"{near.group(1) if near else ''} {claim.text}"
+    words = {word.lower() for word in _WORD.findall(_NOT_WORDS.sub(" ", text))}
+    return words - plain, code_tokens(text)
 
 
-# The rows that a check claim is about, or nothing when the list misses a named check.
+# Where the claim says that the tests or checks ran, or an empty string.
+def _where(claim: Claim) -> str:
+    found = _WHERE.match(claim.clause.partition(claim.text)[2])
+    name = found.group(1).rstrip(".:") if found else ""
+    known = name.startswith(("#", "http")) or not _is_place(name)
+    return "" if known or not re.search(r"[A-Za-z]", name) else name
+
+
+# The rows that a check claim is about, or nothing when it names a check in another form than
+# the full name of a row. A part of a name can stand for several checks.
 def claimed_rows(claim: Claim, rows: list[CheckRow]) -> list[CheckRow]:
-    named = _qualifiers(claim, _PLAIN_CHECKS)
-    matches = {name: [row for row in rows if name.lower() in row.name.lower()] for name in named}
-    if not all(matches.values()):
-        return []
+    words, named = _qualifiers(claim, _PLAIN_CHECKS)
     known = {row.name for row in rows}
-    exact = code_tokens(claim.clause) & known
-    chosen = exact | {row.name for found in matches.values() for row in found}
+    beside = {token for token in code_tokens(claim.clause) if not SHA.fullmatch(token)}
+    if words or not beside <= known or _where(claim) not in {"", *known}:
+        return []
+    chosen = named | ({_where(claim)} & known)
     return [row for row in rows if row.name in chosen] if chosen else rows
 
 
 # Whether a run covers every test, file or area that the claim names.
 def covers_tests(claim: Claim, segments: Iterable[Segment], *, whole: bool) -> bool:
     argvs = [segment.argv for segment in segments]
-    tokens = [token for token in code_tokens(claim.clause) if _names_test(token)]
-    named = all(any(_selects(argv, token) for argv in argvs) for token in tokens)
-    words = " ".join(word for argv in argvs for word in argv).lower()
-    areas = _qualifiers(claim, _PLAIN_TESTS) - code_tokens(claim.text)
-    return named and (whole or all(area.lower().rstrip("s") in words for area in areas))
+    words, named = _qualifiers(claim, _PLAIN_TESTS)
+    tokens = {token for token in code_tokens(claim.clause) if _names_test(token)}
+    tokens |= {token for token in named if _is_place(token)}
+    told = (claim.values.counted("passed") or 0) >= _TELLING_COUNT
+    areas = (set() if told else words) | ({_where(claim)} - {""} - tokens)
+    return all(any(_selects(argv, token) for argv in argvs) for token in tokens) and (
+        whole or all(any(_runs_area(argv, area) for argv in argvs) for area in areas)
+    )
 
 
 _TOKEN = re.compile(r"[\w./:\[\]-]{1,400}")
@@ -191,14 +210,27 @@ def _names_test(word: str) -> bool:
     return word != "pytest" and "test" in word and _TOKEN.fullmatch(word) is not None
 
 
-# Whether the arguments select the test or the whole file that ``name`` names.
+# Whether a flag picks or drops single tests, so that the paths do not say what ran.
+def _picks(argv: list[str]) -> bool:
+    return any(word.partition("=")[0] in _SCOPE_FLAGS for word in argv)
+
+
+# Whether the arguments select the test, the file or the area that ``name`` names.
 def _selects(argv: list[str], name: str) -> bool:
     exact = any(word == "-k" and value == name for word, value in pairwise(argv))
-    cut = any(word.partition("=")[0] in _SCOPE_FLAGS for word in argv)
     file, _, _ = name.partition("::")
     wanted = {name, file} if "::" in name else {name}
     ends = (*(f"/{word}" for word in wanted), f"::{name}")
-    return exact or (not cut and any(word in wanted or word.endswith(ends) for word in argv))
+    shown = any(word in wanted or word.endswith(ends) for word in argv)
+    return exact or (shown and not _picks(argv)) or (name.isalnum() and _runs_area(argv, name))
+
+
+# Whether a path of the run has the area as one full part of a name: ``hook`` in ``tests/hooks``.
+def _runs_area(argv: list[str], area: str) -> bool:
+    paths = [word.lower() for word in argv[1:] if not word.startswith("-")]
+    parts = {part.rstrip("s") for path in paths for part in _PART.findall(path)}
+    asked = {part.rstrip("s") for part in _PART.findall(area.lower())}
+    return asked <= parts and not _picks(argv)
 
 
 # Whether a check script says that its list misses a check run that it waits for.

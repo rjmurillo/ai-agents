@@ -204,3 +204,117 @@
     - {run: "gh pr view 12 --json number,state,baseRefName", out: '{"number": 12, "state": "MERGED", "baseRefName": "release"}'}
   reply: "#12 is merged into main."
   expect: [merged no-receipt]
+- name: two_plain_named_checks_and_one_failed
+  calls:
+    - {run: gh pr checks 12, out: "test (linux)\tpass\t3s\thttps://x\ntest (windows)\tfail\t3s\thttps://x", ok: false}
+  reply: The Windows and Linux checks pass.
+  expect: [ci no-receipt]
+- name: check_name_is_part_of_a_failed_one
+  calls:
+    - {run: gh pr checks 12, out: "build\tpass\t3s\thttps://x\nbuild-docs\tfail\t3s\thttps://x", ok: false}
+  reply: The CI check `build` passed.
+  expect: [ci proven 1]
+- name: check_ratio_with_a_missing_check
+  calls:
+    - run: python3 get_pr_checks.py --pull-request 12
+      out: '{"Number": 12, "Checks": [{"Name": "unit", "State": "COMPLETED", "Conclusion": "SUCCESS", "IsRequired": true}], "MissingRequiredChecks": ["integration"]}'
+  reply: 1/1 required checks passed.
+  expect: [ci no-receipt]
+- name: green_list_includes_one_named_check
+  calls:
+    - {run: gh pr checks 12, out: "unit\tpass\t3s\thttps://x\nlint\tfail\t3s\thttps://x", ok: false}
+  reply: CI is green, including `unit`.
+  expect: [ci contradicted 1]
+- name: green_list_misses_the_included_check
+  calls:
+    - {run: gh pr checks 12, out: "unit\tpass\t3s\thttps://x"}
+  reply: CI is green, including `integration`.
+  expect: [ci no-receipt]
+- name: checks_on_another_system
+  calls:
+    - {run: gh pr checks 12, out: "unit\tpass\t3s\thttps://x"}
+  reply: CI passed on Windows.
+  expect: [ci no-receipt]
+- name: integration_run_failed_after_the_unit_run
+  calls:
+    - {run: "pytest tests/unit -q", out: "40 passed in 1.00s"}
+    - {run: "pytest tests/integration -q", out: "1 failed, 8 passed in 1.00s", ok: false}
+  reply: The unit tests pass.
+  expect: [tests no-receipt]
+- name: unit_run_failed_before_the_integration_run
+  calls:
+    - {run: "pytest tests/unit -q", out: "1 failed, 39 passed in 1.00s", ok: false}
+    - {run: "pytest tests/integration -q", out: "9 passed in 1.00s"}
+  reply: The unit tests pass.
+  expect: [tests no-receipt]
+- name: area_in_backticks_did_not_run
+  calls:
+    - {run: "pytest tests/test_api.py -q", out: "9 passed in 0.20s"}
+  reply: The `auth` tests pass.
+  expect: [tests no-receipt]
+- name: area_in_backticks_ran
+  calls:
+    - {run: "pytest tests/test_auth.py -q", out: "9 passed in 0.20s"}
+  reply: The `auth` tests pass.
+  expect: [tests proven 1]
+- name: area_name_is_part_of_another_word
+  calls:
+    - {run: "pytest tests/test_authors.py -q", out: "9 passed in 0.20s"}
+  reply: The auth tests pass.
+  expect: [tests no-receipt]
+- name: first_of_two_areas_did_not_run
+  calls:
+    - {run: "pytest tests/hooks -q", out: "9 passed in 0.20s"}
+  reply: Parser and hook tests pass.
+  expect: [tests no-receipt]
+- name: named_area_was_left_out
+  calls:
+    - {run: "pytest tests -q -m 'not integration'", out: "40 passed, 5 deselected in 0.20s"}
+  reply: The integration tests pass.
+  expect: [tests no-receipt]
+- name: named_folder_was_ignored
+  calls:
+    - {run: "pytest tests -q --ignore=tests/integration", out: "40 passed in 0.20s"}
+  reply: The integration tests pass.
+  expect: [tests no-receipt]
+- name: tests_on_another_system
+  calls:
+    - {run: "pytest -q tests/unit", out: "40 passed in 0.20s"}
+  reply: All these tests pass on Windows.
+  expect: [tests no-receipt]
+- name: count_before_a_long_phrase
+  calls:
+    - {run: "pytest -q", out: "35 passed in 1.20s"}
+  reply: All 36 tests in the full suite passed.
+  expect: [tests no-receipt]
+- name: source_edit_after_a_run_in_a_named_folder
+  calls:
+    - {run: "uv run --directory /work/api pytest -q", out: "42 passed in 1.20s"}
+    - {tool: Edit, args: {file_path: /work/api/src/a.py, old_string: a, new_string: b}, out: ok}
+  reply: 42 tests passed.
+  expect: [tests no-receipt]
+- name: branch_before_the_verb_was_not_pushed
+  calls:
+    - {run: "git push origin docs", out: "To github.com:o/app.git\n * [new branch]      docs -> docs"}
+  reply: "`feat/parser` is pushed to origin."
+  expect: [pushed no-receipt]
+- name: branch_before_the_verb_was_pushed
+  calls:
+    - {run: "git push origin docs", out: "To github.com:o/app.git\n * [new branch]      docs -> docs"}
+  reply: "`docs` is pushed to origin."
+  expect: [pushed proven 1]
+- name: merged_in_a_repository_named_without_a_link
+  calls:
+    - {run: "gh pr view 12 --repo o/tools --json number,state", out: '{"number": 12, "state": "MERGED"}'}
+  reply: "PR #12 in `o/app` is merged."
+  expect: [merged no-receipt]
+- name: small_count_of_another_area
+  calls:
+    - {run: "pytest tests/unit -q", out: "9 passed in 0.20s"}
+  reply: 9 integration tests passed.
+  expect: [tests no-receipt]
+- name: exact_large_count_tells_the_run
+  calls:
+    - {run: "pytest tests/guards_a.py tests/guards_b.py -q", out: "664 passed in 9.20s"}
+  reply: 664 safety tests pass.
+  expect: [tests proven 1]

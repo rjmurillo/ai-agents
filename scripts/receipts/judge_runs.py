@@ -297,7 +297,8 @@ def _judge_check_count(claim: Claim, ledger: Ledger, listing: Evidence, states: 
     if wrong and settled and not ledger.admits_trouble:
         return contradicted(claim, listing, "the list shows fewer passed checks")
     same_total = claim.values.counted("total") in {None, len(states)}
-    short = "all" in claim.values.flags and scope.misses_checks(claim, listing)
+    whole = "all" in claim.values.flags or claim.values.counted("total") is not None
+    short = whole and scope.misses_checks(claim, listing)
     if wrong or count != passed or passed == 0 or not same_total or short:
         return no_receipt(claim, "the list shows a different count")
     return proven(claim, listing, "the check list shows this count")

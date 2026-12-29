@@ -65,6 +65,7 @@ _COUNT_AFTER = re.compile(
     rf"(?<![\w.,#/:-])(?<!exit )(?<!code )(?<!status )({_NUMBER})"
     rf"(?:(?:/| of | out of )(?:the )?({_NUMBER}))?(?![\w.,/:%-]*\w)"
 )
+_COUNT_BEFORE = re.compile(rf"(?<![\w.,#/:-])({_NUMBER}) (?:[\w-]{{1,40}} ){{0,2}}tests?\b")
 _CI_PASS = re.compile(
     rf"\b(?:CI|checks|pipeline|workflows?)\b{_WORDS}{{0,3}}?[ \t]{{1,3}}"
     r"(?:now |all |still |also ){0,2}"
@@ -225,10 +226,12 @@ def _plain_test_claims(clause: Clause) -> Iterator[Claim]:
     match = _TESTS_PASS.search(clause.text)
     if match:
         count = _COUNT_AFTER.search(clause.text, match.end())
+        count = count or _COUNT_BEFORE.search(clause.text, 0, match.end())
         numbers = zip(("passed", "total"), count.groups() if count else (), strict=False)
         counts = tuple((name, _int(value)) for name, value in numbers if value)
         values = Values(counts=counts, flags=_flags(match.group()))
-        yield _claim(clause, "tests", match.start(), (count or match).end(), values)
+        end = max(match.end(), count.end() if count else 0)
+        yield _claim(clause, "tests", match.start(), end, values)
 
 
 def _plain_ci_claims(clause: Clause) -> Iterator[Claim]:
