@@ -1,0 +1,65 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/7904-7812-citation-cost-pwsh-fault",
+  "completes": "20261229T011655Z-fix-7904-7812-citation-cost-pwsh-fault-r1-started.json",
+  "counts": {
+    "dropped": 2,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 3,
+    "sol_only": 1
+  },
+  "critic_sha256": "29303acf7a942b361718193a95be67d3122df5dd32b8b57ed7ced94e4aee6223",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The symptom still describes a local test failure for a fault that the updated probe treats as a skip",
+        "file": "docs/runbooks/local-hook-failure.md",
+        "fix": "Describe the local test skip and the assessment command\u2019s launcher error separately.",
+        "id": "S2",
+        "line": 15,
+        "repro": "Run `test_dotnet_shim_without_a_runtime_skips_and_names_dotnet_root` for either host message",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    },
+    {
+      "finding": {
+        "claim": "The five-second wall-clock assertion can fail even when the regex scan counts are correct",
+        "file": "tests/validation/test_citation_anchor_cost.py",
+        "fix": "Assert scan counts for the combined 160-citation case.",
+        "id": "S3",
+        "line": 127,
+        "repro": "Suspend the test process for more than five seconds during the timed loop",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The probe skips local tests when an unrelated failure merely mentions the .NET instruction",
+      "evidence": "tests/test_pwsh_launcher_probe.py::test_the_dotnet_text_without_a_host_fault_runs_the_test",
+      "file": "tests/pwsh_launcher_probe.py",
+      "fix": "Require a nonzero exit and match the .NET host diagnostic at the start of a line. Use the matched line in the skip reason.",
+      "id": "S1",
+      "line": 69,
+      "outcome": "fixed",
+      "repro": "Stub `pwsh` to print `Write-Error: docs say You must install .NET first` to stderr and exit 1. `pwsh_skip_reason()` returns a launcher fault",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_at_record": "664dc701780f550f9d246c002171a06c97a07d6f",
+  "head_sha": "31c158dc10f0023536a2cbdece470c340697c260",
+  "key": "fix/7904-7812-citation-cost-pwsh-fault",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T01:22:30Z",
+  "verdict": "CHANGES"
+}
