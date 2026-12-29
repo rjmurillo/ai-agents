@@ -429,7 +429,7 @@ def workaround_candidates(events: Iterable[FailureEvent]) -> list[WorkaroundCand
         key = failure_fingerprint(event.tool, "\n".join(lines)) or event.tool
         existing = grouped.get(key)
         if existing is not None:
-            grouped[key] = _with_count(existing, existing.seen + 1)
+            grouped[key] = existing._replace(seen=existing.seen + 1)
             continue
         grouped[key] = WorkaroundCandidate(
             tool=event.tool,
@@ -441,18 +441,6 @@ def workaround_candidates(events: Iterable[FailureEvent]) -> list[WorkaroundCand
             first_index=index,
         )
     return list(grouped.values())
-
-
-def _with_count(candidate: WorkaroundCandidate, count: int) -> WorkaroundCandidate:
-    return WorkaroundCandidate(
-        tool=candidate.tool,
-        failed=candidate.failed,
-        error=candidate.error,
-        succeeded=candidate.succeeded,
-        kind=candidate.kind,
-        seen=count,
-        first_index=candidate.first_index,
-    )
 
 
 UNMARKED_MAX = 20
@@ -500,9 +488,7 @@ def unmarked_failures(events: Iterable[FailureEvent]) -> list[UnmarkedFailure]:
         key = _normalize(match.group(0))
         existing = grouped.get(key)
         if existing is not None:
-            grouped[key] = UnmarkedFailure(
-                existing.command, existing.line, existing.seen + 1, existing.first_index
-            )
+            grouped[key] = existing._replace(seen=existing.seen + 1)
         elif len(grouped) < UNMARKED_MAX:
             grouped[key] = UnmarkedFailure(
                 command=_snippet(_display_text(event), COMMAND_MAX_CHARS),
