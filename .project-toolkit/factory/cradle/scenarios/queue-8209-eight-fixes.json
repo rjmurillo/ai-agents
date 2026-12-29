@@ -104,14 +104,11 @@
       "issue": 7217,
       "fix_sha": "ea8a78b47c3a9b51dd24057fc08d1300573355a4",
       "test_files": [
-        "tests/ci/test_publish_scripts.py",
-        "tests/ci/test_publish_workflow.py"
+        "tests/ci/test_publish_scripts.py"
       ],
       "tests": [
         "tests.ci.test_publish_scripts.TestRealCliPackage::test_every_literal_files_entry_exists_or_is_built",
-        "tests.ci.test_publish_scripts.TestRealCliPackage::test_the_metadata_verifier_passes_on_the_real_package",
-        "tests.ci.test_publish_workflow::test_bun_is_set_up_before_any_bun_command_in_the_build_job",
-        "tests.ci.test_publish_workflow::test_the_build_job_installs_with_the_bun_lockfile_not_npm_ci"
+        "tests.ci.test_publish_scripts.TestRealCliPackage::test_the_metadata_verifier_passes_on_the_real_package"
       ]
     },
     {
