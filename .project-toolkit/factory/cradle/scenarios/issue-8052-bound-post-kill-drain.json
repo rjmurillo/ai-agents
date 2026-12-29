@@ -1,0 +1,23 @@
+{
+  "id": "issue-8052-bound-post-kill-drain",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 8052
+  },
+  "base_sha": "54704c2690f0dec3209770c8a4ed33418fff3096",
+  "issue": {
+    "title": "fix(hooks): bound the post-kill drain in git_hook_policy _run_command_bytes",
+    "body": "## Problem\n\n#8048 bounded the post-kill drain in `_run_command` with `_drain_after_kill` (`POST_KILL_DRAIN_SECONDS = 5.0`). Its sibling `_run_command_bytes` in `scripts/validation/git_hook_policy.py` still calls `proc.communicate()` with no timeout after the group kill. On `origin/main` at `54704c2690` (2026-12-06), the unbounded `communicate()` calls are on lines: 1066 1078 \n\nA `setsid` grandchild that holds the pipes hangs the hook in the same way #8046 described. The #8048 body lists this under \"Noticed and left alone\".\n\n## Done when\n\n- Both post-kill reads in `_run_command_bytes` have a bounded deadline, using the same drain mechanism as `_run_command` (shared code, not a second copy) where the bytes path allows it.\n- A test with a `setsid` grandchild that holds the pipes shows `_run_command_bytes` returns within the bound, with a negative control on the old code.\n- Cited line numbers in other files stay valid, or the citations are updated.\n\n## Step 0\n\n### Q3\n\nIs this a real defect? Yes. `git show origin/main:scripts/validation/git_hook_policy.py | grep -n 'communicate()'` lists the unbounded calls above.\n\n### Q5\n\nSignal: a hung pre-push hook needs a manual kill and gives no diagnostic.\n\nEpic #7580. Follows #8046.\n"
+  },
+  "accept": {
+    "fix_sha": "b968366095f75a28670c2ec5d883f2e0b803b8d0",
+    "test_files": [
+      "tests/validation/test_run_command_post_kill_bound.py"
+    ],
+    "tests": [
+      "tests.validation.test_run_command_post_kill_bound::test_bytes_drain_that_finishes_adds_no_pipe_note_and_uses_the_default_bound",
+      "tests.validation.test_run_command_post_kill_bound::test_bytes_interrupt_branch_re_raises_when_a_setsid_grandchild_holds_the_pipes",
+      "tests.validation.test_run_command_post_kill_bound::test_bytes_timeout_branch_returns_exit_3_when_a_setsid_grandchild_holds_the_pipes"
+    ]
+  }
+}

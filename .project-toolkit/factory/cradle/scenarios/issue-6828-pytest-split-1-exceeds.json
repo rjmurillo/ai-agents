@@ -1,0 +1,26 @@
+{
+  "id": "issue-6828-pytest-split-1-exceeds",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 6828
+  },
+  "base_sha": "9115d59ce351999c77ac3d432d6db741e641674c",
+  "issue": {
+    "title": "fix(ci): pytest (split-1) exceeds its 10 minute timeout on every main run",
+    "body": "## Problem\n\nThe required `pytest (split-1)` job hits its 10 minute timeout on every main push run since 2026-10-21T05:43Z.\nGitHub cancels the job, so `Run Python Tests` is red on main and blocks every PR.\n\n## Evidence\n\nMain `pytest.yml` runs, split-1 job start and end (UTC, 2026-10-21):\n\n| Run | Result | Start | End |\n|---|---|---|---|\n| 39540722681 | ok | 03:50:01 | 03:57:56 |\n| 39541462732 | ok | 03:58:34 | 04:06:07 |\n| 39542002182 | ok (close) | 04:04:30 | 04:14:13 |\n| 39546282502 | ok | 04:51:06 | 04:58:22 |\n| 39551179781 | cancelled | 05:43:34 | 05:53:50 |\n| 39552894607 | cancelled | 06:01:40 | 06:11:48 |\n| 39615825933 | cancelled | 14:19:09 | 14:29:25 |\n\nThe other split legs finish in 4 to 8 minutes.\nOn PR #6825, job 119293507832 reached `[100%]` at 15:03:51 and was cancelled at 15:03:58.\nThe leg is just over the limit. It is not hung.\n\n## Root cause\n\nThe `Run pytest` step in split-1 went from 6m16s (run 39546282502) to over 9m23s (run 39551179781).\nThe total pytest time across all five legs barely moved (about 1852s against 1888s).\nSo the work did not grow. The split put more of it on one leg.\n\n1. `scripts/ci/run_pytest_partition.py` uses pytest-split `duration_based_chunks`.\n   That algorithm cuts the pool into contiguous runs in collection order.\n2. The heaviest tests sit next to each other under `tests/ci/`.\n   Three of them take 180s, 116s, and 71s alone in run 39546282502.\n   Contiguous chunks place all three in split-1 together with other whole-repo scans.\n3. Durations are measured under `-n auto --dist worksteal`, so a test's recorded time depends on its leg's load.\n   The 05:00 cache (written by run 39546282502) recorded the split-1 tests as cheap.\n   With that map, split-1 grew from 7115 to 7728 tests (expected serial 808s).\n   Running together, the same tests then measured 1.5x slower: 180s became 286s, 116s became 176s.\n4. The `test-durations` job saves a new map only when every `test` leg succeeds.\n   A cancelled split-1 means no new map, so every later main run restores the same 05:00 cache.\n   The partition is frozen, and the failure repeats on every run.\n\nCommit 222508167f (#6479) is the only main commit between 04:51Z and 05:43Z.\nIt deleted two test files that sort after split-1's range.\nLess total work lowers each group's target, so it cannot push split-1's boundary later.\nThe new duration map moved the boundary.\n\nA local replay of pytest-split over the 05:00 cache and the current collection reproduces the split.\n`duration_based_chunks` puts 7734 tests in split-1, ending at `tests/ci/test_verify_dispatch_closure_symlinks.py`.\nThe cancelled run ran 7728 tests ending at the same file.\n\n## Proposed fix\n\nSwitch the split groups to pytest-split `least_duration`.\nIt assigns the longest tests first, each to the least loaded group.\nThe replay gives five groups of about 808s each, with the 180s, 116s, and 71s tests on three different legs.\n\n`duration_based_chunks` was chosen on 2026-10-08 to keep files together under `--dist loadfile`.\nThe suite moved to `--dist worksteal` on 2026-10-09, so that reason no longer holds.\n\n<!-- source:human -->\n"
+  },
+  "accept": {
+    "fix_sha": "18de18bca44f1ddad3b8ee57b6d014ee86803118",
+    "test_files": [
+      "tests/ci/test_run_pytest_partition_split_groups.py"
+    ],
+    "tests": [
+      "tests.ci.test_run_pytest_partition_split_groups::test_adjacent_slow_tests_land_on_different_legs",
+      "tests.ci.test_run_pytest_partition_split_groups::test_split_group_flags[1]",
+      "tests.ci.test_run_pytest_partition_split_groups::test_split_group_flags[2]",
+      "tests.ci.test_run_pytest_partition_split_groups::test_split_group_flags[3]",
+      "tests.ci.test_run_pytest_partition_split_groups::test_split_group_flags[4]",
+      "tests.ci.test_run_pytest_partition_split_groups::test_split_group_flags[5]"
+    ]
+  }
+}

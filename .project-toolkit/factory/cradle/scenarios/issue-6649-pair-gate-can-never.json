@@ -1,0 +1,22 @@
+{
+  "id": "issue-6649-pair-gate-can-never",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 6649
+  },
+  "base_sha": "52df5127f30eee17e035302de89a94da2f5aa35e",
+  "issue": {
+    "title": "skillopt: pair-gate can never accept when the incumbent already passes every held-out task (undocumented ceiling)",
+    "body": "## Summary\n`pair-gate` needs at least one held-out gain. When the incumbent already passes every `sel` task, no candidate can ever be accepted, even one with zero regressions and real training gains. The skill does not document this ceiling case, and the verdict (`REJECT`) looks the same as a real loss.\n\n## Tested\nskillopt from main at 4fa64dcb81d04e138fb5d58779712dbeb7b22992 (`src/cursor/skills/skillopt`), Python 3, Linux.\n\n## Repro\n1. Author a fresh SKILL.md against an explicit requirements list. Freeze `eval.json` with sel tasks drawn from those requirements, using deterministic verifiers.\n2. Score the incumbent: 9/9 sel pass.\n3. `budget --step 0 --total 3` (5). Write 5 patches from train-only review. `buffer-check` gives NOVEL, and `apply` writes `candidate.md`.\n4. `pair-gate --eval eval.json --incumbent-results inc.json --candidate-results cand.json`\n5. The same command with `--split train`.\n\n## Actual\n- Step 4: `{\"verdict\": \"REJECT\", \"incumbent_passes\": 9, \"candidate_passes\": 9, \"gains\": [], \"regressions\": []}`, exit 1.\n- Step 5: `ACCEPT_PARETO` (+1, no regressions).\n- A second step adding a required section was also `REJECT` with 9/9 vs 9/9.\n- Under \"no gate means no edit\", every non-regressing fix is refused, and SKILL.md gives no next step.\n\n## Expected\nOne of these:\n- a distinct verdict such as `REJECT_CEILING` (incumbent at 100% on sel), with a hint to add harder held-out tasks that sample the failure mode;\n- a documented rule that skillopt does not apply to a first draft whose sel set comes from its own requirements, with a hand-back to skillforge.\n\nRelated: #2698 and #2701 hit the same no-headroom situation on specific skills. This issue asks for the tool and docs to name it.\n\n## Context\nFound while building a new skill with SkillForge, then optimizing it with skillopt.\n\n## Names and texts that the tests read\n\n- When the incumbent already passes every sel task and the candidate has no regression, pair-gate on the sel split returns the verdict REJECT_CEILING.\n"
+  },
+  "accept": {
+    "fix_sha": "d28ae36576437c0ed894d0630bf66aa4803114f3",
+    "test_files": [
+      "tests/skills/skillopt/test_skillopt_gates.py"
+    ],
+    "tests": [
+      "tests.skills.skillopt.test_skillopt_gates.TestPairGate::test_ceiling_with_single_sel_task",
+      "tests.skills.skillopt.test_skillopt_gates.TestPairGate::test_ceiling_with_train_gain_still_ceiling_on_sel"
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "issue-7659-hermes-pack-check-reports",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7659
+  },
+  "base_sha": "bf18b011d9bbd555ecc143cb30d753f551125e69",
+  "issue": {
+    "title": "fix(build): Hermes pack check reports __pycache__ bytecode as stale",
+    "body": "## Problem\n\n`build/scripts/build_all.py --check` exits 2 when Python bytecode sits under `src/hermes/`. The Hermes pack check lists each `.pyc` as `DRIFT (stale)`. The pre-push hook runs this check, so the push fails.\n\n## Evidence\n\nOn main `868402c8e5` (2026-11-25):\n\n- With three `__pycache__` folders under `src/hermes/project-toolkit-quality/`, the check exits 2 and prints `Hermes files drifted: 0, stale: 16`.\n- After those folders are removed, the same command exits 0 with `stale: 0`.\n\nPytest writes the folders when tests import the pack's `lib/`, `skills/llm-council/scripts/`, and `skills/sol-loop/scripts/`. `PYTHONDONTWRITEBYTECODE=1` did not stop it. INFERRED cause: the tests start Python with `-I`, which ignores that variable.\n\nThis blocked pushes on PR #7627 on 2026-11-25. The pre-push output gave no path: `build_all.py --check failed without listing stale paths; read the check output above for the cause.`\n\n## Cause\n\n`build/scripts/hermes_packs.py:228` `_existing_files` returns every file under the pack root. `apply_tree` (line 268) marks any file the pack tree does not name as stale. Nothing skips bytecode.\n\nOther trees already skip it: `build_all.py:1294` `_is_bytecode_artifact` and `binplace_manifest.is_bytecode_artifact` (issue #3856). Without `--check`, the same path deletes the `.pyc` files, which is harmless.\n\n## Proposed fix\n\nFilter `_existing_files` through `binplace_manifest.is_bytecode_artifact` on the relative path. Add a test that a `__pycache__/x.cpython-314.pyc` under a pack root is not stale.\n\n## Acceptance criteria\n\n- [ ] `build_all.py --check` exits 0 with `__pycache__` folders under `src/hermes/`.\n- [ ] A test pins the bytecode skip in `hermes_packs.apply_tree`.\n- [ ] The pre-PR `Generated Artifact Staleness` failure names the stale paths instead of \"failed without listing stale paths\".\n\n<!-- source:human -->\n"
+  },
+  "accept": {
+    "fix_sha": "4f960fe64acbd687392e9932198f62413b966ce6",
+    "test_files": [
+      "tests/build_scripts/test_hermes_packs_bytecode.py"
+    ],
+    "tests": [
+      "tests.build_scripts.test_hermes_packs_bytecode::test_a_real_stale_file_beside_bytecode_still_fails",
+      "tests.build_scripts.test_hermes_packs_bytecode::test_a_retired_pack_keeps_only_its_cache_folder",
+      "tests.build_scripts.test_hermes_packs_bytecode::test_a_write_run_leaves_bytecode_in_place",
+      "tests.build_scripts.test_hermes_packs_bytecode::test_check_ignores_bytecode_under_a_pack[lib/__pycache__/coverage.data]",
+      "tests.build_scripts.test_hermes_packs_bytecode::test_check_ignores_bytecode_under_a_pack[lib/__pycache__/mod.cpython-314.pyc]",
+      "tests.build_scripts.test_hermes_packs_bytecode::test_check_ignores_bytecode_under_a_pack[lib/stray.pyc]",
+      "tests.build_scripts.test_hermes_packs_bytecode::test_check_ignores_bytecode_under_a_pack[lib/stray.pyo]",
+      "tests.build_scripts.test_hermes_packs_bytecode::test_check_ignores_bytecode_under_a_pack[skills/alpha/scripts/__pycache__/run.cpython-314.pyc]"
+    ]
+  }
+}

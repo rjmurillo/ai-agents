@@ -1,0 +1,21 @@
+{
+  "id": "issue-7746-html-report-shows-unavailable",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7746
+  },
+  "base_sha": "3e5a53ddccb20b8e8a3c4c3553d8e98d78664a4a",
+  "issue": {
+    "title": "fix(skill-doctor): HTML report shows an unavailable decisions scan as no candidates",
+    "body": "## Problem\n\nThe skill-doctor HTML report shows the same thing for two different states.\nOne state: the undocumented-decisions scan ran and found no candidates.\nThe other: the scan could not run (skill-bootstrap absent, or no Git Bash on Windows).\n`src/claude/skills/skill-doctor/scripts/report_adr.py:179` (`_decision_table`) has no branch for the second state.\nA reader sees an empty section and concludes the repository has no undocumented decisions.\n\nLine numbers are from `origin/main` `d2d1023247` (2026-11-26). `SKILL.md` already tells the agent to say UNAVAILABLE in chat. The HTML does not carry it.\n\nDevin raised this on PR #7738: https://github.com/rjmurillo/ai-agents/pull/7738#discussion_r4711356760. The PR answered it with no change.\n\n## Acceptance\n\n- `report.json` carries an explicit availability state for the decisions scan, documented in `references/report-schema.md`.\n- The HTML renders \"unavailable\" with the reason, distinct from \"no candidates\".\n- Tests cover available with candidates, available with none, and unavailable.\n- A report without the new field still renders.\n\n## Step 0\n\n### Q3\n\nReaders of the skill-doctor HTML report are blocked on telling a scan that did not run from a clean result.\n\n### Q5\n\nPR #7738 review, merged 2026-11-26 as 99a70a1b9b: review thread 4711356760\n\n## Names and texts that the tests read\n\n- Each `adr_drift` repo entry in `report.json` can carry `decisions_status`, and its value for a scan that ran is `available`.\n- The HTML text for an available scan with no candidates is `Undocumented decisions: no candidates`.\n"
+  },
+  "accept": {
+    "fix_sha": "6dde7c37ac3517ee6a684e744620e6b90e30f112",
+    "test_files": [
+      "tests/skills/skill-doctor/test_adr_drift_render.py"
+    ],
+    "tests": [
+      "tests.skills.skill-doctor.test_adr_drift_render::test_decisions_without_candidates[available-Undocumented decisions: no candidates-UNAVAILABLE]"
+    ]
+  }
+}

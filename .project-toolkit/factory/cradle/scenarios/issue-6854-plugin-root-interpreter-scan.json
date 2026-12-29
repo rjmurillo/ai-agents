@@ -1,0 +1,22 @@
+{
+  "id": "issue-6854-plugin-root-interpreter-scan",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 6854
+  },
+  "base_sha": "4882837a9043dd9485261dc8fd400868da50d372",
+  "issue": {
+    "title": "perf(validation): plugin root interpreter scan re-analyzes each script per invocation",
+    "body": "## Problem\n\n`Seed testmon database` failed on main run 39915234869 (4882837a90, 2026-10-23).\nOne test timed out: `tests/validation/test_check_plugin_root_interpreter_yaml.py::test_shipped_config_offenses_are_all_allowed`, `Timeout (>120.0s)`.\nIt passed in all 14 earlier seed logs from 2026-10-21 to 2026-10-23, so it sat near the limit.\n\n## Root cause\n\n`scripts/validation/check_plugin_root_interpreter.py` `scan()` calls `_dependency_message` once per plugin-root invocation.\nEach call runs `third_party_imports` on the target script, which parses that script and everything it imports.\nNothing is cached across invocations.\n\nMeasured at 4882837a90 on a local checkout:\n\n- 976 `third_party_imports` calls for 45 unique scripts, 21.7 per script.\n- `scan(repo_root)` takes 43.7s.\n\nTwo tests in that module each run the full scan: 36.2s and 33.2s in the split legs of run 39915234869.\nThe seed traces every line for testmon, so one scan can pass 120s.\n\n## Fix\n\nCache each script's third-party imports for one `scan()` call.\n\n## Step 0\n\n### Q3\n\nmain Seed testmon database job is red; seed database is not uploaded\n\n### Q5\n\nrun 39915234869 job 120287214798 timeout\n"
+  },
+  "accept": {
+    "fix_sha": "13129816557087c903c52091d4eb08fbc6ecc892",
+    "test_files": [
+      "tests/validation/test_check_plugin_root_interpreter_cache.py"
+    ],
+    "tests": [
+      "tests.validation.test_check_plugin_root_interpreter_cache::test_a_script_invoked_from_many_files_is_analyzed_once",
+      "tests.validation.test_check_plugin_root_interpreter_cache::test_each_script_is_analyzed_once_and_clean_ones_stay_clean"
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "id": "issue-6847-windows-path-filter-parses",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 6847
+  },
+  "base_sha": "d2c72c56d9414660007c340f6d1fdc8b6e75e685",
+  "issue": {
+    "title": "perf(ci): windows_path_filter parses each file once per marked module, timing out the testmon seed",
+    "body": "## Problem\n\n`Seed testmon database` failed on 17 of the 25 main pytest runs from 2026-10-21 03:49Z to 2026-10-23 02:08Z (last run 39887907716, 0e98cb2d12).\nIn 12 of the 13 failed seed logs examined, 20 to 23 tests in `tests/ci/test_windows_path_filter_repo.py` error with `Timeout (>120.0s) from pytest-timeout`.\nThe 13th log (job 119623778144) exited 3 and was not examined further.\nIn some of those logs, two `TestCli` emit tests in `tests/ci/test_windows_path_filter.py` time out the same way (job 120195906067).\n\n## Root cause\n\n`scripts/ci/windows_path_filter.py` `filter_patterns` calls `reach()` once per marked module.\nEach `reach()` reads and parses every Python file it visits, with no memo across roots.\n\nMeasured at 8dc469d877 (2026-10-22) on a local checkout:\n\n- 32 marked modules.\n- 5655 `_references` calls for 742 unique files, so each file parses about 7.6 times.\n- `filter_patterns(repo_root)` takes 27.6s.\n\nThe seed run traces every line for testmon, so the same work passes 120s.\nIn the split legs one call costs about 60s, and run 39886538175 spent 642.3s in that module.\n\n## Fix\n\nParse each file once per `filter_patterns` call and reuse its references for every root.\nThe output does not change.\n\n<!-- source:human -->\n"
+  },
+  "accept": {
+    "fix_sha": "d70d067545cf35ed0f502e621e63c92e82c1d203",
+    "test_files": [
+      "tests/ci/test_windows_path_filter_reach_cache.py"
+    ],
+    "tests": [
+      "tests.ci.test_windows_path_filter_reach_cache::test_a_file_shared_by_two_modules_is_parsed_once"
+    ]
+  }
+}

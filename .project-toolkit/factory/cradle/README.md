@@ -198,6 +198,11 @@ Add one JSON file to [`scenarios/`](scenarios/). The runner needs no change.
    test has no result at the launch base, find out why first: its file may import code
    that only the fix adds, or the tests may have run out of time.
 
+The `issue-*` scenarios are one task each: a closed issue at the parent of its fix. They
+list only tests that a reader of the issue text and the old code can meet. When a test
+wants a name or an exact text that the issue does not give, the body states it in a last
+section, `Names and texts that the tests read`.
+
 A queue gives one session more than one issue. Its `accept` is a list with one object
 for each issue: the `issue` number beside the same three fields. All fixes must come
 after the one `base_sha`, and two issues cannot share a test file. Put each issue text
