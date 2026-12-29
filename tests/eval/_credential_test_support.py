@@ -40,6 +40,9 @@ __all__ = [
 
 def reset_cache() -> None:
     _cli_credentials.reset_credential_cache()
+    # Only a Claude child leaves a settings record, so the module may not be loaded.
+    if (settings := sys.modules.get("eval_transport.inherited_settings")) is not None:
+        settings.forget_settings()
 
 
 def set_sources(

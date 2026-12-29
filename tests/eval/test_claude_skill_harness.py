@@ -72,6 +72,10 @@ def _stream(
     return "\n".join(json.dumps(event) for event in events)
 
 
+#: Shared with `test_transport_record_runners.py`.
+stream = _stream
+
+
 _REAL_AMBIENT_INSTRUCTION_PATHS = harness.ambient_instruction_paths
 
 

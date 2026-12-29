@@ -86,6 +86,32 @@ def test_injected_copy_is_caught_and_ignored_mirror_is_not(tmp_path, monkeypatch
     assert gate.main([str(repo)]) == 1
 
 
+@pytest.mark.parametrize(
+    ("bundled", "expected"),
+    [
+        ("src/claude/skills/spec/scripts/metrics_writer.py", 0),
+        ("src/claude/skills/spec/scripts/redact_secrets.py", 0),
+        ("src/claude/skills/github/scripts/issue/redact_secrets.py", 0),
+        ("src/claude/skills/github/scripts/issue/authored.py", 1),
+    ],
+)
+def test_only_the_named_bundled_copies_are_ignored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bundled: str, expected: int
+) -> None:
+    """The copy arrives after --init, so the baseline cannot hide it."""
+    _use_runner(monkeypatch, _real_runner())
+    repo = tmp_path / "repo"
+    (repo / "scripts").mkdir(parents=True)
+    shutil.copy(REPO_ROOT / ".jscpd.json", repo / ".jscpd.json")
+    (repo / "scripts" / "source.py").write_text(BLOCK, encoding="utf-8")
+    (repo / "scripts" / "other.py").write_text("print('x')\n" * 3, encoding="utf-8")
+    _expect_exit(repo, 0, "--init")
+    copy = repo / bundled
+    copy.parent.mkdir(parents=True)
+    copy.write_text(BLOCK, encoding="utf-8")
+    _expect_exit(repo, expected)
+
+
 def _legacy(prints: dict[str, int]) -> str:
     return json.dumps({"version": 1, "fingerprints": prints})
 

@@ -39,18 +39,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _adr_catch_rate_core as adr_core
 import _code_review_catch_rate_core as cr_core
+import _third_party_gap_checkpoint as gap_checkpoint
 import _third_party_gap_core as core
 from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
 from _eval_api_adapter_constants import http_timeout_seconds
-from _third_party_gap_checkpoint import (
-    STAMP_KEYS,
-    input_mismatch,
-    input_sha256,
-    load_checkpoint,
-    repair_tail,
-    stamp_mismatch,
-)
 from _third_party_gap_report import aggregate, compare
+from eval_transport.gateway_check import GatewayUnusableError
+from eval_transport.record import reported_transport
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CORPUS = "evals/third-party-review-gap/replay-corpus.json"
@@ -155,7 +150,8 @@ def call_with_rate_limit_backoff(
         try:
             return send()
         except RuntimeError as exc:
-            if not RATE_LIMITED.search(str(exc)):
+            # A gateway error can quote a proxy's own HTTP 429. No wait brings it back.
+            if isinstance(exc, GatewayUnusableError) or not RATE_LIMITED.search(str(exc)):
                 raise
             print(f"rate limited (HTTP 429), attempt {attempt}: waiting {wait}s", file=sys.stderr)
             sleep(wait)
@@ -224,7 +220,7 @@ def run(
     def work(job: tuple[core.Revision, int, core.ReviewInput]) -> dict[str, Any]:
         rev, trial, review = job
         row: dict[str, Any] = {"revision": rev.id, "trial": trial, **(stamp or {})}
-        row["input_sha256"] = input_sha256(review.system, review.user)
+        row["input_sha256"] = gap_checkpoint.input_sha256(review.system, review.user)
         try:
             raw, call_meta = caller(review.system, review.user)
             row.update(raw=raw, **call_meta, **core.score_revision(raw, rev))
@@ -301,13 +297,17 @@ def rebuilt_meta(
         arms[name] = {
             "rows": len(rows),
             "output_tokens": sum(int(r.get("output_tokens") or 0) for r in rows),
-            **{k: sorted({str(r.get(k, "not recorded")) for r in rows}) for k in STAMP_KEYS},
+            **{
+                k: sorted({str(r.get(k, "not recorded")) for r in rows})
+                for k in gap_checkpoint.STAMP_KEYS
+            },
         }
     return {
         "rebuilt_from_checkpoint": True,
         "split": args.split,
         "date": datetime.date.today().isoformat(),
         "corpus_sha256": corpus_sha,
+        "transport": None,
         "arms": arms,
     }
 
@@ -320,6 +320,7 @@ def _meta(args: argparse.Namespace, corpus_sha: str, usage: dict[str, int]) -> d
         "trials": args.trials,
         "date": datetime.date.today().isoformat(),
         "corpus_sha256": corpus_sha,
+        "transport": reported_transport(calls=usage["calls"]),
         **usage,
     }
 
@@ -337,7 +338,7 @@ def main(
         corpus_raw = json.loads(corpus_bytes.decode("utf-8"))
         _, revisions_all = core.parse_corpus(corpus_raw)
         revisions = select(revisions_all, args.split, args.revisions)
-        done = load_checkpoint(checkpoint)
+        done = gap_checkpoint.load_checkpoint(checkpoint)
     except (core.CorpusError, OSError, UnicodeDecodeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
@@ -358,8 +359,11 @@ def main(
         return 2
     jobs = [(r, t, reviews[r.id]) for r in revisions for t in range(args.trials)]
     stamp = run_stamp(args)
-    expected = {(r.id, t): input_sha256(v.system, v.user) for r, t, v in jobs}
-    if (mismatch := stamp_mismatch(done, stamp) or input_mismatch(done, expected)) is not None:
+    expected = {(r.id, t): gap_checkpoint.input_sha256(v.system, v.user) for r, t, v in jobs}
+    if (
+        mismatch := gap_checkpoint.stamp_mismatch(done, stamp)
+        or gap_checkpoint.input_mismatch(done, expected)
+    ) is not None:
         print(f"ERROR: {mismatch}", file=sys.stderr)
         return 2
     if args.dry_run:
@@ -372,7 +376,7 @@ def main(
             print(f"ERROR loading credentials: {exc}", file=sys.stderr)
             return 2
     if checkpoint is not None:
-        repair_tail(checkpoint)
+        gap_checkpoint.repair_tail(checkpoint)
     rows = run(jobs, caller, args.workers, checkpoint, done, stamp)
     usage["resumed_rows"] = sum((r["revision"], int(r["trial"])) in expected for r in done)
     return _finish(args, rows, revisions, corpus_sha, usage)
@@ -402,7 +406,7 @@ def _offline(
         result = aggregate(rescored, revisions)
         return _emit(args, result, corpus_sha, usage, {"checkpoint": rescored})
     try:
-        baseline_rows = rescore(load_checkpoint(Path(args.compare)), revisions)
+        baseline_rows = rescore(gap_checkpoint.load_checkpoint(Path(args.compare)), revisions)
     except (OSError, UnicodeDecodeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

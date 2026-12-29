@@ -12,9 +12,11 @@ push that a hook blocks.
 - Every git command fails with `fatal: this operation must be run in a work tree`.
 - Git reports a bad line in `packed-refs`.
 - The hook does not run at all.
-- Local `pytest` runs (or on-demand `git_hook_policy.py pytest`) fail PowerShell
-  tests with `You must install or update .NET to run this application`, or with
-  `PowerShell parser exited 150`. The same tests fail on a clean `main`.
+- Local `pytest` runs (or on-demand `git_hook_policy.py pytest`) skip PowerShell
+  tests, and the skip reason names `DOTNET_ROOT`. A checkout from before the
+  issue #7812 fix fails those tests instead, also on a clean `main`, with
+  `PowerShell parser exited 150`.
+- `assess.py` reports `PowerShell did not start: the .NET host behind`.
 - The pre-push `workflow-local-run` job fails with this error, while
   `docker info` exits 0:
   `failed to connect to the docker API at unix:///var/run/docker.sock`
@@ -198,11 +200,27 @@ measures were:
 So a process that starts `bash -c` directly can still fail the shim, with no
 zsh in its parent chain. Cron, systemd units, and some IDE or agent hosts work
 this way. For those, set `DOTNET_ROOT` in the launcher's own environment. Or
-point `BASH_ENV` at a file that exports it. Neither bash fix was tested.
+point `BASH_ENV` at a file that exports it.
+
+Both bash fixes worked on 2026-12-29. The `pwsh` shim was no longer on that
+machine, so the test used another .NET global tool shim,
+`git-credential-manager`. It starts through the same .NET host:
+
+| Launch | Shim exit | First line |
+|---|---|---|
+| `env -u DOTNET_ROOT bash -c '<shim> --version'` | 131 | `You must install .NET to run this application.` |
+| The same, with `BASH_ENV` set to a file that exports `DOTNET_ROOT` | 0 | the version |
+| `env DOTNET_ROOT="$HOME/.dotnet" bash -c '<shim> --version'` | 0 | the version |
+| `DOTNET_ROOT` set to a directory that holds only .NET 8.0.28 | 150 | `You must install or update .NET to run this application.` |
+
+Exit 131 means that the host found no .NET. Exit 150 means that it found .NET,
+but no version that fits.
 
 The test helper `tests/pwsh_launcher_probe.py` skips PowerShell tests when
-`pwsh` cannot start (issue #7215). Its fault list does not include the .NET
-host message, so on 2026-11-24 it returned `None` and the tests ran and failed.
+`pwsh` cannot start (issue #7215). It also skips on both .NET host messages,
+and the skip reason names `DOTNET_ROOT` (issue #7812). It never skips on CI. A
+skip means that the PowerShell tests did not run, so repair the machine before
+you change PowerShell code.
 
 **`gh act` cannot reach the Docker API on a rootless Podman host.** On Ubuntu
 with `podman-docker`, `/usr/bin/docker` is a shell shim that runs rootless

@@ -73,6 +73,7 @@ from _eval_common import (
     PRICING_RATE_AS_OF,
     MalformedProviderMetadataError,
 )
+from eval_transport import record as transports
 
 # ---------------------------------------------------------------------------
 # Exit codes (ADR-035-exit-code-standardization.md). Named so call sites read
@@ -761,11 +762,18 @@ def evaluate_pair(
 # ---------------------------------------------------------------------------
 
 
-def build_matrix(results: list[PairResult], *, model: str, run_id: str) -> dict[str, Any]:
+def build_matrix(
+    results: list[PairResult],
+    *,
+    model: str,
+    run_id: str,
+    transport: transports.TransportRecord | None = None,
+) -> dict[str, Any]:
     """Build the machine-readable matrix.json payload."""
     return {
         "run_id": run_id,
         "model": model,
+        "transport": transport,
         "generated_at": datetime.now(UTC).isoformat(),
         "pairs": [
             {
@@ -844,6 +852,7 @@ def write_reports(
     model: str,
     run_id: str,
     reports_dir: Path = REPORTS_DIR,
+    transport: transports.TransportRecord | None = None,
 ) -> Path:
     """Write matrix.json and REPORT.md under evals/reports/overlap-<run_id>/.
 
@@ -856,7 +865,7 @@ def write_reports(
     if reports_root not in out_dir.parents:
         raise ValueError(f"Invalid run id '{run_id}': report path escapes {reports_root}.")
     out_dir.mkdir(parents=True, exist_ok=True)
-    matrix = build_matrix(results, model=model, run_id=safe_run_id)
+    matrix = build_matrix(results, model=model, run_id=safe_run_id, transport=transport)
     (out_dir / "matrix.json").write_text(json.dumps(matrix, indent=2), encoding="utf-8")
     (out_dir / "REPORT.md").write_text(
         build_report_md(results, model=model, run_id=safe_run_id), encoding="utf-8"
@@ -964,7 +973,13 @@ def run(args: argparse.Namespace) -> int:
     if error_code is not None:
         return error_code
 
-    out_dir = write_reports(results, model=args.model, run_id=run_id, reports_dir=REPORTS_DIR)
+    out_dir = write_reports(
+        results,
+        model=args.model,
+        run_id=run_id,
+        reports_dir=REPORTS_DIR,
+        transport=transports.reported_transport(calls=sum(r.api_calls for r in results)),
+    )
     print(f"Report written to {out_dir}", file=sys.stderr)
     return EXIT_OK
 

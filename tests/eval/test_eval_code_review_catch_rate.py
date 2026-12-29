@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.lib.expectations import expect_equal
+
 _HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
@@ -71,18 +73,19 @@ class TestDryRun:
 
     def test_report_states_cost_for_a_subscription_provider(self, tmp_path, repo, monkeypatch):
         monkeypatch.setenv("EVAL_PROVIDER", "claude-cli")
+        monkeypatch.setattr(cli, "call_api", lambda *_args, **_kwargs: "No findings.")
         corpus = _write_corpus(tmp_path, repo)
         out = tmp_path / "results.json"
         report = tmp_path / "report.md"
 
         cli.main(
             _argv(corpus, "--output", str(out), "--report", str(report)),
-            caller=_stub(),
             git=_git(repo["root"]),
         )
 
         meta = json.loads(out.read_text(encoding="utf-8"))["meta"]
         assert meta["provider"] == "claude-cli" and "subscription" in meta["cost"]
+        expect_equal(meta["transport"]["payer"], "subscription")
         assert "Cost: subscription" in report.read_text(encoding="utf-8")
 
     def test_planned_call_count_is_entries_times_trials(self, tmp_path, repo, capsys):

@@ -67,6 +67,7 @@ from _run_persistence import (
     RunPersistence,
     RunSeedMismatchError,
 )
+from eval_transport.record import reported_transport
 
 if str(Path(__file__).resolve().parents[2]) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -1056,6 +1057,7 @@ def _run_live(
         run_dir=run_dir,
         persistence=persistence,
         error_count=error_count,
+        executed_records=executed_records,
         spend_ceiling=budget_report,
     )
 
@@ -1073,9 +1075,18 @@ def _generate_report(
     run_dir: Path,
     persistence: RunPersistence,
     error_count: int,
+    executed_records: int | None = None,
     spend_ceiling: plan_runner.SpendCeilingReport | None = None,
 ) -> int:
-    """Aggregate records and write report. Halts on >30% flakiness."""
+    """Aggregate records and write report. Halts on >30% flakiness.
+
+    `executed_records` counts the calls this process made. The transport it
+    used says nothing about the rows a `--resume` read back, so the report
+    counts those as `resumed_records`.
+
+    Returns:
+        The exit code of the run.
+    """
     # Same resolution order the transport uses (`_eval_api_adapter`): the
     # CLI writes --provider into EVAL_PROVIDER before the run starts, so
     # the cost basis is read from the one place that already names the
@@ -1127,6 +1138,9 @@ def _generate_report(
     writer = ReportWriter(
         _assert_under_repo_root(REPO_ROOT / REPORTS_DIR_TEMPLATE.format(agent=agent))
     )
+    transport = reported_transport(calls=executed_records)
+    if transport and executed_records:
+        transport["resumed_records"] = max(0, len(records) - executed_records)
     form_factor = None
     has_skill_records = any(record.variant == "skill" for record in records)
     if has_skill_records and not incomplete:
@@ -1148,6 +1162,7 @@ def _generate_report(
                 recommendation="form-factor-invalid",
                 system_fingerprints=system_fingerprints,
                 credential_steps=recorded_steps(),
+                transport=transport,
                 seed=seed,
                 spend_ceiling=spend_ceiling,
             )
@@ -1183,6 +1198,7 @@ def _generate_report(
         recommendation="halt-due-to-flakiness" if halt and not incomplete else None,
         system_fingerprints=system_fingerprints,
         credential_steps=recorded_steps(),
+        transport=transport,
         seed=seed,
         form_factor=form_factor,
         spend_ceiling=spend_ceiling,
