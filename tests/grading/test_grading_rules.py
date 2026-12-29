@@ -78,6 +78,7 @@ def test_other_files_are_not_grading_files(repo: Repo, path: str) -> None:
         (PROJECT.replace("importlib", "append"), ["pyproject.toml"]),
         (f"{PROJECT}\n[tool.coverage.run]\nbranch = true\n", ["pyproject.toml"]),
         ("not toml", ["pyproject.toml"]),
+        ("tool = 5", ["pyproject.toml"]),
     ],
 )
 @pytest.mark.parametrize("folder", ["", "packages/a/"])
@@ -149,12 +150,21 @@ def test_a_helper_of_a_conftest_and_one_that_many_tests_read_need_a_ruling(
     expect(not plan.run, "nothing may run")
 
 
-def test_a_test_that_other_tests_import_puts_them_in_the_run(repo: Repo) -> None:
+@pytest.mark.parametrize(
+    "text",
+    [
+        "from tests.test_gate import should_run\n",
+        "from tests import (\n    test_gate,\n)\n",
+        "from tests import (\n    other,\n    test_gate as gate\n)\n",
+        "from tests import (\n    other, test_gate, more)\n",
+    ],
+)
+def test_a_test_that_other_tests_import_puts_them_in_the_run(repo: Repo, text: str) -> None:
     on_main(
         repo,
         {
-            "tests/test_user.py": "from tests.test_gate import should_run\n",
-            "tests/test_list.py": "NAMES = ['tests/test_gate.py']\n",
+            "tests/test_user.py": text,
+            "tests/test_list.py": "NAMES = [\n    'a', 'tests/test_gate.py',\n]  # test_gate\n",
         },
     )
     repo.commit({TEST_FILE: f"{GATE_TEST}\n"})
@@ -292,7 +302,9 @@ def test_the_comments_come_from_the_project_that_ci_names(monkeypatch: pytest.Mo
 
     def answer(*args: str) -> str:
         seen.append(args)
-        return f"{json.dumps(dispute(1))}\n\n{json.dumps(ruling(2, 1))}\n"
+        # gh does not escape a line separator inside the text of a comment.
+        other = json.dumps({**dispute(3), "body": "a\u2028b"}, ensure_ascii=False)
+        return f"{json.dumps(dispute(1))}\n\n{json.dumps(ruling(2, 1))}\n{other}\n"
 
     monkeypatch.setattr(rulings, "gh", answer)
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/project")

@@ -7,6 +7,7 @@ belongs to a file that the pull request touched, so a ruling is always about a f
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import re
 from collections import defaultdict
@@ -144,8 +145,25 @@ def steering_changed(repo: Path, pair: Pair, path: str) -> bool:
 
     try:
         return tables(pair.base) != tables(pair.merge)
-    except tomllib.TOMLDecodeError:
+    except (tomllib.TOMLDecodeError, AttributeError):
         return True
+
+
+def test_texts(source: str) -> dict[str, list[str]]:
+    """
+    Returns:
+        The code of each function by its name, with no comments and no layout. Nothing when
+        the text does not parse.
+    """
+    try:
+        nodes = list(ast.walk(ast.parse(source)))
+    except SyntaxError:
+        return {}
+    texts: defaultdict[str, list[str]] = defaultdict(list)
+    for node in nodes:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            texts[node.name] += [ast.dump(node)]
+    return texts
 
 
 def matches(repo: Path, commit: str, pattern: str) -> list[str]:
@@ -177,7 +195,9 @@ def readers(repo: Path, commit: str, path: str) -> set[str]:
         name = current.parent.name if current.name == "__init__.py" else current.stem
         word = rf"\b{re.escape(name)}\b"
         # The name of a test file stands in lists and comments. Only an import uses its code.
-        pattern = rf"(from|import) .*{word}" if is_test(current.as_posix()) else word
+        # In an import of many lines, the name stands in a line of names.
+        listed = rf"^\s+([A-Za-z0-9_ ]+,)* *{word}( as \w+)?\s*([,#)].*)?$"
+        pattern = rf"(from|import) .*{word}|{listed}" if is_test(current.as_posix()) else word
         for hit in matches(repo, commit, pattern):
             if hit in seen:
                 continue

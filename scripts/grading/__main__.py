@@ -171,9 +171,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("Nothing to grade: this event is not a pull request.")
         return 0
     text = json.dumps(record, indent=2)
-    if args.record:
-        args.record.write_text(f"{text}\n", encoding="utf-8")
     print(no_orders(redacted(f"Run record:\n{text}\n\n{explain(record)}")))
+    if args.record:
+        try:
+            args.record.write_text(f"{text}\n", encoding="utf-8")
+        except OSError as exc:
+            print(f"The run record is not written: {exc}", file=sys.stderr)
+            return 2
     return 1 if record["needs_ruling"] else 0
 
 

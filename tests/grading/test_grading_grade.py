@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -13,8 +15,6 @@ from tests.grading.conftest import GATE, GATE_TEST, on_main, symlink_or_skip
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from scripts.recheck.rows import Json
     from tests.recheck.small_repo import Repo
 
@@ -194,6 +194,68 @@ def test_a_test_that_the_base_skips_is_listed(repo: Repo) -> None:
     repo.commit({"tests/test_mixed.py": f"{skipped}\n"})
 
     expect_equal(graded(repo)["not_passed_on_base"], ["tests/test_mixed.py::test_skipped"])
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("assert should_run([]) is True", "pass"),
+        ("def test_red", "@pytest.mark.skip\ndef test_red"),
+    ],
+)
+def test_a_new_text_of_a_test_that_is_red_on_the_base_needs_a_ruling(
+    repo: Repo, old: str, new: str
+) -> None:
+    red = f"{GATE_TEST}\n\ndef test_red():\n    assert should_run([]) is True\n"
+    on_main(repo, {TEST_FILE: red})
+    repo.commit({TEST_FILE: red.replace(old, new)})
+
+    reasons = graded(repo)["needs_ruling"]
+
+    expect_equal(reasons.keys(), {TEST_FILE})
+    expect("their text changed: test_red" in reasons[TEST_FILE][0], reasons[TEST_FILE][0])
+
+
+def test_each_run_installs_the_packages_of_its_own_commit(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    on_main(repo, {"uv.lock": "old"})
+    repo.commit({"uv.lock": "new", TEST_FILE: f"{GATE_TEST}\n"})
+    locks: list[str] = []
+
+    def set_up(tree: Path) -> Path:
+        locks.append((tree / "uv.lock").read_text(encoding="utf-8"))
+        return Path(sys.executable)
+
+    monkeypatch.setattr(run, "set_up", set_up)
+
+    expect_equal(graded(repo)["verdict"], "pass")
+    expect_equal(locks, ["old", "new"])
+
+
+def test_a_file_that_does_not_load_leaves_the_others_graded(repo: Repo) -> None:
+    on_main(
+        repo,
+        {
+            "app/old.py": "X = 1\n",
+            "tests/test_old.py": "import app.old\n\n\ndef test_x():\n    pass\n",
+        },
+    )
+    repo.git("rm", "-q", "app/old.py", "tests/test_old.py")
+    repo.commit({TEST_FILE: f"{GATE_TEST}\n"})
+
+    expect_equal(graded(repo)["needs_ruling"].keys(), {"tests/test_old.py"})
+
+
+def test_a_record_that_cannot_be_written_is_not_a_grade(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(repo.path)
+
+    code = cli.main(["--base", "main", "--record", "no-folder/record.json"])
+
+    expect_equal(code, 2)
+    expect("Grade: pass" in capsys.readouterr().out, "the grade is lost")
 
 
 def test_a_case_that_is_gone_is_listed(repo: Repo) -> None:

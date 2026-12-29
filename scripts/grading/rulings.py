@@ -116,7 +116,7 @@ def fetch(pull_request: int) -> Rulings:
     # In CI the name does not come from git settings, which the code under test can reach.
     project = os.environ.get("GITHUB_REPOSITORY") or "{owner}/{repo}"
     path = f"repos/{project}/issues/{pull_request}/comments?per_page=100"
-    lines = gh("api", "--paginate", path, "--jq", f".[] | {FIELDS} | @json").splitlines()
+    lines = gh("api", "--paginate", path, "--jq", f".[] | {FIELDS} | @json").split("\n")
     return weigh(read_comments(json.loads(line) for line in lines if line))
 
 
