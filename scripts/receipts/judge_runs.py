@@ -65,8 +65,6 @@ _WIDE_FLAGS = {
 _VALUE_FLAGS = {
     "-n",
     "-p",
-    "-c",
-    "-o",
     "-W",
     "--timeout",
     "--maxfail",
@@ -132,8 +130,6 @@ def judge_tests(claim: Claim, ledger: Ledger) -> Stamp:
         mixed = any(item.test_segments and not item.one_source for item in ledger.current)
         why = "the output can hold an older result" if mixed else "no test run printed this result"
         return no_receipt(claim, why)
-    if run.ran is not run.shown and run.ran.appends:
-        return no_receipt(claim, "the log can hold an older result")
     names = [token for token in code_tokens(claim.clause) if _names_test(token)]
     if any(name.split("::")[0] not in run.words for name in names):
         return no_receipt(claim, "the run does not name the test in this sentence")
@@ -233,7 +229,8 @@ def _tampers(ledger: Ledger, run: _Run, runs: list[_Run]) -> Iterator[_Hidden]:
             refused = act is not run.ran and not act.call.success
             earlier = [i for i in between if i.test_segments and i.index < act.index]
             repaired = any(not any(t.failed for t in i.totals) for i in earlier)
-            unsure = other_place or refused or repaired or before.shown in mixed
+            old = before.shown in mixed or before.ran.appends
+            unsure = other_place or refused or repaired or old
             unsure = unsure or _changed_between(ledger, act, run, files)
             if not any(index < other < act.index for other in green):
                 yield _Hidden(act, unsure)

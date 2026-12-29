@@ -41,7 +41,6 @@ _UNITTEST_COUNT = re.compile(r"\b(failures|errors|skipped)=(\d{1,7})")
 _FAILED_ID = re.compile(r"(?:FAILED|ERROR) ([\w./\\-]{1,300}(?:::[\w.\[\]:-]{1,300})?)")
 
 _COMMIT = re.compile(r"\[([\w./+-]{1,200}|detached HEAD)(?: \(root-commit\))? ([0-9a-f]{7,40})\] ")
-_MERGE_KEY = re.compile(r"(?!.{0,99}(?:head|base|potential)).{0,99}merge", re.IGNORECASE)
 _RANGE = re.compile(
     r"[ \t+]{0,8}([0-9a-f]{7,40})\.{2,3}([0-9a-f]{7,40})"
     r"[ \t]{1,20}(\S{1,200}) {1,8}-> {1,4}(\S{1,200})"
@@ -296,10 +295,14 @@ def _state(node: JsonObject) -> str:
     return known if known in {"OPEN", "CLOSED", "MERGED", "PENDING"} else ""
 
 
+def _names_merge(key: str) -> bool:
+    return "merge" in key and not any(part in key for part in ("head", "base", "potential"))
+
+
 # The merge commits of one pull request, only from keys that say so. A plain ``commit`` can be
 # its last commit, and its head and its base are other commits too.
 def _merge_shas(node: JsonObject) -> tuple[str, ...]:
-    own = {key: value for key, value in node.items() if _MERGE_KEY.match(key)}
+    own = {key: value for key, value in node.items() if _names_merge(key.lower())}
     return tuple(_keyed_shas([own, *(v for v in own.values() if isinstance(v, dict))]))
 
 

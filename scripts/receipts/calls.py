@@ -111,17 +111,19 @@ class CallFacts:
             for segment in self.segments
         )
 
+    @property
+    def shows_appended(self) -> bool:
+        """Whether this call shows a file and also appends to one."""
+        return self.appends and bool(self._shown_files)
+
     @cached_property
     def copied_files(self) -> set[str]:
         """The files that ``cp`` or ``mv`` put in place. Nothing shows who wrote their text.
 
-        ``folder/*`` stands for every file of a folder.
+        ``folder/*`` stands for everything below a folder.
         """
-        copies = [_operands(s) for s in self.segments if s.program in {"cp", "mv"}]
-        cwd = next((s.cwd for s in self.segments if s.program in {"cp", "mv"}), "")
-        named = {words[-1] for words in copies if words}
-        named |= {f"{words[-1]}/{_copied_name(old)}" for words in copies for old in words[:-1]}
-        return {shell.resolve(path, cwd) for path in named} - {""}
+        copies = [s for s in self.segments if s.program in {"cp", "mv"}]
+        return {path for segment in copies for path in _placed(segment)} - {""}
 
     @cached_property
     def _shown_files(self) -> set[str]:
@@ -134,7 +136,7 @@ class CallFacts:
         A command that is not known to be quiet can show an older result, so it counts as a
         second source.
         """
-        if any(map(commands.hides_failures, self.segments)):
+        if any(map(commands.cuts_columns, self.segments)):
             return False
         if self.reads_text:
             return len(self._shown_files) <= 1
@@ -150,8 +152,7 @@ class CallFacts:
     def _shows_only(self, runs: list[shell.Segment]) -> bool:
         named = {target for segment in self.segments for target in _targets(segment)}
         quiet = all(commands.shows_no_result(s) for s in self.segments if s not in runs)
-        mixed = self.appends and bool(self._shown_files)
-        return quiet and not mixed and self._shown_files <= self.written_files | named
+        return quiet and not self.shows_appended and self._shown_files <= self.written_files | named
 
     @cached_property
     def named_pull(self) -> int:
@@ -197,10 +198,15 @@ def _shown_by(segment: shell.Segment) -> set[str]:
     return {shell.resolve(word, segment.cwd) or word for word in words}
 
 
-# The name of a copied file, or ``*`` when the command does not say it.
-def _copied_name(path: str) -> str:
-    name = basename(path)
-    return "*" if name in {"", ".", ".."} or set(name) & set("*?[{$") else name
+# Where a copy can put its files. A glob or a folder copy can fill the whole target.
+def _placed(segment: shell.Segment) -> set[str]:
+    *sources, target = _operands(segment) or [""]
+    folder = segment.program == "mv" or any(set(f) & set("rRa") for f in commands.flags(segment))
+    names = {"*"} if folder else {basename(source) or "*" for source in sources}
+    names = {"*" if set(name) & set("*?[{$") else name for name in names}
+    return {
+        shell.resolve(path, segment.cwd) for path in (target, *(f"{target}/{n}" for n in names))
+    }
 
 
 # The last part of a path in either separator style.

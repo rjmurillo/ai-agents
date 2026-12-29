@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import posixpath
 import re
 from functools import cached_property
 from itertools import chain, groupby
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from . import speech
@@ -58,9 +58,18 @@ class Ledger:
         sources = [source for source in found if source and source.index != item.index]
         return max(sources, key=lambda source: source.index) if sources else item
 
+    # The stamp, or no receipt when its call reads a log that a command appended to. Such a
+    # log can show an older result.
+    def without_old_text(self, stamp: Stamp) -> Stamp:
+        number = stamp.receipt.number if stamp.receipt else 0
+        cited = next((item for item in self.all if item.receipt.number == number), None)
+        if cited and (cited.shows_appended or (cited.reads_text and self.origin(cited).appends)):
+            return no_receipt(stamp.claim, "the log can hold an older result")
+        return stamp
+
     # The last writer of the file up to call ``index``. ``None`` when nothing shows who wrote it.
     def _writer(self, path: str, index: int) -> Evidence | None:
-        names = (path, f"{posixpath.dirname(path)}/*")
+        names = (path, *(f"{str(folder).rstrip('/')}/*" for folder in PurePosixPath(path).parents))
         writes = chain.from_iterable(self._written.get(name, ()) for name in names)
         earlier = [write for write in writes if write[1] <= index]
         return max(earlier)[2] if earlier else None  # The order is unique, so it decides.

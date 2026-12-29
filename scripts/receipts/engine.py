@@ -44,7 +44,8 @@ def judge_turn(session: Session, turn: Turn, budget: Budget | None = None) -> li
     stamps = []
     for claim in claims:
         budget.check()
-        stamps.append(_JUDGES[claim.kind](claim, ledger))
+        stamp = _JUDGES[claim.kind](claim, ledger)
+        stamps.append(ledger.without_old_text(stamp))
     return stamps
 
 

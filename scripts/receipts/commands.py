@@ -403,12 +403,9 @@ def cuts_rows(segment: Segment) -> bool:
     return segment.program in {"head", "tail", "grep", "rg", "sed"}
 
 
-# Whether the segment prints only the matched part of a row, and no failure can match.
-def hides_failures(segment: Segment) -> bool:
-    if segment.program not in {"grep", "rg"} or not any(map(_ONLY_MATCH.fullmatch, flags(segment))):
-        return False
-    pattern = next((word for word in segment.argv[1:] if not word.startswith("-")), "")
-    return "fail" not in pattern.lower()
+# Whether the segment prints only the matched part of a row. The rest can name a failure.
+def cuts_columns(segment: Segment) -> bool:
+    return segment.program in {"grep", "rg"} and any(map(_ONLY_MATCH.fullmatch, flags(segment)))
 
 
 # Whether every flag of a check list is known to hide no row.
