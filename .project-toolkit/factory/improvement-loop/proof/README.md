@@ -133,6 +133,7 @@ the queue of the host, and their gates used all processors.
 | `fixable`, 2026-12-30 11:25Z to 11:30Z | `84caf505f` | Stopped by hand, because the harness still had to remove the checkouts of the workers |
 | `fixable`, 2026-12-30 11:35Z to 11:56Z | `b342e9f40` | Stopped by hand in its loop cycle, because `main` changed a file in `scripts/validation/` |
 | All five controls, one run each, 2026-12-30 15:09Z to 15:42Z | `72e526b28` | 5 of 5 passed |
+| `fixable`, new live-check rule, 2026-12-30 17:08Z to 18:48Z | `0d34bca91` | Failed at "candidate or gate" |
 
 The first failed run had two causes, and both were faults of the harness:
 
@@ -181,6 +182,14 @@ live check counts a session only after it was quiet for 6 hours, and the harness
 check some minutes after the last session. Now a run waits 6 hours and 5 minutes on the real clock.
 While it waits, no program runs in its sandbox, and another run can take its turn. A new sandbox
 starts only with 25 GB of free disk space, or with 30 GB beside another one.
+
+The run on `0d34bca91` failed on a real defect, and the gate found it. The loop found the cause, and
+its eval passed. Then the check for duplicate code stopped the gate: the new wait for a grade
+ruling had 20 lines in `scripts/factory/loop_grade.py` that matched `scripts/grading/rulings.py`.
+Nobody ran that check on the commit before the trial. The loop filed a blocker for the defect,
+recorded `no-pr`, and pushed nothing, as its rules say. The parser is now written in its own way,
+and the check passes. The run also showed two fields that the fake GitHub did not serve,
+`clientMutationId` and the `repository` of a linked issue. It serves both now.
 
 The five controls ran on `72e526b28`, before two changes of the loop: the live check that tests the
 first 100 runs after a merge, and the wait for a grade ruling. They stand without a repeat. The
