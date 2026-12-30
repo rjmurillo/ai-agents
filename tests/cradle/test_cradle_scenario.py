@@ -16,6 +16,7 @@ from scripts.oneshot_cases.sandbox import git
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from scripts.cradle.record import Record
@@ -24,7 +25,7 @@ COMMITTED = sorted(path.stem for path in SCENARIOS.glob("*.json"))
 ISSUE = {"number": 7, "title": "T", "body": "B", "state": "OPEN"}
 
 
-def make_file(folder: Path, **changes: object) -> Path:
+def make_file(folder: Path, **changes: Record | Sequence[Record | str]) -> Path:
     data = {
         "id": "one",
         "source": {"repo": "owner/name", "issue": 7},

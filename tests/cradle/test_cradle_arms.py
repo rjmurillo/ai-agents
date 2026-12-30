@@ -92,13 +92,15 @@ def test_a_complete_comparison_divides_the_spend_by_the_accepted_results() -> No
 
 def test_each_accepted_issue_of_a_queue_is_a_result() -> None:
     two_of_three = Grade(None, "", {}, {7: True, 8: False, 9: True})
-    runs = both_arms()
-    runs[0] = Graded(a_run(), two_of_three._replace(accepted=False))
-    runs[1] = Graded(a_run(attempt=2, status="timed_out", status_detail="why"), two_of_three)
+    runs = [
+        Graded(a_run(), two_of_three._replace(accepted=False)),
+        Graded(a_run(attempt=2, status="timed_out", status_detail="why"), two_of_three),
+        *both_arms()[2:],
+    ]
     arm = baseline(compare_arms(runs))
     # Two issues of the first run, none of the run that did not complete, one of the third.
     expect_equal((arm["total"]["runs"], arm["total"]["accepted"]), (3, 3))
-    expect_equal([run["issues"] for run in arm["runs"]][0], {"7": True, "8": False, "9": True})
+    expect_equal(arm["runs"][0]["issues"], {"7": True, "8": False, "9": True})
     expect_equal(arm["runs"][1]["issues"], {})
     expect_equal(cost_of(arm, "cost_usd")["per_accepted"], 0.1)
 

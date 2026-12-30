@@ -188,7 +188,11 @@ def test_a_scenario_check_with_no_results_is_no_answer(
 
 @pytest.fixture
 def queue(tmp_path: Path) -> Lab:
-    """Two fixes in a row, a base before both, and a copy between that the second also changes."""
+    """Two fixes in a row, a base before both, and a copy between that the second also changes.
+
+    Returns:
+        The repository, the scenario with both fixes, and a scratch folder.
+    """
     repo = make_repo(tmp_path)
     old = {"pkg/__init__.py": "", "pkg/mod.py": WRONG, "pkg/two.py": "TWO = 1\n"}
     base = commit(repo, old | {"tests/__init__.py": ""}, "base")
