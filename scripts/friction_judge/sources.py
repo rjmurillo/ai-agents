@@ -139,7 +139,7 @@ def workflow_history(
     if history.capped:
         return [], "page cap"
     if not history.steady:
-        return [], "GitHub gave a different run list on each read"
+        return [], "repeated reads did not agree"
     if actions.outlasts_slack(history.runs):
         return [], "a run stayed open over one day"
     return history.runs, ""

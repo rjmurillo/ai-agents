@@ -78,6 +78,26 @@ def test_a_run_before_the_horizon_that_leaves_the_last_page_does_not_matter() ->
     expect_equal(reads.count, actions.MIN_HISTORY_READS)
 
 
+def test_a_run_inside_the_slack_before_the_window_is_compared() -> None:
+    # It can end inside the window, so a read without it is incomplete.
+    late = _run(98, -12)
+    reads = Reads([*ALL, late], ALL, ALL, [*ALL, late])
+    expect_equal(_ids(actions.steady_history(reads, START)), [0, 1, 2, 3, 4, 98])
+    expect_equal(reads.count, 4)
+
+
+def test_the_newest_complete_read_gives_the_conclusion() -> None:
+    fixed: list[RunRow] = [{**ALL[0], "conclusion": "success"}, *ALL[1:]]
+    history = actions.steady_history(Reads(ALL, ALL, fixed), START)
+    expect_equal(history.runs[0]["conclusion"], "success")
+
+
+def test_equal_reads_with_a_gap_do_not_settle() -> None:
+    gap = actions.RunHistory(SHORT, capped=False, steady=False)
+    history = actions.steady_history(lambda: gap, START)
+    expect((history.runs, history.steady) == ([], False), "a gap is never a complete read")
+
+
 def test_reads_that_never_agree_give_no_runs() -> None:
     reads = Reads(*([run] for run in [*ALL, _run(5, 5)]))
     history = actions.steady_history(reads, START)
@@ -134,4 +154,4 @@ def test_the_judge_reports_a_history_that_does_not_settle() -> None:
     gh = FlakyGitHub(whole_from=99)
     gh.add_runs(START, "x.x.x.x.")
     runs, problem = sources.workflow_history(gh, START, "main", WORKFLOW)
-    expect_equal((runs, problem), ([], "GitHub gave a different run list on each read"))
+    expect_equal((runs, problem), ([], "repeated reads did not agree"))

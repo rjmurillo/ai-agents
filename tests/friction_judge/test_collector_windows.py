@@ -150,17 +150,26 @@ def test_a_run_on_two_pages_counts_once() -> None:
     expect_equal(ids, [run["id"] for run in full[: 2 * size - 1]])
 
 
-def test_short_page_ends_paging() -> None:
+def test_a_short_page_ends_the_history_only_before_an_empty_page() -> None:
     pages: list[int] = []
 
     def fetch(page: int) -> list[RunRow]:
         pages.append(page)
-        return _hourly({})[:7]
+        return _hourly({})[:7] if page == 1 else []
 
     history = actions.fetch_runs_since(fetch, START)
     expect_equal(len(history.runs), 7)
-    expect_equal(pages, [1])
-    expect(not history.capped, "a short page ends a complete read")
+    expect_equal(pages, [1, 2])
+    expect(history.steady and not history.capped, "an empty page ends a complete read")
+
+
+def test_runs_after_a_short_page_show_that_the_page_lacked_runs() -> None:
+    size = actions.RUN_PAGE_SIZE
+    full = _hourly({})
+    pages = {1: full[: size - 1], 2: full[size : 2 * size]}
+    history = actions.fetch_runs_since(lambda page: pages[page], START)
+    expect_equal(len(history.runs), 2 * size - 1)
+    expect(not history.steady, "a read with a gap is not complete")
 
 
 def test_capped_history_is_not_rated_and_the_state_says_so() -> None:
