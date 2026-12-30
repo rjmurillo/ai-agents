@@ -180,6 +180,7 @@ def test_a_setup_error_is_a_failed_probe_with_the_error_text(
     verify_equal(list(tmp_path.iterdir()), [])
 
 
+@pytest.mark.usefixtures("launch_folders_in_tmp_path")
 def test_a_probe_program_that_ends_with_an_error_code_fails_the_probe(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -193,6 +194,7 @@ def test_a_probe_program_that_ends_with_an_error_code_fails_the_probe(
     verify(not result.passed and "exit 1" in result.error and "bwrap: no" in result.error)
 
 
+@pytest.mark.usefixtures("launch_folders_in_tmp_path")
 def test_a_probe_program_that_times_out_fails_the_probe(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -206,6 +208,7 @@ def test_a_probe_program_that_times_out_fails_the_probe(
     verify(not result.passed and "a timeout" in result.error)
 
 
+@pytest.mark.usefixtures("launch_folders_in_tmp_path")
 @pytest.mark.parametrize("stream", ["", "not json\n", "[1]\n"])
 def test_an_unreadable_probe_stream_fails_the_probe(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stream: str
