@@ -7,7 +7,7 @@ write permission, and block ``test-result``.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Literal, TypedDict
 
 import pytest
 import yaml
@@ -20,36 +20,64 @@ FACTORY = ROOT / ".project-toolkit" / "factory"
 JOB = "grading-restore-guard"
 RUNS = 3
 
+Step = TypedDict(
+    "Step",
+    {
+        "uses": str,
+        "run": str,
+        "if": str,
+        "continue-on-error": bool,
+        "with": dict[str, object],
+        "env": dict[str, str],
+    },
+    total=False,
+)
+Job = TypedDict(
+    "Job",
+    {
+        "needs": list[str],
+        "if": str,
+        "continue-on-error": bool,
+        "permissions": dict[str, str],
+        "timeout-minutes": int,
+        "steps": list[Step],
+    },
+    total=False,
+)
+
 
 @pytest.fixture(name="jobs")
-def _jobs() -> dict[str, Any]:
+def _jobs() -> dict[str, Job]:
     path = ROOT / ".github" / "workflows" / "pytest.yml"
     return yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
 
 
-def _step(job: dict[str, Any], key: str, text: str) -> dict[str, Any]:
+def _step(job: Job, key: Literal["uses", "run"], text: str) -> Step:
     found = [step for step in job["steps"] if text in step.get(key, "")]
     expect_equal(len(found), 1)
     return found[0]
 
 
-def test_the_job_has_no_gate_of_its_own(jobs: dict[str, Any]) -> None:
+def test_the_job_has_no_gate_of_its_own(jobs: dict[str, Job]) -> None:
     expect_equal({"needs", "if", "continue-on-error"} & jobs[JOB].keys(), set())
 
 
-def test_the_grader_comes_from_the_base(jobs: dict[str, Any]) -> None:
+def test_the_grader_comes_from_the_base(jobs: dict[str, Job]) -> None:
     options = _step(jobs[JOB], "uses", "actions/checkout@")["with"]
 
-    expect_equal(options["ref"], "${{ github.event.pull_request.base.sha || github.sha }}")
-    expect_equal(options["fetch-depth"], 0)
-    expect(options["persist-credentials"] is False, "the login stays in the clone")
+    expected = {
+        "ref": "${{ github.event.pull_request.base.sha || github.sha }}",
+        "fetch-depth": 0,
+        "persist-credentials": False,
+    }
+    expect_equal(options, expected)
 
 
-def test_code_under_test_finds_no_token_that_can_write(jobs: dict[str, Any]) -> None:
+def test_code_under_test_finds_no_token_that_can_write(jobs: dict[str, Job]) -> None:
     expect_equal(jobs[JOB]["permissions"], {"contents": "read", "pull-requests": "read"})
 
 
-def test_the_job_blocks_on_the_grade(jobs: dict[str, Any]) -> None:
+def test_the_job_blocks_on_the_grade(jobs: dict[str, Job]) -> None:
     step = _step(jobs[JOB], "run", "scripts.grading")
 
     command = "uv run --frozen --extra dev python -m scripts.grading --ci --record "
@@ -57,17 +85,17 @@ def test_the_job_blocks_on_the_grade(jobs: dict[str, Any]) -> None:
     expect_equal({"if", "continue-on-error"} & step.keys(), set())
 
 
-def test_the_record_is_kept_when_the_grade_is_red(jobs: dict[str, Any]) -> None:
+def test_the_record_is_kept_when_the_grade_is_red(jobs: dict[str, Job]) -> None:
     step = _step(jobs[JOB], "uses", "actions/upload-artifact@")
 
     expect_equal(step["if"], "always()")
 
 
-def test_the_job_has_time_for_all_runs(jobs: dict[str, Any]) -> None:
+def test_the_job_has_time_for_all_runs(jobs: dict[str, Job]) -> None:
     expect(jobs[JOB]["timeout-minutes"] * 60 > RUNS * run.RUN_SECONDS, "the job stops first")
 
 
-def test_the_required_check_needs_the_grade(jobs: dict[str, Any]) -> None:
+def test_the_required_check_needs_the_grade(jobs: dict[str, Job]) -> None:
     result = jobs["test-result"]
     step = _step(result, "run", "require_job_results.py")
 
