@@ -92,11 +92,12 @@ All limits are in [`routes.json`](routes.json).
   it, and the exception goes to June.
 - **Failed rechecks.** After `failed_rechecks` failed rechecks of one exception, the
   guard refuses a `relaunch` or a `rewrite` for it, and reports the row to June once for
-  each refused clear. June closes the work or applies the `blocked:human` rule. A pick
-  that gives a row back to June is not a failed recheck, because no step ran.
+  each refused clear. June closes the work or applies the `blocked:human` rule. After
+  that close a pass can still come, but a pick gives the row back to June. That is not a
+  failed recheck, because no step ran.
 - **Merges.** An issue that opens again after its merge can launch again. At
-  `merges_per_issue` merges it goes to June as an `attempt_cap` first. Only June's `relaunch`
-  of that `attempt_cap` lets it pass, and only until its next merge.
+  `merges_per_issue` merges it goes to June as an `attempt_cap` with the step `merges` first.
+  Only June's `relaunch` of that row lets it pass, and only until its next merge.
 - **Launch decision.** A `launch` decision covers one launch in its own cycle. The
   reservation and the worker carry that cycle as `launch_cycle`. A launch with another
   cycle or none opens an `unguarded_launch` exception.
@@ -205,12 +206,13 @@ The runner gives the `rechecked` event, never the worker. Read the check on GitH
   the new run or request in which the step passed.
 - Give `failed` when the step failed on the head that the worker handed over. While
   the worker still repairs it, a red run is a `failure` event. A failed recheck gives
-  the exception back to June. A later failure of the same check cancels its older pass,
+  the exception back to June. One event does this for each cleared row of the issue that
+  owes the check. A later failure of the same check cancels its older pass,
   also in quota outage mode. A run that never started or lost its provider cancels none.
 - Before an `ended` event with `merged`, give the event on the merged head for each
   check that the issue still owes, or that passed on another head. A merge on a head
-  with no pass gives the exception back to June. Then the close of the issue does not
-  close it. Only June does.
+  with no pass gives the exception back to June. The close of the issue does not close
+  that row, also when June did not clear it before the merge. Only June does.
 - A closed issue drops no check, whatever its close reason, because anyone can close an
   issue. A cleared row that owes only a `launch` or the `work` has nothing to run then, so
   its result is `waived`. A launch that failed again after June's clear stays with June.

@@ -112,6 +112,37 @@ def test_a_relaunch_passes_the_limit_of_merges_only_until_the_next_merge() -> No
 # Merges.
 
 
+def test_a_clear_of_the_worker_cap_does_not_pass_the_limit_of_merges() -> None:
+    old = [{"issue": 7, "outcome": "stalled"}] * LIMITS["worker_attempts_per_issue"]
+    state, _ = pick(new_state(finished=old), 1)
+    state = clear_row(state, 4)
+    merges, merged, opened = LIMITS["merges_per_issue"], at_cycle(2), at_cycle(5)
+    state, decision = pick(state, 6, merges=merges, merged_at=merged, reopened_at=opened)
+    expect_equal((decision["action"], open_names(state)), ("refuse", ["attempt_cap"]))
+    expect_equal([owed["kind"] for owed in state["exceptions"][-1]["owed"]], ["work"])
+
+
+def test_the_close_after_a_merge_with_no_pass_leaves_the_row_with_june() -> None:
+    state = new_state({"issue": 7, "thread_id": "t2"})
+    red = failure(1, step=CHECK, outcome="odd", thread_id="t2")
+    state, _ = run_cycle(state, 1, events=[red], workers=[worker_read(7)])
+    state, _ = run_cycle(state, 2, events=[MERGED], workers=[])
+    state, _ = run_cycle(state, 3, events=[CLOSED])
+    expect_equal(open_names(state), ["unknown"])
+    merged, opened = at_cycle(2), at_cycle(4)
+    _, decision = pick(state, 5, merges=1, merged_at=merged, reopened_at=opened)
+    expect_equal(decision["action"], "refuse")
+
+
+def test_the_close_after_a_merge_with_a_pass_needs_no_june() -> None:
+    state = new_state({"issue": 7, "thread_id": "t2"})
+    red = failure(1, step=CHECK, outcome="odd", thread_id="t2")
+    state, _ = run_cycle(state, 1, events=[red], workers=[worker_read(7)])
+    state, _ = run_cycle(state, 2, events=[receipt_of(state, 2), MERGED], workers=[])
+    state, _ = run_cycle(state, 3, events=[CLOSED])
+    expect_equal((open_names(state), recheck_result(state)), ([], "passed"))
+
+
 def test_a_merge_with_no_head_cannot_meet_a_check_that_fails_in_its_cycle() -> None:
     state = new_state({"issue": 7, "thread_id": "t2"})
     hidden = {key: value for key, value in MERGED.items() if key != "head"}
@@ -257,6 +288,53 @@ def test_june_hears_once_that_the_guard_refused_a_clear() -> None:
         told = {"kind": "reported", "id": row["id"], "at": at_cycle(cycle)}
         state, _ = run_cycle(state, cycle + 1, events=[told])
     expect_equal(heard, [[row["id"]], []])
+
+
+def test_a_plain_close_of_a_spent_row_starts_no_worker() -> None:
+    state = clear_row(_spent(), 40, disposition="close")
+    expect_equal(recheck_result(state), "pending")
+    state, decision = pick(state, 41)
+    expect_equal((decision["action"], open_names(state)), ("refuse", ["unknown"]))
+    expect_equal(recheck_row(state)["failed"], LIMITS["failed_rechecks"])
+
+
+def test_a_pass_after_a_plain_close_of_a_spent_row_counts() -> None:
+    state = clear_row(_spent(), 40, disposition="close")
+    state, _ = run_cycle(state, 41, events=[receipt_of(state, 41, run="green")])
+    expect_equal(pick(state, 42)[1]["action"], "launch")
+
+
+def _two_rows_of_one_check() -> dict:
+    # The same check opens a row for its count and a row for an outcome that nobody knows.
+    state = new_state()
+    for cycle in range(1, 1 + LIMITS["same_failure"]):
+        state, _ = run_cycle(state, cycle, events=[failure(cycle, step=CHECK)])
+    return run_cycle(state, 8, events=[failure(8, step=CHECK, outcome="odd")])[0]
+
+
+def _clears(state: dict, cycle: int) -> list[dict]:
+    return [{**CLEAR, "id": row["id"], "at": at_cycle(cycle)} for row in state["exceptions"]]
+
+
+def test_one_red_run_fails_each_cleared_row_of_its_check() -> None:
+    state = _two_rows_of_one_check()
+    state, _ = run_cycle(state, 9, events=_clears(state, 9))
+    red = receipt_of(state, 10, result="failed", run="red")
+    state, _ = run_cycle(state, 10, events=[red, {**red, "id": state["exceptions"][1]["id"]}])
+    failed = [(row["recheck"]["result"], row["recheck"]["failed"]) for row in state["exceptions"]]
+    expect_equal(failed, [("failed", 1), ("failed", 1)])
+
+
+def test_a_red_run_leaves_a_row_that_june_did_not_clear_as_it_is() -> None:
+    state = _two_rows_of_one_check()
+    state, _ = run_cycle(state, 9, events=_clears(state, 9)[:1])
+    waiting = state["exceptions"][1]
+    evidence = waiting["evidence"]
+    red = receipt_of(state, 10, result="failed", run="red")
+    state, _ = run_cycle(state, 10, events=[red])
+    [cleared, waiting] = state["exceptions"]
+    expect_equal(cleared["recheck"]["failed"], 1)
+    expect_equal((waiting["evidence"], "recheck" in waiting), (evidence, False))
 
 
 def test_june_hears_again_when_the_guard_refuses_a_newer_clear() -> None:

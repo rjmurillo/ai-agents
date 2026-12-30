@@ -14,13 +14,14 @@ from typing import TYPE_CHECKING
 from scripts.factory.dispatch_kinds import (
     DROPPED,
     FROM_PICK,
+    OF_MERGES,
     SELF_RUN,
     is_bounded,
     is_pending,
     is_unsettled,
     recheck_of,
 )
-from scripts.factory.dispatch_owed import fail_check, latest, reopen, unmet
+from scripts.factory.dispatch_owed import fail_check, has_unproved_merge, latest, reopen, unmet
 from scripts.factory.dispatch_rules import (
     DISPOSITIONS,
     InputError,
@@ -121,11 +122,13 @@ class RecheckState(DispatchState):
         elif event["result"] == "passed":
             owed["passes"][head] = {"run": run, "at": event["at"]}
         else:
-            late = _is_late(row, owed, event["at"])
+            # One red run fails each cleared row of the issue that owes this check.
+            rows = self._rows_of(row["issue"])
+            failed = [one for one in rows if _fails(one, step, event["at"])]
             # Late news is no failed recheck, but it still cancels each older pass.
-            fail_check(self._rows_of(row["issue"]), {"step": step, "pointer": run}, event["at"])
-            if row["exited_at"] is not None and not late:
-                self._fail_recheck(row, [f"the recheck failed on {head}", run])
+            fail_check(rows, {"step": step, "pointer": run}, event["at"])
+            for one in failed:
+                self._fail_recheck(one, [f"the recheck failed on {head}", run])
 
     def _settle_abandon(self, issue: int, event: Row) -> None:
         """Close the abandon after a body edit, or make sure that June owns it."""
@@ -170,7 +173,7 @@ class RecheckState(DispatchState):
             recheck = row["recheck"]
             self._prove(row)
             left = unmet(row)
-            if merged and any(owed["kind"] == "check" for owed in left):
+            if merged and has_unproved_merge(row):
                 steps = ", ".join(str(owed["step"]) for owed in left if owed["kind"] == "check")
                 head = row["merge"].get("head")
                 self._fail_recheck(row, [f"the work merged on {head} with no pass of {steps}"])
@@ -246,8 +249,9 @@ class RecheckState(DispatchState):
         for row in self._rows_of(issue):
             if recheck_of(row)["result"] == "waived":
                 row["recheck"].update(result="pending", dropped=False)
-                if self._is_spent(row):
-                    self._fail_recheck(row, ["the issue is open again"], counts=False)
+            if row["exited_at"] is not None and is_pending(row) and self._is_spent(row):
+                # A plain close of June lets a pass still come, but it starts no new worker.
+                self._fail_recheck(row, ["no failed recheck is left"], counts=False)
 
     def _rechecks(self, issue: int) -> list[Row]:
         """List what the next worker of an issue must run again.
@@ -302,11 +306,12 @@ class RecheckState(DispatchState):
             and not self._may_return(issue, merged)
         ):
             evidence = f"the issue opened again after {count} merges"
-            self._raise(issue, "attempt_cap", evidence, FROM_PICK)
+            self._raise(issue, "attempt_cap", evidence, OF_MERGES)
 
     def _may_return(self, issue: int, merged: datetime) -> bool:
-        # Only June's relaunch of the cap lets the issue pass it, and only until it merges again.
-        caps = [row for row in self._rows_of(issue) if row["name"] == "attempt_cap"]
+        # Only June's relaunch of this cap lets the issue pass it, and only until it merges
+        # again. The cap of the worker attempts is another decision.
+        caps = [row for row in self._rows_of(issue) if row["step"] == OF_MERGES["step"]]
         given = [recheck_of(row).get("relaunch_at") for row in caps]
         return any(at and read_moment(at, "clear 'at'") > merged for at in given)
 
@@ -343,6 +348,13 @@ def _is_new_run(owed: Row, event: Row) -> bool:
     older = [passed["at"] for head, passed in passes.items() if head == event["head"]]
     newer = [owed["failed_at"], *older]
     return event["result"] == "failed" or not any(_is_after(at, event["at"]) for at in newer)
+
+
+def _fails(row: Row, step: str, at: str) -> bool:
+    # A red run is the recheck of a row only after June cleared the row.
+    owed = [o for o in row["owed"] if (o["step"], o["kind"]) == (step, "check")]
+    cleared = row["exited_at"] is not None and is_unsettled(row)
+    return bool(owed and cleared and not _is_late(row, owed[0], at))
 
 
 def _is_late(row: Row, owed: Row, at: str) -> bool:

@@ -74,6 +74,15 @@ def seed_owed(rows: list[Row]) -> None:
                 owe(row, step, kind, source, row["entered_at"])
 
 
+def has_unproved_merge(row: Row) -> bool:
+    """Compare the merge of a row with the checks that it owes.
+
+    Returns:
+        True when the work merged with no pass of one of them on the merged head.
+    """
+    return "merge" in row and any(owed["kind"] == "check" for owed in unmet(row))
+
+
 def reopen(row: Row, evidence: Evidence, stamp: str, *, counts: bool) -> None:
     """Give a row back to June. A step that failed again after a clear counts once."""
     if row["exited_at"] is not None:

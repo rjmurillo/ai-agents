@@ -51,7 +51,7 @@ from scripts.factory.dispatch_kinds import (
     owes_only_work,
     recheck_of,
 )
-from scripts.factory.dispatch_owed import fail_check
+from scripts.factory.dispatch_owed import fail_check, has_unproved_merge
 from scripts.factory.dispatch_recheck import RecheckState
 from scripts.factory.dispatch_rules import (
     FAILED,
@@ -224,6 +224,7 @@ class Guard(RecheckState):
             idle = owes_only_attempts(row)
             held = is_slot(row) and self._holds_train(issue)
             failed = recheck_of(row)["result"] == "failed" and not owes_only_work(row)
+            failed = failed or has_unproved_merge(row)
             if row["exited_at"] is None and not held and not failed:
                 self._close(row, "issue closed", "close", event.get("evidence"))
             if idle and is_pending(row):
