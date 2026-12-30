@@ -33,7 +33,9 @@ pool. When the same check stops at its limit again:
   `prompts/ship.md` says what the PR body names and what the merge waits for.
 - With `false`, never go on. The log lists each blocking check below its last `RESULT:` line.
   A finding there, or `count ratchet(s) failed` in the log, is a result about the fix:
-  correct it and run the gate again, or take the fail path of `prompts/gate.md`.
+  take the fail path of `prompts/gate.md`, or correct it and commit. After a correction
+  that changes behavior or a file that the eval reads, rerun the same eval on the new
+  commit. Then apply all four conditions of `prompts/gate.md` to that commit.
 - When each blocking check only stopped at a time limit, missed a tool, or could not reach a
   remote, take the host exit. A failed `npm ci` takes it too.
 

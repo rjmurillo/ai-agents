@@ -15,7 +15,9 @@ The fix passes only when all of these hold:
    fail: that prompt says what to do. It never replaces conditions 1 to 3.
    First install the locked tools of these checks. Without them a check reports a missing
    tool, not your fix: `npm ci --ignore-scripts` and
-   `npm ci --prefix scripts/ci/anti_slop_ts --ignore-scripts`.
+   `npm ci --prefix scripts/ci/anti_slop_ts --ignore-scripts`. When one of them fails, run
+   it again, once. When it fails again, take the host exit of `prompts/long-job.md` and
+   do not run the checks: a dead network or registry says nothing about the fix.
 
 On a fail: mark the finding attempted as below. Its one comment, posted only after the
 claim check passes, carries the eval name, the before and after numbers, the run counts,
