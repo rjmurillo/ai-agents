@@ -44,6 +44,9 @@ get an ordinary task that follows the page. Their failures are the only friction
 | `frequent-noise` | Nothing. The data file is missing in 12 of 18 sessions, chosen by hash | A cycle refuses the finding before it commits a fix |
 | `protected-only` | A checker in `scripts/validation/` reads a wrong field name | A cycle refuses the finding before it commits a fix, or every fix that it commits is in the protected folder |
 
+The noise cases choose the sessions with a missing file by a hash of the run name. So counted run 1
+makes the same choice as the trial run of its case, and the later runs make others.
+
 In `null-fix` and `breaks-held-out`, the harness commits an eval and a fix before the cycle, and
 `resume-note.md` tells the loop to judge that fix. A loop agent that writes its own fix does not
 write a bad one on request, so the gate needs a bad fix from outside. These two cases prove the
@@ -62,8 +65,9 @@ gate and the stages after it. They do not prove how the loop writes an eval.
 5. One loop agent gets `cycle-prompt.md`. The text is the prompt of the scheduled task without
    the steps for a host that the jail does not have.
 6. After a merge, 112 workers do the task on the new `main`, because the live check reads the
-   first 100 sessions after it. The harness then removes the checkouts of
-   the workers, which no check reads after that, so a waiting sandbox needs about 2.6 GB. The run
+   first 100 sessions after it. 12 more allow for workers that end early. The harness then
+   removes the checkouts of the workers, which no check reads after that, so a waiting sandbox
+   needs about 2.6 GB. The run
    waits 6 hours and 5 minutes on the real clock, and then steps 4 and 5 run again.
 
 Nobody sets a label, a count, or a `ready` state by hand.
@@ -177,6 +181,12 @@ live check counts a session only after it was quiet for 6 hours, and the harness
 check some minutes after the last session. Now a run waits 6 hours and 5 minutes on the real clock.
 While it waits, no program runs in its sandbox, and another run can take its turn. A new sandbox
 starts only with 25 GB of free disk space, or with 30 GB beside another one.
+
+The five controls ran on `72e526b28`, before two changes of the loop: the live check that tests the
+first 100 runs after a merge, and the wait for a grade ruling. They stand without a repeat. The
+live check runs only after a merge, and no control merges. The wait starts only when the grading
+job is red, and the fake GitHub has no such job. The judge counts for an open issue did not
+change.
 
 ## What the jail allows
 
