@@ -128,6 +128,11 @@ def explain(record: Record) -> str:
     else:
         option = "" if record["pull_request"] else " with `--pull-request <number>`"
         count = f"{record['disputes_used'] + 1} of {rulings.MAX_DISPUTES}"
+        if record["disputes_used"]:
+            lines.append(
+                "If a dispute on this edit has no ruling yet, do not post a new one."
+                " Wait for the ruling and grade again."
+            )
         lines += [
             f"If the edit is right, post this comment. It is dispute {count} on this one:",
             "",

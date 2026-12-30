@@ -79,10 +79,14 @@ touches one of these, do both steps below:
 - `.github/workflows/pytest.yml` or `.github/actions/`.
 - `scripts/ci/require_job_results.py` or `scripts/grading/`.
 - A script that chooses which tests CI runs or builds the pytest command, or a module
-  that such a script loads: `scripts/ci/run_pytest_partition.py`,
+  that such a script loads. Examples: `scripts/ci/run_pytest_partition.py`,
   `scripts/ci/run_pytest_non_tmp.py`, `scripts/ci/pytest_module_split.py`,
-  `scripts/ci/split_durations_map.py`, `scripts/ci/run_mutation_harnesses.py`, and
+  `scripts/ci/split_durations_map.py`, `scripts/ci/consecutive_breach.py`,
+  `scripts/ci/run_mutation_harnesses.py`, and
   `scripts/validation/check_zero_collection_tests.py`.
+- A pytest plugin outside `tests/`, or a module that a `conftest.py` or such a plugin
+  loads. Example: a file in `scripts/testing/`. It can hide a test from every run, and
+  the grader does not put it back.
 - Another workflow, when the change gives it a job with the name `Run Python Tests`.
 
 1. A reviewer that did not write the change checks the diff. It must keep the
@@ -103,10 +107,10 @@ machine. Route it to June.
 
 ## Known limits
 
-- The head can edit the workflow file, and the scripts that choose which tests
-  CI runs. This is plane P0 of
-  [ADR-101](../architecture/ADR-101-enforcement-planes.md). The rule above
-  covers both.
+- The head can edit the workflow file, and the code that chooses which tests CI
+  runs. This is plane P0 of
+  [ADR-101](../architecture/ADR-101-enforcement-planes.md). The rule above covers
+  the ways that we know. It cannot prove that no other way exists.
 - Code under test runs as the same user as the grader, so it can forge a
   result. ADR-101 leaves this open as requirement 2b, for each check that runs
   head code. The token of the job is read-only.
@@ -119,10 +123,14 @@ machine. Route it to June.
   comments, and cannot prove them.
 - When the base text of a changed test file passes on the merge, the file is
   restored and listed, but needs no ruling. This also holds for a deleted file. The
-  summary names each test that is gone. The grader does not run the new text.
-  `Run Python Tests` runs it, and it gets its review with the diff.
+  summary names each test function whose name is gone from the file. It does not show a
+  test when another class in the file still has a test with that name. The grader
+  does not run the new text. `Run Python Tests` runs it, and it gets its review
+  with the diff.
 - The merge run installs the lock file of the merge. The base run installs the
   lock file of the base.
 - One run has 150 seconds. A slower run shows nothing, and the file needs a
   ruling. One install has 90 seconds. After that the grade stops with exit code
   3, and you run it again.
+- The job has 10 minutes. After that it is red and has no record, so run it again.
+- A grade that ends with exit code 2, 3, or 4 has no record.

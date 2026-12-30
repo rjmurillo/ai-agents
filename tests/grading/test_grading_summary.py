@@ -57,3 +57,15 @@ def test_each_dispute_gets_its_ruling_before_the_work_ends(repo: Repo) -> None:
 
     wait, stop = shown.find("If one of them has no ruling"), shown.find("a rejection of each one")
     expect(0 < wait < stop < shown.find("Stop, and abandon the work"), shown)
+
+
+def test_an_open_dispute_comes_before_a_new_one(repo: Repo) -> None:
+    repo.commit({TEST_FILE: "", GATE_FILE: NEVER})
+    record = graded(repo)
+    warning = "do not post a new one"
+    expect(warning not in cli.explain(record), "the first dispute has nothing to wait for")
+    record["disputes_used"] = 1
+
+    shown = cli.explain(record)
+
+    expect(0 < shown.find(warning) < shown.find("post this comment"), shown)
