@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import signal
+import subprocess
 import sys
 import time
 from typing import TYPE_CHECKING, cast
@@ -21,7 +22,12 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="loop jobs need POSIX")
 
 QUICK = "0.2"
-UNTIL = "import pathlib, time\nwhile not pathlib.Path({!r}).exists(): time.sleep(0.02)"
+# Waits for the file, but not after its folder is gone: pytest removes the folder
+# right after a test, and a process that misses the file must not wait forever.
+UNTIL = (
+    "import pathlib, time\ngo = pathlib.Path({!r})\n"
+    "while go.parent.exists() and not go.exists(): time.sleep(0.02)"
+)
 
 
 @pytest.fixture(autouse=True)
@@ -180,8 +186,22 @@ def test_a_process_that_the_command_leaves_does_not_hold_the_job(cli: Cli, tmp_p
     cli.start(f"import os, sys\nos.posix_spawn(sys.executable, {left}, os.environ)")
     report = cli.wait()[1]
     again = cli.start("pass")[0]
+    cli.wait()
     go.touch()
     check_equal((report["state"], again), ("finished", 0))
+
+
+def test_a_process_that_misses_the_file_ends_with_the_folder(tmp_path: Path) -> None:
+    folder = tmp_path / "removed"
+    folder.mkdir()
+    with subprocess.Popen([sys.executable, "-c", UNTIL.format(str(folder / "go"))]) as process:
+        try:
+            with pytest.raises(subprocess.TimeoutExpired):
+                process.wait(0.5)
+            folder.rmdir()
+            check_equal(process.wait(30), 0, "exit code")
+        finally:
+            process.kill()
 
 
 def test_a_command_that_cannot_start_fails(cli: Cli) -> None:
