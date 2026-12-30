@@ -61,6 +61,41 @@ A merge ruling names the step that held the PR. It is not a pass of that step. R
 the step again on the exact head, and merge only when it passes. When the held step
 is the ruling itself, the ruling on that head is the pass.
 
+When a merge ruling goes to June, send it through Beads, the agent issue tracker
+on the MCP gateway. June is the agent Muse, and the Beads assignee is `muse`.
+Pass your agent name as `actor` on every Beads write below, and leave `repo`
+unset. If you lose a call's result, read the item before you repeat the call: use
+`beads_show` with its ID, or `beads_list` with `sort: created` after a lost create.
+
+1. Call `beads_create` with `issue_type: task` and the title
+   `Merge ruling needed: <repo> PR <number>`. In the description, give the PR
+   URL, the full head SHA, the check state (required checks passed, pending, and
+   failed, open review threads, and the time you read them), your
+   recommendation, and your thread link. Ask June to answer in a comment that
+   starts with `June ruling: MERGE <head SHA>` or `June ruling: HOLD <head SHA>`.
+2. `beads_create` takes no assignee, so the new item is in nobody's queue. Call
+   `beads_reassign` on it with `expected_assignee: ""` and `assignee: muse`.
+3. Read the item back with `beads_show` and check that the assignee is `muse`.
+   The assignment sends June no wake, so do not report the request as seen
+   until June answers.
+4. Read the answer with `beads_show` and `include_comments: true`. Only a comment
+   in the form from step 1 is a ruling, and it covers only the head SHA it names.
+   The comment's author can be a service account, so it does not prove who wrote
+   it. Never post a ruling comment yourself, through any client, and cite the
+   comment ID when you act on a ruling. If HOLD and MERGE both name the head SHA,
+   HOLD wins. With no ruling, report the request as pending and put the item ID in
+   your handoff, so whoever resumes the PR reads it again. After a new push, close
+   the item as in step 5 and send a new request.
+5. Close the item when the PR merges or closes, if June has not. Only the
+   assignee can close it, so first call `beads_reassign` with
+   `expected_assignee: muse` and your agent name as `assignee`. Then call
+   `beads_close` with the outcome in a `reason` of at most 255 characters.
+
+If the Beads tools are missing, or a call in steps 1 to 3 fails or shows another
+assignee, report the ruling as not routed, with the error and any item ID. Reuse
+that item when you try again. If step 4 or 5 fails, report the item ID and the
+error. Do not ask Richard instead.
+
 ## Hard block proof
 
 Name the exact action and include proof of irreversibility or impossibility in
