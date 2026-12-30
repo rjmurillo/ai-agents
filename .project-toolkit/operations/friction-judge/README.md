@@ -146,11 +146,11 @@ judge adds. Do not copy the schema here.
 
   | Source | `failed_runs` | `total_runs` |
   |---|---|---|
-  | Actions | the failed runs of the workflow | the completed runs of that workflow in the window |
+  | Actions | the failed runs of the workflow in the [count window](pattern-counts.md#tool-failures-and-red-workflows) | the completed runs of that workflow in the same window |
   | Hub error cluster | the failed requests in the cluster | all hub requests in the window to the same provider (all requests when no provider accepted them) |
   | Hub failover | the retried requests | the requests in the window to that provider |
   | Hub spend anomaly | the anomalous sessions | the sessions in the window for that client |
-  | Transcripts | the sessions that show the failure | the sessions the scan read in the window |
+  | Transcripts | the sessions that show the failure in the [count window](pattern-counts.md#tool-failures-and-red-workflows) | the sessions with records of their own in the same window |
   | Scorer, named pattern | the distinct sessions that show the pattern in the [count window](pattern-counts.md) | the distinct sessions that scorer judged in the same window |
   | Scorer, `other` | the sessions that show the incident this cycle | the distinct sessions that scorer scored this cycle, with a judgment or not |
 
@@ -194,7 +194,7 @@ judge adds. Do not copy the schema here.
 skill's `validate` on each one before the first write. It runs the same check on a dry
 run. When any body fails, the judge writes nothing to GitHub, writes an incomplete
 `filing.json`, and exits 1. The error lists each finding key with its errors.
-A held possible duplicate, or a duplicate that is not a pattern, has no body to
+A held possible duplicate, or a duplicate with no [count that the judge keeps](pattern-counts.md), has no body to
 check. Each issue gets the labels that the validator returns: `friction`, and
 `friction:unmeasured` when its cost is unmeasured.
 

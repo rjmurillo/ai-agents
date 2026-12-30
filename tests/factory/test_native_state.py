@@ -143,6 +143,7 @@ def test_the_queue_command_never_fetches_comments(
     monkeypatch.setattr(github, "resolve_repo_params", lambda: SimpleNamespace(owner="o", repo="r"))
     monkeypatch.setattr(github, "fetch_issues", lambda _o, _r, _label, _state: issues)
     monkeypatch.setattr(github, "fetch_comments", refuse)
+    monkeypatch.setattr(github, "bot_set_labels", lambda _o, _r, _n: set())
     check_equal(cli.main(["queue"]), EXIT_OK, "exit code")
     out = printed(capsys)
     check_equal([e["issue"] for e in cast("list[JsonObject]", out["ready"])], [1], "ready")
