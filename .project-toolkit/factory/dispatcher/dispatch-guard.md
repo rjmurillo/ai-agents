@@ -42,9 +42,10 @@ writes no state on exit 2 or 3, and keeps every state field that it does not own
 | `ended` | `issue`, `thread_id`, `outcome`, `evidence` | A worker merged, abandoned, or stalled. A valid handoff is not an end. It can also hold `pr`, `head`, `step`, `pointer`, `finished_at`, `abandoned_at`, and `attempt_receipt`. |
 | `failure` | `issue`, `thread_id`, `id`, `outcome`, `step`, `error` | One failed run, call, or required check. Leave out `thread_id` for a launch. `id` is its run, request, or check run ID. `step` is a stable name, such as the check name. `error` names the failing test, file, or line, not only the exit status. |
 | `cycle_failed` | `source`, `error` | A read or write that the cycle needs failed. `source` is lowercase words and short numbers joined by `_` or `-`, such as `gh` or `t3_read`. |
-| `issue_closed` | `issue` | An issue closed that has an open exception, or that has `failures` and no active worker or pending launch. |
-| `pick` | `issue`, `body_edited_at`, `abandoned_at` | A candidate from dispatcher step 4. Give `abandoned_at` when an archived entry holds the last abandon. |
-| `clear` | `id`, `by`, `disposition`, `evidence` | June closed an exception. Only June decides one. |
+| `issue_closed` | `issue`, `reason` | An issue closed that has an open exception or a pending recheck, or that has `failures` and no active worker or pending launch. `reason` is the `stateReason` from GitHub in lowercase. |
+| `pick` | `issue`, `body_edited_at`, `abandoned_at`, `merged_at`, `reopened_at`, `merges` | A candidate from dispatcher step 4. Give `abandoned_at` when an archived entry holds the last abandon. For an issue with a verified merge, give the `mergedAt` of its last PR, the time of its last `reopened` event, and the number of its merges in the state and the archive. |
+| `clear` | `id`, `by`, `disposition`, `evidence`, `reason`, `at` | June cleared an exception. Only June decides one. `at` is the time of June's comment. |
+| `rechecked` | `id`, `step`, `head`, `run`, `at`, `result` | The failed step of a cleared exception ran again. See [rechecks](#rechecks). |
 | `reported` | `id`, `at` | A confirmed message to June named the exception. |
 
 A `failure` has one of these outcomes: `failed`, `never_started`,
@@ -89,6 +90,11 @@ All limits are in [`routes.json`](routes.json).
   with no new work on GitHub end the worker and open an exception. A worker that
   waits for the train is exempt. The worker that holds the active train slot keeps
   it, and the exception goes to June.
+- **Failed rechecks.** After `failed_rechecks` failed rechecks of one exception, the
+  guard refuses a `relaunch` or a `rewrite` for it. June closes the work or applies
+  the `blocked:human` rule.
+- **Merges.** An issue that opens again after its merge can launch again. At
+  `merges_per_issue` merges it goes to June as an `attempt_cap` first.
 - **Launch decision.** A `launch` decision covers one launch in its own cycle. The
   reservation and the worker carry that cycle as `launch_cycle`. A launch with another
   cycle or none opens an `unguarded_launch` exception.
@@ -120,7 +126,9 @@ writes them.
   and never the error text.
 - `exceptions`: work that June owns. Each row holds `id`, `issue` (null for a failed
   cycle), `name`, `entered_at`, `exited_at`, `pointer`, `step`, `head`, `evidence`,
-  `seen`, `last_reported_at`, and `cleared`. A closed row stays for 14 days.
+  `seen`, `last_reported_at`, and `cleared`. After the first exit it also holds
+  `recheck`. A closed row stays for 14 days. A row with a pending recheck stays until
+  the recheck has a result.
 - `guard_cycles`: this cycle, the cycle before it, and the last cycle that read every
   active worker.
 - `silence` and `stillness` on a worker: the clocks of the bounds above.
@@ -134,10 +142,49 @@ empty object by hand.
 ## Exception reports
 
 The program lists each new [exception](../protocol.md#exception-state) under
-`reports`, and each open one again after a day. Put its `id` in the line to June. In
+`reports`, each open one again after a day, and each pending recheck again after
+`pending_recheck_days` days. Put its `id` in the line to June. In
 the next cycle, find that `id` in a completed final message, then give the guard a
 `reported` event with the time of that message. A runner that gets a receipt for its
 message at once gives the event at once.
+
+## Rechecks
+
+June's clear lets the work continue. It does not show that the step now works, and
+neither does a closed issue, a body edit, or a merge. So a cleared row holds a
+`recheck` with the result `pending`. The exception is closed only when the same step
+runs again and passes. [`routes.json`](routes.json) names the action for each kind of
+step under `rechecks`:
+
+| Kind | Step of the exception | What the guard takes as a pass |
+| --- | --- | --- |
+| `check` | The name of a check, or `grade` | A `rechecked` event with the result `passed` |
+| `launch` | `launch`, or an `unguarded_launch` | A live worker in a later cycle, or a merge |
+| `merge_train` | `merge_train` | A slot that is free in a later cycle |
+| `cycle` | `cycle:<source>` | One whole healthy cycle |
+| `work` | None, because the whole attempt failed | A merge of the issue after the exception opened |
+
+A `launch` decision lists each pending recheck of the issue under `rechecks`. Put the
+ID, the step, and its `run` action in the brief of the worker.
+
+The runner gives the `rechecked` event, never the worker. Read the check on GitHub:
+
+```json
+{"kind": "rechecked", "id": "<exception id>", "step": "<step of the exception>", "head": "<full SHA>", "run": "<ID of the new check run>", "at": "<end of that run>", "result": "passed"}
+```
+
+- `run` is not a run that the exception already names, and it ended after June's
+  clear. The guard answers `not a recheck` for any other run, another step, or a row
+  that is not pending.
+- Give `failed` when the step failed on the head that the worker handed over. While
+  the worker still repairs it, a red run is a `failure` event. A failed recheck gives
+  the exception back to June.
+- Before an `ended` event with `merged`, give the event for each pending check on the
+  merged head. A merge with a pending check gives the exception back to June.
+- A pending `work` row needs no event.
+- An issue that closes as `completed` still owes its recheck. One that closes as
+  `not_planned` or `duplicate` does not, because nobody does the work. If it opens
+  again, the recheck is due again.
 
 ## Exception clears
 
@@ -151,7 +198,11 @@ block with one event for the [dispatch guard](dispatcher.md#dispatch-guard):
 
 The runner already reads every comment on #8236 for the finished history. Require
 `rjmurillo` as author and an unedited body, as for an archive comment. Give the
-guard each clear whose `id` is an open exception in the state. Leave out the others,
+guard each clear whose `id` is an open exception or a pending recheck in the state,
+with the time of the comment as `at`. Leave out the others,
 because they are done. The issue is locked, so this is the same trust as the ledger.
-A worker never posts there. Before cutover, June's local runner puts the event in
+A worker never posts there. For a `close` of work that nobody will do, June adds
+`"reason": "not_planned"` or `"reason": "duplicate"`. The guard then drops the
+recheck. A `close` with no such reason says that the work is done, so the recheck
+stays due. June can post that `close` for a pending recheck too. Before cutover, June's local runner puts the event in
 the facts itself.

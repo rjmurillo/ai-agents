@@ -22,11 +22,13 @@ from scripts.factory.dispatch_rules import (
     check_exceptions,
     check_routes,
     is_count,
+    is_pending,
     public_failure,
     read_issue,
     read_moment,
     read_rows,
     read_section,
+    recheck_of,
 )
 
 #: The ``launch`` mark of an owner that the program knows already.
@@ -46,6 +48,13 @@ def shows_new_work(read: Row, still: Row) -> bool:
     return progress is not None and progress != still["progress"]
 
 
+def reopen(row: Row, evidence: Evidence) -> None:
+    """Give a row back to June. A step that failed again after a clear counts once."""
+    if is_pending(row):
+        row["recheck"].update(result="failed", failed=row["recheck"]["failed"] + 1)
+    row.update(evidence=evidence, exited_at=None, cleared=None)
+
+
 class DispatchState:
     """The next dispatcher state while one set of facts applies to it."""
 
@@ -62,6 +71,7 @@ class DispatchState:
         self.stamp = self.now.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.limits: dict[str, int] = config["limits"]
         self.routes: dict[str, Row] = config["outcomes"]
+        self.rechecks: dict[str, str] = config["rechecks"]
         self.state = copy.deepcopy(state)
         lists = ("active_workers", "finished", "exceptions")
         self.state.update({key: read_rows(self.state, key) for key in lists})
@@ -195,9 +205,11 @@ class DispatchState:
         key = (issue, name, source.get("step"))
         rows: list[Row] = self.state["exceptions"]
         same = [row for row in rows if (row["issue"], row["name"], row["step"]) == key]
-        if same and (same[-1]["exited_at"] is None or self._flaps(same[-1])):
+        if same and (
+            same[-1]["exited_at"] is None or is_pending(same[-1]) or self._flaps(same[-1])
+        ):
             row = same[-1]
-            row.update(evidence=evidence, exited_at=None, cleared=None)
+            reopen(row, evidence)
             self._tick(row["seen"])
             self._decide(issue, name, exception=row["id"])
             return
@@ -227,7 +239,16 @@ class DispatchState:
             hours=self.limits["report_hours"]
         )
 
-    def _close(self, row: Row, by: str, disposition: str, evidence: Evidence) -> None:
+    def _close(
+        self, row: Row, by: str, disposition: str, evidence: Evidence, result: str = "pending"
+    ) -> None:
+        """Take a row from June. The step that failed still has to pass, unless it did."""
+        row["recheck"] = {
+            "result": result,
+            "since": self.stamp,
+            "cycle": self.cycle,
+            "failed": recheck_of(row)["failed"],
+        }
         row["exited_at"] = self.stamp
         row["cleared"] = {"by": by, "disposition": disposition, "evidence": evidence}
 
@@ -347,12 +368,12 @@ class DispatchState:
         rows = [
             row
             for row in self.state["exceptions"]
-            if row["name"] == "cycle_failed" and row["exited_at"] is None
+            if row["name"] == "cycle_failed" and (row["exited_at"] is None or is_pending(row))
         ]
         recent = (self.cycles["current"], self.cycles["before"])
         if not any(row["seen"]["cycle"] in recent for row in rows):
             for row in rows:
-                self._close(row, "next healthy cycle", "close", self.stamp)
+                self._close(row, "next healthy cycle", "close", self.stamp, "passed")
 
     def _prune(self) -> None:
         keep = timedelta(days=self.limits["closed_exception_days"])
@@ -360,6 +381,7 @@ class DispatchState:
             row
             for row in self.state["exceptions"]
             if row["exited_at"] is None
+            or is_pending(row)
             or self.now - read_moment(row["exited_at"], "exception 'exited_at'") < keep
         ]
         self.state["issue_bounds"] = {
@@ -371,16 +393,19 @@ class DispatchState:
         }
 
     def _reports(self) -> list[Row]:
-        # June did not see these exceptions yet, or did not see an open one for a day.
+        # June did not see these exceptions yet, or did not see an open one for a day. A
+        # recheck that nobody runs comes back to June too, so it never waits in silence.
         wait = timedelta(hours=self.limits["report_hours"])
+        slow = timedelta(days=self.limits["pending_recheck_days"])
         due = [
             row
             for row in self.state["exceptions"]
             if row["last_reported_at"] is None
             or (
-                row["exited_at"] is None
-                and self.now - read_moment(row["last_reported_at"], "last report") >= wait
+                (row["exited_at"] is None or is_pending(row))
+                and self.now - read_moment(row["last_reported_at"], "last report")
+                >= (slow if is_pending(row) else wait)
             )
         ]
         keys = ("id", "issue", "name", "entered_at", "exited_at", "seen", "evidence")
-        return [{key: row[key] for key in keys} for row in due]
+        return [{**{key: row[key] for key in keys}, "recheck": row.get("recheck")} for row in due]

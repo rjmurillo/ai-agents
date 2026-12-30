@@ -22,7 +22,7 @@ evidenced abandon. Richard ordered it on 2026-12-18.
 | New launches per cycle | At most 2 |
 | Workers per issue | At most 3 that end without a merge, then June owns the issue ([dispatch guard](dispatcher.md#dispatch-guard)) |
 | Queue order | Milestones in order (v0.7.0, then Future); inside a milestone `priority:P0`, `P1`, `P2`, `P3`, then unlabeled; oldest issue number first inside a tier |
-| Skips | `friction` label, a `blocked:human` label with a valid statement under the [protocol rule](../protocol.md#the-blockedhuman-label) (reported to June when first seen and daily while it stays, never silently; a label whose comment names no step that meets the protocol test is removed and the issue is eligible), an open native blocked-by dependency, an issue owned by an active worker or another live T3 thread, an issue with an open [exception](../protocol.md#exception-state) other than `abandoned` (reported to June when it opens and daily), an issue with a verified merge in the T3 state record |
+| Skips | `friction` label, a `blocked:human` label with a valid statement under the [protocol rule](../protocol.md#the-blockedhuman-label) (reported to June when first seen and daily while it stays, never silently; a label whose comment names no step that meets the protocol test is removed and the issue is eligible), an open native blocked-by dependency, an issue owned by an active worker or another live T3 thread, an issue with an open [exception](../protocol.md#exception-state) other than `abandoned` (reported to June when it opens and daily), an issue with a verified merge in the T3 state record that did not open again after that merge |
 
 Priority is the only sort key. Cost reaches the queue through the priority
 label, which the friction judge sets from measured cost.
@@ -237,7 +237,7 @@ How the ledger meets the contract:
   current write would exceed 60,000 characters after compaction, or a required
   GitHub read or write fails, launch nothing further and end the cycle with a
   `FAILED CYCLE` line. Never drop `issue_bounds` or an open exception to save
-  space.
+  space. Never drop a pending recheck to save space.
 - **Finished history.** Archive comments contain only finished entries in a
   fenced JSON array under the heading `Factory dispatcher finished history`.
   The runner reads all pages of these comments on #8236 before computing queue
@@ -245,7 +245,8 @@ How the ledger meets the contract:
   archive comment. If any required history cannot be read or trusted, end
   the cycle without launches or ledger writes, and with a `FAILED CYCLE` line. Combine archived and current
   results. Repeated copies after an interrupted move count as one
-  entry. For eligibility, any verified merge counts. Give the time of the latest
+  entry. For eligibility, any verified merge counts until the issue opens again. Then give the
+  guard `merged_at`, `reopened_at`, and `merges` on the pick. Give the time of the latest
   abandon to the guard as `abandoned_at` on the pick.
 - **Out of every queue.** The issue is closed as not planned. All factory
   queues read open issues only, so no runner picks the ledger up as work.

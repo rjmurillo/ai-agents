@@ -23,7 +23,9 @@ The charter and runner bindings govern which actions a cycle may take.
    under the lights-out test, record the thread as held and include the thread,
    item, and evidence in June's report. End this thread's settlement review
    here. A successor link cannot clear the hold. Resume settlement review only
-   after evidence shows the Richard gate has cleared.
+   after evidence shows the Richard gate has cleared. Then run the held step
+   again, and take the inventory in step 2 again from the start. The old
+   inventory and the cleared gate are not proof.
 4. For each live item on a thread that passed step 3, verify an existing
    successor or file a GitHub issue when the current mode permits it. Launch
    successor threads through ordinary dispatch, with the same queue, routing,
@@ -55,6 +57,9 @@ The director rules on merge approvals, including green PRs and PRs held only
 by a stale bot review. Keep required checks, current review, and exact-head
 verification in force. If the forge or harness enforces a human approval,
 route it to June for disposition. Keep merge-approval requests away from Richard.
+A merge ruling names the step that held the PR. It is not a pass of that step. Run
+the step again on the exact head, and merge only when it passes. When the held step
+is the ruling itself, the ruling on that head is the pass.
 
 ## Hard block proof
 
@@ -89,6 +94,10 @@ label: very few things hard block, and a real hard block reaches him promptly.
    surfaces it to Richard promptly. The dispatcher reports each labeled issue it
    skips to June when it first sees it and daily until the label clears.
 
+5. When the label goes, the step that it named is not done yet. The next worker runs
+   that step first and posts the result on the issue. A removed label is not a pass.
+   For a removed invalid label, that is the step that the agent wanted to skip.
+
 ## Exception state
 
 Richard's spec of 2026-12-29: no terminal state parks work silently. An outcome
@@ -114,11 +123,15 @@ can still merge, an `unguarded_launch` of the only worker of its issue, and an
      the issue. A body edit after an abandon records this disposition on its own, but gives
      no new budget.
    - `close`: the work is done, a duplicate, or not worth its cost. June closes the
-     issue with the evidence.
+     issue with the evidence. Work that is done still needs its recheck.
    - `blocked_human`: the next step meets the
      [blocked:human rule](#the-blockedhuman-label). June applies that rule first.
 4. June posts the [exception clear](dispatcher/dispatch-guard.md#exception-clears) with the
    disposition and a link to the evidence. A clear with no evidence is refused.
+5. The step that failed runs again. The exception is closed only when the
+   [recheck](dispatcher/dispatch-guard.md#rechecks) of the same step passes on a
+   named head. A failed recheck gives the exception back to June. A clear, a removed
+   label, a merge approval, a closed issue, or a settled thread is never the pass.
 
 A `cycle_failed` exception has no issue. One whole cycle in which nothing failed
 closes it, and the report still goes to June. The same source opens the same row

@@ -29,6 +29,9 @@ LIMITS = (
     "all_unreadable_cycles",
     "report_hours",
     "closed_exception_days",
+    "failed_rechecks",
+    "pending_recheck_days",
+    "merges_per_issue",
 )
 #: How a runner may say that an attempt ended. Any other word goes to the exception state.
 ENDED = ("merged", "abandoned", "stalled")
@@ -54,6 +57,10 @@ DERIVED = (
 )
 OUTCOMES = frozenset(ENDED + FAILED + DERIVED)
 DISPOSITIONS = ("relaunch", "rewrite", "close", "blocked_human")
+#: Reasons on a closed issue that say nobody does the work, so no step has to pass.
+DROPPED = ("not_planned", "duplicate")
+#: The kinds of step that can fail. ``routes.json`` names how each one runs again.
+RECHECKS = ("check", "launch", "merge_train", "cycle", "work")
 #: The classes of error that the public ledger may name.
 ERROR_CLASSES = (
     "auth",
@@ -165,6 +172,34 @@ def known_word(outcome: str | None) -> str:
     return str(outcome) if outcome in ENDED + FAILED else signature(str(outcome))
 
 
+def recheck_kind(row: Row) -> str:
+    """Say how the step of an exception runs again.
+
+    Returns:
+        One of ``RECHECKS``. An exception with no step is about the whole attempt.
+    """
+    step = row["step"]
+    if step is None:
+        return "launch" if row["name"] == "unguarded_launch" else "work"
+    if str(step).startswith("cycle:"):
+        return "cycle"
+    return str(step) if step in {"launch", "merge_train"} else "check"
+
+
+def recheck_of(row: Row) -> Row:
+    """Read the recheck of an exception.
+
+    Returns:
+        The recheck. A row from before the rechecks has none, and stays closed.
+    """
+    held: Row = row.get("recheck", {"result": None, "failed": 0})
+    return held
+
+
+def is_pending(row: Row) -> bool:
+    return bool(recheck_of(row)["result"] == "pending")
+
+
 def is_name(value: str) -> bool:
     return bool(_NAME.fullmatch(value))
 
@@ -234,6 +269,9 @@ def check_exceptions(rows: list[Row]) -> None:
         lost = EXCEPTION_FIELDS - set(row)
         held = not lost and isinstance(row["seen"], dict) and "cycle" in row["seen"]
         InputError.unless(held, f"exception {row.get('id')!r} is not complete: {sorted(lost)}")
+        recheck = read_section(row, "recheck")
+        held = not recheck or {"result", "since", "cycle", "failed"} <= set(recheck)
+        InputError.unless(held, f"the recheck of exception {row['id']!r} is not complete")
     names = {str(row["id"]) for row in rows}
     InputError.unless(len(names) == len(rows), "two exceptions have the same id")
 
@@ -258,6 +296,9 @@ def check_routes(config: Row) -> None:
         value = limits.get(name)
         message = f"limit {name} needs a whole number above 0, not {value!r}"
         InputError.unless(is_count(value, 1), message)
+    rechecks = read_section(config, "rechecks")
+    held = set(rechecks) == set(RECHECKS) and all(rechecks.values())
+    InputError.unless(held, f"the config needs one recheck action for each of {RECHECKS}")
     differ = sorted(set(outcomes) ^ OUTCOMES)
     InputError.unless(not differ, f"these outcomes differ: {differ}")
     for name, row in outcomes.items():
