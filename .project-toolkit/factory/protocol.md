@@ -131,7 +131,8 @@ can still merge, an `unguarded_launch` of the only worker of its issue, and an
 5. The step that failed runs again. The exception is closed only when the
    [recheck](dispatcher/dispatch-guard.md#rechecks) of the same step passes on a
    named head. A failed recheck gives the exception back to June. A clear, a removed
-   label, a merge approval, a closed issue, or a settled thread is never the pass.
+   label, a closed issue, or a settled thread is never the pass. A merge approval is
+   the pass only when that approval is the step that failed.
 
 A `cycle_failed` exception has no issue. One whole cycle in which nothing failed
 closes it, and the report still goes to June. The same source opens the same row

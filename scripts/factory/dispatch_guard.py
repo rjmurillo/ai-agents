@@ -46,6 +46,7 @@ from scripts.factory.dispatch_rules import (
     DROPPED,
     FAILED,
     FLAGS,
+    IN_RUN,
     NO_CAUSE,
     InputError,
     Row,
@@ -58,6 +59,8 @@ from scripts.factory.dispatch_rules import (
     read_moment,
     read_rows,
     read_text,
+    recheck_kind,
+    recheck_of,
     signature,
 )
 from scripts.factory.dispatch_state import (
@@ -167,6 +170,7 @@ class Guard(RecheckState):
             "pointer": event["id"],
             "step": event.get("step"),
             "head": event.get("head"),
+            "in_run": outcome in IN_RUN,
             "evidence": [f"failure {mark} in {len(runs)} runs", *runs],
         }
         ended = issue in self.ended_now or not self._is_current(issue, event.get("thread_id"))
@@ -193,40 +197,23 @@ class Guard(RecheckState):
 
     def _on_issue_closed(self, event: Row) -> None:
         issue, reason = read_issue(event, "event issue_closed"), event.get("reason")
-        # Only "completed" claims that the work is done, so only that claim needs proof now.
-        result = "pending" if reason == "completed" else "waived"
+        # A worker can close its own issue, so the work is dropped only when no worker is left.
+        dropped = reason in DROPPED and not any(row["issue"] == issue for row in self._launched())
         for row in self.state["exceptions"]:
-            if row["issue"] == issue and is_pending(row) and reason in DROPPED:
+            if row["issue"] == issue and is_pending(row) and dropped:
                 row["recheck"].update(result="waived")
         for row in self._open_rows(issue):
-            # A held train slot stops the queue, also after its issue closes.
-            if not (row["step"] == "merge_train" and self._holds_train(issue)):
+            # A held train slot stops the queue, also after its issue closes. A failed recheck
+            # stays with June, because the merge that failed it also closed the issue.
+            held = row["step"] == "merge_train" and self._holds_train(issue)
+            waived = dropped or (reason is None and recheck_kind(row) == "work")
+            if not held and (waived or recheck_of(row)["result"] != "failed"):
+                result = "waived" if waived else "pending"
                 self._close(row, "issue closed", "close", event.get("evidence"), result)
         if not any(row["issue"] == issue for row in self._launched()):
             # The attempts stay, so a worker that closes its issue gains no budget. A lost
             # launch keeps its count, because its reservation still holds the queue.
             self._bounds(issue)["failures"] = {}
-
-    def _settle_abandon(self, issue: int, event: Row) -> None:
-        """Close the abandon after a body edit, or make sure that June owns it."""
-        edited, given = event.get("body_edited_at"), event.get("abandoned_at")
-        edited_at = read_moment(edited, "pick 'body_edited_at'") if edited else None
-        abandoned = [row for row in self._open_rows(issue) if row["name"] == "abandoned"]
-        last: Row = next(
-            (r for r in reversed(self.state["finished"]) if r.get("issue") == issue), {}
-        )
-        if last.get("outcome") == "abandoned":
-            given = last.get("abandoned_at")
-        since = read_moment(given, "pick 'abandoned_at'") if given else None
-        if edited_at and since and edited_at > since:
-            for row in abandoned:
-                self._close(row, "issue body edit", "rewrite", edited)
-        elif (last.get("outcome") == "abandoned" or since) and not (
-            self._open_rows(issue) or self._cleared_after(issue, since)
-        ):
-            # An abandon from before this program has no exception row, and nobody owns it.
-            # The same is true when the issue closed and opened again after the abandon.
-            self._raise(issue, "abandoned", last.get("evidence"), {})
 
     def _on_pick(self, event: Row) -> None:
         issue = read_issue(event, "event pick")

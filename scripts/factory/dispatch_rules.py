@@ -39,6 +39,8 @@ ENDED = ("merged", "abandoned", "stalled")
 SPENT = ("abandoned", "stalled")
 #: How a runner may say that one run failed.
 FAILED = ("failed", "never_started", "provider_failure", "launch_rejected", "launch_unresolved")
+#: Failures of a worker's run. No check on GitHub has the name of their step.
+IN_RUN = ("never_started", "provider_failure")
 #: Failures with no cause in their text, so any two of them on one step are the same failure.
 NO_CAUSE = ("never_started", "launch_rejected", "launch_unresolved")
 #: Failures that an outage causes, so an outage removes them from the counts.
@@ -181,6 +183,8 @@ def recheck_kind(row: Row) -> str:
     step = row["step"]
     if step is None:
         return "launch" if row["name"] == "unguarded_launch" else "work"
+    if row.get("in_run") and step != "launch":
+        return "work"
     if str(step).startswith("cycle:"):
         return "cycle"
     return str(step) if step in {"launch", "merge_train"} else "check"
@@ -270,7 +274,7 @@ def check_exceptions(rows: list[Row]) -> None:
         held = not lost and isinstance(row["seen"], dict) and "cycle" in row["seen"]
         InputError.unless(held, f"exception {row.get('id')!r} is not complete: {sorted(lost)}")
         recheck = read_section(row, "recheck")
-        held = not recheck or {"result", "since", "cycle", "failed"} <= set(recheck)
+        held = "recheck" not in row or {"result", "since", "cycle", "failed"} <= set(recheck)
         InputError.unless(held, f"the recheck of exception {row['id']!r} is not complete")
     names = {str(row["id"]) for row in rows}
     InputError.unless(len(names) == len(rows), "two exceptions have the same id")

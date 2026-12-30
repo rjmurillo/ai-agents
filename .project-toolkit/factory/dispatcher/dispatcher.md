@@ -57,7 +57,7 @@ Each cycle:
 4. Capacity: at most 6 active workers, at most 2 new launches per cycle. Pick in priority order inside the active milestone: priority:P0 before priority:P1 before priority:P2 before priority:P3 before unlabeled, then oldest issue number within a tier. Priority is the only sort key; do not re-rank a tier by measured cost, because cost is expressed through the priority label.
 5. Give each candidate to the [dispatch guard](#dispatch-guard) as a `pick`.
    Launch an issue only on the decision `launch`, and store the new state before
-   the launch. Put each entry of its `rechecks` in the brief: the step that failed runs again before the work counts as done. Record the ID of the cycle that got the decision as `launch_cycle` on the reservation, and keep it on the worker. This holds before and after cutover. After cutover, resolve the cycle's fetched `origin/main` to its full commit
+   the launch. Put each entry of its `rechecks` in the brief: the step that failed runs again before the work counts as done. If the issue lost a `blocked:human` label, put the step that the label named first in the brief. The worker runs it and posts the result on the issue. Record the ID of the cycle that got the decision as `launch_cycle` on the reservation, and keep it on the worker. This holds before and after cutover. After cutover, resolve the cycle's fetched `origin/main` to its full commit
    SHA. Use `t3_thread_launch` with `workspaceStrategy.type: worktree`, that SHA as
    `workspaceStrategy.baseRef`, and `startFromOrigin: false`. Use the
    [class pick](#worker-model-routing) as the worker's model selection. Persist the SHA, exact launch arguments and

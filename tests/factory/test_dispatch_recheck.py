@@ -51,7 +51,7 @@ def _abandoned() -> dict:
 
 
 def _clear(state: dict, cycle: int = 2, **fields: Value) -> dict:
-    event = {**CLEAR, "id": state["exceptions"][0]["id"], **fields}
+    event = {**CLEAR, "id": state["exceptions"][0]["id"], "at": _at(cycle), **fields}
     return run_cycle(state, cycle, events=[event])[0]
 
 
@@ -268,6 +268,119 @@ def test_a_clear_of_the_train_waits_for_the_slot(active: dict) -> None:
     expect_equal(_result(run_cycle(held, 4)[0]), "passed")
 
 
+# Facts that arrive late, twice, or for something else.
+
+
+def test_an_old_clear_does_not_cover_a_later_failure() -> None:
+    state = _clear(_failed_check())
+    state, _ = run_cycle(state, 3, events=[_receipt(state, result="failed")])
+    for fields in ({"at": _at(2)}, {"at": None}):
+        replayed = _clear(state, 4, **fields)
+        expect_equal((open_names(replayed), _result(replayed)), (["unknown"], "failed"))
+    expect_equal(open_names(_clear(state, 4)), [])
+
+
+def test_the_close_of_the_merge_leaves_a_failed_recheck_with_june() -> None:
+    state = _launch(_clear(_failed_check()), 3)
+    state, _ = run_cycle(state, 4, events=[MERGED], workers=[])
+    closed = {"kind": "issue_closed", "issue": 7, "reason": "completed"}
+    state, _ = run_cycle(state, 5, events=[closed])
+    expect_equal((open_names(state), _result(state)), (["unknown"], "failed"))
+
+
+def test_a_worker_cannot_drop_its_recheck_when_it_closes_the_issue() -> None:
+    state = _launch(_clear(_failed_check()), 3)
+    closed = {"kind": "issue_closed", "issue": 7, "reason": "not_planned"}
+    state, _ = run_cycle(state, 4, events=[closed], workers=[worker_read(7)])
+    expect_equal(_result(state), "pending")
+
+
+def test_a_merge_after_the_work_was_dropped_goes_back_to_june() -> None:
+    state = _clear(_failed_check(), disposition="close", reason="duplicate")
+    expect_equal(_result(state), "waived")
+    state["finished"].append({"issue": 7, "outcome": "merged", "finished_at": _at(3)})
+    state, _ = run_cycle(state, 4)
+    expect_equal((open_names(state), _result(state)), (["unknown"], "failed"))
+
+
+def test_a_pass_counts_only_for_the_head_that_merged() -> None:
+    state = _launch(_clear(_failed_check()), 3)
+    state, _ = run_cycle(state, 4, events=[_receipt(state, 4)], workers=[worker_read(7)])
+    expect_equal(_result(state), "passed")
+    other: dict = {**MERGED, "head": "b" * 40}
+    failed, _ = run_cycle(copy.deepcopy(state), 5, events=[other], workers=[])
+    expect_equal((open_names(failed), _result(failed)), (["unknown"], "failed"))
+    moved = _receipt(state, 5, head=other["head"], run="run-10")
+    state, _ = run_cycle(state, 5, events=[moved, other], workers=[])
+    expect_equal(open_names(state), [])
+    expect_equal(_recheck(state)["merged"], other["head"])
+
+
+def test_a_later_failure_takes_back_a_pass_before_the_merge() -> None:
+    state = _launch(_clear(_failed_check()), 3)
+    state, _ = run_cycle(state, 4, events=[_receipt(state, 4)], workers=[worker_read(7)])
+    red = _receipt(state, 5, run="run-10", result="failed")
+    state, _ = run_cycle(state, 5, events=[red], workers=[worker_read(7)])
+    expect_equal((open_names(state), _result(state)), (["unknown"], "failed"))
+
+
+@pytest.mark.parametrize("step", ["merge_train", "launch"])
+def test_a_receipt_closes_only_the_recheck_of_a_check(step: str) -> None:
+    state, _ = run_cycle(new_state(), events=[failure(1, step=step, outcome="odd")])
+    state = _clear(state)
+    receipt = _receipt(state, 2, step=step)
+    state, result = run_cycle(state, 2, events=[receipt])
+    expect_equal(result["decisions"][-1]["action"], "not a recheck")
+    expect_equal(_result(state), "pending")
+
+
+def test_a_launch_step_does_not_pass_on_the_worker_that_was_live_before() -> None:
+    odd = failure(1, outcome="odd", thread_id="t")
+    state, _ = run_cycle(
+        new_state({"issue": 7, "thread_id": "t"}), events=[odd], workers=[worker_read(7)]
+    )
+    clear = {**CLEAR, "id": state["exceptions"][0]["id"], "at": _at(2)}
+    state, _ = run_cycle(state, 2, events=[clear], workers=[worker_read(7)])
+    state, _ = run_cycle(state, 3, workers=[worker_read(7, progress=3)])
+    expect_equal(_result(state), "pending")
+
+
+def test_june_hears_of_a_second_abandon_in_the_same_cycle() -> None:
+    state = _abandoned()
+    told = {"kind": "reported", "id": state["exceptions"][0]["id"]}
+    state, _ = run_cycle(state, 2, events=[told])
+    state = _launch(_clear(state, 3), 4)
+    state, result = run_cycle(state, 5, events=[{**ABANDONED, "thread_id": "t2"}], workers=[])
+    expect_equal([row["id"] for row in result["reports"]], [told["id"]])
+
+
+def test_a_run_that_never_started_passes_with_the_merge() -> None:
+    state = new_state()
+    for number in range(LIMITS["same_failure"]):
+        row = failure(number, step="send", outcome="never_started")
+        state, _ = run_cycle(state, number + 1, events=[row])
+    expect_equal(open_names(state), ["repeat_failure"])
+    state = _launch(_clear(state, 4), 5)
+    state, _ = run_cycle(state, 6, events=[MERGED], workers=[])
+    expect_equal((open_names(state), _result(state)), ([], "passed"))
+
+
+def test_an_abandon_that_a_merge_settled_does_not_stop_a_reopened_issue() -> None:
+    fields: dict = {"merged_at": _at(3), "reopened_at": _at(4), "merges": 1}
+    _, decision = pick(new_state(), 5, abandoned_at=_at(1), **fields)
+    expect_equal((decision["action"], decision["exceptions"]), ("launch", []))
+    _, decision = pick(new_state(), 6, abandoned_at=_at(5), **fields)
+    expect_equal(decision["action"], "refuse")
+
+
+def test_a_body_edit_cannot_pass_the_limit_of_failed_rechecks() -> None:
+    state = _abandoned()
+    spent = {"result": "failed", "failed": LIMITS["failed_rechecks"], "since": _at(1), "cycle": 1}
+    state["exceptions"][0]["recheck"] = spent
+    state, decision = pick(state, 3, body_edited_at=_at(2))
+    expect_equal((decision["action"], open_names(state)), ("refuse", ["abandoned"]))
+
+
 # Bounds.
 
 
@@ -348,7 +461,7 @@ def test_a_state_from_before_the_rechecks_still_runs() -> None:
                 "The old inventory and the cleared gate are not proof.",
                 "It is not a pass of that step.",
                 "A removed label is not a pass.",
-                "a merge approval, a closed issue, or a settled thread is never the pass.",
+                "a closed issue, or a settled thread is never the pass.",
             ),
         ),
         (
@@ -357,6 +470,7 @@ def test_a_state_from_before_the_rechecks_still_runs() -> None:
                 "Give a pass as `rechecked`.",
                 "a red run is a `failure`.",
                 "Put each entry of its `rechecks` in the brief",
+                "If the issue lost a `blocked:human` label, put the step",
                 "Time without a new incident is not a pass.",
             ),
         ),

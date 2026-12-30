@@ -14,8 +14,8 @@
     "merges_per_issue": 3
   },
   "rechecks": {
-    "check": "Run the check with this name again on the exact new head, then give a rechecked event.",
-    "launch": "Launch the issue again. The guard sees the live worker.",
+    "check": "Run the check with this name again on the exact head to merge, then give a rechecked event.",
+    "launch": "Launch the issue again. The guard sees the new worker.",
     "merge_train": "Release or repair the train slot. The guard reads the slot in the next cycle.",
     "cycle": "Run the next cycle. The guard closes the row after one healthy cycle.",
     "work": "Do the work again to a merge. The guard sees the merge."

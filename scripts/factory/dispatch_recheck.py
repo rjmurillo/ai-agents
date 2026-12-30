@@ -9,6 +9,7 @@ the head, and a new run. A closed issue, a body edit, and a merge are not proof.
 from __future__ import annotations
 
 import re
+from typing import TYPE_CHECKING
 
 from scripts.factory.dispatch_rules import (
     DISPOSITIONS,
@@ -23,6 +24,9 @@ from scripts.factory.dispatch_rules import (
     recheck_of,
 )
 from scripts.factory.dispatch_state import DispatchState, reopen
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 _SHA = re.compile(r"[0-9a-f]{40}")
 _RECEIPT = frozenset({"kind", "id", "step", "head", "run", "at", "result"})
@@ -61,9 +65,15 @@ class RecheckState(DispatchState):
             if drops and is_pending(row):
                 self._close(row, by, "close", evidence, "waived")
             return
-        failed = recheck_of(row)["failed"]
-        spent = failed >= self.limits["failed_rechecks"] and not self_run
-        if spent and disposition in {"relaunch", "rewrite"}:
+        opened = row.get("reopened_at")
+        if opened and not (
+            event.get("at") and read_moment(since, "clear 'at'") > read_moment(opened, "reopen")
+        ):
+            # The runner reads each clear again, and this one is older than the failed recheck.
+            self.decisions.append({"exception": row["id"], "action": "old clear"})
+            return
+        if self._is_spent(row) and disposition in {"relaunch", "rewrite"}:
+            failed = recheck_of(row)["failed"]
             self.decisions.append(
                 {"exception": row["id"], "action": "clear refused", "failed_rechecks": failed}
             )
@@ -76,10 +86,16 @@ class RecheckState(DispatchState):
             self._bounds(row["issue"]).update(worker_attempts=0, failures={}, cleared_at=self.stamp)
             self._restart_clocks(row["issue"])
 
+    def _is_spent(self, row: Row) -> bool:
+        failed = recheck_of(row)["failed"] >= self.limits["failed_rechecks"]
+        return bool(failed and recheck_kind(row) not in _SELF_RUN)
+
     def _on_rechecked(self, event: Row) -> None:
         extra = sorted(set(event) - _RECEIPT)
         InputError.unless(not extra, f"event rechecked has fields that no receipt holds: {extra}")
-        head, run = (read_text(event, key, "event rechecked") for key in ("head", "run"))
+        head, run, step = (
+            read_text(event, key, "event rechecked") for key in ("head", "run", "step")
+        )
         InputError.unless(bool(_SHA.fullmatch(head)), "event rechecked needs a full SHA in 'head'")
         held = event.get("result") in {"passed", "failed"}
         InputError.unless(held, "event rechecked needs a 'result' of passed or failed")
@@ -88,8 +104,8 @@ class RecheckState(DispatchState):
         if row is None:
             return
         if (
-            not is_pending(row)
-            or event.get("step") != row["step"]
+            not _takes_receipt(row)
+            or step != row["step"]
             or run in _old_runs(row)
             or at < read_moment(row["recheck"]["since"], "recheck 'since'")
         ):
@@ -101,10 +117,35 @@ class RecheckState(DispatchState):
         else:
             self._fail_recheck(row, [f"the recheck failed on {head}", run])
 
+    def _settle_abandon(self, issue: int, event: Row) -> None:
+        """Close the abandon after a body edit, or make sure that June owns it."""
+        edited, given = event.get("body_edited_at"), event.get("abandoned_at")
+        edited_at = read_moment(edited, "pick 'body_edited_at'") if edited else None
+        abandoned = [row for row in self._open_rows(issue) if row["name"] == "abandoned"]
+        last: Row = next(
+            (r for r in reversed(self.state["finished"]) if r.get("issue") == issue), {}
+        )
+        if last.get("outcome") == "abandoned":
+            given = last.get("abandoned_at")
+        since = read_moment(given, "pick 'abandoned_at'") if given else None
+        merged = self._last_merge(issue, event)
+        if since and merged and since <= merged:
+            # The merge settled this abandon.
+            since = None
+        if edited_at and since and edited_at > since:
+            for row in abandoned:
+                if not self._is_spent(row):
+                    self._close(row, "issue body edit", "rewrite", edited)
+        elif (last.get("outcome") == "abandoned" or since) and not (
+            self._open_rows(issue) or self._cleared_after(issue, since)
+        ):
+            # An abandon from before this program has no exception row, and nobody owns it.
+            # The same is true when the issue closed and opened again after the abandon.
+            self._raise(issue, "abandoned", last.get("evidence"), {})
+
     def _fail_recheck(self, row: Row, evidence: list[str]) -> None:
         """Give the exception back to June, who hears of it in this cycle."""
-        reopen(row, evidence)
-        row["last_reported_at"] = None
+        reopen(row, evidence, self.stamp)
         self._decide(row["issue"], row["name"], exception=row["id"])
 
     def _merge_of(self, issue: int | None, since: str) -> Row | None:
@@ -122,6 +163,9 @@ class RecheckState(DispatchState):
 
     def _settle_rechecks(self) -> None:
         """Take the proof that the state holds already, and refuse a merge as proof of a check."""
+        for row in self.state["exceptions"]:
+            if row["exited_at"] and recheck_kind(row) == "check" and "recheck" in row:
+                self._match_merge(row)
         for row in [row for row in self.state["exceptions"] if is_pending(row)]:
             kind, issue, recheck = recheck_kind(row), row["issue"], row["recheck"]
             later = recheck["cycle"] != self.cycle
@@ -129,7 +173,7 @@ class RecheckState(DispatchState):
             if kind == "merge_train" and later and (issue is None or not self._holds_train(issue)):
                 # A slot that is still broken opened its row again before this point.
                 recheck.update(result="passed", proof={"at": self.stamp})
-            elif kind == "launch" and later and worker and worker.get("thread_id"):
+            elif kind == "launch" and later and worker and _is_new(worker, recheck):
                 proof = {"at": self.stamp, "thread_id": worker["thread_id"]}
                 recheck.update(result="passed", proof=proof)
             elif kind in {"launch", "work"}:
@@ -141,8 +185,19 @@ class RecheckState(DispatchState):
                         **{k: merge[k] for k in keys if k in merge},
                     }
                     recheck.update(result="passed", proof=proof)
-            elif kind == "check" and self._merge_of(issue, recheck["since"]):
-                self._fail_recheck(row, [f"the work merged and {row['step']} has no recheck"])
+
+    def _match_merge(self, row: Row) -> None:
+        """Compare the head that passed a check with the head that merged."""
+        recheck = row["recheck"]
+        merge = self._merge_of(row["issue"], recheck["since"])
+        if merge is None or "merged" in recheck:
+            return
+        merged, passed = merge.get("head"), recheck.get("proof", {"head": None})["head"]
+        if merged and merged == passed:
+            recheck["merged"] = merged
+        else:
+            evidence = f"{row['step']} passed on {passed}, and the work merged on {merged}"
+            self._fail_recheck(row, [evidence])
 
     def _rechecks(self, issue: int) -> list[Row]:
         """List what the next worker of an issue must run again.
@@ -161,6 +216,12 @@ class RecheckState(DispatchState):
             if is_pending(row)
         ]
 
+    def _last_merge(self, issue: int, event: Row) -> datetime | None:
+        rows: list[Row] = self.state["finished"]
+        merges = [row.get("finished_at") for row in rows if _is_merge(row, issue)]
+        given = event.get("merged_at") or (merges[-1] if merges else None)
+        return read_moment(given, "pick 'merged_at'") if given else None
+
     def _merged_for_good(self, issue: int, event: Row) -> bool:
         """Say whether a merge still settles the issue, and bound its returns.
 
@@ -169,8 +230,7 @@ class RecheckState(DispatchState):
         """
         rows: list[Row] = self.state["finished"]
         merges = [row for row in rows if _is_merge(row, issue)]
-        given = event.get("merged_at") or (merges[-1].get("finished_at") if merges else None)
-        merged = read_moment(given, "pick 'merged_at'") if given else None
+        merged = self._last_merge(issue, event)
         opened = event.get("reopened_at")
         back = merged and opened and read_moment(opened, "pick 'reopened_at'") > merged
         if not back:
@@ -191,7 +251,20 @@ def _is_merge(row: Row, issue: int | None) -> bool:
     return (row.get("issue"), row.get("outcome")) == (issue, "merged")
 
 
+def _takes_receipt(row: Row) -> bool:
+    # A pass can move to a newer head until the work merges.
+    recheck = recheck_of(row)
+    waits = recheck["result"] in {"pending", "passed"} and "merged" not in recheck
+    return waits and recheck_kind(row) == "check"
+
+
+def _is_new(worker: Row, recheck: Row) -> bool:
+    thread = worker.get("thread_id")
+    return bool(thread) and thread != recheck.get("thread_id")
+
+
 def _old_runs(row: Row) -> list[str]:
     evidence = row["evidence"]
     runs = list(evidence) if isinstance(evidence, list) else [evidence]
-    return [str(run) for run in (*runs, row["pointer"])]
+    proof = recheck_of(row).get("proof")
+    return [str(run) for run in (*runs, row["pointer"], proof and proof["run"])]

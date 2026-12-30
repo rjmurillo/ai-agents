@@ -48,10 +48,15 @@ def shows_new_work(read: Row, still: Row) -> bool:
     return progress is not None and progress != still["progress"]
 
 
-def reopen(row: Row, evidence: Evidence) -> None:
+def reopen(row: Row, evidence: Evidence, stamp: str) -> None:
     """Give a row back to June. A step that failed again after a clear counts once."""
-    if is_pending(row):
-        row["recheck"].update(result="failed", failed=row["recheck"]["failed"] + 1)
+    if row["exited_at"] is not None:
+        # June has not seen this failure, so an older clear does not cover it.
+        row["reopened_at"] = stamp
+        if row["name"] != "cycle_failed":
+            row["last_reported_at"] = None
+        if "recheck" in row:
+            row["recheck"].update(result="failed", failed=row["recheck"]["failed"] + 1)
     row.update(evidence=evidence, exited_at=None, cleared=None)
 
 
@@ -209,7 +214,7 @@ class DispatchState:
             same[-1]["exited_at"] is None or is_pending(same[-1]) or self._flaps(same[-1])
         ):
             row = same[-1]
-            reopen(row, evidence)
+            reopen(row, evidence, self.stamp)
             self._tick(row["seen"])
             self._decide(issue, name, exception=row["id"])
             return
@@ -229,6 +234,8 @@ class DispatchState:
             "last_reported_at": None,
             "cleared": None,
         }
+        if source.get("in_run"):
+            row["in_run"] = True
         rows.append(row)
         self._decide(issue, name, exception=row["id"])
 
@@ -243,8 +250,11 @@ class DispatchState:
         self, row: Row, by: str, disposition: str, evidence: Evidence, result: str = "pending"
     ) -> None:
         """Take a row from June. The step that failed still has to pass, unless it did."""
+        worker = self._worker(row["issue"]) if row["issue"] is not None else None
         row["recheck"] = {
             "result": result,
+            # A launch passes only with a thread that did not live yet.
+            "thread_id": worker.get("thread_id") if worker else None,
             "since": self.stamp,
             "cycle": self.cycle,
             "failed": recheck_of(row)["failed"],
