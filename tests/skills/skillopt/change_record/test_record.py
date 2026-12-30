@@ -376,13 +376,11 @@ def test_a_repeated_key_exits_two(
 
 
 def test_only_a_type_that_replaces_text_must_name_the_old_text(check: Check) -> None:
-    needs = set()
+    needs = {"ruling-reversal", "superseded-route"}
     for change_type, kind in EVIDENCE_KIND.items():
         evidence = [{"kind": kind, "ref": "r", "date": "2026-12-12", "result": "x"}]
-        code, _, _ = check(make_record(type=change_type, evidence=evidence, retired=[]))
-        if code:
-            needs.add(change_type)
-    expect_equal(needs, {"ruling-reversal", "superseded-route"})
+        code, _, err = check(make_record(type=change_type, evidence=evidence, retired=[]))
+        expect(code == (2 if change_type in needs else 0), f"{change_type}: {code} {err}")
 
 
 def test_a_blank_command_and_a_null_read_back_are_open(check: Check) -> None:

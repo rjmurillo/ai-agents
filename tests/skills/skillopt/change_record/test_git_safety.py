@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import os
 import sys
 import time
@@ -99,6 +100,20 @@ def test_a_git_timeout_exits_two(check: Check, monkeypatch: pytest.MonkeyPatch) 
     expect_in("no answer in 0.2 seconds", err)
     expect(time.monotonic() - start < LIMIT_SECONDS, "the check waited for the slow program")
     expect(children[0].returncode is not None, "the slow program still runs")
+
+
+def test_a_host_with_no_temporary_folder_exits_two(
+    check: Check, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_folder():
+        raise FileNotFoundError(errno.ENOENT, "No usable temporary directory found")
+
+    monkeypatch.setattr(change_git, "TemporaryFile", no_folder)
+    code, out, err = check(make_record())
+    expect_equal(code, 2)
+    expect(not out, out)
+    expect_in("git rev-parse failed", err)
+    expect_in("No usable temporary directory", err)
 
 
 def test_a_git_hook_environment_does_not_move_the_sweep(

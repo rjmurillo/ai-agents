@@ -89,14 +89,14 @@ def _git(
     env = _environment(blank)
     # The repository can name a program in core.fsmonitor, and git would run it.
     command = ["git", "-C", str(repo), "-c", "core.fsmonitor=false", *args]
-    with TemporaryFile() as out, TemporaryFile() as err:
-        try:
+    try:
+        with TemporaryFile() as out, TemporaryFile() as err:
             code = asyncio.run(_run(command, env, out, err))
-        except OSError as exc:
-            refuse(f"git {args[0]} failed in {repo}: {exc}", exc)
-        out.seek(0)
-        err.seek(0)
-        listed, warnings = out.read(), err.read()
+            out.seek(0)
+            err.seek(0)
+            listed, warnings = out.read(), err.read()
+    except OSError as exc:
+        refuse(f"git {args[0]} failed in {repo}: {exc}", exc)
     detail = warnings.decode("utf-8", "replace").strip()
     if code == 1 and no_match and not detail:
         return "", ""
