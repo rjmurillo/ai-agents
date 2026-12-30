@@ -45,6 +45,11 @@ def recheck_row(state: dict, row: int = 0) -> dict:
     return exception["recheck"]
 
 
+def owed_row(state: dict, step: str | None = CHECK, row: int = 0) -> dict:
+    exception = state["exceptions"][row]
+    return next(owed for owed in exception["owed"] if owed["step"] == step)
+
+
 def recheck_result(state: dict, row: int = 0) -> str:
     return str(recheck_row(state, row)["result"])
 

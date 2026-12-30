@@ -8,17 +8,15 @@ from __future__ import annotations
 
 import copy
 from datetime import UTC, datetime, timedelta
-from typing import TypeAlias
 
-from scripts.factory.dispatch_kinds import (
-    is_pending,
-    recheck_of,
-)
+from scripts.factory.dispatch_kinds import is_pending, is_unsettled, kind_of, recheck_of
+from scripts.factory.dispatch_owed import owe, reopen, seed_owed
 from scripts.factory.dispatch_rules import (
     FINISHED_FIELDS,
     OUTAGE,
     SPENT,
     STATE_SCHEMA,
+    Evidence,
     InputError,
     Json,
     Row,
@@ -35,7 +33,6 @@ from scripts.factory.dispatch_rules import (
 
 #: The ``launch`` mark of an owner that the program knows already.
 SEEN = "seen"
-Evidence: TypeAlias = "str | list[str] | None"
 
 
 def forget_outage_failures(bounds: Row) -> None:
@@ -44,32 +41,26 @@ def forget_outage_failures(bounds: Row) -> None:
     bounds["failures"] = {mark: row for mark, row in rows if row.get("outcome") not in OUTAGE}
 
 
+def _note_slot(row: Row, source: Row) -> bool:
+    """Mark a cleared row that only a held train slot opens again.
+
+    Returns:
+        True when this failure shows that a recheck failed. A held slot does not, and
+        neither does the late news of a failure from before the clear.
+    """
+    if source.get("held_slot"):
+        if row["exited_at"] is not None:
+            row["held_slot"] = True
+        return False
+    row.pop("held_slot", None)
+    at, since = source.get("at"), recheck_of(row).get("since")
+    return not (at and since and read_moment(at, "at") < read_moment(since, "since"))
+
+
 def shows_new_work(read: Row, still: Row) -> bool:
     # A failed GitHub read gives null, so null is never new work.
     progress = read.get("progress")
     return progress is not None and progress != still["progress"]
-
-
-def latest(*times: str) -> str:
-    return max(times, key=lambda at: read_moment(at, "exception time"))
-
-
-def reopen(row: Row, evidence: Evidence, stamp: str) -> None:
-    """Give a row back to June. A step that failed again after a clear counts once.
-
-    A held slot says nothing about the step, so it does not count.
-    """
-    if row["exited_at"] is not None:
-        # June has not seen this failure, so an older clear does not cover it. A clear that
-        # came while this cycle ran is later than the stamp of the cycle.
-        since = recheck_of(row).get("since") or stamp
-        row["reopened_at"] = latest(stamp, since)
-        if row["name"] != "cycle_failed":
-            row["last_reported_at"] = None
-        if "recheck" in row:
-            again = 0 if row.get("held_slot") else 1
-            row["recheck"].update(result="failed", failed=row["recheck"]["failed"] + again)
-    row.update(evidence=evidence, exited_at=None, cleared=None)
 
 
 class DispatchState:
@@ -95,6 +86,7 @@ class DispatchState:
         for row in self.state["active_workers"]:
             read_issue(row, "a row of active_workers")
         check_exceptions(self.state["exceptions"])
+        seed_owed(self.state["exceptions"])
         check_bounds(read_section(self.state, "issue_bounds"))
         self.train = read_section(self.state, "merge_train")
         read_section(self.train, "active")
@@ -201,12 +193,14 @@ class DispatchState:
 
         The step of the row is its key, so the failed step has its own field. A source
         with no ``step`` key keeps the name that the row has, and a null step clears it. A
-        failure below its bound does not reach this row.
+        failure below its bound does not reach this row. The row still owes each step.
         """
-        fields = {**source, "step": "merge_train", "stall_only": "step" not in source}
-        row = self._raise(issue, "unknown", evidence, fields)
+        slot: Row = {"step": "merge_train", "slot": True}
+        kept = {"pointer", "head", "at", "held_slot"}
+        slot |= {key: value for key, value in source.items() if key in kept}
+        row = self._raise(issue, "unknown", evidence, slot)
         if "step" in source:
-            row["in_run"] = bool(source.get("in_run"))
+            owe(row, source["step"], kind_of("unknown", source), source, self._at(source))
         row["failed_step"] = source.get("step", row.get("failed_step"))
         if row["failed_step"]:
             row["evidence"] = f"{evidence}, last stuck on failed step: {row['failed_step']}"
@@ -215,9 +209,12 @@ class DispatchState:
         waiting = any(row.get("issue") == issue for row in read_rows(self.train, "waiting"))
         return waiting and not self._holds_train(issue)
 
-    def _open_rows(self, issue: int) -> list[Row]:
+    def _rows_of(self, issue: int) -> list[Row]:
         rows: list[Row] = self.state["exceptions"]
-        return [row for row in rows if row["exited_at"] is None and row["issue"] == issue]
+        return [row for row in rows if row["issue"] == issue]
+
+    def _open_rows(self, issue: int) -> list[Row]:
+        return [row for row in self._rows_of(issue) if row["exited_at"] is None]
 
     def _cleared_after(self, issue: int, since: datetime | None) -> bool:
         # A clear counts only when June gave it after the last abandon of the issue.
@@ -237,15 +234,18 @@ class DispatchState:
         Returns:
             The open row.
         """
-        key = (issue, name, source.get("step"))
+        step = source.get("step")
+        key = (issue, name, step)
         rows: list[Row] = self.state["exceptions"]
         same = [row for row in rows if (row["issue"], row["name"], row["step"]) == key]
+        kind = kind_of(name, source)
         if same and (
-            same[-1]["exited_at"] is None or is_pending(same[-1]) or self._flaps(same[-1])
+            same[-1]["exited_at"] is None or is_unsettled(same[-1]) or self._flaps(same[-1])
         ):
             row = same[-1]
-            self._date_failure(row, source)
-            reopen(row, evidence, self.stamp)
+            counts = _note_slot(row, source)
+            owe(row, step, kind, source, self._at(source))
+            reopen(row, evidence, self.stamp, counts=counts)
             self._tick(row["seen"])
             self._decide(issue, name, exception=row["id"])
             return row
@@ -256,6 +256,7 @@ class DispatchState:
             "issue": issue,
             "name": name,
             "entered_at": self.stamp,
+            "failed_at": self._at(source),
             "exited_at": None,
             "pointer": source.get("pointer"),
             "step": source.get("step"),
@@ -265,24 +266,13 @@ class DispatchState:
             "last_reported_at": None,
             "cleared": None,
         }
-        if source.get("in_run"):
-            row["in_run"] = True
-        self._date_failure(row, source)
+        owe(row, step, kind, source, self._at(source))
         rows.append(row)
         self._decide(issue, name, exception=row["id"])
         return row
 
-    def _date_failure(self, row: Row, source: Row) -> None:
-        """Keep the time of the last failure, which a pass must follow."""
-        if not source.get("held_slot"):
-            row.pop("held_slot", None)
-            # A stall with no step says nothing about the check that stuck the holder before.
-            if not (source.get("stall_only") and row.get("failed_step")):
-                at = source.get("at") or self.stamp
-                row["failed_at"] = latest(at, row.get("failed_at") or at)
-        elif row["exited_at"] is not None:
-            # June cleared the last failure, so a free slot can close this row again.
-            row["held_slot"] = True
+    def _at(self, source: Row) -> str:
+        return str(source.get("at") or self.stamp)
 
     def _flaps(self, row: Row) -> bool:
         # A failed cycle that comes back within a day opens its row again.
@@ -291,18 +281,16 @@ class DispatchState:
             hours=self.limits["report_hours"]
         )
 
-    def _close(
-        self, row: Row, by: str, disposition: str, evidence: Evidence, result: str = "pending"
-    ) -> None:
-        """Take a row from June. The step that failed still has to pass, unless it did."""
-        worker = self._worker(row["issue"]) if row["issue"] is not None else None
+    def _close(self, row: Row, by: str, disposition: str, evidence: Evidence) -> None:
+        """Take a row from June. Each step that failed still has to pass."""
+        live = [worker for worker in self._launched() if worker["issue"] == row["issue"]]
         row["recheck"] = {
-            "result": result,
-            # A launch passes only with a thread that did not live yet.
-            "thread_id": worker.get("thread_id") if worker else None,
+            **recheck_of(row),
+            "result": "pending",
+            # A launch passes only with a worker that is not one of these.
+            "launches": [w[k] for w in live for k in ("thread_id", "launch_cycle") if w.get(k)],
             "since": self.stamp,
             "cycle": self.cycle,
-            "failed": recheck_of(row)["failed"],
         }
         row["exited_at"] = self.stamp
         row["cleared"] = {"by": by, "disposition": disposition, "evidence": evidence}
@@ -431,7 +419,11 @@ class DispatchState:
         recent = (self.cycles["current"], self.cycles["before"])
         if not any(row["seen"]["cycle"] in recent for row in rows):
             for row in rows:
-                self._close(row, "next healthy cycle", "close", self.stamp, "passed")
+                if row["exited_at"] is None:
+                    self._close(row, "next healthy cycle", "close", self.stamp)
+                proof = {"proof": {"at": self.stamp}}
+                row["owed"] = [{**owed, **proof} for owed in row["owed"]]
+                row["recheck"].update(result="passed", settled=True)
 
     def _prune(self) -> None:
         keep = timedelta(days=self.limits["closed_exception_days"])

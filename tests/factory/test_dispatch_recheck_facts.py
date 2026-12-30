@@ -27,6 +27,7 @@ from tests.factory.dispatch_recheck_helpers import (
     clear_row,
     failed_check,
     launch_again,
+    owed_row,
     receipt_of,
     recheck_result,
     recheck_row,
@@ -76,16 +77,14 @@ def test_a_pass_counts_only_for_the_head_that_merged() -> None:
     expect_equal((open_names(failed), recheck_result(failed)), (["unknown"], "failed"))
     moved = receipt_of(state, 5, head=other["head"], run="run-10")
     state, _ = run_cycle(state, 5, events=[moved, other], workers=[])
-    expect_equal(open_names(state), [])
-    expect_equal(recheck_row(state)["merged"], other["head"])
+    expect_equal((open_names(state), recheck_result(state)), ([], "passed"))
 
 
-def test_an_older_pass_does_not_replace_a_newer_one() -> None:
+def test_an_older_pass_of_the_same_head_does_not_replace_a_newer_one() -> None:
     state = launch_again(clear_row(failed_check()), 3)
-    newer = receipt_of(state, 5, head="b" * 40, run="run-10")
-    state, _ = run_cycle(state, 5, events=[newer, receipt_of(state, 4)], workers=[worker_read(7)])
-    proof = recheck_row(state)["proof"]
-    expect_equal(proof["head"], newer["head"])
+    events = [receipt_of(state, 5, run="run-10"), receipt_of(state, 4)]
+    state, _ = run_cycle(state, 5, events=events, workers=[worker_read(7)])
+    expect_equal(owed_row(state)["passes"], {HEAD: {"run": "run-10", "at": at_cycle(5)}})
 
 
 def test_late_news_of_a_merge_settles_the_work() -> None:
@@ -103,12 +102,10 @@ def test_a_later_failure_takes_back_a_pass_before_the_merge() -> None:
     expect_equal((open_names(state), recheck_result(state)), (["unknown"], "failed"))
 
 
-@pytest.mark.parametrize("step", ["merge_train", "launch"])
-def test_a_receipt_closes_only_the_recheck_of_a_check(step: str) -> None:
-    state, _ = run_cycle(new_state(), events=[failure(1, step=step, outcome="odd")])
+def test_a_receipt_closes_only_the_recheck_of_a_check() -> None:
+    state, _ = run_cycle(new_state(), events=[failure(1, outcome="odd")])
     state = clear_row(state)
-    receipt = receipt_of(state, 2, step=step)
-    state, result = run_cycle(state, 2, events=[receipt])
+    state, result = run_cycle(state, 2, events=[receipt_of(state, 2, step="launch")])
     expect_equal(result["decisions"][-1]["action"], "not a recheck")
     expect_equal(recheck_result(state), "pending")
 
@@ -229,16 +226,21 @@ def test_a_free_slot_does_not_pass_the_step_that_stuck_its_holder() -> None:
     expect_equal(recheck_result(state), "passed")
 
 
-@pytest.mark.parametrize(("head", "expected"), [(HEAD, "passed"), ("b" * 40, "pending")])
+@pytest.mark.parametrize(
+    ("head", "expected"), [(HEAD, ([], "passed")), ("b" * 40, (["unknown"], "failed"))]
+)
 def test_a_pass_from_before_the_clear_counts_only_on_the_merged_head(
-    head: str, expected: str
+    head: str, expected: tuple[list[str], str]
 ) -> None:
     # The holder repairs its own check and merges, so no later run of the check exists.
     merge = {**MERGED, "thread_id": "t", "finished_at": at_cycle(4)}
-    closed = {"kind": "issue_closed", "issue": 7, "reason": "completed"}
-    state, _ = run_cycle(_stuck_holder(), 5, events=[merge, closed], workers=[])
-    state, _ = run_cycle(state, 6, events=[receipt_of(state, 4, head=head)])
-    expect_equal(recheck_result(state), expected)
+    closed = {"kind": "issue_closed", "issue": 7}
+    state = _stuck_holder()
+    events = [receipt_of(state, 4, head=head), merge, closed]
+    state, _ = run_cycle(state, 5, events=events, workers=[])
+    # The slot passes in the next cycle.
+    state, _ = run_cycle(state, 6)
+    expect_equal((open_names(state), recheck_result(state)), expected)
 
 
 def test_a_failure_counts_from_the_end_of_its_run() -> None:
@@ -246,8 +248,9 @@ def test_a_failure_counts_from_the_end_of_its_run() -> None:
     minutes = {number: f"2026-12-29T00:{number}:00+00:00" for number in (10, 20)}
     state = _clear_holder(_stuck_holder(at=minutes[10]))
     early = receipt_of(state, at=minutes[20])
-    state, _ = run_cycle(state, 5, events=[early], workers=[worker_read(7)])
-    expect_equal(recheck_result(state), "passed")
+    merge = {**MERGED, "thread_id": "t"}
+    state, _ = run_cycle(state, 5, events=[early, merge], workers=[])
+    expect_equal((open_names(state), recheck_result(state)), ([], "passed"))
 
 
 def test_a_failed_recheck_stays_with_june_when_the_slot_is_free() -> None:
@@ -262,11 +265,14 @@ def test_a_failed_recheck_stays_with_june_when_the_slot_is_free() -> None:
     expect_equal(recheck_row(state)["failed"], 1)
 
 
-def test_a_holder_with_no_known_step_needs_only_a_free_slot() -> None:
+def test_a_holder_with_no_known_step_still_owes_its_work() -> None:
     state = _stuck_holder(step=None, outcome="never_started")
     state["merge_train"]["active"] = None
     state, _ = run_cycle(_clear_holder(state), 5, workers=[worker_read(7)])
-    expect_equal((open_names(state), recheck_result(state)), ([], "passed"))
+    expect_equal((open_names(state), recheck_result(state)), ([], "pending"))
+    merge = {**MERGED, "thread_id": "t"}
+    state, _ = run_cycle(state, 6, events=[merge], workers=[])
+    expect_equal(recheck_result(state), "passed")
 
 
 def test_late_news_of_a_merge_on_another_head_takes_back_an_old_pass() -> None:

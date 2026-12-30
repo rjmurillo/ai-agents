@@ -21,8 +21,8 @@ The ledger is public, so a failure is stored as a hash of its error text, never 
 
 ``dispatch_rules.py`` holds the outcomes and the input checks, and ``dispatch_state.py``
 holds the state and its moves. ``dispatch_recheck.py`` closes an exception with proof. The
-four files need only the standard library, so a host can run them from a checkout with no
-install::
+``dispatch_*`` files need only the standard library, so a host can run them from a
+checkout with no install::
 
     python3 scripts/factory/dispatch_guard.py --state S --facts F --out O
 
@@ -41,13 +41,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from scripts.factory.dispatch_kinds import (
-    DROPPED,
-    IN_RUN,
-    is_pending,
-    recheck_kind,
-    recheck_of,
-)
+from scripts.factory.dispatch_kinds import IN_RUN, is_pending, is_slot, owes_only_work, recheck_of
+from scripts.factory.dispatch_owed import fail_check
 from scripts.factory.dispatch_recheck import RecheckState
 from scripts.factory.dispatch_rules import (
     FAILED,
@@ -123,6 +118,9 @@ class Guard(RecheckState):
         issue, outcome = read_issue(event, "event ended"), event.get("outcome")
         source, thread = read_end(event), read_text(event, "thread_id", "event ended")
         if outcome == "merged":
+            # A recheck compares the merged head, so a merge that hides it proves nothing.
+            held = bool(source.get("head")) or not self._waits(issue)
+            InputError.unless(held, "event ended needs the merged 'head' for a pending recheck")
             self._release_train(issue, thread)
         if not self._is_current(issue, thread):
             self._on_stale_end(issue, outcome, source)
@@ -157,6 +155,8 @@ class Guard(RecheckState):
         if outcome == "launch_unresolved":
             # A replay keeps its request ID, so the cycle tells two lost replies apart.
             run = f"{run} in cycle {self.cycle}"
+        # A launch has no thread yet. A check of a worker can have any name, also this one.
+        launch = event.get("step") == "launch" and event.get("thread_id") is None
         scope = (str(outcome), str(event.get("step")))
         mark = signature("" if outcome in NO_CAUSE else error, *scope)
         known = known_word(outcome)
@@ -164,7 +164,7 @@ class Guard(RecheckState):
             self.decisions.append({"issue": issue, "outcome": known, "action": "quota_outage"})
             return
         failures: Row = self._bounds(issue)["failures"]
-        if any(run in entry["runs"] for entry in failures.values()):
+        if run in self._owed_runs(issue) or any(run in f["runs"] for f in failures.values()):
             self.decisions.append({"issue": issue, "outcome": known, "action": "ignored"})
             return
         runs = failures.setdefault(mark, {"outcome": known, "runs": []})["runs"]
@@ -174,9 +174,12 @@ class Guard(RecheckState):
             "step": event.get("step"),
             "head": event.get("head"),
             "in_run": outcome in IN_RUN,
+            "launch": str(outcome).startswith("launch_") or launch,
+            "runs": list(runs),
             "at": event.get("at"),
             "evidence": [f"failure {mark} in {len(runs)} runs", *runs],
         }
+        fail_check(self._rows_of(issue), source, self._at(source))
         ended = issue in self.ended_now or not self._is_current(issue, event.get("thread_id"))
         if len(runs) >= self.limits["same_failure"] and not ended:
             if self._worker(issue) is None:
@@ -197,23 +200,25 @@ class Guard(RecheckState):
         InputError.unless(is_name(name), message)
         mark = signature(read_text(event, "error", "event cycle_failed"))
         evidence = f"{name} failed, signature {mark}, last at {self.stamp}"
-        self._raise(None, "cycle_failed", evidence, {**event, "step": f"cycle:{name}"})
+        self._raise(None, "cycle_failed", evidence, {"step": f"cycle:{name}"})
 
     def _on_issue_closed(self, event: Row) -> None:
-        issue, reason = read_issue(event, "event issue_closed"), event.get("reason")
-        # A worker can close its own issue, so the work is dropped only when no worker is left.
-        dropped = reason in DROPPED and not any(row["issue"] == issue for row in self._launched())
-        for row in self.state["exceptions"]:
-            if row["issue"] == issue and is_pending(row) and dropped:
-                row["recheck"].update(result="waived")
-        for row in self._open_rows(issue):
+        """Take the open rows of a closed issue from June.
+
+        Anyone can close an issue, so a close drops no check. A row that owes only the work
+        has nothing to run on a closed issue. The next pick makes that work due again.
+        """
+        issue = read_issue(event, "event issue_closed")
+        for row in self._rows_of(issue):
             # A held train slot stops the queue, also after its issue closes. A failed recheck
             # stays with June, because the merge that failed it also closed the issue.
-            held = row["step"] == "merge_train" and self._holds_train(issue)
-            waived = dropped or (reason is None and recheck_kind(row) == "work")
-            if not held and (waived or recheck_of(row)["result"] != "failed"):
-                result = "waived" if waived else "pending"
-                self._close(row, "issue closed", "close", event.get("evidence"), result)
+            idle = owes_only_work(row)
+            held = is_slot(row) and self._holds_train(issue)
+            failed = recheck_of(row)["result"] == "failed" and not idle
+            if row["exited_at"] is None and not held and not failed:
+                self._close(row, "issue closed", "close", event.get("evidence"))
+            if idle and is_pending(row):
+                row["recheck"]["dropped"] = True
         if not any(row["issue"] == issue for row in self._launched()):
             # The attempts stay, so a worker that closes its issue gains no budget. A lost
             # launch keeps its count, because its reservation still holds the queue.
@@ -221,6 +226,7 @@ class Guard(RecheckState):
 
     def _on_pick(self, event: Row) -> None:
         issue = read_issue(event, "event pick")
+        self._revive(issue)
         self._settle_abandon(issue, event)
         settled = self._merged_for_good(issue, event)
         bounds = self._bounds(issue)
@@ -418,11 +424,12 @@ class Guard(RecheckState):
                     InputError.unless(held, "the first call of a cycle needs 'workers'")
             if kind == "pick":
                 self._watch_train()
+                # A merge with no pass opens its row again before a pick can launch.
+                self._settle_rechecks()
             for event in events:
                 if event["kind"] == kind:
                     getattr(self, f"_on_{kind}")(event)
         self._close_recovered_cycles()
-        self._settle_rechecks()
         self._prune()
         return {"decisions": self.decisions, "reports": self._reports()}
 

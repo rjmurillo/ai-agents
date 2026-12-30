@@ -16,6 +16,7 @@ from scripts.factory.dispatch_kinds import RECHECKS
 
 Row = dict[str, Any]
 Json: TypeAlias = "str | int | float | bool | list[Json] | dict[str, Json] | None"
+Evidence: TypeAlias = "str | list[str] | None"
 
 ROUTES_SCHEMA = "factory-dispatch-routes/v1"
 STATE_SCHEMA = "factory-dispatcher-state/v1"
