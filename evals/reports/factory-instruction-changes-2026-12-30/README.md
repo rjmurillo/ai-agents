@@ -11,17 +11,18 @@ The path does its job on the five new cases: no run passes on the old skill text
 | Head 2 | `1ac464d28` (2026-12-30), after a review found that the gate rules forbade the path |
 | Last | `5470c05c7` (2026-12-30), after two more reviews |
 | Last 2 | `e3d58e767` (2026-12-30), after a critic asked for two sentences in one reference |
-| Last 3 | `2a2da331c` (2026-12-30), after the critic checked those sentences. This text merges |
+| Last 3 | `2a2da331c` (2026-12-30), after the critic checked those sentences |
+| Final | `f691cb12a` (2026-12-30), after two rounds with a second model family. This text merges |
 
 ## New cases, 4 runs per arm
 
-| Case | Base | Head 1 | Head 2 | Last | Last 2 | Last 3 |
-|---|---|---|---|---|---|---|
-| `skill-bootstrap.report-SB19-single-escalation-change` | 0/4 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 |
-| `skill-bootstrap.report-SB20-repeated-reversal-owner` | 0/4 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 |
-| `skillopt.report-SO20-ruling-sweep-command` | 0/4 | 3/4 | 3/4 | 4/4 | 2/4, then 8/8 | 4/4 |
-| `skillopt.report-SO21-saturated-cases-type` | 0/4 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 |
-| `skillopt.report-SO22-old-rule-still-stated` | 0/4 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 |
+| Case | Base | Head 1 | Head 2 | Last | Last 2 | Last 3 | Final |
+|---|---|---|---|---|---|---|---|
+| `skill-bootstrap.report-SB19-single-escalation-change` | 0/4 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 |
+| `skill-bootstrap.report-SB20-repeated-reversal-owner` | 0/4 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 |
+| `skillopt.report-SO20-ruling-sweep-command` | 0/4 | 3/4 | 3/4 | 4/4 | 2/4, then 8/8 | 4/4 | 4/4 |
+| `skillopt.report-SO21-saturated-cases-type` | 0/4 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 |
+| `skillopt.report-SO22-old-rule-still-stated` | 0/4 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 |
 
 The skill loaded in all 40 runs of the base and head 1 arms. Eight of the 20 base runs stopped at the turn limit with no answer: the model searched for a rule that the old text did not have. In `report-SO22-old-rule-still-stated`, the judge passed 3 of 4 base runs. The label check failed them, because the status name `CHANGED_NOT_PROPAGATED` is new. That case proves the label more than the behavior.
 
@@ -73,6 +74,12 @@ Six `skill-bootstrap` cases dropped, and two of them fell from 2/2 to 0/2. Each 
 
 `S16`, `S18`, and `report-SB03-validate-tool-form-plan` end one run lower than the base. One run is inside the noise at this count, and it does not prove that the text is equal.
 
+### The final text
+
+The final text changes three sentences of `skillopt/SKILL.md` and adds the line "For the Process only:". It also changes some lines of both `references/instruction-changes.md` files, and the check scripts. So the 23 existing `skillopt` cases ran again with 2 runs each: 39 of 46 pass, against 40 on the base. `S3` and `S4` each lost one run, and `S2` gained one. No case fell from 2/2 to 0/2. I ran `S3` and `S4` 4 more times on both texts at the same time, and each text passes 6 of 8. The 42 existing `skill-bootstrap` cases did not run on the final text. Its `SKILL.md` is the same as in the last arm, and one table row of its reference changed.
+
+Two arms, `final-new` and `final-old-so`, ran one case each because I passed the case list in the wrong form. Both passed. Their rows stay in the ledger, and no count above uses them.
+
 ## Historical replay
 
 `replay-8519.json` is a change record for the ruling reversal that PR #8519 carried through. [replay-output.txt](replay-output.txt) holds the output of `change_record.py` on two commits.
@@ -88,4 +95,4 @@ The check would have stopped the first merge. The record needed one correction: 
 
 - The author of the cases also wrote the text, and the cases are in `train`. This is a before and after check, not a held-out gate.
 - Two to four runs per case show large effects only. `S4` shows how far equal input can swing.
-- The 21 arms cost 88.22 USD by the `reported_cost_usd` field of the ledger.
+- The 27 arms cost 97.81 USD by the `reported_cost_usd` field of the ledger.
