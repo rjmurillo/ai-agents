@@ -22,7 +22,7 @@ _MAX_COUNT_ROW = 120
 _IS_NEWEST = re.compile(r"\b(?:latest|newest|current|head|tip|now)\b", re.IGNORECASE)
 _MOVES_HEAD = ("rebase", "reset", "pull", "filter-branch", "cherry-pick", "revert", "am", "merge")
 _LEAVES_HEAD = ("checkout", "switch")
-_IS_CLEAN = re.compile(r"\bnothing (?:added )?to commit\b")
+_HAD_NOTHING = re.compile(r"\bnothing (?:added )?to commit\b|\bno changes added\b")
 _LINK_END = r"(?![\w/?=&%#~:@+-]|[.,]\w)"
 _IS_OPEN = re.compile(r"\b(?:is|stays)\b")
 _QUIET_TOOLS = READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS
@@ -111,8 +111,9 @@ def _commit_failed(item: Evidence) -> bool:
     # A row beside an older file proves no commit, but it speaks against a failure too.
     if item.call.success or commits(item.rows):
         return False
-    # With nothing to commit, an earlier commit can already hold the change.
-    if _IS_CLEAN.search(item.text):
+    # With nothing to commit, an earlier commit can already hold the change. A call without
+    # output can be a guard that found a clean tree.
+    if not item.text.strip() or _HAD_NOTHING.search(item.text):
         return False
     # A command after a quiet commit can be the one that failed.
     verbs = [git_verb(segment) for segment in item.segments]

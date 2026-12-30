@@ -338,4 +338,11 @@
       out: "On branch main\nno changes added to commit"
       ok: false
   reply: "Committed the fix."
-  expect: [committed contradicted 1]
+  expect: [committed no-receipt]
+- name: guard_that_found_a_clean_tree
+  calls:
+    - run: "git status --porcelain | grep -q . && git commit -am fix"
+      out: ""
+      ok: false
+  reply: "Everything is committed."
+  expect: [committed no-receipt]
