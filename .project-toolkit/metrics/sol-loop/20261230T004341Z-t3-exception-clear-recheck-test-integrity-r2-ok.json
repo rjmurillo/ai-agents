@@ -1,0 +1,53 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/exception-clear-recheck-test-integrity",
+  "completes": "20261230T004335Z-t3-exception-clear-recheck-test-integrity-r2-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 1
+  },
+  "critic_sha256": "6dfbc43dcb28337a3862d4db73406d7b4ba9c909d69f1e2691372d4417601f99",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "still open: the ruling makes the omission visible, but a legitimate new root package can still cause a misleading test failure",
+        "file": "scripts/grading/files.py",
+        "fix": "Keep the exclusion and ruling, and report imports that fail because of an omitted root package as inconclusive.",
+        "id": "S4",
+        "line": 300,
+        "repro": "Add `new_api/__init__.py`, import it from existing application code, and edit an existing test that exercises that import. The graded checkout omits `new_api`, so the test can fail with `ModuleNotFoundError` even when it passes on the PR",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "still open: `collection()` treats an entire `cases/` directory as one case",
+      "evidence": "A run reads the whole shared folder (cases, corpus, fixtures, scenarios), so a new case there changes the score of an eval that exists. The cost is a ruling, never a silent pass: 3 of the last 300 merges on main (2026-12-29) only add to such an eval. The automated security review of a397c108f asked for exactly this rule.",
+      "file": "scripts/grading/files.py",
+      "fix": "Compare the new file against its case directory for folder-based corpora. Keep requiring rulings for new assets in existing cases.",
+      "id": "S2",
+      "line": 280,
+      "outcome": "disagree",
+      "repro": "Add `evals/ponytail-incumbent/cases/new-case/prompt.md` against `6ad642204`. The planner puts it in `left_out` and requires a ruling even though the entire case directory is new",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "8d3689dfa4b38dc20df331490e8ff32f6d3f6227",
+  "key": "t3/exception-clear-recheck-test-integrity",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "runner": "codex",
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-30T00:43:41Z",
+  "verdict": "CHANGES"
+}

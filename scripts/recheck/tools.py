@@ -206,7 +206,7 @@ def run_process(
 
 
 def call(*command: str) -> str:
-    """Run ``git`` or ``gh``. Only ``gh`` gets the token: merged code can plant a git hook.
+    """Run ``git``, ``gh``, or ``uv``. Only ``gh`` gets the token: merged code can plant a git hook.
 
     Returns:
         The output of a command.
