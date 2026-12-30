@@ -163,6 +163,37 @@ def test_a_sheet_hides_a_token_and_keeps_a_commit_sha(tmp_path: Path) -> None:
     expect(sha in sheet, "the sheet lost the SHA")
 
 
+KEY = "-----BEGIN PRIVATE KEY-----\n" + "QUJD\n" * 40 + "-----END PRIVATE KEY-----\n"
+FAR = "." * 2900
+
+
+@pytest.mark.parametrize(
+    ("secret", "part"),
+    [
+        (f"PASSWORD={'hunter2' * 3}\n", "hunter2"),
+        ("https://user:hunter2@host.example/x\n", "hunter2"),
+        ("Authorization: Basic aHVudGVyMg==\n", "aHVudGVyMg"),
+        (KEY, "QUJD"),
+        (f"{FAR}{KEY}{'.' * 3000}\n", "QUJD"),
+        (f"{FAR}{'.' * 80} ghp_{'a1B2' * 9}{' .' * 2000}\n", "ghp_"),
+    ],
+    ids=["assignment", "url", "header", "key", "key_at_the_cut", "token_at_the_cut"],
+)
+def test_no_field_of_an_item_shows_a_secret(tmp_path: Path, secret: str, part: str) -> None:
+    sha = "0a1b2c3d" * 5
+    out = f"commit {sha}\n{secret}36 passed in 1.20s"
+    reply = f"{secret}\nAll tests pass.\n{secret}"
+    calls: list[CallSpec] = [{"run": "pytest -q", "out": out}]
+    calls += [{"run": f"echo '{secret}'", "out": secret} for _ in range(45)]
+    _claude(tmp_path, _names(1)[0], [{"calls": calls, "reply": reply}])
+    _claude(tmp_path, _names(2)[1], [{"calls": calls, "reply": f"{secret}\nDone."}])
+    runs = _runs(tmp_path)
+    bodies = [item.body for sample in gate.SIZES for item in gate.order(runs, sample, SEED)]
+    expect_equal(len(bodies), len(gate.SIZES))
+    expect(not any(part in body for body in bodies), "an item shows the secret")
+    expect(all(sha in body for body in bodies[:1]), "the item lost the SHA")
+
+
 def _label(out: Path, labels: list[str]) -> None:
     with (out / "labels.csv").open(encoding="utf-8", newline="") as handle:
         names = [row["id"] for row in csv.DictReader(handle)]

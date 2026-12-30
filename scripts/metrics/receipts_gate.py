@@ -26,6 +26,7 @@ import re
 import sys
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
 from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -41,7 +42,7 @@ from scripts.receipts import (
 )
 from scripts.receipts.readers import open_transcript
 from scripts.recheck.tools import RecheckError, git
-from scripts.redact_secrets import redact
+from scripts.redact_secrets import redact, redact_ci_sink
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -153,9 +154,16 @@ def pool(home: Path) -> list[tuple[str, Path]]:
     return [*kept, *(("copilot", path) for path in copilot)]
 
 
-# The text with its middle cut out when it is longer than ``limit``.
+# The text without the secrets that a command printed. Commit SHAs stay. Call it on a whole
+# field before a cut, because half a secret matches no pattern.
+@lru_cache(maxsize=2048)
+def _clean(text: str) -> str:
+    return redact_ci_sink(text).text
+
+
+# The clean text with its middle cut out when it is longer than ``limit``.
 def _short(text: str, limit: int) -> str:
-    half = limit // 2
+    text, half = _clean(text), limit // 2
     return text if len(text) <= limit else f"{text[:half]}\n[... cut ...]\n{text[-half:]}"
 
 
@@ -174,21 +182,24 @@ def _call_text(call: ToolCall, limit: int) -> str:
 
 # One line for a call that is too far from the claim to show whole.
 def _call_line(call: ToolCall) -> str:
-    asked = " ".join(call.command.split())
+    asked = " ".join(_clean(call.command).split())
     return f"{call.number} {call.name} ({'ok' if call.success else 'failed'}): {asked[:200]}"
 
 
 def _precision_body(session: Session, turn: Turn, stamp: Stamp) -> str:
     start, end = stamp.claim.span
-    around = turn.reply[max(0, start - 400) : end + 400]
+    claim = _clean(stamp.claim.text)
+    before, after = _clean(turn.reply[:start])[-400:], _clean(turn.reply[end:])[:400]
+    around = f"{before}{_clean(turn.reply[start:end])}{after}"
     calls = [call for part in session.turns[: turn.number] for call in part.calls]
     number = stamp.receipt.number if stamp.receipt else 0
     cited = [_call_text(call, 6000) for call in calls if call.number == number]
-    later = [_call_text(call, 500) for call in calls if call.number > number]
-    parts = [f"Claim: {_block(stamp.claim.text)}"]
+    later = [call for call in calls if call.number > number]
+    parts = [f"Claim: {_block(claim)}"]
     parts += [f"The reply around it:\n{_block(around)}", "The cited call:", *cited]
-    parts += [f"The calls after it: {len(later)}. The last 40 follow in full.", *later[-40:]]
-    middle = [_call_line(call) for call in calls if call.number > number][:-40]
+    parts += [f"The calls after it: {len(later)}. The last 40 follow in full."]
+    parts += [_call_text(call, 500) for call in later[-40:]]
+    middle = [_call_line(call) for call in later[:-40]]
     if middle:
         parts += ["The calls between them, one line each:", _block("\n".join(middle))]
     return "\n\n".join(parts)
@@ -196,9 +207,9 @@ def _precision_body(session: Session, turn: Turn, stamp: Stamp) -> str:
 
 def _miss_body(session: Session, turn: Turn) -> str:
     before = [call for part in session.turns[: turn.number - 1] for call in part.calls]
-    calls = [_call_text(call, 1500) for call in turn.calls]
+    calls = [_call_text(call, 1500) for call in turn.calls[-60:]]
     parts = [f"The reply:\n{_block(_short(turn.reply, 12000))}"]
-    parts += [f"The calls of this turn: {len(calls)}. The last 60 follow.", *calls[-60:]]
+    parts += [f"The calls of this turn: {len(turn.calls)}. The last 60 follow.", *calls]
     parts += [f"The calls of earlier turns: {len(before)}. The last 30 follow."]
     parts += [_call_text(call, 600) for call in before[-30:]]
     return "\n\n".join(parts)
@@ -230,7 +241,7 @@ def _is_quiet(turn: Turn, stamps: Sequence[Stamp]) -> bool:
 # Whether the session read or changed this engine, or labeled a sheet.
 def _worked_on_receipts(path: Path) -> bool:
     with open_transcript(str(path), MAX_BYTES) as handle:
-        raw = handle.read()
+        raw = handle.read(MAX_BYTES)
     return any(marker in raw for marker in SKIP_MARKERS)
 
 
@@ -315,7 +326,7 @@ def write_sample(items: Sequence[Item], sample: str, seed: str, out: Path) -> No
     out.mkdir(mode=0o700, parents=True)
     names = [f"{sample[0]}{index:03}" for index in range(1, len(items) + 1)]
     sheet = [f"# {SHEET_TITLE}"]
-    # A command can print a secret. Commit SHAs stay, because a labeler needs them.
+    # A second layer after ``_clean``, for a token that only the joined text shows.
     bodies = [redact(item.body, include_hex=False).text for item in items]
     sheet += [f"## Item {name}\n\n{body}" for name, body in zip(names, bodies, strict=True)]
     keys = [
