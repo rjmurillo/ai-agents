@@ -34,65 +34,38 @@
       "const": "factory-dispatcher-state/v1"
     },
     "mode": {
-      "enum": [
-        "observe-only",
-        "live"
-      ]
+      "enum": ["observe-only", "live"]
     },
     "cycle": {
       "type": "integer",
       "minimum": 0
     },
     "written_at": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": ["string", "null"]
     },
     "last_cycle": {
       "type": "object",
       "properties": {
         "started_at": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": ["string", "null"]
         },
         "finished_at": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": ["string", "null"]
         }
       }
     },
     "cutover": {
       "description": "Who lifted observe-only, and when. Null before the cutover.",
-      "type": [
-        "object",
-        "string",
-        "null"
-      ]
+      "type": ["object", "string", "null"]
     },
     "director_trial": {
-      "type": [
-        "object",
-        "null"
-      ],
+      "type": ["object", "null"],
       "default": null
     },
     "config": {
       "description": "The config version the current cycle runs under. dispatcher_state.py pin writes it.",
-      "type": [
-        "object",
-        "null"
-      ],
-      "required": [
-        "cycle",
-        "commit",
-        "version",
-        "pinned_at"
-      ],
+      "type": ["object", "null"],
+      "required": ["cycle", "commit", "version", "pinned_at"],
       "properties": {
         "cycle": {
           "type": "string",
@@ -119,13 +92,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": [
-          "cycle",
-          "at",
-          "from",
-          "to",
-          "issues"
-        ],
+        "required": ["cycle", "at", "from", "to", "issues"],
         "properties": {
           "cycle": {
             "type": "string",
@@ -156,30 +123,18 @@
       "default": []
     },
     "pending_launch": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "required": [
-        "issue"
-      ],
+      "type": ["object", "null"],
+      "required": ["issue"],
       "properties": {
         "issue": {
           "type": "integer",
           "minimum": 1
         },
         "launch_cycle": {
-          "type": [
-            "string",
-            "integer",
-            "null"
-          ]
+          "type": ["string", "integer", "null"]
         },
         "config_version": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "pattern": "^[0-9a-f]{40}$",
           "maxLength": 40
         }
@@ -187,10 +142,7 @@
       "default": null
     },
     "quota_outage": {
-      "type": [
-        "object",
-        "null"
-      ],
+      "type": ["object", "null"],
       "default": null
     },
     "dispatch_cycles": {
@@ -242,17 +194,12 @@
             "minLength": 1
           },
           "issue": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": ["integer", "null"],
             "minimum": 1
           },
           "seen": {
             "type": "object",
-            "required": [
-              "cycle"
-            ]
+            "required": ["cycle"]
           }
         }
       },
@@ -260,10 +207,7 @@
     },
     "merge_train": {
       "type": "object",
-      "required": [
-        "waiting",
-        "active"
-      ],
+      "required": ["waiting", "active"],
       "properties": {
         "waiting": {
           "type": "array",
@@ -272,10 +216,7 @@
           }
         },
         "active": {
-          "type": [
-            "object",
-            "null"
-          ]
+          "type": ["object", "null"]
         }
       },
       "default": {
@@ -295,40 +236,25 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": [
-          "issue"
-        ],
+        "required": ["issue"],
         "properties": {
           "issue": {
             "type": "integer",
             "minimum": 1
           },
           "thread_id": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "launch_cycle": {
-            "type": [
-              "string",
-              "integer",
-              "null"
-            ]
+            "type": ["string", "integer", "null"]
           },
           "config_version": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "pattern": "^[0-9a-f]{40}$",
             "maxLength": 40
           },
           "launch_base_sha": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "pattern": "^[0-9a-f]{40}$",
             "maxLength": 40
           },
@@ -336,27 +262,17 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": [
-                "run",
-                "kind"
-              ],
+              "required": ["run", "kind"],
               "properties": {
                 "run": {
                   "type": "string",
                   "minLength": 1
                 },
                 "kind": {
-                  "enum": [
-                    "launch",
-                    "relaunch",
-                    "nudge"
-                  ]
+                  "enum": ["launch", "relaunch", "nudge"]
                 },
                 "at": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": ["string", "null"]
                 }
               }
             }
@@ -372,92 +288,54 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": [
-          "issue",
-          "outcome"
-        ],
+        "required": ["issue", "outcome"],
         "properties": {
           "issue": {
             "type": "integer",
             "minimum": 1
           },
           "outcome": {
-            "enum": [
-              "merged",
-              "abandoned",
-              "stalled"
-            ]
+            "enum": ["merged", "abandoned", "stalled"]
           },
           "finished_at": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "pr": {
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": ["integer", "null"]
           },
           "thread_id": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "config_version": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "pattern": "^[0-9a-f]{40}$",
             "maxLength": 40
           },
           "launch_base_sha": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "pattern": "^[0-9a-f]{40}$",
             "maxLength": 40
           },
           "head": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "pattern": "^[0-9a-f]{40}$",
             "maxLength": 40
           },
           "attempts": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": ["array", "null"],
             "items": {
               "type": "object",
-              "required": [
-                "run",
-                "kind"
-              ],
+              "required": ["run", "kind"],
               "properties": {
                 "run": {
                   "type": "string",
                   "minLength": 1
                 },
                 "kind": {
-                  "enum": [
-                    "launch",
-                    "relaunch",
-                    "nudge"
-                  ]
+                  "enum": ["launch", "relaunch", "nudge"]
                 },
                 "at": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": ["string", "null"]
                 }
               }
             }
@@ -482,10 +360,7 @@
       "type": "object",
       "additionalProperties": {
         "type": "object",
-        "required": [
-          "worker_attempts",
-          "failures"
-        ],
+        "required": ["worker_attempts", "failures"],
         "properties": {
           "worker_attempts": {
             "type": "integer",
