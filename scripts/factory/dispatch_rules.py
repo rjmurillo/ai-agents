@@ -193,7 +193,7 @@ def recheck_kind(row: Row) -> str:
     step = recheck_step(row)
     if step is None:
         return "launch" if row["name"] == "unguarded_launch" else "work"
-    if row.get("in_run") and step != "launch":
+    if row.get("in_run") and step not in {"launch", "merge_train"}:
         return "work"
     if str(step).startswith("cycle:"):
         return "cycle"

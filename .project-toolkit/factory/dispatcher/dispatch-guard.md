@@ -40,7 +40,7 @@ writes no state on exit 2 or 3, and keeps every state field that it does not own
 | Kind | Fields | Use |
 | --- | --- | --- |
 | `ended` | `issue`, `thread_id`, `outcome`, `evidence` | A worker merged, abandoned, or stalled. A valid handoff is not an end. It can also hold `pr`, `head`, `step`, `pointer`, `finished_at`, `abandoned_at`, and `attempt_receipt`. |
-| `failure` | `issue`, `thread_id`, `id`, `outcome`, `step`, `error` | One failed run, call, or required check. Leave out `thread_id` for a launch. `id` is its run, request, or check run ID. `step` is a stable name: for a check, its exact name on GitHub. `error` names the failing test, file, or line, not only the exit status. |
+| `failure` | `issue`, `thread_id`, `id`, `outcome`, `step`, `error`, `at` | One failed run, call, or required check. Leave out `thread_id` for a launch. `id` is its run, request, or check run ID. `step` is a stable name: for a check, its exact name on GitHub. `error` names the failing test, file, or line, not only the exit status. `at` is the end of the run. Give it when GitHub shows it. |
 | `cycle_failed` | `source`, `error` | A read or write that the cycle needs failed. `source` is lowercase words and short numbers joined by `_` or `-`, such as `gh` or `t3_read`. |
 | `issue_closed` | `issue`, `reason` | An issue closed that has an open exception or a pending recheck, or that has `failures` and no active worker or pending launch. `reason` is the `stateReason` from GitHub in lowercase. Always give it. |
 | `pick` | `issue`, `body_edited_at`, `abandoned_at`, `merged_at`, `reopened_at`, `merges` | A candidate from dispatcher step 4. Give `abandoned_at` when an archived entry holds the last abandon. For an issue with a verified merge, give the `mergedAt` of its last PR, the time of its last `reopened` event, and the number of its merges in the state and the archive. |
@@ -127,7 +127,8 @@ writes them.
 - `exceptions`: work that June owns. Each row holds `id`, `issue` (null for a failed
   cycle), `name`, `entered_at`, `exited_at`, `pointer`, `step`, `head`, `evidence`,
   `seen`, `last_reported_at`, and `cleared`. After the first exit it also holds
-  `recheck`, and after a failed recheck `reopened_at`. `in_run` marks a step that is not
+  `recheck`, and after a failed recheck `reopened_at`. `failed_at` is the time of the
+  last failure. `held_slot` marks a cleared row that only a held train slot opened again. `in_run` marks a step that is not
   a check. A closed row stays for 14 days. A row with a pending recheck stays until
   the recheck has a result.
   The row of the active train slot has `merge_train` as its `step`. Its `failed_step`
@@ -182,9 +183,11 @@ The runner gives the `rechecked` event, never the worker. Read the check on GitH
 {"kind": "rechecked", "id": "<exception id>", "step": "<step of the exception>", "head": "<full SHA>", "run": "<ID of the new check run>", "at": "<end of that run>", "result": "passed"}
 ```
 
-- `run` is not a run that the exception already names, and it ended after June's
-  clear. The guard answers `not a recheck` for any other run, another step, or a row
-  that waits for no check.
+- `run` is not a run that the exception already names, and it ended after the last
+  failure. If the work merged, a run from before June's clear counts only on the merged
+  head. The guard answers `not a recheck` for any other run, another step, or a row
+  that waits for no check. An open row waits for none, so give the pass again after the
+  clear.
 - For a step that is not a check on GitHub, such as a failed call, `run` is the ID of
   the new run or request in which the step passed.
 - Give `failed` when the step failed on the head that the worker handed over. While

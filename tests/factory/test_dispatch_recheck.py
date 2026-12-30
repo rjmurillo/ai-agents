@@ -88,8 +88,8 @@ def test_a_failed_recheck_opens_the_exception_again() -> None:
 
 @pytest.mark.parametrize(
     "fields",
-    [{"step": "Validate PR"}, {"run": "run-1"}, {"at": at_cycle(1)}],
-    ids=["another step", "the run that failed", "a run from before the clear"],
+    [{"step": "Validate PR"}, {"run": "run-1"}, {"at": at_cycle(0)}],
+    ids=["another step", "the run that failed", "a run from before the failure"],
 )
 def test_a_receipt_for_something_else_proves_nothing(fields: dict) -> None:
     state = clear_row(failed_check())

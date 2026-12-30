@@ -48,12 +48,11 @@ def shows_new_work(read: Row, still: Row) -> bool:
     return progress is not None and progress != still["progress"]
 
 
-#: The evidence of a train row that only the held slot keeps open.
-HELD_SLOT = "the train slot names no live worker"
-
-
 def reopen(row: Row, evidence: Evidence, stamp: str) -> None:
-    """Give a row back to June. A step that failed again after a clear counts once."""
+    """Give a row back to June. A step that failed again after a clear counts once.
+
+    A held slot says nothing about the step, so it does not count.
+    """
     if row["exited_at"] is not None:
         # June has not seen this failure, so an older clear does not cover it. A clear that
         # came while this cycle ran is later than the stamp of the cycle.
@@ -62,7 +61,8 @@ def reopen(row: Row, evidence: Evidence, stamp: str) -> None:
         if row["name"] != "cycle_failed":
             row["last_reported_at"] = None
         if "recheck" in row:
-            row["recheck"].update(result="failed", failed=row["recheck"]["failed"] + 1)
+            again = 0 if row.get("held_slot") else 1
+            row["recheck"].update(result="failed", failed=row["recheck"]["failed"] + again)
     row.update(evidence=evidence, exited_at=None, cleared=None)
 
 
@@ -188,7 +188,7 @@ class DispatchState:
         issue = active["issue"] if is_count(active.get("issue"), 1) else None
         live = issue is not None and self._worker(issue) is not None
         if issue is None or not (live and self._is_current(issue, active.get("thread_id"))):
-            self._raise_train(issue, HELD_SLOT, {})
+            self._raise_train(issue, "the train slot names no live worker", {"held_slot": True})
 
     def _raise_train(self, issue: int | None, evidence: str, source: Row) -> None:
         """Open the exception of the train slot with the failed step that last stuck its holder.
@@ -237,6 +237,7 @@ class DispatchState:
             same[-1]["exited_at"] is None or is_pending(same[-1]) or self._flaps(same[-1])
         ):
             row = same[-1]
+            self._date_failure(row, source)
             reopen(row, evidence, self.stamp)
             self._tick(row["seen"])
             self._decide(issue, name, exception=row["id"])
@@ -259,9 +260,19 @@ class DispatchState:
         }
         if source.get("in_run"):
             row["in_run"] = True
+        self._date_failure(row, source)
         rows.append(row)
         self._decide(issue, name, exception=row["id"])
         return row
+
+    def _date_failure(self, row: Row, source: Row) -> None:
+        """Keep the time of the last failure, which a pass must follow."""
+        if not source.get("held_slot"):
+            row.pop("held_slot", None)
+            row["failed_at"] = source.get("at") or self.stamp
+        elif row["exited_at"] is not None:
+            # June cleared the last failure, so a free slot can close this row again.
+            row["held_slot"] = True
 
     def _flaps(self, row: Row) -> bool:
         # A failed cycle that comes back within a day opens its row again.

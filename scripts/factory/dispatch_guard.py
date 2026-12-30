@@ -151,6 +151,7 @@ class Guard(RecheckState):
     def _on_failure(self, event: Row) -> None:
         issue, run = read_issue(event, "event failure"), read_text(event, "id", "event failure")
         outcome, error = event.get("outcome"), read_text(event, "error", "event failure")
+        read_moment(event.get("at") or self.stamp, "failure 'at'")
         if outcome == "launch_unresolved":
             # A replay keeps its request ID, so the cycle tells two lost replies apart.
             run = f"{run} in cycle {self.cycle}"
@@ -171,6 +172,7 @@ class Guard(RecheckState):
             "step": event.get("step"),
             "head": event.get("head"),
             "in_run": outcome in IN_RUN,
+            "at": event.get("at"),
             "evidence": [f"failure {mark} in {len(runs)} runs", *runs],
         }
         ended = issue in self.ended_now or not self._is_current(issue, event.get("thread_id"))
