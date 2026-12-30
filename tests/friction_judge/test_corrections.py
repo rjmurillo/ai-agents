@@ -267,9 +267,9 @@ def test_collect_refuses_a_directory_that_git_can_stage(
 def test_collect_hides_a_credential_that_a_person_typed(tmp_path: Path, cases: Path) -> None:
     _case(cases, "one", "ask-first")
     token = "ghp_" + "a1B2" * 9
-    store = _store(tmp_path / "s.sqlite", [{"at": "2026-12-20T00:00:00Z", "text": f"use {token}"}])
+    store = _store(tmp_path / "s.sqlite", [{"at": SINCE, "text": f"half an emoji \ud83d {token}"}])
     result = corrections.collect(tmp_path, store, tmp_path / "no-root", NOW, 30)
-    assert token not in (tmp_path / "corrections.json").read_text("utf-8")
+    assert result["turns"] == 1 and token not in (tmp_path / "corrections.json").read_text("utf-8")
     assert result["known"] == [{"key": "ask-first", "rule": "Rule for ask-first."}]
 
 

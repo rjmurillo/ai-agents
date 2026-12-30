@@ -86,6 +86,8 @@ def t3_turns(store: Path, project: str, since: str, until: str) -> list[Turn]:
         raise CorrectionsError(message, 3)
     try:
         db = sqlite3.connect(f"{store.resolve().as_uri()}?mode=ro", uri=True, timeout=10)
+        # Half of an emoji is not UTF-8. The default decoder stops there and quotes the message.
+        db.text_factory = lambda raw: raw.decode("utf-8", "replace")
         try:
             if not db.execute(_T3_PROJECT, (project,)).fetchone():
                 message = f"the T3 store has no project {project}"
@@ -109,7 +111,9 @@ def t3_turns(store: Path, project: str, since: str, until: str) -> list[Turn]:
         finally:
             db.close()
     except sqlite3.Error as exc:
-        message = f"cannot read the T3 store: {exc}"
+        # Only an error of SQLite itself has a name. Another one can hold a stored value.
+        reason = exc if hasattr(exc, "sqlite_errorname") else type(exc).__name__
+        message = f"cannot read the T3 store: {reason}"
         raise CorrectionsError(message, 3) from exc
 
 
