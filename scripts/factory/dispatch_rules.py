@@ -12,6 +12,8 @@ import re
 from datetime import UTC, datetime
 from typing import Any, TypeAlias
 
+from scripts.factory.dispatch_kinds import RECHECKS
+
 Row = dict[str, Any]
 Json: TypeAlias = "str | int | float | bool | list[Json] | dict[str, Json] | None"
 
@@ -39,8 +41,6 @@ ENDED = ("merged", "abandoned", "stalled")
 SPENT = ("abandoned", "stalled")
 #: How a runner may say that one run failed.
 FAILED = ("failed", "never_started", "provider_failure", "launch_rejected", "launch_unresolved")
-#: Failures of a worker's run. No check on GitHub has the name of their step.
-IN_RUN = ("never_started", "provider_failure")
 #: Failures with no cause in their text, so any two of them on one step are the same failure.
 NO_CAUSE = ("never_started", "launch_rejected", "launch_unresolved")
 #: Failures that an outage causes, so an outage removes them from the counts.
@@ -59,10 +59,6 @@ DERIVED = (
 )
 OUTCOMES = frozenset(ENDED + FAILED + DERIVED)
 DISPOSITIONS = ("relaunch", "rewrite", "close", "blocked_human")
-#: Reasons on a closed issue that say nobody does the work, so no step has to pass.
-DROPPED = ("not_planned", "duplicate")
-#: The kinds of step that can fail. ``routes.json`` names how each one runs again.
-RECHECKS = ("check", "launch", "merge_train", "cycle", "work")
 #: The classes of error that the public ledger may name.
 ERROR_CLASSES = (
     "auth",
@@ -172,46 +168,6 @@ def known_word(outcome: str | None) -> str:
         A known outcome as it is, and a hash of any other word.
     """
     return str(outcome) if outcome in ENDED + FAILED else signature(str(outcome))
-
-
-def recheck_step(row: Row) -> str | None:
-    """Name the step that must pass again.
-
-    Returns:
-        The failed step of a stuck train holder, or else the step of the exception.
-    """
-    step: str | None = row.get("failed_step") or row["step"]
-    return step
-
-
-def recheck_kind(row: Row) -> str:
-    """Say how the step of an exception runs again.
-
-    Returns:
-        One of ``RECHECKS``. An exception with no step is about the whole attempt.
-    """
-    step = recheck_step(row)
-    if step is None:
-        return "launch" if row["name"] == "unguarded_launch" else "work"
-    if row.get("in_run") and step not in {"launch", "merge_train"}:
-        return "work"
-    if str(step).startswith("cycle:"):
-        return "cycle"
-    return str(step) if step in {"launch", "merge_train"} else "check"
-
-
-def recheck_of(row: Row) -> Row:
-    """Read the recheck of an exception.
-
-    Returns:
-        The recheck. A row from before the rechecks has none, and stays closed.
-    """
-    held: Row = row.get("recheck", {"result": None, "failed": 0})
-    return held
-
-
-def is_pending(row: Row) -> bool:
-    return bool(recheck_of(row)["result"] == "pending")
 
 
 def is_name(value: str) -> bool:

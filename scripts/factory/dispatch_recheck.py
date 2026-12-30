@@ -11,19 +11,21 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from scripts.factory.dispatch_rules import (
-    DISPOSITIONS,
+from scripts.factory.dispatch_kinds import (
     DROPPED,
-    InputError,
-    Row,
-    is_count,
     is_pending,
-    read_moment,
-    read_section,
-    read_text,
     recheck_kind,
     recheck_of,
     recheck_step,
+)
+from scripts.factory.dispatch_rules import (
+    DISPOSITIONS,
+    InputError,
+    Row,
+    is_count,
+    read_moment,
+    read_section,
+    read_text,
 )
 from scripts.factory.dispatch_state import DispatchState, latest, reopen
 

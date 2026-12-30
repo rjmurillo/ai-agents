@@ -41,26 +41,28 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.factory.dispatch_kinds import (
+    DROPPED,
+    IN_RUN,
+    is_pending,
+    recheck_kind,
+    recheck_of,
+)
 from scripts.factory.dispatch_recheck import RecheckState
 from scripts.factory.dispatch_rules import (
-    DROPPED,
     FAILED,
     FLAGS,
-    IN_RUN,
     NO_CAUSE,
     InputError,
     Row,
     is_count,
     is_name,
-    is_pending,
     known_word,
     read_end,
     read_issue,
     read_moment,
     read_rows,
     read_text,
-    recheck_kind,
-    recheck_of,
     signature,
 )
 from scripts.factory.dispatch_state import (

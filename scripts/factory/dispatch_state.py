@@ -10,6 +10,10 @@ import copy
 from datetime import UTC, datetime, timedelta
 from typing import TypeAlias
 
+from scripts.factory.dispatch_kinds import (
+    is_pending,
+    recheck_of,
+)
 from scripts.factory.dispatch_rules import (
     FINISHED_FIELDS,
     OUTAGE,
@@ -22,13 +26,11 @@ from scripts.factory.dispatch_rules import (
     check_exceptions,
     check_routes,
     is_count,
-    is_pending,
     public_failure,
     read_issue,
     read_moment,
     read_rows,
     read_section,
-    recheck_of,
 )
 
 #: The ``launch`` mark of an owner that the program knows already.

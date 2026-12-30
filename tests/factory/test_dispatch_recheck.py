@@ -11,6 +11,7 @@ import copy
 import pytest
 
 from scripts.factory import dispatch_guard as guard
+from scripts.factory import dispatch_kinds as kinds_of
 from scripts.factory import dispatch_rules as rules
 from tests.factory.dispatch_guard_helpers import (
     CONFIG,
@@ -283,12 +284,14 @@ def test_an_issue_that_keeps_coming_back_after_a_merge_goes_to_june() -> None:
 def test_every_exception_step_has_an_action_that_runs_again() -> None:
     steps = (None, "launch", "merge_train", "cycle:gh", "grade", CHECK)
     names = [name for name, row in CONFIG["outcomes"].items() if row["route"] == "exception"]
-    kinds = {rules.recheck_kind({"name": name, "step": step}) for name in names for step in steps}
+    kinds = {
+        kinds_of.recheck_kind({"name": name, "step": step}) for name in names for step in steps
+    }
     expect_equal(kinds, set(CONFIG["rechecks"]))
     expect(all(CONFIG["rechecks"].values()), "a step has no action")
 
 
-@pytest.mark.parametrize("kind", rules.RECHECKS)
+@pytest.mark.parametrize("kind", kinds_of.RECHECKS)
 def test_a_config_with_a_step_that_never_runs_again_is_refused(kind: str) -> None:
     config = copy.deepcopy(CONFIG)
     del config["rechecks"][kind]
@@ -345,7 +348,7 @@ def test_a_state_from_before_the_rechecks_still_runs() -> None:
             "dispatcher/dispatch-guard.md",
             (
                 "The runner gives the `rechecked` event, never the worker.",
-                *(f"| `{kind}` |" for kind in rules.RECHECKS),
+                *(f"| `{kind}` |" for kind in kinds_of.RECHECKS),
                 *(f"`{name}`" for name in ("failed_rechecks", "merges_per_issue")),
             ),
         ),
