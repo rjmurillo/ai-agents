@@ -28,7 +28,7 @@
   "findings": [
     {
       "claim": "The frozen-asset rules omit `evals/longitudinal-pilot/fixtures/pilot.json`, which `evals/README.md:79` identifies as frozen",
-      "evidence": "52a67a74b: FROZEN covers eval fixtures, scenarios, corpora, cases, protocols, baselines; test_an_edit_that_no_run_can_grade_needs_a_ruling",
+      "evidence": "d8863be34 and 45ea57906: every file that exists under evals/ is frozen, except guides, ledgers and Python code; tests/grading/test_grading_frozen.py",
       "file": "scripts/grading/files.py",
       "fix": "Include the repository\u2019s documented frozen assets in the grading inventory.",
       "id": "S1",
@@ -40,7 +40,7 @@
     },
     {
       "claim": "New frozen assets under existing directories stay in the graded tree",
-      "evidence": "52a67a74b: plan_added; test_a_new_frozen_asset_stays_out_of_an_eval_that_exists",
+      "evidence": "a397c108f: a new asset in the folder of an eval that exists stays out and needs a ruling; test_a_new_frozen_asset_in_an_eval_that_exists_needs_a_ruling",
       "file": "scripts/grading/files.py",
       "fix": "Apply the frozen-asset rule to additions and exclude them from the graded tree.",
       "id": "S2",
@@ -64,7 +64,7 @@
     },
     {
       "claim": "The top-level directory guard strips legitimate application code",
-      "evidence": "A new root folder can stand in for an installed package, because python -m pytest puts the root on sys.path. 0 of the last 300 merges on main (2026-12-29) add a top-level folder. The cost is one ruling, never a silent pass, and the PR body lists it.",
+      "evidence": "A root entry can stand in for any installed package, because python -m pytest puts the root on sys.path. 7b529289c: each new root entry now asks for a ruling, so nothing is silent. 0 of the last 300 merges on main (2026-12-29) add one. Two fresh critics judged it NOT UPHELD; one showed that the proposed fix lets a root folder iniconfig/ pass silently.",
       "file": "scripts/grading/files.py",
       "fix": "Limit exclusions to grading inputs and known harness entry points.",
       "id": "S4",
