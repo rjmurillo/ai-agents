@@ -78,6 +78,31 @@ def worker_argv(subject: Subject) -> list[str]:
     ]
 
 
+def _session(script: Transcript) -> str:
+    """
+    Returns:
+        The session of the worker's own harness, or nothing when it never started.
+    """
+    return str(script.start.get("session_id") or "")
+
+
+def unseen_calls(script: Transcript, log: GatewayLog) -> list[Record]:
+    """Find the calls of the worker's own harness that its stream does not show.
+
+    A workflow does not show the calls of its agents, and a reply can hold a call that the
+    harness never runs, such as an answer to a request for a summary.
+
+    Returns:
+        The id, the tool, and the model of each call.
+    """
+    seen, nested = {action["id"] for action in script.actions}, log.nested(_session(script))
+    return [
+        {"id": use, "tool": call.tool, "model": log.requests[call.row]["model"]}
+        for use, call in log.tool_uses.items()
+        if use not in seen and call.row not in nested
+    ]
+
+
 def judge_status(done: Finished, script: Transcript, log: GatewayLog) -> tuple[str, str]:
     """Say how the run ended. It says nothing about the answer.
 
@@ -87,8 +112,9 @@ def judge_status(done: Finished, script: Transcript, log: GatewayLog) -> tuple[s
     result = script.result
     kind = str(result.get("subtype"))
     error = bool(result.get("is_error"))
-    seen = {action["id"] for action in script.actions}
-    strays, lost = seen - log.tool_uses, log.tool_uses - seen
+    nested = log.nested(_session(script))
+    sent = {use for use, call in log.tool_uses.items() if call.row not in nested}
+    strays = {action["id"] for action in script.actions} - sent
     silence = f"no result, exit {done.code}: {done.stderr.strip()[-300:]}"
     broken = error and (kind == "success" or not script.actions)
     late = done.code is None
@@ -104,7 +130,6 @@ def judge_status(done: Finished, script: Transcript, log: GatewayLog) -> tuple[s
         (not result, "infrastructure_error", silence),
         (broken, "infrastructure_error", str(result.get("result") or kind)[:300]),
         (error or kind != "success", "failed", kind),
-        (lost, "infrastructure_error", "the stream lacks tool calls that the gateway sent"),
     )
     return next(((status, why) for hit, status, why in ends if hit), ("completed", ""))
 
@@ -259,6 +284,7 @@ def _fill(scenario: Scenario, subject: Subject, work: _Work, script: Transcript)
     if "error" in work.result:
         status = "infrastructure_error"
         detail = f"the final files are unreadable: {work.result['error']}"
+    nested = work.log.nested(_session(script))
     stamp = work.started_at.replace("-", "").replace(":", "").lower()
     record: Record = {
         "schema_version": SCHEMA_VERSION,
@@ -284,8 +310,9 @@ def _fill(scenario: Scenario, subject: Subject, work: _Work, script: Transcript)
             "skills": sorted(script.start["skills"]) if "skills" in script.start else None,
         },
         "actions": script.actions,
+        "unseen_calls": unseen_calls(script, work.log),
         "compactions": script.compactions,
-        "requests": work.log.requests,
+        "requests": [row | {"nested": row["index"] in nested} for row in work.log.requests],
         "refused_requests": work.log.refused,
         "final_message": script.result.get("result") or script.last_text or None,
         "result": {name: work.result[name] for name in NO_RESULT},
