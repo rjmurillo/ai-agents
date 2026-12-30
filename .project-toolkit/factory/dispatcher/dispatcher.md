@@ -326,10 +326,10 @@ and push on an already published branch. Reclassify the integrated diff and
 verify the resulting head. If the PR head or target moves during verification,
 discard the superseded merge evidence and repair inside the same slot. Recheck
 current-target ancestry, required CI, reviews and mergeability immediately
-before calling the exact-head merge. When the PR touches a file that the page lists,
-[both steps before a merge](../grading.md#before-a-merge) apply: a reviewer that
-did not write the change checks the job, and the front runs the grader from
-`origin/main` on that head. Read back the forge's merged state and
+before calling the exact-head merge. When the PR touches a file that the page
+lists, [both steps before a merge](../grading.md#before-a-merge) apply: a
+reviewer that did not write the change checks the job, and the front runs the
+grader from `origin/main` on that head. Read back the forge's merged state and
 confirm the merge commit and change on the target before advancing. A failed
 check keeps the front in place for repair. A non-factory merge can move the
 target between the final read and merge call. Check the resulting merge's

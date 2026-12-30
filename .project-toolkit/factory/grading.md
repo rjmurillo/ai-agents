@@ -76,8 +76,9 @@ touches `.github/workflows/pytest.yml`, `.github/actions/`,
 `scripts/ci/require_job_results.py`, or `scripts/grading/`, or that gives
 another workflow a job with the name `Run Python Tests`, do both of these:
 
-1. A reviewer that did not write the change checks that the diff keeps the job,
-   its steps, and its place in `test-result`. No grade can show this.
+1. A reviewer that did not write the change checks the diff. It must keep the
+   job, its steps, and its place in `test-result`. It must not weaken the grader
+   or add a second `Run Python Tests`. No grade can show this.
 2. The merger runs the grader from `origin/main` on the exact head:
 
    ```bash
