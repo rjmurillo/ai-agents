@@ -44,8 +44,11 @@ def _row(number: int, mark: str, data: JsonObject, *, at: str = RULED, edited: s
     }
 
 
+_FILES: JsonObject = {"tests/test_a.py": "d1"}
+
+
 def _dispute(number: int = 1) -> Row:
-    data: JsonObject = {"worker": "loop", "files": {"tests/test_a.py": "d1"}, "reason": "r"}
+    data: JsonObject = {"worker": "loop", "files": _FILES, "reason": "r"}
     return _row(number, loop_grade.DISPUTE, data)
 
 
@@ -97,6 +100,12 @@ RED = _check(loop_grade.GRADE_JOB, "failure")
             "running",
             id="a queued run is newer than a red one",
         ),
+        pytest.param(
+            [{**RED, "started_at": None}, _check(loop_grade.GRADE_JOB, "success")],
+            [],
+            "none",
+            id="a finished run without a start time is not the newest",
+        ),
         pytest.param([RED], [], "undisputed", id="red with no dispute, also a real failure"),
         pytest.param([RED], [_dispute()], "waiting", id="the PR waits"),
         pytest.param([RED], [_dispute(), _ruling("accept")], "accepted", id="the ruling came"),
@@ -106,6 +115,12 @@ RED = _check(loop_grade.GRADE_JOB, "failure")
             [_dispute(), _ruling("accept")],
             "undisputed",
             id="the ruling was for an old head",
+        ),
+        pytest.param(
+            [_check(loop_grade.GRADE_JOB, "failure", RULED)],
+            [_dispute(), _ruling("reject")],
+            "refused",
+            id="a grade from the same second asks for no second dispute",
         ),
         pytest.param(
             [_check(loop_grade.GRADE_JOB, "failure", LATER)],
@@ -163,6 +178,7 @@ def test_the_report_names_the_comments_and_the_other_red_checks(
     report = _state(capsys, monkeypatch, checks, [_dispute(), _ruling("reject")])
     check_equal(report["other_red"], ["Validate PR"], "other red checks")
     check_equal([report["dispute"], report["ruling"]], [1, 2], "comments")
+    check_equal(report["files"], _FILES, "disputed files")
     check_equal(report["disputes_without_acceptance"], 1, "used disputes")
 
 

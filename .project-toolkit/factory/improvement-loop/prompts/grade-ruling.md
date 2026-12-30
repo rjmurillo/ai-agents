@@ -2,8 +2,8 @@
 
 `Run Python Tests` is red when its job `Grade with the base tests (blocking)` is red. That job
 runs the base text of each touched test against the PR. When such a test fails, only June, or a
-reviewer that June names, can accept the test edit. `.project-toolkit/factory/grading.md`
-describes the job.
+reviewer that June names, can accept the test edit. The docstring of `scripts/grading/__main__.py`
+describes the job and its exit codes.
 
 Never write a `grade-ruling` comment, also not through a subagent. Never weaken, skip, or remove
 a test to get a green grade.
@@ -17,6 +17,10 @@ uv run python scripts/factory/improvement_loop.py grade-state --pull-request <nu
 `other_red` names the other red checks. They are normal red checks: fix them in `ship.md` step 4,
 also while the PR waits for a ruling. Take "Wait" only when the other checks finished and
 `other_red` is empty.
+
+`files` names each disputed file with the digest of its text. In the states `waiting`, `accepted`
+and `refused`, compare it with the files and digests in the log of the red job. When they differ,
+the dispute is for an older text, and so is its ruling: act as for `undisputed`.
 
 - `none` or `running`: no ruling is due. Go on in `ship.md`.
 - `undisputed`: read the log of the job.
@@ -61,7 +65,7 @@ the claim, and the claim of a waiting PR must stay visible in the abort streak.
 
 A comment on the PR wakes this thread: run `grade-state` again. When it is still `waiting`
 and `other_red` is empty, end the turn. In every other case follow the three `claim_active`
-bullets of `intake.md` step 2 before you change the PR: the claim can be over by then, and
+bullets of `intake.md` step 2 before you change the PR. The claim can be over by then, and
 without one this run can record nothing. A run that finds no context finds the PR in the same
 step.
 

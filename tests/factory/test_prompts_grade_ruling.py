@@ -68,6 +68,15 @@ def test_a_real_failure_is_a_normal_fix_round() -> None:
     )
 
 
+def test_a_ruling_for_an_older_text_does_not_count() -> None:
+    check_contains(
+        _prompt("grade-ruling"),
+        "In the states `waiting`, `accepted` and `refused`, compare it with the files and digests "
+        "in the log of the red job",
+        "the dispute is for an older text, and so is its ruling: act as for `undisputed`",
+    )
+
+
 def test_a_refusal_ends_in_a_repair_or_a_closed_pr() -> None:
     check_contains(
         _prompt("grade-ruling"),
@@ -91,7 +100,7 @@ def test_ship_sends_a_red_grade_to_the_page_first() -> None:
     check_contains(
         _prompt("ship"),
         f"When `{loop_grade.GRADE_JOB}` is red, follow `prompts/grade-ruling.md` first",
-        "a wait for it uses no round",
+        "A wait for it uses no round",
     )
 
 
