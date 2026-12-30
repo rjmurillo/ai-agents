@@ -31,7 +31,7 @@ SUMMARY_JOB = "Run Python Tests"
 PASSED = frozenset({"success", "neutral", "skipped"})
 PAGE_SIZE = 100
 DISPUTE, RULING = "<!-- grade-dispute -->", "<!-- grade-ruling -->"
-VERDICTS = frozenset({"accept", "reject"})
+VERDICTS = ("accept", "reject")
 MEMBERS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 BLOCK = re.compile(r"```json\s*\n(.*?)\n\s*```", re.DOTALL)
 
