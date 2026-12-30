@@ -22,9 +22,11 @@ the rule changes. `change_record.py check` decides that the change landed.
 | A ruling, a failure, a measured rate, or an audit, on record | This path |
 | An opinion, or one correction with no record | Neither. Do not edit. Name the missing evidence |
 
-This path never replaces the gate. When the target has a scored eval set, a
-`failure-rule` or `gate-threshold` edit to a skill, agent file, or prompt also
-runs the Process. A new rule for the reader is a claim of better behavior.
+This path never replaces an eval. When the edit changes a skill, agent file, or
+prompt that has an eval set, run that set on the old and the new text for every
+type, and record both results. A `failure-rule` or `gate-threshold` edit to such
+a target also runs the Process, because a new rule for the reader is a claim of
+better behavior.
 
 ## Steps
 
@@ -129,7 +131,7 @@ cannot be read, and proves nothing.
 |---|---|
 | `retired-text` | Change the line, or mark it as dated history |
 | `carrier-missing`, `carrier-stale` | Edit the named file, or correct the record |
-| `carrier-uncommitted` | Commit the file. If git ignores it, name its tracked source |
+| `carrier-uncommitted` | Commit the file. If git ignores it, name its tracked source. If an index flag hides its changes (`git ls-files -v`), clear the flag |
 | `live-carrier-unread` | Read the live copy and record what it says |
 | `verification-missing`, `verification-flat` | Run the check on the old and the new text. A check that does not move proves nothing |
 | `unreadable` | The sweep did not read this file, link, or nested repository. Fix the access and run again, or check it yourself and name it in `exclude` |

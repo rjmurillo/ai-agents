@@ -47,7 +47,7 @@ def test_the_skill_states_the_two_instance_bar_and_the_owner(root: str) -> None:
     assert f"({REFERENCE})" in section
     assert "one merged instance `ONE_INSTANCE` and drop it" in section
     assert "to `skillopt` (Instruction changes), not `skillforge`" in section
-    assert "for `mine our repeated instruction changes`" in section
+    assert "For `mine our repeated instruction changes`" in section
     assert (_skill(root) / REFERENCE).read_text("utf-8") == _reference()
 
 

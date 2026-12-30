@@ -145,3 +145,11 @@ def test_an_unread_live_copy_is_reported_and_never_called_done() -> None:
     record = " ".join(_section(PAGE, "Change record here").split())
     assert "Report `CHANGED_NOT_PROPAGATED`" in record
     assert "name the unread copy and its owner to June" in record
+
+
+def test_the_worker_brief_names_the_type_and_the_route() -> None:
+    text = (ROOT / DISPATCHER).read_text(encoding="utf-8")
+    brief = text.split("\n## Worker brief\n", 1)[1].split("\n### ", 1)[0]
+    words = " ".join(brief.split())
+    assert "the brief names the change type and its evidence" in words
+    assert "The worker follows the `skillopt` skill, Instruction changes." in words

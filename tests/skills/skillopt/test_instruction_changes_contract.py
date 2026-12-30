@@ -60,7 +60,7 @@ def test_the_skill_names_each_type_the_check_and_the_open_status(root: str) -> N
     assert REFERENCE in section
     assert "change_record.py check --repo . --record" in section
     assert "`CHANGED_NOT_PROPAGATED`" in section
-    assert "With no such record, do not edit." in " ".join(section.split())
+    assert "No record, no edit." in " ".join(section.split())
 
 
 @pytest.mark.parametrize("root", ROOTS)
@@ -70,8 +70,17 @@ def test_the_gate_rules_do_not_forbid_the_path(root: str) -> None:
     assert intro.startswith("In the Process, a candidate lands only when")
     assert intro.endswith("Instruction changes needs evidence on record instead.")
     preconditions = _section(text, "Preconditions (hard stop if unmet)")
-    assert "Instruction changes needs none of these." in preconditions
-    assert "Instruction changes is exempt." in _section(text, "Limits")
+    assert "Instruction changes needs none of these outside the Process." in preconditions
+    assert "Instruction changes is exempt outside the Process." in _section(text, "Limits")
+
+
+def test_an_eval_set_runs_before_and_after_for_every_type() -> None:
+    page = _skill("src/claude") / REFERENCE
+    text = " ".join(page.read_text(encoding="utf-8").split())
+    assert "run that set on the old and the new text for every type" in text
+    assert (
+        "A `failure-rule` or `gate-threshold` edit to such a target also runs the Process" in text
+    )
 
 
 def test_a_trigger_row_leads_to_the_section() -> None:

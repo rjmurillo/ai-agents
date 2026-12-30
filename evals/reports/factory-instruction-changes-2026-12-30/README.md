@@ -57,4 +57,4 @@ The check would have stopped the first merge. The record needed one correction: 
 
 - The author of the cases also wrote the text, and the cases are in `train`. This is a before and after check, not a held-out gate.
 - Two to four runs per case show large effects only.
-- The recorded cost of the eight arms is 54.68 USD.
+- The eight arms cost 54.68 USD by the `reported_cost_usd` field of the ledger.

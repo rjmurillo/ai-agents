@@ -68,7 +68,7 @@ The bundled scripts decide whether an edit may exist. Route every candidate edit
 
 ## Preconditions (hard stop if unmet)
 
-Instruction changes needs none of these.
+Instruction changes needs none of these outside the Process.
 
 1. **Target artifact.** A `SKILL.md`, agent file, or prompt.
 2. **Scored eval set.** A nonempty held-out `sel` split with per-task pass or
@@ -295,12 +295,11 @@ sessions first. Session data stays local; keep prompts out of git.
 
 ## Instruction changes
 
-A ruling, failure, measured rate, or audit on record can settle that a rule
-changes. With no such record, do not edit. Read
-`references/instruction-changes.md`, pick the type (`ruling-reversal`,
+A recorded ruling, failure, rate, or audit can change a rule. No
+record, no edit. Read `references/instruction-changes.md`, pick the type (`ruling-reversal`,
 `superseded-route`, `escalation-path`, `failure-rule`, `schema-drift`, or
 `gate-threshold` for eval cases and limits), and change every carrier. Then
-run `change_record.py check --repo . --record change.json`. Until it exits 0,
+run `change_record.py check --repo . --record change.json`. Until exit 0,
 report `CHANGED_NOT_PROPAGATED`.
 
 ## Description changes
@@ -320,7 +319,7 @@ gate cannot run. Say you are flagging, not gating. Never invent a
 score.
 
 A harness that cannot run a separate `sel` runner must not run skillopt at
-all, not even to flag. See Precondition 4. Instruction changes is exempt.
+all, not even to flag. See Precondition 4. Instruction changes is exempt outside the Process.
 
 ## Anti-Patterns
 

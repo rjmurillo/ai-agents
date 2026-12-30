@@ -173,6 +173,9 @@ when OpenAI has no quota, the worker continues to its merge on a fresh
 critic's review of the current head, with every open finding answered, under
 the same exact-head gate. It does not wait, park, or ask because of the quota.
 
+For an instruction change, the brief names the change type and its evidence.
+The worker follows the `skillopt` skill, Instruction changes.
+
 Autoplan first, implement, and run the tests and covering eval. Record the
 before number at the launch base and the after number on the change. Iterate
 while the metric improves and stop after two consecutive iterations without
