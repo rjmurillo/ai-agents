@@ -150,17 +150,58 @@ def test_a_run_on_two_pages_counts_once() -> None:
     expect_equal(ids, [run["id"] for run in full[: 2 * size - 1]])
 
 
-def test_short_page_ends_paging() -> None:
+def test_a_short_page_ends_the_history_only_before_an_empty_page() -> None:
     pages: list[int] = []
 
     def fetch(page: int) -> list[RunRow]:
         pages.append(page)
-        return _hourly({})[:7]
+        return _hourly({})[:7] if page == 1 else []
 
     history = actions.fetch_runs_since(fetch, START)
     expect_equal(len(history.runs), 7)
-    expect_equal(pages, [1])
-    expect(not history.capped, "a short page ends a complete read")
+    expect_equal(pages, [1, 2])
+    expect(history.steady and not history.capped, "an empty page ends a complete read")
+
+
+def test_runs_after_a_short_page_show_that_the_page_lacked_runs() -> None:
+    size = actions.RUN_PAGE_SIZE
+    full = _hourly({})
+    pages = {1: full[: size - 1], 2: full[size : 2 * size]}
+    history = actions.fetch_runs_since(lambda page: pages[page], START)
+    expect_equal(len(history.runs), 2 * size - 1)
+    expect(not history.steady, "a read with a gap is not complete")
+
+
+def test_a_read_with_a_gap_goes_on_to_the_horizon() -> None:
+    size = actions.RUN_PAGE_SIZE
+    full = _hourly({})
+    # Page 1 lacks a run and page 2 ends inside the window, so page 3 has runs that count.
+    pages = {1: full[: size - 1], 2: full[size : size + 50], 3: full[size + 50 : 2 * size + 50]}
+    history = actions.fetch_runs_since(lambda page: pages[page], START)
+    expect_equal(len(history.runs), 2 * size + 49)
+    expect(not history.steady, "the read keeps the mark of its gap")
+
+
+def test_a_read_with_a_gap_at_the_page_cap_is_capped_and_not_steady() -> None:
+    recent = _hourly({})[:7]
+    history = actions.fetch_runs_since(lambda _page: recent, START)
+    expect(history.capped and not history.steady, "both facts are in the answer")
+
+
+def test_a_short_page_past_the_horizon_does_not_end_the_read() -> None:
+    size = actions.RUN_PAGE_SIZE
+    full = _hourly({})
+    # Page 1 has every third run of the first 240 hours: 80 runs, back past the one day slack.
+    pages = {1: full[:240:3], 2: full[240 : 240 + size]}
+    history = actions.fetch_runs_since(lambda page: pages[page], START)
+    expect(not history.steady, "runs behind a short page show that the page lacked runs")
+
+
+def test_a_history_that_ends_past_the_horizon_is_complete() -> None:
+    full = _hourly({})[:240:3]
+    read = actions.fetch_runs_since(lambda page: full if page == 1 else [], START)
+    expect_equal(len(read.runs), len(full))
+    expect(read.steady and not read.capped, "the empty page after it ends a complete read")
 
 
 def test_capped_history_is_not_rated_and_the_state_says_so() -> None:
