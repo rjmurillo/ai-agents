@@ -18,9 +18,11 @@ OPEN retired-text .project-toolkit/factory/dispatcher/dispatcher.md:93: Claude f
 OPEN retired-text .project-toolkit/factory/dispatcher/dispatcher.md:93: the Claude fallback
 OPEN retired-text .project-toolkit/factory/dispatcher/dispatcher.md:120: Claude fallback pick
 OPEN retired-text .project-toolkit/factory/dispatcher/dispatcher.md:120: the Claude fallback
+# note, not output. citation-freshness: ignore -- the line number is from commit 04ef44295
 OPEN retired-text .project-toolkit/factory/router/ANALYSIS.md:152: after an OpenAI provider failure
 CHANGED_NOT_PROPAGATED: ruling-reversal, 15 open
 == 790bb106f
+# note, not output. citation-freshness: ignore -- the line number is from commit 790bb106f
 EXCLUDED retired-text tests/factory/test_worker_model_routing.py:176: workers start on OpenAI
 EXCLUDED retired-text tests/factory/test_worker_model_routing.py:178: #claude-fallback
 EXCLUDED retired-text tests/factory/test_worker_model_routing.py:182: after an OpenAI provider failure

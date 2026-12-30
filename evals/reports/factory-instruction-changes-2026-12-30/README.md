@@ -82,7 +82,7 @@ Two arms, `final-new` and `final-old-so`, ran one case each because I passed the
 
 ## Historical replay
 
-`replay-8519.json` is a change record for the ruling reversal that PR #8519 carried through. [replay-output.txt](replay-output.txt) holds the output of `change_record.py` on two commits.
+`replay-8519.json` is a change record for the ruling reversal that PR #8519 carried through. [replay-output.txt](replay-output.txt) holds the output of `change_record.py` on two commits. The two lines that start with `# note` are not output. They tell the citation check that the line numbers belong to those commits.
 
 | Commit | State | Result |
 |---|---|---|
