@@ -33,6 +33,11 @@ if TYPE_CHECKING:
         "evals/skill-cases/a/cases.json",
         "evals/value/protocol.json",
         "evals/rate/results/baseline-1.json",
+        "evals/route/changed.json",
+        "evals/value/splits.json",
+        "evals/value/tasks.json",
+        "evals/value/an-input-of-a-new-kind.csv",
+        "evals/rate/fixtures/README.md",
         ".project-toolkit/factory/cradle/scenarios/a.json",
     ],
 )
@@ -44,6 +49,27 @@ def test_an_edit_of_a_frozen_asset_needs_a_ruling(repo: Repo, path: str) -> None
 
     reasons = {path: ["it is a frozen asset that grades an agent"]}
     expect_equal((plan.restore, dict(plan.reasons), dict(plan.run)), ([path], reasons, {}))
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "evals/_archive/a/old.json",
+        "evals/agents/run.py",
+        "evals/rate/README.md",
+        "evals/rate/results/one.json",
+        "evals/rate/runs/one.jsonl",
+        "evals/reports/a/summary.json",
+        "evals/skills/ledger.jsonl",
+    ],
+)
+def test_what_an_eval_writes_or_runs_is_not_frozen(repo: Repo, path: str) -> None:
+    on_main(repo, {path: "one\n"})
+    repo.commit({path: "two\n"})
+
+    plan = plan_of(repo)
+
+    expect_equal((plan.restore, dict(plan.reasons)), ([], {}))
 
 
 @pytest.mark.parametrize(
