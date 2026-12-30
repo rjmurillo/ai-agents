@@ -91,8 +91,7 @@ For each measurable entry:
    issue open and file a friction issue that names the merged PR and both counts
    and carries `<!-- factory-loop:followup {"pr": "<PR url>"} -->`. When the
    `recurrence` command gave the verdict, quote its `reason`, and do not write that the
-   fix failed or had no effect. When `most_failures` is null, no count can answer the
-   question: file no issue, and quote the `reason` in a comment on the judge's issue. Before filing,
+   fix failed or had no effect. Before filing,
    search the issues, open and closed, for that marker with the same PR url. When one
    exists, do not file again.
 5. Add `{"friction_key": ..., "pr": ..., "post_count": ..., "moved": ...}` to this

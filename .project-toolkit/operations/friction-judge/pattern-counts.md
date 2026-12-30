@@ -121,6 +121,9 @@ uv run --frozen python -m scripts.friction_judge.drop_simulation
 | Last 14 days | 91 of 319 | 19% to 24% |
 | All 54 days | 461 of 994 | 24% to 28% |
 
+The blocks have a mean length of 20 runs. Longer blocks keep more of a bad period: with 100
+runs, a useless fix passes in up to 35% of the trials over all 54 days.
+
 The first number of a range is for a merge right after a cluster, the second for a merge at a
 random time. In the calm week, a fix that removes half of the failures passes in 53% of the
 trials, and one that removes three quarters in 89%. Trust a drop less for a key that covers

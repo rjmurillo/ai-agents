@@ -80,7 +80,7 @@ def judge(before: Group, after: Group, *, settled: bool) -> Verdict:
     A finding that is too rare for a drop to show gets its verdict without 100 runs, but
     only when the runs from before the merge are ``settled``: one of them that still runs can
     fail, and then a drop can show. No run at all before the merge gives no verdict. A finding
-    has failures, so this host does not hold that period, and another host can.
+    has failures, so the sessions of that period can be on another host.
 
     Returns:
         The verdict and its reason.
