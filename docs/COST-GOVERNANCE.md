@@ -189,9 +189,13 @@ All four still require a reviewer, but no job uses them. `agent-approval` is del
 
 No workflow reads a provider secret or runs in a provider environment now.
 
+Do not add one for evals. Eval runs are subscription runs that agents start outside CI, and no eval credential or spend decision goes to the owner. The rule is in [evals/README.md](../evals/README.md#eval-runs-are-subscription-runs).
+
 plugin-cli-smoke runs on pull requests, only when a change touches a smoke path (`scripts/validation/cli_smoke_paths.py`). Its Codex, Pi, and Claude hook discovery legs read no credential and run in no environment. plugin-cli-smoke stays advisory (owner decision 2026-11-05, ADR-114).
 
 ### Claude Max Monthly API Credits
+
+Eval runs do not use these credits, because they do not use an API key.
 
 Bottom line: the Claude calls that use `ANTHROPIC_API_KEY` can be paid from the monthly API credits included with a Claude Max plan, but only when that key was created in the Claude Console organization linked to the plan. The Claude Code runs that use `CLAUDE_CODE_OAUTH_TOKEN` count as Claude subscription usage and never draw on these credits.
 
