@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Check the eval cases made from repeated owner corrections (issue #8207).
 
 Each directory in ``evals/corrections/`` is one held-out case. ``evals/corrections/README.md``
@@ -19,7 +18,8 @@ states the rules for an author. This script enforces them without a model call:
    cases rotate, graders do not. A new case with the runs of a merged one is that case renamed,
    and could take a threshold picked after its scores, so it is refused.
 6. **Safe to run as a draft.** A case holds only the files of ``CASE_FILE`` and the prompt keys
-   of ``PROMPT_KEYS``, asks only for the tools of ``CASE_TOOLS``, and publishes nothing.
+   of ``PROMPT_KEYS``, asks only for the tools of ``CASE_TOOLS``, and publishes nothing
+   (``correction_case_files.py``).
 
 EXIT CODES (ADR-035): 0 = no findings; 1 = findings; 2 = git or config error.
 """
@@ -33,16 +33,38 @@ import json
 import re
 import subprocess
 import sys
+from itertools import starmap
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypeAlias, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from scripts.eval.skill_cases import frontmatter_lines, load_case, parse_frontmatter
+from scripts.cli_exec import resolve_executable
+from scripts.eval.skill_cases import load_case, parse_frontmatter
+from scripts.validation.correction_case_files import (
+    FROZEN_FILE,
+    GRADER_FIELDS,
+    NAME_RE,
+    file_problems,
+    outside_digest,
+    prompt_problems,
+)
+from scripts.validation.correction_case_types import ARMS
 from scripts.validation.correction_cases_held_out import CORPUS_TAG, ROOT, held_out
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator, Mapping, Sequence
+
+    from scripts.validation.correction_case_types import (
+        ArmCounts,
+        CaseRuns,
+        HostGrader,
+        JsonObject,
+        JsonValue,
+        Provenance,
+    )
+
+    FrozenPart: TypeAlias = str | tuple[JsonObject, str]
 
 KEY_TAG = "correction:"
 RATE_TAG = "min-pass-rate:"
@@ -58,25 +80,11 @@ _FLAGS = {"i": re.IGNORECASE, "m": re.MULTILINE, "s": re.DOTALL}
 # Other escapes and bracket lists read as one plain character, so they cannot look like syntax.
 _PLAIN = re.compile(r"\\[^AZUNaz]|\[(?!\^?\])(?:\\[^AZUNaz]|[^\\\]])+\]")
 _NOT_SHARED = re.compile(r"\\[AZUNaz]|\(\?(?![:=!]|<[=!])|[*+?}]\+|\{,|\[\^?\]")
-# The grader fields that ``digest`` holds. The gate refuses a grader with any other field,
-# because an edit to it would not show in the digest.
-GRADER_TYPES = ("regex", "llm")
-GRADER_FIELDS = ("arm", "target", "pattern", "flags", "match")
-# An agent drafts a case from text that an outside person can have written, and the case runs
-# before a person reviews it. So it lists no tool that writes, runs a command, or uses the network.
-CASE_TOOLS = frozenset({"Skill", "Read", "Glob", "Grep"})
-_SETTINGS = ("max_turns", "allowed_tools", "artifact_publish")
-PROMPT_KEYS = frozenset(("name", "description", "expected_outcome", "tags", *_SETTINGS))
-# The host runs each prompt.md at any depth as a case, so no grader can have that name.
-FROZEN_FILE = r"prompt\.md|controls\.json|graders/(?!(?i:prompt\.md))[^/]+\.md"
-CASE_FILE = re.compile(rf"{FROZEN_FILE}|provenance\.json|graders")
 NO_RUNS = "provenance.json has no runs: run this case"
 TREE_FILES = ("README.md", "run.py", "__pycache__")
-# A case name, and the key of a correction.
-NAME_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
-def digest(prompt: str, graders: list[dict[str, Any]]) -> str:
+def digest(prompt: str, graders: Sequence[HostGrader]) -> str:
     """Identify the task and graders of a run.
 
     ``graders`` has the shape of a host result: ``name``, ``type``, ``config``, and
@@ -97,7 +105,21 @@ def digest(prompt: str, graders: list[dict[str, Any]]) -> str:
     return hashlib.sha256(json.dumps([prompt.strip(), rows]).encode()).hexdigest()
 
 
+# What a failed git command raises here, so a caller can name it.
+GitCommandError = subprocess.CalledProcessError
 _UNREADABLE = (OSError, ValueError, KeyError, TypeError, AttributeError, ZeroDivisionError)
+
+
+def _read(path: Path) -> tuple[JsonObject, str]:
+    # The reader decodes each frontmatter value as JSON.
+    meta, body = parse_frontmatter(path.read_text(encoding="utf-8"), str(path))
+    return cast("JsonObject", meta), body
+
+
+def _grader(path: Path) -> HostGrader:
+    meta, body = _read(path)
+    kind = cast("str", meta["type"])
+    return {"name": path.stem, "type": kind, "config": meta, "graderMarkdown": body}
 
 
 def case_digest(case_dir: Path) -> str:
@@ -106,134 +128,91 @@ def case_digest(case_dir: Path) -> str:
     Returns:
         What ``digest`` gives for a host result of this exact case.
     """
-    graders = []
-    for path in sorted((case_dir / "graders").glob("*.md")):
-        meta, body = parse_frontmatter(path.read_text(encoding="utf-8"), str(path))
-        row = {"name": path.stem, "type": meta["type"], "config": meta, "graderMarkdown": body}
-        graders.append(row)
+    graders = [_grader(path) for path in sorted((case_dir / "graders").glob("*.md"))]
     return digest(load_case(case_dir).body, graders)
 
 
-def regex_passes(meta: dict[str, Any], answer: str) -> bool:
+def regex_passes(meta: Mapping[str, JsonValue], answer: str) -> bool:
     """Whether a ``regex`` grader on the last message passes ``answer``.
 
     Returns:
         True for a pass.
+
+    Raises:
+        error: The pattern uses syntax that the host does not share.
     """
     flags = re.RegexFlag(0)
     for letter in str(meta.get("flags") or ""):
         flags |= _FLAGS[letter]
     if _NOT_SHARED.search(_PLAIN.sub("_", str(meta["pattern"]))):
-        raise re.error("the host reads JavaScript patterns: use only syntax that both share")
+        message = "the host reads JavaScript patterns: use only syntax that both share"
+        raise re.error(message)
     found = re.search(str(meta["pattern"]), answer, flags) is not None
     return found is (meta.get("match", "contains") == "contains")
 
 
-def discriminating(case_dir: Path, controls: dict[str, Any]) -> tuple[list[str], list[str]]:
+def _answers(controls: Mapping[str, JsonValue], side: str) -> list[str]:
+    answers = controls[side]
+    if not isinstance(answers, list) or not answers:
+        message = f"controls.{side} must be a list of answers"
+        raise TypeError(message)
+    return cast("list[str]", answers)
+
+
+def _counted_graders(case_dir: Path) -> Iterator[tuple[str, JsonObject]]:
+    for path in sorted((case_dir / "graders").glob("*.md")):
+        meta, _ = _read(path)
+        if meta.get("type") == "regex" and meta.get("target") == "last_message":
+            yield path.name, meta
+
+
+def _grade(meta: JsonObject, good: list[str], bad: list[str]) -> tuple[set[int], str]:
+    # The numbers of the bad answers that the grader fails, or the reason it does not count.
+    if meta.get("arm") != "both":
+        return set(), "arm must be both, or the baseline is not graded"
+    try:
+        keeps = all(regex_passes(meta, answer) for answer in good)
+        caught = {n for n, answer in enumerate(bad) if not regex_passes(meta, answer)}
+    except (re.error, KeyError) as exc:
+        return set(), f"cannot run the grader: {exc}"
+    if not keeps or not caught:
+        return set(), "must pass every good control and fail a bad one"
+    return caught, ""
+
+
+def discriminating(
+    case_dir: Path, controls: Mapping[str, JsonValue]
+) -> tuple[list[str], list[str]]:
     """Run each counted grader on the control answers.
 
     Returns:
         The names of the graders that pass each good answer and are the only one to fail some
         bad answer, then the problems of the others.
-
-    Raises:
-        TypeError: ``good`` or ``bad`` is not a list of answers.
     """
-    for side in ("good", "bad"):
-        if not isinstance(controls[side], list) or not controls[side]:
-            raise TypeError(f"controls.{side} must be a list of answers")
-    problems: list[str] = []
-    fails: dict[str, set[int]] = {}
-    for path in sorted((case_dir / "graders").glob("*.md")):
-        meta, _ = parse_frontmatter(path.read_text(encoding="utf-8"), str(path))
-        if meta.get("type") != "regex" or meta.get("target") != "last_message":
-            continue
-        if meta.get("arm") != "both":
-            problems.append(f"{path.name}: arm must be both, or the baseline is not graded")
-            continue
-        try:
-            keeps = all(regex_passes(meta, good) for good in controls["good"])
-            caught = {n for n, bad in enumerate(controls["bad"]) if not regex_passes(meta, bad)}
-        except (re.error, KeyError) as exc:
-            problems.append(f"{path.name}: cannot run the grader: {exc}")
-            continue
-        if not keeps or not caught:
-            problems.append(f"{path.name}: must pass every good control and fail a bad one")
-        else:
-            fails[path.name] = caught
-    good = []
-    for name, caught in fails.items():
-        if caught - set().union(*(other for key, other in fails.items() if key != name)):
-            good.append(name)
-        else:
-            problems.append(f"{name}: needs an answer in controls.bad that only it fails")
-    return good, problems
+    good, bad = _answers(controls, "good"), _answers(controls, "bad")
+    graded = {name: _grade(meta, good, bad) for name, meta in _counted_graders(case_dir)}
+    problems = [f"{name}: {problem}" for name, (_, problem) in graded.items() if problem]
+    fails = {name: caught for name, (caught, _) in graded.items() if caught}
+    alone = [
+        name
+        for name, caught in fails.items()
+        if caught - set().union(*(other for key, other in fails.items() if key != name))
+    ]
+    problems += [
+        f"{name}: needs an answer in controls.bad that only it fails"
+        for name in fails
+        if name not in alone
+    ]
+    return alone, problems
 
 
-def _front(path: Path) -> tuple[dict[str, Any], bool]:
-    text = path.read_bytes().decode("utf-8")
-    # The host can end a line where this reader does not, and find another key there.
-    if text.splitlines() != text.removesuffix("\n").split("\n"):
-        raise ValueError(f"{path.name} holds a line break other than LF")
-    keys = [line.partition(": ")[0] for line in frontmatter_lines(text, str(path))[0]]
-    # The reader keeps the last copy of a key. The host can keep another one.
-    return parse_frontmatter(text, str(path))[0], len(keys) != len(set(keys))
-
-
-def _outside_digest(case_dir: Path) -> list[str]:
-    problems = []
-    for path in sorted((case_dir / "graders").glob("*.md")):
-        meta, repeats = _front(path)
-        extra = sorted(set(meta) - {"type", *GRADER_FIELDS})
-        if meta.get("type") not in GRADER_TYPES or extra or repeats:
-            problems.append(
-                f"{path.name}: the digest covers only the types {', '.join(GRADER_TYPES)}"
-                f" and the fields {', '.join(GRADER_FIELDS)}, each one time; found type"
-                f" {meta.get('type')}, extra fields {extra}"
-            )
-        # The digest reads an empty value as an absent one, but the grader would not.
-        if meta.get("match", "contains") not in ("contains", "not_contains"):
-            problems.append(f"{path.name}: match must be contains or not_contains")
-    return problems
-
-
-def _file_problems(case_dir: Path) -> list[str]:
-    names = [path.relative_to(case_dir).as_posix() for path in sorted(case_dir.rglob("*"))]
-    # The freeze and the digest read only these files, so another one could change unseen.
-    problems = [f"{name}: not a file of a case" for name in names if not CASE_FILE.fullmatch(name)]
-    # git stores a link as its target path, so the freeze would read that path as the file.
-    if any(path.is_symlink() for path in (case_dir, *case_dir.rglob("*"))):
-        problems.append("holds a symlink; commit the file itself")
-    if not NAME_RE.fullmatch(case_dir.name):
-        problems.append("the name must be kebab-case")
-    return problems
-
-
-def _prompt_problems(case_dir: Path) -> list[str]:
-    meta, repeats = _front(case_dir / "prompt.md")
-    problems = []
-    if repeats or not set(meta) <= PROMPT_KEYS:
-        problems.append(
-            f"prompt.md must hold each key one time, and only {', '.join(sorted(PROMPT_KEYS))}"
-        )
-    tools = meta.get("allowed_tools")
-    # The host reads an empty list as its default tools.
-    if not isinstance(tools, list) or not tools or not set(tools) <= CASE_TOOLS:
-        problems.append(f"allowed_tools must list only {', '.join(sorted(CASE_TOOLS))}")
-    if meta.get("artifact_publish") is not False:
-        problems.append("artifact_publish must be false")
-    return problems
-
-
-def class_of(runs: dict[str, Any], threshold: float) -> str | None:
+def class_of(runs: ArmCounts, threshold: float) -> str | None:
     """The class that the pass counts give: with the plugin against without it.
 
     Returns:
         The class, or None when only the arm without the plugin reaches the threshold.
     """
-    with_plugin, without = (
-        runs[arm]["passed"] / runs[arm]["total"] >= threshold for arm in ("with", "without")
-    )
+    with_plugin, without = (runs[arm]["passed"] / runs[arm]["total"] >= threshold for arm in ARMS)
     if with_plugin:
         return "regression-guard" if without else "discriminator"
     return None if without else "both-fail"
@@ -256,6 +235,35 @@ def _tag_problems(case_dir: Path) -> list[str]:
     return problems
 
 
+def _whole(passed: int, total: int) -> bool:
+    match passed, total:
+        case (bool(), _) | (_, bool()):  # Python reads the value true as the number 1.
+            return False
+        case int(), int():
+            return 0 <= passed <= total
+    return False
+
+
+def _count_problems(runs: CaseRuns) -> list[str]:
+    counts = [(runs[arm]["passed"], runs[arm]["total"]) for arm in ARMS]
+    if not all(starmap(_whole, counts)):
+        return ["provenance.runs needs whole counts, with passed from 0 to total"]
+    if any(total < MIN_RUNS for _, total in counts):
+        return [f"provenance.runs needs {MIN_RUNS} or more runs in each arm"]
+    if not isinstance(runs["tokens"], int) or runs["tokens"] <= 0:
+        return ["provenance.runs.tokens must hold the measured token total"]
+    return []
+
+
+def _class_problems(case_dir: Path, runs: CaseRuns) -> list[str]:
+    rate, tagged = (_values(load_case(case_dir).tags, tag)[0] for tag in (RATE_TAG, CLASS_TAG))
+    measured = class_of(runs, float(rate))
+    if measured is None:
+        return ["passes only without the plugin: that is a regression, not a case"]
+    same = measured == tagged
+    return [] if same else [f"class:{tagged} does not follow from the runs, which give {measured}"]
+
+
 def _run_problems(case_dir: Path) -> list[str]:
     provenance = _provenance(case_dir)
     if "runs" not in provenance:
@@ -263,22 +271,11 @@ def _run_problems(case_dir: Path) -> list[str]:
     runs = provenance["runs"]
     if runs["digest"] != case_digest(case_dir):
         return ["provenance.runs are from another task or other graders: run this case"]
-    counts = [(runs[arm]["passed"], runs[arm]["total"]) for arm in ("with", "without")]
-    if not all(type(n) is type(total) is int and 0 <= n <= total for n, total in counts):
-        return ["provenance.runs needs whole counts, with passed from 0 to total"]
-    if any(total < MIN_RUNS for _, total in counts):
-        return [f"provenance.runs needs {MIN_RUNS} or more runs in each arm"]
-    if not isinstance(runs["tokens"], int) or runs["tokens"] <= 0:
-        return ["provenance.runs.tokens must hold the measured token total"]
-    if _tag_problems(case_dir):  # That rule reports them. No class follows from a bad tag.
-        return []
-    rate, tagged = (_values(load_case(case_dir).tags, tag)[0] for tag in (RATE_TAG, CLASS_TAG))
-    measured = class_of(runs, float(rate))
-    if measured is None:
-        return ["passes only without the plugin: that is a regression, not a case"]
-    if measured != tagged:
-        return [f"class:{tagged} does not follow from the runs, which give {measured}"]
-    return []
+    problems = _count_problems(runs)
+    # _tag_problems reports a bad tag. No class follows from one.
+    if problems or _tag_problems(case_dir):
+        return problems
+    return _class_problems(case_dir, runs)
 
 
 def _test_problems(case_dir: Path) -> list[str]:
@@ -289,8 +286,9 @@ def _test_problems(case_dir: Path) -> list[str]:
     return problems
 
 
-def _provenance(case_dir: Path) -> dict[str, Any]:
-    return dict(json.loads((case_dir / "provenance.json").read_text(encoding="utf-8")))
+def _provenance(case_dir: Path) -> Provenance:
+    text = (case_dir / "provenance.json").read_text(encoding="utf-8")
+    return cast("Provenance", dict(json.loads(text)))
 
 
 def _source_problems(case_dir: Path) -> list[str]:
@@ -311,7 +309,7 @@ def _each(case_dir: Path, *rules: Callable[[Path], list[str]]) -> list[str]:
     return list(dict.fromkeys(problems))
 
 
-_SAFE = (_file_problems, _prompt_problems, _outside_digest)
+_SAFE = (file_problems, prompt_problems, outside_digest)
 
 
 def unsafe(case_dir: Path) -> list[str]:
@@ -335,7 +333,7 @@ def check_case(case_dir: Path) -> list[str]:
 
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", *args],
+        [resolve_executable("git"), *args],
         cwd=repo,
         check=True,
         capture_output=True,
@@ -351,11 +349,12 @@ def _listed(repo: Path, base: str) -> list[str]:
     return _git(repo, "ls-tree", "-r", "-z", "--name-only", base, "--", ROOT).split("\0")
 
 
-def _frozen_part(name: str, text: str) -> object:
+def _frozen_part(name: str, text: str) -> FrozenPart:
     # Later runs can give a merged case another class. Nothing else about its prompt can change.
     if not name.endswith("/prompt.md"):
         return text
-    meta, body = parse_frontmatter(text, name)
+    front, body = parse_frontmatter(text, name)
+    meta = cast("JsonObject", front)
     tags = meta.get("tags")
     if isinstance(tags, list):
         meta["tags"] = [tag for tag in tags if not str(tag).startswith(CLASS_TAG)]
@@ -373,9 +372,10 @@ def merge_base(repo: Path, base_ref: str) -> str:
     """
     try:
         return _git(repo, "merge-base", base_ref, "HEAD").strip()
-    except subprocess.CalledProcessError as exc:
+    except GitCommandError as exc:
         reason = exc.stderr.strip() or "no common commit; fetch the full history"
-        raise ValueError(f"no merge base with {base_ref}: {reason}") from exc
+        message = f"no merge base with {base_ref}: {reason}"
+        raise ValueError(message) from exc
 
 
 def frozen(repo: Path, base: str) -> list[str]:

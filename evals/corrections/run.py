@@ -13,53 +13,44 @@ that the gate does not allow. The host gets a copy of the checked cases and noth
 
 from __future__ import annotations
 
-import importlib.util
 import shutil
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from evals.skills import run as runner
+from scripts.validation.check_correction_cases import TREE_FILES, unsafe
 
 CASES = Path(__file__).resolve().parent
 
 
-def _runner() -> Any:
-    path = CASES.parent / "skills" / "run.py"
-    spec = importlib.util.spec_from_file_location("skill_cases_runner", path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def _hold(cases: Path, names: list[str], held: Path) -> list[str]:
+    # Copy the cases that run, and return why each unsafe one cannot.
+    problems = []
+    for name in names:
+        if (cases / name).is_symlink():  # A copy of it would be a plain directory.
+            problems.append(f"{name}: holds a symlink; commit the files themselves")
+        copy = shutil.copytree(cases / name, held / name, symlinks=True, dirs_exist_ok=True)
+        problems += [f"{name}: {why}" for why in unsafe(copy)]
+    return problems
 
 
 def main(argv: list[str], cases: Path = CASES) -> int:
-    sys.path.insert(0, str(CASES.parents[1]))
-    from scripts.validation.check_correction_cases import TREE_FILES, unsafe
-
-    runner = _runner()
-
     def build(repo: Path, work: Path, only: list[str] | None = None) -> Path:
         # A draft runs before a person reviews it, and the host trusts the whole plugin root.
         found = [p.name for p in sorted(cases.iterdir()) if p.is_dir() and p.name not in TREE_FILES]
         if missing := sorted(set(only or []) - set(found)):
-            raise ValueError(f"--only names no case: {missing}")
-        with tempfile.TemporaryDirectory() as held:
-            problems = []
-            for name in only or found:
-                if (cases / name).is_symlink():  # A copy of it would be a plain directory.
-                    problems.append(f"{name}: holds a symlink; commit the files themselves")
-                copy = shutil.copytree(
-                    cases / name, Path(held) / name, symlinks=True, dirs_exist_ok=True
-                )
-                problems += [f"{name}: {why}" for why in unsafe(copy)]
-            if problems:
+            message = f"--only names no case: {missing}"
+            raise ValueError(message)
+        with tempfile.TemporaryDirectory() as temp:
+            held = Path(temp)
+            if problems := _hold(cases, only or found, held):
                 raise ValueError("; ".join(problems))
-            root: Path = runner.build_root(repo, work, cases=Path(held), only=only)
-        return root
+            return runner.build_root(repo, work, cases=held, only=only)
 
-    code: int = runner.run_pass(["--skill", "corrections", *argv], build=build)[0]
-    return code
+    return runner.run_pass(["--skill", "corrections", *argv], build=build)[0]
 
 
 if __name__ == "__main__":

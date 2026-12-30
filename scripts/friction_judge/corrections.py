@@ -42,10 +42,9 @@ import json
 import os
 import re
 import sys
-from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypeAlias, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -55,11 +54,36 @@ from scripts.friction_judge.filing import private_file
 from scripts.friction_judge.sources import iso_z
 from scripts.friction_judge.transcripts import iter_records, run_tokens
 from scripts.friction_judge.typed_turns import CorrectionsError, Turn, claude_turns, t3_turns
-from scripts.validation.check_correction_cases import KEY_TAG, MIN_SESSIONS, NAME_RE, digest
+from scripts.validation.check_correction_cases import KEY_TAG, MIN_SESSIONS, digest
+from scripts.validation.correction_case_files import NAME_RE
+from scripts.validation.correction_case_types import ARMS
 from scripts.validation.correction_cases_held_out import ROOT
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Sequence
+
+    from scripts.friction_judge.correction_records import (
+        ArmPasses,
+        CollectReport,
+        CollectSummary,
+        CoveredKey,
+        HostCase,
+        HostResult,
+        HostRun,
+        Label,
+        LabelReport,
+        ModelUsage,
+        PooledRuns,
+        QuotableTurn,
+        QuoteReport,
+        RepeatedRow,
+        SaidTurn,
+        SourceState,
+    )
+    from scripts.friction_judge.schema import Config, JsonObject, JsonValue
+    from scripts.validation.correction_case_types import ArmCounts
+
+    Result: TypeAlias = CollectReport | LabelReport | PooledRuns | QuoteReport
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CASES_ROOT = REPO_ROOT / ROOT
@@ -70,11 +94,12 @@ WINDOW_DAYS = 30
 QUOTE_WORDS = 6
 MAX_RULE = 300
 NO_TRACE = "it has no trace; run the case with --keep-temp"
+FRESH_TOKENS = ("inputTokens", "outputTokens", "cacheCreationInputTokens")
 # A key becomes a branch name and a public tag.
 MAX_KEY = 60
 
 
-def collect(run_dir: Path, store: Path, root: Path, now: datetime, days: int) -> dict[str, Any]:
+def collect(run_dir: Path, store: Path, root: Path, now: datetime, days: int) -> CollectReport:
     """Write ``corrections.json`` and summarize it. A source that fails is named, not hidden.
 
     Returns:
@@ -83,7 +108,7 @@ def collect(run_dir: Path, store: Path, root: Path, now: datetime, days: int) ->
     Raises:
         CorrectionsError: No source could be read.
     """
-    config = json.loads(CONFIG.read_text(encoding="utf-8"))
+    config: Config = json.loads(CONFIG.read_text(encoding="utf-8"))
     since, until = now - timedelta(days=days), iso_z(now)
     readers: dict[str, Callable[[], list[Turn]]] = {
         "t3": lambda: t3_turns(store, config["repo"]["name"], iso_z(since), until),
@@ -92,9 +117,10 @@ def collect(run_dir: Path, store: Path, root: Path, now: datetime, days: int) ->
     # The write follows a symlink, so check where the file itself ends up.
     output = (run_dir / "corrections.json").resolve()
     if any((folder / ".git").exists() for folder in output.parents):
-        raise CorrectionsError(f"{output} is in a Git checkout; use a directory outside it", 2)
+        message = f"{output} is in a Git checkout; use a directory outside it"
+        raise CorrectionsError(message, 2)
     turns: list[Turn] = []
-    sources: dict[str, dict[str, Any]] = {}
+    sources: dict[str, SourceState] = {}
     for name, read in readers.items():
         try:
             found = read()
@@ -105,25 +131,26 @@ def collect(run_dir: Path, store: Path, root: Path, now: datetime, days: int) ->
         first = min((t.timestamp for t in found), default=None)
         sources[name] = {"state": "ok", "turns": len(found), "first_turn": first}
     if all(s["state"] != "ok" for s in sources.values()):
-        raise CorrectionsError(f"no source of typed messages: {json.dumps(sources)}", 3)
+        message = f"no source of typed messages: {json.dumps(sources)}"
+        raise CorrectionsError(message, 3)
     turns.sort(key=lambda t: (t.timestamp, t.session))
-    summary = {
+    summary: CollectSummary = {
         "window": {"since": iso_z(since), "until": until},
         "sources": sources,
         "known": [{"key": k, "rule": v["rule"]} for k, v in sorted(cases_by_key().items())],
     }
-    rows = [{"id": f"c{n}", **asdict(turn)} for n, turn in enumerate(turns, 1)]
+    rows = [{"id": f"c{n}", **turn._asdict()} for n, turn in enumerate(turns, 1)]
     private_file(output, json.dumps({**summary, "turns": rows}, indent=2) + "\n")
     return {**summary, "turns": len(rows)}
 
 
-def cases_by_key(root: Path | None = None) -> dict[str, dict[str, Any]]:
+def cases_by_key(root: Path | None = None) -> dict[str, CoveredKey]:
     """The committed correction cases, grouped by the correction each one names.
 
     Returns:
         For each key, the rule its first case states and the case names.
     """
-    covered: dict[str, dict[str, Any]] = {}
+    covered: dict[str, CoveredKey] = {}
     for prompt in sorted((root or CASES_ROOT).glob("*/prompt.md")):
         case = load_case(prompt.parent)
         for tag in case.tags:
@@ -154,24 +181,30 @@ def quotes(rule: str, message: str) -> bool:
     )
 
 
-def _label_problem(label: dict[str, Any], turn: dict[str, Any]) -> str | None:
-    if not isinstance(label.get("correction"), bool):
-        return "correction must be true or false"
-    if not label["correction"]:
-        return None
-    key, rule = label.get("key"), label.get("rule")
-    if not isinstance(key, str) or len(key) > MAX_KEY or not NAME_RE.fullmatch(key):
-        return f"a correction needs a kebab-case key of at most {MAX_KEY} characters"
-    if not isinstance(rule, str) or not rule.strip():
-        return "a correction needs a rule"
+def _rule_problem(rule: str, message: str) -> str:
     if len(rule) > MAX_RULE or redact_text(rule) != rule:
         return f"a rule is one sentence of at most {MAX_RULE} characters, with no credential"
-    if quotes(rule, turn["text"]):
+    if quotes(rule, message):
         return "the rule quotes the message; write it in your own words"
-    return None
+    return ""
 
 
-def check_labels(labels: object, turns: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _label_problem(label: JsonObject, turn: SaidTurn) -> str:
+    match label:
+        case {"correction": False}:
+            return ""
+        case {"correction": True}:
+            key, rule = label.get("key"), label.get("rule")
+        case _:
+            return "correction must be true or false"
+    if not (isinstance(key, str) and len(key) <= MAX_KEY and NAME_RE.fullmatch(key)):
+        return f"a correction needs a kebab-case key of at most {MAX_KEY} characters"
+    if not (isinstance(rule, str) and rule.strip()):
+        return "a correction needs a rule"
+    return _rule_problem(rule, turn["text"])
+
+
+def check_labels(labels: JsonValue, turns: Sequence[SaidTurn]) -> list[Label]:
     """The labels, after each message has exactly one valid label.
 
     Returns:
@@ -181,52 +214,55 @@ def check_labels(labels: object, turns: list[dict[str, Any]]) -> list[dict[str, 
         CorrectionsError: A label is missing, repeated, unknown, or breaks its contract.
     """
     if not isinstance(labels, list) or not all(isinstance(row, dict) for row in labels):
-        raise CorrectionsError("the labels file must hold a JSON list of objects", 1)
+        message = "the labels file must hold a JSON list of objects"
+        raise CorrectionsError(message, 1)
+    rows = cast("list[JsonObject]", labels)
     by_id = {turn["id"]: turn for turn in turns}
-    ids = [str(row.get("id")) for row in labels]
+    ids = [str(row.get("id")) for row in rows]
     problems = [f"{i}: no such message" for i in ids if i not in by_id]
     repeats = sorted({i for i in ids if ids.count(i) > 1})
     problems += [f"{i}: labeled more than once" for i in repeats]
     problems += [f"{i}: no label" for i in by_id if i not in ids]
-    for row in labels:
-        turn = by_id.get(str(row.get("id")))
-        problem = _label_problem(row, turn) if turn else None
+    for name, row in zip(ids, rows, strict=True):
+        problem = _label_problem(row, by_id[name]) if name in by_id else ""
         if problem:
-            problems.append(f"{row['id']}: {problem}")
+            problems.append(f"{name}: {problem}")
     if problems:
         raise CorrectionsError("; ".join(problems), 1)
-    return labels
+    return cast("list[Label]", rows)
 
 
 def repeated(
-    labels: Iterable[dict[str, Any]],
-    turns: list[dict[str, Any]],
-    covered: dict[str, dict[str, Any]],
-) -> list[dict[str, Any]]:
+    labels: Iterable[Label], turns: Sequence[SaidTurn], covered: dict[str, CoveredKey]
+) -> list[RepeatedRow]:
     """Corrections that occur in ``MIN_SESSIONS`` or more distinct sessions.
 
     Returns:
         One row per repeated key, most sessions first, with its cases.
     """
     by_id = {turn["id"]: turn for turn in turns}
-    rows: dict[str, dict[str, Any]] = {}
+    rows: dict[str, RepeatedRow] = {}
     for label in labels:
         if not label["correction"]:
             continue
-        turn = by_id[label["id"]]
-        row = rows.setdefault(label["key"], {"rule": label["rule"], "turns": 0, "sessions": {}})
+        turn, key = by_id[label["id"]], label["key"]
+        cases = covered[key]["cases"] if key in covered else []
+        new: RepeatedRow = {
+            "key": key,
+            "rule": label["rule"],
+            "turns": 0,
+            "sessions": {},
+            "cases": cases,
+        }
+        row = rows.setdefault(key, new)
         row["turns"] += 1
         # The date is enough to trace the session; a T3 thread id ends in its distinct part.
         row["sessions"].setdefault(turn["session"][-12:], turn["timestamp"][:10])
-    found = [
-        {"key": key, **row, "cases": covered.get(key, {}).get("cases", [])}
-        for key, row in rows.items()
-        if len(row["sessions"]) >= MIN_SESSIONS
-    ]
+    found = [row for row in rows.values() if len(row["sessions"]) >= MIN_SESSIONS]
     return sorted(found, key=lambda row: (-len(row["sessions"]), row["key"]))
 
 
-def report(run_dir: Path, labels_file: Path, tokens: int | None) -> dict[str, Any]:
+def report(run_dir: Path, labels_file: Path, tokens: int | None) -> LabelReport:
     """Count the repeated corrections and the ones with no eval case.
 
     Returns:
@@ -240,7 +276,8 @@ def report(run_dir: Path, labels_file: Path, tokens: int | None) -> dict[str, An
     try:
         loaded = json.loads(labels_file.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:  # The agent can repair this, as it can a bad label.
-        raise CorrectionsError(f"the labels file is not JSON: {exc}", 1) from exc
+        message = f"the labels file is not JSON: {exc}"
+        raise CorrectionsError(message, 1) from exc
     labels = check_labels(loaded, turns)
     rows = repeated(labels, turns, cases_by_key())
     return {
@@ -255,22 +292,36 @@ def report(run_dir: Path, labels_file: Path, tokens: int | None) -> dict[str, An
     }
 
 
-def _run_usage(run: dict[str, Any]) -> tuple[int, set[str]]:
+def _finished_trace(run: HostRun) -> str:
     # The host result holds no token count. Its trace does, and exists only under --keep-temp.
-    if run.get("error") or not run.get("tracePath"):
-        raise CorrectionsError(f"a run did not finish: {run.get('error') or NO_TRACE}", 1)
+    error, trace = run.get("error"), run.get("tracePath")
+    if error or not trace:
+        message = f"a run did not finish: {error or NO_TRACE}"
+        raise CorrectionsError(message, 1)
+    return trace
+
+
+def _trace_usage(trace: str) -> ModelUsage:
     # A session can report twice. Its usage is cumulative, so the last report holds all of it.
-    usage: Any = None
-    for record in iter_records(Path(run["tracePath"])):
+    usage: ModelUsage = {}
+    for record in iter_records(Path(trace)):
         if record.get("type") == "result" and record.get("modelUsage"):
-            usage = record["modelUsage"]
+            usage = cast("ModelUsage", record["modelUsage"])
     if not usage:
-        raise CorrectionsError(f"no usage in {run['tracePath']}", 1)
-    fields = ("inputTokens", "outputTokens", "cacheCreationInputTokens")
-    return sum(row[f] for row in usage.values() for f in fields), set(usage)
+        message = f"no usage in {trace}"
+        raise CorrectionsError(message, 1)
+    return usage
 
 
-def count_runs(results: list[dict[str, Any]], case: str) -> dict[str, Any]:
+def _ran_case(result: HostResult, case: str) -> HostCase:
+    found = [c for c in result["cases"] if Path(c["dir"]).name == case]
+    if result["partial"] or len(found) != 1:
+        message = f"a result is partial or does not hold the case {case}"
+        raise CorrectionsError(message, 1)
+    return found[0]
+
+
+def count_runs(results: Sequence[HostResult], case: str) -> PooledRuns:
     """Pool every run of ``case`` in the host results.
 
     Returns:
@@ -283,29 +334,35 @@ def count_runs(results: list[dict[str, Any]], case: str) -> dict[str, Any]:
         CorrectionsError: A result is partial, lacks the case, repeats a run, holds a run that
             did not finish, or ran another task or other graders than the first result.
     """
-    counts: dict[str, Any] = {arm: {"passed": 0, "total": 0} for arm in ("with", "without")}
-    graders: dict[str, dict[str, int]] = {}
+    counts: ArmCounts = {
+        "with": {"passed": 0, "total": 0},
+        "without": {"passed": 0, "total": 0},
+    }
+    graders: dict[str, ArmPasses] = {}
     models: set[str] = set()
     tokens = 0
     digests: set[str] = set()
     traces: set[str] = set()
     for result in results:
-        found = [c for c in result["cases"] if Path(c["dir"]).name == case]
-        if result["partial"] or len(found) != 1:
-            raise CorrectionsError(f"a result is partial or does not hold the case {case}", 1)
-        digests.add(digest(found[0]["promptMarkdown"], found[0]["graders"]))
-        if len(digests) > 1:
-            raise CorrectionsError("the results ran different tasks or graders", 1)
-        for arm, count in counts.items():
-            for run in found[0]["arms"][arm]:
-                used, served = _run_usage(run)
-                if run["tracePath"] in traces:
-                    raise CorrectionsError(f"a run is counted twice: {run['tracePath']}", 1)
-                traces.add(run["tracePath"])
+        ran = _ran_case(result, case)
+        key = digest(ran["promptMarkdown"], ran["graders"])
+        if digests - {key}:
+            message = "the results ran different tasks or graders"
+            raise CorrectionsError(message, 1)
+        digests.add(key)
+        for arm in ARMS:
+            for run in ran["arms"][arm]:
+                trace = _finished_trace(run)
+                usage = _trace_usage(trace)
+                used = sum(row[field] for row in usage.values() for field in FRESH_TOKENS)
+                if trace in traces:
+                    message = f"a run is counted twice: {trace}"
+                    raise CorrectionsError(message, 1)
+                traces.add(trace)
                 tokens += used
-                models |= served
-                count["total"] += 1
-                count["passed"] += run["passed"]
+                models |= set(usage)
+                counts[arm]["total"] += 1
+                counts[arm]["passed"] += run["passed"]
                 for grader in run["graders"]:
                     passes = graders.setdefault(grader["name"], {"with": 0, "without": 0})
                     passes[arm] += grader["passed"]
@@ -320,7 +377,7 @@ def count_runs(results: list[dict[str, Any]], case: str) -> dict[str, Any]:
     }
 
 
-def quoted_in(run_dir: Path, paths: list[Path]) -> dict[str, Any]:
+def quoted_in(run_dir: Path, paths: list[Path]) -> QuoteReport:
     """Look for collected messages in text that will be public.
 
     Returns:
@@ -330,14 +387,16 @@ def quoted_in(run_dir: Path, paths: list[Path]) -> dict[str, Any]:
     Raises:
         CorrectionsError: A file is not UTF-8, so a quote in it could not be found.
     """
-    turns = json.loads((run_dir / "corrections.json").read_text(encoding="utf-8"))["turns"]
+    collected = json.loads((run_dir / "corrections.json").read_text(encoding="utf-8"))
+    turns: list[QuotableTurn] = collected["turns"]
     files = [f for p in paths for f in (sorted(p.rglob("*")) if p.is_dir() else [p])]
     texts = {}
     for path in (f for f in files if not f.is_dir()):
         try:
             texts[str(path)] = path.read_text(encoding="utf-8")
         except UnicodeDecodeError as exc:  # A quote in another encoding would not show.
-            raise CorrectionsError(f"{path}: not UTF-8: {exc}", 2) from exc
+            message = f"{path}: not UTF-8: {exc}"
+            raise CorrectionsError(message, 2) from exc
     return {
         "files": len(texts),
         "quotes": [
@@ -375,25 +434,45 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _run_collect(args: argparse.Namespace) -> tuple[Result, int]:
+    root = args.transcripts or Path(
+        os.environ.get("CLAUDE_CONFIG_DIR", "").strip() or Path.home() / ".claude"
+    )
+    return collect(args.run_dir, args.t3_store, root, datetime.now(UTC), args.days), 0
+
+
+def _run_report(args: argparse.Namespace) -> tuple[Result, int]:
+    tokens = run_tokens(args.transcript, args.since) if args.transcript else None
+    result = report(args.run_dir, args.labels, tokens)
+    return result, 1 if result["uncovered"] else 0
+
+
+def _run_runs(args: argparse.Namespace) -> tuple[Result, int]:
+    loaded = [json.loads(path.read_text(encoding="utf-8")) for path in args.result]
+    try:
+        return count_runs(loaded, args.case), 0
+    except (KeyError, TypeError, AttributeError) as exc:
+        message = f"not a host result: {exc!r}"
+        raise CorrectionsError(message, 1) from exc
+
+
+def _run_check_text(args: argparse.Namespace) -> tuple[Result, int]:
+    result = quoted_in(args.run_dir, args.paths)
+    return result, 1 if result["quotes"] else 0
+
+
+COMMANDS = {
+    "collect": _run_collect,
+    "report": _run_report,
+    "runs": _run_runs,
+    "check-text": _run_check_text,
+}
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        if args.command == "collect":
-            root = args.transcripts or Path(
-                os.environ.get("CLAUDE_CONFIG_DIR", "").strip() or Path.home() / ".claude"
-            )
-            result = collect(args.run_dir, args.t3_store, root, datetime.now(UTC), args.days)
-        elif args.command == "runs":
-            loaded = [json.loads(path.read_text(encoding="utf-8")) for path in args.result]
-            try:
-                result = count_runs(loaded, args.case)
-            except (KeyError, TypeError, AttributeError) as exc:
-                raise CorrectionsError(f"not a host result: {exc!r}", 1) from exc
-        elif args.command == "check-text":
-            result = quoted_in(args.run_dir, args.paths)
-        else:
-            tokens = run_tokens(args.transcript, args.since) if args.transcript else None
-            result = report(args.run_dir, args.labels, tokens)
+        result, code = COMMANDS[args.command](args)
     except CorrectionsError as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return exc.code
@@ -401,7 +480,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
-    return 1 if result.get("uncovered") or result.get("quotes") else 0
+    return code
 
 
 if __name__ == "__main__":

@@ -10,8 +10,8 @@ from __future__ import annotations
 import mmap
 import re
 import sqlite3
-from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any
+from contextlib import closing
+from typing import TYPE_CHECKING, NamedTuple, TypeAlias
 
 from scripts.failure_classifier import redact_text
 from scripts.friction_judge.sources import iso_z
@@ -26,6 +26,12 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from datetime import datetime
     from pathlib import Path
+
+    from scripts.friction_judge.correction_records import TranscriptFilter
+    from scripts.friction_judge.schema import JsonObject, JsonValue
+
+# A session name, or the time and text of a message.
+SessionMark: TypeAlias = "str | tuple[str, str]"
 
 CONTEXT_MESSAGES = 3
 MAX_TEXT = 2000
@@ -57,8 +63,7 @@ class CorrectionsError(Exception):
         self.code = code
 
 
-@dataclass(frozen=True)
-class Turn:
+class Turn(NamedTuple):
     """One message a person typed, with the agent text before it."""
 
     source: str
@@ -70,6 +75,18 @@ class Turn:
 
 def _clip(text: str) -> str:
     return redact_text(text)[:MAX_TEXT]
+
+
+def _project_turns(db: sqlite3.Connection, project: str, since: str, until: str) -> list[Turn]:
+    if not db.execute(_T3_PROJECT, (project,)).fetchone():
+        message = f"the T3 store has no project {project}"
+        raise CorrectionsError(message, 3)
+    turns = []
+    for thread, stamp, text in db.execute(_T3_TYPED, (since, until, project)).fetchall():
+        newest_first = db.execute(_T3_BEFORE, (thread, stamp, CONTEXT_MESSAGES)).fetchall()
+        before = [_clip(said or "") for (said,) in reversed(newest_first)]
+        turns.append(Turn("t3", str(thread), stamp, _clip(text or ""), before))
+    return turns
 
 
 def t3_turns(store: Path, project: str, since: str, until: str) -> list[Turn]:
@@ -84,32 +101,12 @@ def t3_turns(store: Path, project: str, since: str, until: str) -> list[Turn]:
     if not store.is_file():
         message = f"no T3 store at {store}"
         raise CorrectionsError(message, 3)
+    uri = f"{store.resolve().as_uri()}?mode=ro"
     try:
-        db = sqlite3.connect(f"{store.resolve().as_uri()}?mode=ro", uri=True, timeout=10)
-        # Half of an emoji is not UTF-8. The default decoder stops there and quotes the message.
-        db.text_factory = lambda raw: raw.decode("utf-8", "replace")
-        try:
-            if not db.execute(_T3_PROJECT, (project,)).fetchone():
-                message = f"the T3 store has no project {project}"
-                raise CorrectionsError(message, 3)
-            rows = db.execute(_T3_TYPED, (since, until, project)).fetchall()
-            return [
-                Turn(
-                    source="t3",
-                    session=str(thread),
-                    timestamp=stamp,
-                    text=_clip(text or ""),
-                    before=[
-                        _clip(row[0] or "")
-                        for row in reversed(
-                            db.execute(_T3_BEFORE, (thread, stamp, CONTEXT_MESSAGES)).fetchall()
-                        )
-                    ],
-                )
-                for thread, stamp, text in rows
-            ]
-        finally:
-            db.close()
+        with closing(sqlite3.connect(uri, uri=True, timeout=10)) as db:
+            # Half of an emoji is not UTF-8. The default decoder stops there and quotes the message.
+            db.text_factory = lambda raw: raw.decode("utf-8", "replace")
+            return _project_turns(db, project, since, until)
     except sqlite3.Error as exc:
         # Only an error of SQLite itself has a name. Another one can hold a stored value.
         reason = exc if hasattr(exc, "sqlite_errorname") else type(exc).__name__
@@ -117,26 +114,25 @@ def t3_turns(store: Path, project: str, since: str, until: str) -> list[Turn]:
         raise CorrectionsError(message, 3) from exc
 
 
-def _text(content: object) -> str:
+def _text(content: JsonValue) -> str:
     if isinstance(content, str):
         return content
-    if not isinstance(content, list):
-        return ""
-    blocks = (b.get("text") for b in content if isinstance(b, dict) and b.get("type") == "text")
-    return "\n".join(b for b in blocks if isinstance(b, str))
+    blocks = content if isinstance(content, list) else []
+    texts = (b.get("text") for b in blocks if isinstance(b, dict) and b.get("type") == "text")
+    return "\n".join(text for text in texts if isinstance(text, str))
 
 
-def _said(record: dict[str, Any]) -> str:
+def _said(record: JsonObject) -> str:
     message = record.get("message")
     return _text(message.get("content")).strip() if isinstance(message, dict) else ""
 
 
-def _from_person(row: dict[str, Any]) -> bool:
+def _from_person(row: JsonObject) -> bool:
     origin = row.get("origin")
     return isinstance(origin, dict) and origin.get("kind") == "human"
 
 
-def _typed(record: dict[str, Any]) -> str:
+def _typed(record: JsonObject) -> str:
     # Claude Code marks a terminal prompt "typed". One sent while the agent works is a "queued"
     # record or a queued_command attachment, and other senders use those too. A T3 prompt reads
     # "sdk" whether a person or an agent wrote it, so those come from the T3 store.
@@ -183,7 +179,7 @@ def _origins(path: Path) -> set[str]:
     }
 
 
-def claude_turns(root: Path, config: dict[str, Any], since: datetime, until: str) -> list[Turn]:
+def claude_turns(root: Path, config: TranscriptFilter, since: datetime, until: str) -> list[Turn]:
     """Messages typed at a terminal in the factory's Claude Code sessions.
 
     Returns:
@@ -198,15 +194,16 @@ def claude_turns(root: Path, config: dict[str, Any], since: datetime, until: str
         raise CorrectionsError(exc.reason, 3) from exc
     # No file is not the same as no message. The root is probably wrong.
     if not files:
-        raise CorrectionsError(f"no transcript changed in the window under {root}", 3)
+        message = f"no transcript changed in the window under {root}"
+        raise CorrectionsError(message, 3)
     prefixes, patterns = config["exclude_branch_prefixes"], config["exclude_cwd_patterns"]
     # A resumed session can be a copy of another one under a new id. Its old messages keep their
     # times, and can name their source. So files that share a message or a source are one session.
-    groups: list[tuple[set[object], list[Turn]]] = []
+    groups: list[tuple[set[SessionMark], list[Turn]]] = []
     for path in files:
         if _may_hold_typed(path) and not is_eval_session(path, prefixes, patterns):
             turns = list(session_turns(path, iso_z(since), until))
-            marks: set[object] = {
+            marks: set[SessionMark] = {
                 path.stem,
                 *_origins(path),
                 *((t.timestamp, t.text) for t in turns),
@@ -216,7 +213,7 @@ def claude_turns(root: Path, config: dict[str, Any], since: datetime, until: str
             marks = marks.union(*(group[0] for group in same))
             groups.append((marks, [*(t for group in same for t in group[1]), *turns]))
     found = {
-        (turn.timestamp, turn.text): replace(turn, session=turns[0].session)
+        (turn.timestamp, turn.text): turn._replace(session=turns[0].session)
         for _, turns in groups
         for turn in turns
     }

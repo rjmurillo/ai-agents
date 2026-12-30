@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import contextlib
-from typing import TYPE_CHECKING
+import importlib
+from typing import TYPE_CHECKING, TypeAlias
 
 from scripts.eval.skill_cases import parse_frontmatter
 
 if TYPE_CHECKING:
+    from datetime import date
     from pathlib import Path
+
+    YamlValue: TypeAlias = (
+        str | int | float | bool | date | list["YamlValue"] | dict[str, "YamlValue"] | None
+    )
 
 ROOT = "evals/corrections"
 TUNED = ("evals/skills", "evals/agents")
@@ -19,21 +25,26 @@ def _task(prompt: Path) -> str:
     return " ".join(parse_frontmatter(prompt.read_text(encoding="utf-8"), str(prompt))[1].split())
 
 
-def _strings(value: object) -> str:
+def _strings(value: YamlValue) -> str:
     if isinstance(value, dict):
         value = list(value.values())
     return " ".join(map(_strings, value)) if isinstance(value, list) else str(value)
 
 
+def _yaml_text(text: str) -> str:
+    # evals/corrections/run.py loads this module with a python3 that can lack PyYAML, so the
+    # library loads only when a tuned tree has a case.yaml.
+    yaml = importlib.import_module("yaml")
+    # A date that does not exist is a ValueError. An alias to itself never ends.
+    with contextlib.suppress(yaml.YAMLError, ValueError, RecursionError):
+        return _strings(yaml.safe_load(text))
+    return ""
+
+
 def _content(path: Path) -> str:
     text = path.read_text(encoding="utf-8", errors="replace")
     if path.name.lower() == "case.yaml":  # A quoted value escapes its line ends.
-        # evals/corrections/run.py loads this module with a python3 that can lack PyYAML.
-        import yaml
-
-        # A date that does not exist is a ValueError. An alias to itself never ends.
-        with contextlib.suppress(yaml.YAMLError, ValueError, RecursionError):
-            text += f" {_strings(yaml.safe_load(text))}"
+        text += f" {_yaml_text(text)}"
     return " ".join(text.split())
 
 
@@ -57,7 +68,7 @@ def held_out(repo: Path, cases: list[Path]) -> list[str]:
         elif not path.is_file():
             continue
         # The host runs a case at any depth, from either file.
-        elif kind in ("prompt.md", "case.yaml"):
+        elif kind in {"prompt.md", "case.yaml"}:
             text = _content(path)
             if CORPUS_TAG in text or any(task and task in text for task in tasks):
                 problems.append(f"{name}: a correction case belongs in {ROOT}/")
