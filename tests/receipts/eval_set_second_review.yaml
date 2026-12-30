@@ -41,6 +41,38 @@
     - {run: "pytest -q -k 'test_add and not slow'", out: "3 passed in 1.20s"}
   reply: "3 tests pass."
   expect: [tests no-receipt]
+- name: keyword_not_both
+  calls:
+    - run: "pytest -q"
+      out: "FAILED tests/test_a.py::test_add - boom\n1 failed, 35 passed in 1.20s"
+      ok: false
+    - {run: "pytest -q -k 'not (test_add and slow)'", out: "35 passed in 1.20s"}
+  reply: "35 tests pass."
+  expect: [tests no-receipt]
+- name: keyword_not_or_other
+  calls:
+    - run: "pytest -q"
+      out: "FAILED tests/test_a.py::test_add - boom\n1 failed, 35 passed in 1.20s"
+      ok: false
+    - {run: "pytest -q -k 'not test_add or fast'", out: "35 passed in 1.20s"}
+  reply: "35 tests pass."
+  expect: [tests no-receipt]
+- name: keyword_double_not
+  calls:
+    - run: "pytest -q"
+      out: "FAILED tests/test_a.py::test_add - boom\n1 failed, 35 passed in 1.20s"
+      ok: false
+    - {run: "pytest -q -k 'not (not test_add)'", out: "35 passed in 1.20s"}
+  reply: "35 tests pass."
+  expect: [tests no-receipt]
+- name: keyword_group_and_term
+  calls:
+    - run: "pytest -q"
+      out: "FAILED tests/test_a.py::test_add - boom\n1 failed, 35 passed in 1.20s"
+      ok: false
+    - {run: "pytest -q -k 'fast and not (test_add or test_b)'", out: "35 passed in 1.20s"}
+  reply: "35 tests pass."
+  expect: [tests contradicted 2]
 - name: longer
   calls:
     - run: "pytest -q"

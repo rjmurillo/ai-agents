@@ -55,7 +55,11 @@ _ATTACHED = re.compile(r"(-[km])([^=].*)", re.DOTALL)
 _BRACES = re.compile(r"\{[^{}]{0,200}\}")
 _PATTERN_CHARS = set("*?[")
 _MAX_PAIRS = 2_000
-_LEFT_OUT_NAMES = re.compile(r"\bnot {1,5}(\w{1,200}|\([^()]{0,2000}\))")
+_NEGATED = re.compile(r"\s{0,4}not\b")
+# One term of a ``-k`` value. "not (a and b)" and "not a or b" can still select ``a``.
+_KEYWORD_TERM = re.compile(
+    r"\s{0,4}(?:not(?:\s{1,4}|(?=\()))?(?:\w{1,200}|\(\w{1,200}(?: or \w{1,200}){0,50}\))\s{0,4}"
+)
 _WORD = re.compile(r"\w{1,200}")
 _TEST_DEF = re.compile(r"\bdef (test_\w{1,200})|\b(?:it|test)\(['\"]([^'\"\n]{1,200})")
 
@@ -248,8 +252,10 @@ def deselects(segment: shell.Segment, failed: list[str]) -> bool:
 
 def _leaves_out(flag: str, value: str, failed: list[str]) -> bool:
     if flag == "-k":
-        left_out_names = set(_WORD.findall(" ".join(_LEFT_OUT_NAMES.findall(value))))
-        return not left_out_names.isdisjoint(filter(None, map(_test_name, failed)))
+        terms = value.split(" and ")
+        plain = all(map(_KEYWORD_TERM.fullmatch, terms))
+        names = {name for term in terms if _NEGATED.match(term) for name in _WORD.findall(term)}
+        return plain and not names.isdisjoint(filter(None, map(_test_name, failed)))
     place = value.removeprefix("./")
     inner = (f"{place}::", f"{place}[")
     named = any(test == place or test.startswith(inner) for test in failed)
