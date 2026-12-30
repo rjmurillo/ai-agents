@@ -118,6 +118,7 @@ the queue of the host, and their gates used all processors.
 | `fixable`, 2026-12-30 06:01Z to 07:52Z | `e77183e24` | Stopped by hand in its loop cycle |
 | `fixable`, 2026-12-30 06:23Z to 07:35Z | `d12623896` | Failed at "candidate or gate" |
 | `fixable`, 2026-12-30 07:57Z to 07:59Z | `f2d4d7a4c` | Crashed: stopped by hand while the sandbox was built, to start again on a newer commit |
+| `fixable`, 2026-12-30 08:00Z to 10:57Z | `2f3f753f1` | Failed at "ship" |
 
 The first failed run had two causes, and both were faults of the harness:
 
@@ -151,6 +152,13 @@ things changed after this run:
    checkout has none, and the check for duplicate code then blocks the gate. The gate stage now
    installs them, and the sandbox starts without them.
 3. The jail did not mount `yamllint`, so one check read `BLOCKED` there and not on the host.
+
+The run on `2f3f753f1` passed its eval, the full gate, and the push, and the loop opened its pull
+request. Then `merge_pr.py` refused the merge three times, because the fake GitHub gave no file
+count for a pull request. That was a fault of the harness. The loop closed its pull request and
+recorded the outcome `error`, as its rules say. The fake now gives this count, and tests run the
+real merge scripts against it. The jail also lacked PowerShell and its own `/var/tmp`, so
+repository tests failed there that pass on the host. It has both now.
 
 ## What the jail allows
 
