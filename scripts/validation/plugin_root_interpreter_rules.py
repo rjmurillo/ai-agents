@@ -50,11 +50,16 @@ def single_root_lines(logical_lines: list[str], line_maps: list[list[int]]) -> l
     to its source line), so a multi-line ``for root in \\`` list counts as one
     statement.
     """
+    claude_only = [
+        (logical, char_map)
+        for logical, char_map in zip(logical_lines, line_maps, strict=True)
+        if CLAUDE_VAR in logical and COPILOT_VAR not in logical
+    ]
+    if not claude_only:  # most files; the rebuild below visits every character
+        return []
     physical = _physical_lines(logical_lines, line_maps)
     found: list[int] = []
-    for logical, char_map in zip(logical_lines, line_maps, strict=True):
-        if CLAUDE_VAR not in logical or COPILOT_VAR in logical:
-            continue
+    for logical, char_map in claude_only:
         lineno = char_map[logical.index(CLAUDE_VAR)]
         if _DEFAULT_CHAIN.search(logical) or not _copilot_nearby(physical, lineno):
             found.append(lineno)
