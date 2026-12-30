@@ -566,6 +566,26 @@ def test_each_git_call_turns_off_the_program_a_repository_can_name(
     assert all("core.fsmonitor=false" in command for command in calls)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the filter is a shell command")
+@pytest.mark.parametrize("driver", ["x", "a=b.c"])
+def test_the_check_runs_no_content_filter_that_the_repository_names(
+    repo: Path, check: Check, driver: str
+) -> None:
+    ran = repo.parent / "ran"
+    (repo / ".gitattributes").write_text(f"doc.md filter={driver}\n", encoding="utf-8")
+    (repo / "doc.md").write_text("one", encoding="utf-8")
+    _commit(repo)
+    _git(repo, "config", f"filter.{driver}.clean", f"touch '{ran}'; cat")
+    _git(repo, "config", f"filter.{driver}.required", "true")
+    (repo / "doc.md").write_text("two", encoding="utf-8")
+    code, out, _ = check(_record())
+    assert code == 0
+    assert "1 with uncommitted changes" in out
+    assert not ran.exists()
+    _git(repo, "status")
+    assert ran.exists(), "the filter never runs, so this test proves nothing"
+
+
 def test_a_git_timeout_exits_two(check: Check, monkeypatch: pytest.MonkeyPatch) -> None:
     def slow(*args: Any, **kwargs: Any) -> None:
         raise subprocess.TimeoutExpired("git", 1)

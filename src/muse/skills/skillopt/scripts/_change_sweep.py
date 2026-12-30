@@ -61,9 +61,21 @@ class RecordError(ValueError):
     """The record or the repository cannot be read as documented."""
 
 
-def _git(repo: Path, *args: str) -> tuple[str, str]:
+def _git(
+    repo: Path, *args: str, no_match: bool = False, blank: tuple[str, ...] = ()
+) -> tuple[str, str]:
+    """Run git and return its two outputs.
+
+    `no_match` accepts exit 1 with no error text. `blank` names config keys to empty.
+    """
     env = {key: value for key, value in os.environ.items() if key not in _GIT_LOCATION}
     env.update(LC_ALL="C", GIT_OPTIONAL_LOCKS="0")
+    # Variables and not `-c`, because a key can hold an equals sign.
+    count = int(env.get("GIT_CONFIG_COUNT") or 0)
+    for index, key in enumerate(blank, start=count):
+        env[f"GIT_CONFIG_KEY_{index}"] = key
+        env[f"GIT_CONFIG_VALUE_{index}"] = "false" if key.endswith(".required") else ""
+    env["GIT_CONFIG_COUNT"] = str(count + len(blank))
     # The repository can name a program in core.fsmonitor, and git would run it.
     command = ["git", "-C", str(repo), "-c", "core.fsmonitor=false", *args]
     try:
@@ -72,6 +84,8 @@ def _git(repo: Path, *args: str) -> tuple[str, str]:
         )
     except subprocess.CalledProcessError as exc:
         detail = exc.stderr.decode("utf-8", "replace").strip()
+        if no_match and exc.returncode == 1 and not detail:
+            return "", ""
         raise RecordError(f"git {args[0]} failed in {repo}: {detail}") from exc
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RecordError(f"git {args[0]} failed in {repo}: {exc}") from exc
@@ -79,6 +93,31 @@ def _git(repo: Path, *args: str) -> tuple[str, str]:
         done.stdout.decode("utf-8", "surrogateescape"),
         done.stderr.decode("utf-8", "surrogateescape"),
     )
+
+
+def _repository_filters(repo: Path) -> tuple[str, ...]:
+    """The content filters that the repository's own config names.
+
+    `git status` runs a filter to compare a changed file. The user's global
+    filters are the user's choice. The ones in the repository can be anything.
+    """
+    listed, _ = _git(
+        repo,
+        "config",
+        "-z",
+        "--show-scope",
+        "--name-only",
+        "--get-regexp",
+        r"^filter\..*\.(clean|smudge|process)$",
+        no_match=True,
+    )
+    fields = listed.split("\0")
+    keys = {
+        key
+        for scope, key in zip(fields[::2], fields[1::2], strict=False)
+        if scope in {"local", "worktree"}
+    }
+    return tuple(sorted(keys | {key.rpartition(".")[0] + ".required" for key in keys}))
 
 
 @dataclass(frozen=True)
@@ -99,7 +138,14 @@ def list_files(repo: Path) -> Files:
         raise RecordError(f"--repo must be the repository root: {top}")
     listed, warnings = _git(repo, "ls-files", "-z", "-co", "--exclude-standard")
     status, _ = _git(
-        repo, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"
+        repo,
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--no-renames",
+        "--untracked-files=all",
+        "--ignore-submodules=dirty",
+        blank=_repository_filters(repo),
     )
     return Files(
         names=sorted({name for name in listed.split("\0") if name}),
