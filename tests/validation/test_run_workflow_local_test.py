@@ -31,10 +31,11 @@ WF = ".github/workflows/x.yml"
 
 @pytest.fixture
 def all_tools(monkeypatch):
-    """Pretend actionlint, gh, the gh act extension, and Docker are available."""
+    """Pretend actionlint, gh, the gh act extension, Docker, and disk space are available."""
     monkeypatch.setattr(w, "_have", lambda tool: True)
     monkeypatch.setattr(w, "_gh_act_available", lambda: True)
     monkeypatch.setattr(w, "_docker_ready", lambda: True)
+    monkeypatch.setattr(w, "_image_space_problem", lambda: None)
     monkeypatch.delenv(w._BYPASS_ENV, raising=False)
 
 
