@@ -149,8 +149,8 @@ How the ledger meets the contract:
   Persist `pending_launch` with the issue number, reservation time, the cycle's
   [`config_version`](state-record.md#config-version) and exact
   T3 launch arguments, including a new `clientRequestId`. Confirm this write
-  before launching. After T3 returns, move the reservation into `active_workers`
-  with the returned thread ID, its `config_version` and any `quota_route` in one state write, even if the thread's run
+  before launching. After T3 returns, move the reservation, with its `config_version`, into `active_workers`
+  with the returned thread ID and any `quota_route` in one state write, even if the thread's run
   failed. If state cannot be written,
   stop launching and leave the last persisted reservation for recovery.
 - **Recover an interrupted launch.** Evaluate the quota outage gate before
