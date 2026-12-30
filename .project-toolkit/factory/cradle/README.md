@@ -244,7 +244,8 @@ issue, and it accepts the run when it accepts them all.
   Code process could still write there. The kernel setting `kernel.yama.ptrace_scope`
   stops that at 1 or more, and the sandbox does not check it. The runner checks by id
   that the gateway sent each tool call of the log. It does not compare what they
-  contain. A call that the log lacks does not fail the run: `unseen_calls` names it.
+  contain. A call that the log lacks does not fail the run. `unseen_calls` names it when
+  the worker's own harness made it. A call of another process is in a `nested` request.
 - A diff that attacks its grader. The tests run the worker's code, and that code can
   read the repository's history, the real fix included, and can write the test
   report. Read a diff before you trust a surprising grade.
