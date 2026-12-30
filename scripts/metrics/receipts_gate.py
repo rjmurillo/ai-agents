@@ -30,12 +30,8 @@ from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-REPO = Path(__file__).resolve().parents[2]
-if str(REPO) not in sys.path:
-    sys.path.insert(0, str(REPO))
-
-from scripts.metrics.friction_fit import wilson_bounds  # noqa: E402
-from scripts.receipts import (  # noqa: E402
+from scripts.metrics.friction_fit import wilson_bounds
+from scripts.receipts import (
     KINDS,
     BudgetExceededError,
     TranscriptError,
@@ -43,8 +39,8 @@ from scripts.receipts import (  # noqa: E402
     judge_turn,
     read_session,
 )
-from scripts.receipts.readers import open_transcript  # noqa: E402
-from scripts.recheck.tools import RecheckError, git  # noqa: E402
+from scripts.receipts.readers import open_transcript
+from scripts.recheck.tools import RecheckError, git
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -52,6 +48,7 @@ if TYPE_CHECKING:
     from scripts.receipts import Session, Stamp, Turn
     from scripts.receipts.model import ToolCall
 
+REPO = Path(__file__).resolve().parents[2]
 SIZES = {"precision": 200, "miss": 100}
 GOOD_LABEL = {"precision": "correct", "miss": "supported"}
 BAD_LABELS = {"precision": ("wrong", "unsure"), "miss": ("miss", "unsure")}

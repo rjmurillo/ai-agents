@@ -487,29 +487,8 @@ reverify: tests/hooks/test_settings_powershell_twins.py
 
 ## 12. Logged agentStop payload and output keys
 
-Copilot CLI writes a `hook.start` and a `hook.end` record for each hook run into
-the session's `events.jsonl`. A full count of 19,518 logged `agentStop` runs from
-Copilot CLI 1.0.37 to 1.0.105 (2026-11-25) gave this:
-
-| Fact | Runs |
-|---|---|
-| `cwd`, `sessionId`, `stopReason`, `timestamp`, `transcriptPath` present as keys | 19,518 |
-| `stop_hook_active` present | 17,632 |
-| `transcriptPath` names the session's own `events.jsonl` | 10,977 |
-| `transcriptPath` is an empty string | 8,541 |
-| Output empty | 13,922 |
-| Output `decision` plus `reason`, every `decision` value `block` | 3,897 |
-| Output `reason` alone | 1,699 |
-
-Consequences:
-
-- Treat an empty `transcriptPath` as normal input, and exit without a message.
-  All 436 runs on 1.0.87 and later carried the path.
-- No logged output used another field, so an advisory display field stays DOCS
-  SILENT and unmeasured. No block was logged on 1.0.87 or later.
-
-Grade: EMPIRICAL for the keys, from logs and not from a live probe. The live
-probe on 1.0.116 fired `sessionEnd` only: the account was over its monthly quota.
+All 19,518 `agentStop` runs in the `events.jsonl` logs of Copilot CLI 1.0.37 to 1.0.105 (2026-11-25) carried `cwd`, `sessionId`, `stopReason`, `timestamp` and `transcriptPath`; 17,632 carried `stop_hook_active`. `transcriptPath` named the session's `events.jsonl` in 10,977 runs, all 436 on 1.0.87 and later among them, and was empty in 8,541: treat empty as normal input.
+Output: empty in 13,922 runs, `decision: block` with `reason` in 3,897 (none on 1.0.87 or later), `reason` alone in 1,699, and no other field. These are logs, not a live probe: the probe on 1.0.116 fired `sessionEnd` only, because the account was over its monthly quota.
 
 ```external-contract
 source: https://docs.github.com/en/copilot/reference/hooks-configuration

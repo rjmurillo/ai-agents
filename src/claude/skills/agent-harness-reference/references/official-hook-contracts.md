@@ -250,19 +250,7 @@ Claude Code uses the same top-level `decision` and `reason` shape, so a shared
 Stop producer needs no harness-specific adapter.
 
 Sources: GitHub Copilot hook reference, agentStop / subagentStop decision
-control; Claude Code hooks reference, Stop decision control.
-
-A field that shows text to the user without a block: Claude Code documents the
-top-level `systemMessage` for every event. For Copilot `agentStop` the status is
-DOCS SILENT. The reference names only `decision` and `reason`, and no probe
-tested a display field. Do not rely on one. Section 12 of
-[probe-evidence.md](probe-evidence.md) lists the logged payload and output keys.
-
-The Claude Code Stop payload also carries `last_assistant_message`, the text of
-the reply. Prefer it to the last transcript record. Claude Code writes the
-transcript asynchronously, so the file can lag behind the event.
-
-Source: Claude Code hooks reference, Stop input and JSON output.
+control; Claude Code hooks reference, Stop decision control. Display field: see "Stop display field".
 
 The command-hook parser removes progress lines, concatenates all remaining
 stdout, and performs one `JSON.parse`. Two final JSON objects concatenate into
@@ -466,6 +454,19 @@ Omitting `decision` allows Stop. Shared Stop producers can emit this shape on
 both harnesses.
 
 Source: Claude Code hooks reference, Stop decision control.
+
+### Stop display field and reply text
+
+Claude Code documents the top-level `systemMessage` for every event: it shows
+text to the user without a block. For Copilot `agentStop` a display field is
+DOCS SILENT. The reference names only `decision` and `reason`, and no probe
+tested another field. Do not rely on one.
+
+The Claude Code Stop payload carries `last_assistant_message`, the text of the
+reply. Prefer it to the last transcript record: Claude Code writes the
+transcript asynchronously, so the file can lag behind the event.
+
+Source: Claude Code hooks reference, Stop input and JSON output.
 
 ### Matcher contract
 

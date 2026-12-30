@@ -216,7 +216,10 @@ DEAD_STDOUT = (
 def _hook_with_deadline(folder: Path, seconds: float) -> Path:
     script = folder / "plugin" / "hooks" / HOOK.name
     script.parent.mkdir(parents=True)
-    (folder / "plugin" / "lib").symlink_to(HOOK.parents[1] / "lib")
+    try:
+        (folder / "plugin" / "lib").symlink_to(HOOK.parents[1] / "lib")
+    except (OSError, NotImplementedError):
+        pytest.skip("this platform gives no symbolic link")
     old, new = "DEADLINE_SECONDS = 5.0", f"DEADLINE_SECONDS = {seconds}"
     text = HOOK.read_text("utf-8")
     expect_equal(text.count(old), 1)
