@@ -15,6 +15,7 @@ import pytest
 
 from scripts.validation import check_plugin_root_interpreter as checker
 from scripts.validation import plugin_root_interpreter_rules as rules
+from tests.lib.expectations import expect_equal
 from tests.validation.test_check_plugin_root_interpreter import make_repo
 
 CLAUDE = "CLAUDE_PLUGIN_ROOT"
@@ -67,6 +68,15 @@ def test_name_pairing_stops_at_the_window() -> None:
     window = rules.NAME_PAIRING_WINDOW
     assert _lines(f"{COPILOT}{chr(10) * window}{CLAUDE}\n") == []
     assert _lines(f"{COPILOT}{chr(10) * (window + 1)}{CLAUDE}\n") == [window + 2]
+
+
+def test_a_file_with_no_claude_only_line_skips_the_character_rebuild() -> None:
+    """The rebuild visits every character, so running it on each file slows the pre-push hook.
+
+    It cannot read an empty character map, so the call fails when it runs.
+    """
+    no_map: list[int] = []
+    expect_equal(rules.single_root_lines(["plain text", NESTED], [no_map, no_map]), [])
 
 
 def test_powershell_form_is_flagged() -> None:

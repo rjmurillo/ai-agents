@@ -31,10 +31,31 @@ KEY_MARKER_RE = re.compile(rf"<!-- friction-key: ({_KEY_PATTERN}) -->")
 # A scorer pattern counts over many cycles. An incident slug holds no colon, so a
 # per-incident key never matches.
 PATTERN_KEY_RE = re.compile(r"scorer:([a-z0-9-]+):pattern:([a-z0-9-]+)")
+TOOL_FAILURE_PREFIX = "transcripts:tool-failure:"
+RED_WORKFLOW_PREFIX = "actions:red:"
+SOURCE_KEY_RE = re.compile(rf"{TOOL_FAILURE_PREFIX}[0-9a-f]{{12}}|{RED_WORKFLOW_PREFIX}[a-z0-9-]+")
 
 
 def is_pattern_key(key: str) -> bool:
     return PATTERN_KEY_RE.fullmatch(key) is not None
+
+
+def is_source_key(key: str) -> bool:
+    """Whether the judge can recount ``key`` from the transcripts or the Actions history.
+
+    Returns:
+        True for a tool failure and for a red workflow.
+    """
+    return SOURCE_KEY_RE.fullmatch(key) is not None
+
+
+def is_counted_key(key: str) -> bool:
+    """Whether the judge keeps the count of an open issue with ``key`` up to date.
+
+    Returns:
+        True for a scorer pattern, a tool failure, and a red workflow.
+    """
+    return is_pattern_key(key) or is_source_key(key)
 
 
 def key_marker(key: str) -> str:

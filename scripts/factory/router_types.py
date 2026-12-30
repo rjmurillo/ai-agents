@@ -60,6 +60,7 @@ class Attempt(TypedDict):
     started: str | None
     ended: str | None
     overlaps: bool
+    shared: bool
 
 
 class Capture(TypedDict):

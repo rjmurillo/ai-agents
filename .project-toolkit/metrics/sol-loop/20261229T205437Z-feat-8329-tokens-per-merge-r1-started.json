@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/8329-tokens-per-merge",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "c2b8c149ab6cd4e773e990369037d6c37d8ce43796988ddf409c193448db5165",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "758c0caa794aa941ae0b81592af5d7d0064b04e7",
+  "key": "feat/8329-tokens-per-merge",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-29T20:54:37Z",
+  "verdict": ""
+}

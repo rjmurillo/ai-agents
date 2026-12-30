@@ -1,0 +1,76 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/remove-api-key-docs",
+  "completes": "20261229T215954Z-t3-remove-api-key-docs-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 3,
+    "overlap": 0,
+    "raw": 4,
+    "sol_only": 3
+  },
+  "critic_sha256": "e564721e8a1b9bc256e2fc5b49c6ff3b44137800944f91277dbd43aef99f4f75",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The filename lint suppression is outside the eval routing change",
+        "file": "scripts/eval/eval-model-panel.py",
+        "fix": "Drop the suppression from this patch.",
+        "id": "S4",
+        "line": 2,
+        "repro": "Inspect the first hunk for this file in `git diff 6ad6422`",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The runtime-parity walkthrough still gives a live command that routes a repository eval through a metered Anthropic key",
+      "evidence": "scripts/eval/README.md: the parity example runs Copilot on its subscription login; the BYOK text says eval runs here do not use a vendor key",
+      "file": "scripts/eval/README.md",
+      "fix": "Use a signed-in subscription CLI in the runnable example and describe the BYOK result in past tense.",
+      "id": "S1",
+      "line": 656,
+      "outcome": "fixed",
+      "repro": "Inspect the command at lines 659 to 667. It sets `COPILOT_PROVIDER_API_KEY`, selects Anthropic's API endpoint, and invokes the runner without `--dry-run`",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The live autoplan measurement command leaves the subscription setting in a comment, so pasting the block can call the metered default",
+      "evidence": "scripts/eval/README.md: the command has the EVAL_PROVIDER=claude-cli prefix; six more live commands in living READMEs got the same prefix",
+      "file": "scripts/eval/README.md",
+      "fix": "Prefix the invocation with `EVAL_PROVIDER=claude-cli`.",
+      "id": "S2",
+      "line": 1384,
+      "outcome": "fixed",
+      "repro": "Trace the command with `EVAL_PROVIDER` unset. `eval-rule-activation.py:3718` selects `anthropic`, and line 3778 loads the key",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The missing-key message gives a retry that fails when the caller explicitly selected `--provider anthropic`",
+      "evidence": "scripts/eval/actionability_predict.py:295 and eval-prompt-change.py name --provider, which wins over EVAL_PROVIDER",
+      "file": "scripts/eval/actionability_predict.py",
+      "fix": "Tell the caller to pass `--provider claude-cli`.",
+      "id": "S3",
+      "line": 295,
+      "outcome": "fixed",
+      "repro": "With a valid model and `max_failure_rate`, call `_predict_config_error` with `args.provider=\"anthropic\"` and `has_api_key=False`, then repeat with `EVAL_PROVIDER=claude-cli`. The same error returns because `_effective_provider` prioritizes the argument",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "2d4838f64451a5f575d5b2aa0a7d832088d828a8",
+  "key": "t3/remove-api-key-docs",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T22:01:58Z",
+  "verdict": "CHANGES"
+}

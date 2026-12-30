@@ -28,6 +28,7 @@ from scripts.friction_judge.findings import (
     MAX_IDS,
     PATTERN_KEY_RE,
     Finding,
+    is_counted_key,
     is_pattern_key,
     scrub_home,
     slug,
@@ -139,10 +140,10 @@ def tally(rows: Iterable[ScoredRow], key: str, since: str, sessions: int | None 
 def restarts_between(
     gh: GitHub, label: str, trusted: TrustedAuthors, period: tuple[str, str]
 ) -> dict[str, str]:
-    """Find the pattern issues of a trusted author that closed inside ``period``.
+    """Find the counted issues of a trusted author that closed inside ``period``.
 
     Returns:
-        The last close time of each pattern key.
+        The last close time of each counted key.
     """
     start, end = period
     restarts: dict[str, str] = {}
@@ -150,19 +151,19 @@ def restarts_between(
         closed = issue.get("closedAt") or ""
         if not start <= closed < end or not trusted.trusts(issue.get("author", "")):
             continue
-        if key := held_pattern(gh.issue_body(int(issue["number"]))):
+        if key := held_key(gh.issue_body(int(issue["number"]))):
             restarts[key] = max(closed, restarts.get(key, ""))
     return restarts
 
 
-def held_pattern(body: str) -> str | None:
-    """Read the pattern key that an issue holds. A quoted marker further down holds nothing.
+def held_key(body: str) -> str | None:
+    """Read the counted key that an issue holds. A quoted marker further down holds nothing.
 
     Returns:
-        The pattern key, or None when the body does not start with the marker of one.
+        The key, or None when the body does not start with the marker of a counted key.
     """
     marker = KEY_MARKER_RE.match(body.lstrip())
-    return marker[1] if marker and is_pattern_key(marker[1]) else None
+    return marker[1] if marker and is_counted_key(marker[1]) else None
 
 
 def read_rows(

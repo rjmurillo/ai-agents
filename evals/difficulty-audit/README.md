@@ -91,5 +91,6 @@ these cases.
 
 Repeat it when a new model becomes the best one. The daily
 `Model Release Benchmarks` workflow files one issue per new model, and that
-issue carries the audit command. CI does not run the audit, because CI has no
-credential that may spend (#8388).
+issue carries the audit command. CI does not run the audit. Like every eval, it
+is a subscription run that an agent starts by hand or in a T3 thread (see "Eval
+runs are subscription runs" in `evals/README.md`).

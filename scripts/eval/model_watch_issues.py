@@ -141,7 +141,7 @@ class GitHubIssues:
         self._create(model["model"], body_path)
 
     def claim(self, model_id: str, out_dir: Path, started_at: str) -> str:
-        """File the watch issue as a claim before the model's paid run starts.
+        """File the watch issue as a claim before the model's live run starts.
 
         The claim has the final issue's title and label, so `handled_models`
         sees it and an overlapping run usually defers the model.
@@ -182,14 +182,14 @@ class GitHubIssues:
     def note_edit_failed(self, model_id: str, url: str, out_dir: Path, error: str) -> None:
         """Replace a claim's body after the run finished but the report edit failed.
 
-        The notice gives no re-run advice: the paid run is done. It goes to its
+        The notice gives no re-run advice: the live run is done. It goes to its
         own file, so the rendered report in `issue-<model>.md` stays in the artifact.
         """
         body = out_dir / f"issue-{model_id}-notice.md"
         body.write_text(
             "The live re-run finished, but replacing this issue's body with the report failed.\n"
             "The result is in the job summary and in the model-watch artifact of the run.\n"
-            f"Do not re-run: the paid run is done. Error: {md_code(error)}\n{self._link}",
+            f"Do not re-run: the live run is done. Error: {md_code(error)}\n{self._link}",
             encoding="utf-8",
         )
         self._gh("issue", "edit", url, "--body-file", str(body))

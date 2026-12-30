@@ -418,15 +418,15 @@ Changes to prompts, skills, and agent definitions can alter LLM behavior. ADR-05
 
 ### How to Run
 
-The credential depends on the transport cell. An `api` cell needs its vendor API key. The default `claude-api` cell reads `ANTHROPIC_API_KEY`. A `<harness>-subscription` cell needs that harness CLI on PATH and logged in, and no API key. `--dry-run` needs no credential. See the [billing matrix](scripts/eval/README.md#providers-the-harness-x-billing-matrix).
+Eval runs for this repository are subscription runs: no API key and no spend approval (see [Eval runs are subscription runs](evals/README.md#eval-runs-are-subscription-runs)). A `<harness>-subscription` cell needs that harness CLI on PATH and logged in. Set `EVAL_PROVIDER` first. With it unset, a run uses the metered `claude-api` cell and stops without `ANTHROPIC_API_KEY`. `--dry-run` needs no credential. See the [billing matrix](scripts/eval/README.md#providers-the-harness-x-billing-matrix).
 
 ```bash
+# Live commands below use this unless they pass --provider. It runs on the claude CLI login:
+export EVAL_PROVIDER=claude-subscription
+
 # Auto-detect changes and route to correct evaluator:
 uv run --frozen python scripts/eval/eval-suite.py --dry-run   # Preview what would run
-uv run --frozen python scripts/eval/eval-suite.py              # Full run on the default claude-api cell
-# The full run can use a subscription seat with no API key. eval-suite.py has no
-# --provider flag. Its evaluators read EVAL_PROVIDER.
-EVAL_PROVIDER=claude-subscription uv run --frozen python scripts/eval/eval-suite.py
+uv run --frozen python scripts/eval/eval-suite.py              # Full run
 
 # Evaluate a specific prompt change (before/after comparison):
 uv run python scripts/eval/eval-prompt-change.py \
@@ -434,7 +434,7 @@ uv run python scripts/eval/eval-prompt-change.py \
   --scenarios tests/evals/research-scenarios.json \
   --base-ref main
 
-# Same comparison on the claude CLI login (needs no API key):
+# A script with a --provider flag can name the cell there instead:
 uv run python scripts/eval/eval-prompt-change.py \
   --prompt templates/agents/analyst.shared.md \
   --scenarios evals/_archive/agent-scenarios-v1/analyst-scenarios.json \
