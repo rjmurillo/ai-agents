@@ -285,9 +285,11 @@ class RecheckState(DispatchState):
 
     def _last_merge(self, issue: int, event: Row) -> datetime | None:
         rows: list[Row] = self.state["finished"]
-        merges = [row.get("finished_at") for row in rows if _is_merge(row, issue)]
-        given = event.get("merged_at") or (merges[-1] if merges else None)
-        return read_moment(given, "pick 'merged_at'") if given else None
+        if event.get("merged_at"):
+            return read_moment(event["merged_at"], "pick 'merged_at'")
+        # A late merge stamps an early entry, so the order of the list is not the order in time.
+        times = [row.get("finished_at") for row in rows if _is_merge(row, issue)]
+        return max((read_moment(time, "merged") for time in times if time), default=None)
 
     def _merged_for_good(self, issue: int, event: Row) -> bool:
         """Say whether a merge still settles the issue, and bound its returns.
@@ -297,7 +299,8 @@ class RecheckState(DispatchState):
         """
         merged, opened = self._last_merge(issue, event), event.get("reopened_at")
         if merged is None:
-            return False
+            # Nothing shows that the issue opened again after a merge with no time.
+            return any(_is_merge(row, issue) for row in self.state["finished"])
         back = opened is not None and read_moment(opened, "pick 'reopened_at'") > merged
         if back:
             self._bound_returns(issue, event, merged)

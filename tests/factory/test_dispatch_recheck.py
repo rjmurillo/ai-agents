@@ -269,6 +269,30 @@ def test_an_issue_launches_after_its_merge_only_when_it_opened_again(
     expect_equal(decision["action"], action)
 
 
+@pytest.mark.parametrize(
+    ("older", "newest"),
+    [({"finished_at": at_cycle(1)}, at_cycle(3)), ({}, at_cycle(3)), ({}, None)],
+)
+def test_the_newest_merge_counts_in_any_order(older: dict, newest: str | None) -> None:
+    # A late merge can stamp an early entry, and an old entry can lack its time.
+    rows = [{"issue": 7, "outcome": "merged", **older}]
+    if newest:
+        rows.insert(0, {"issue": 7, "outcome": "merged", "finished_at": newest})
+    _, decision = pick(new_state(finished=rows), 4, reopened_at=at_cycle(2), merges=len(rows))
+    expect_equal((decision["action"], decision["merged"]), ("refuse", True))
+
+
+def test_a_merge_after_the_abandon_settles_it_in_any_order() -> None:
+    abandon = {"issue": 7, "outcome": "abandoned", "finished_at": at_cycle(2)}
+    rows = [
+        {"issue": 7, "outcome": "merged", "finished_at": at_cycle(3)},
+        {"issue": 7, "outcome": "merged", "finished_at": at_cycle(1)},
+        {**abandon, "abandoned_at": at_cycle(2)},
+    ]
+    state, _ = pick(new_state(finished=rows), 4)
+    expect_equal(open_names(state), [])
+
+
 def test_an_issue_that_keeps_coming_back_after_a_merge_goes_to_june() -> None:
     facts = {
         "merged_at": at_cycle(2),
