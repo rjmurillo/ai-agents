@@ -48,6 +48,10 @@ def shows_new_work(read: Row, still: Row) -> bool:
     return progress is not None and progress != still["progress"]
 
 
+def latest(*times: str) -> str:
+    return max(times, key=lambda at: read_moment(at, "exception time"))
+
+
 def reopen(row: Row, evidence: Evidence, stamp: str) -> None:
     """Give a row back to June. A step that failed again after a clear counts once.
 
@@ -57,7 +61,7 @@ def reopen(row: Row, evidence: Evidence, stamp: str) -> None:
         # June has not seen this failure, so an older clear does not cover it. A clear that
         # came while this cycle ran is later than the stamp of the cycle.
         since = recheck_of(row).get("since") or stamp
-        row["reopened_at"] = max(stamp, since, key=lambda at: read_moment(at, "reopen"))
+        row["reopened_at"] = latest(stamp, since)
         if row["name"] != "cycle_failed":
             row["last_reported_at"] = None
         if "recheck" in row:
@@ -197,7 +201,8 @@ class DispatchState:
         with no ``step`` key keeps the name that the row has, and a null step clears it. A
         failure below its bound does not reach this row.
         """
-        row = self._raise(issue, "unknown", evidence, {**source, "step": "merge_train"})
+        fields = {**source, "step": "merge_train", "stall_only": "step" not in source}
+        row = self._raise(issue, "unknown", evidence, fields)
         if "step" in source:
             row["in_run"] = bool(source.get("in_run"))
         row["failed_step"] = source.get("step", row.get("failed_step"))
@@ -269,7 +274,10 @@ class DispatchState:
         """Keep the time of the last failure, which a pass must follow."""
         if not source.get("held_slot"):
             row.pop("held_slot", None)
-            row["failed_at"] = source.get("at") or self.stamp
+            # A stall with no step says nothing about the check that stuck the holder before.
+            if not (source.get("stall_only") and row.get("failed_step")):
+                at = source.get("at") or self.stamp
+                row["failed_at"] = latest(at, row.get("failed_at") or at)
         elif row["exited_at"] is not None:
             # June cleared the last failure, so a free slot can close this row again.
             row["held_slot"] = True

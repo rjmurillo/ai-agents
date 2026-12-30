@@ -39,7 +39,7 @@ writes no state on exit 2 or 3, and keeps every state field that it does not own
 
 | Kind | Fields | Use |
 | --- | --- | --- |
-| `ended` | `issue`, `thread_id`, `outcome`, `evidence` | A worker merged, abandoned, or stalled. A valid handoff is not an end. It can also hold `pr`, `head`, `step`, `pointer`, `finished_at`, `abandoned_at`, and `attempt_receipt`. |
+| `ended` | `issue`, `thread_id`, `outcome`, `evidence` | A worker merged, abandoned, or stalled. A valid handoff is not an end. It can also hold `pr`, `head`, `step`, `pointer`, `finished_at`, `abandoned_at`, and `attempt_receipt`. Always give the merged `head` with `merged`, because a recheck compares it. |
 | `failure` | `issue`, `thread_id`, `id`, `outcome`, `step`, `error`, `at` | One failed run, call, or required check. Leave out `thread_id` for a launch. `id` is its run, request, or check run ID. `step` is a stable name: for a check, its exact name on GitHub. `error` names the failing test, file, or line, not only the exit status. `at` is the end of the run. Give it when GitHub shows it. |
 | `cycle_failed` | `source`, `error` | A read or write that the cycle needs failed. `source` is lowercase words and short numbers joined by `_` or `-`, such as `gh` or `t3_read`. |
 | `issue_closed` | `issue`, `reason` | An issue closed that has an open exception or a pending recheck, or that has `failures` and no active worker or pending launch. `reason` is the `stateReason` from GitHub in lowercase. Always give it. |

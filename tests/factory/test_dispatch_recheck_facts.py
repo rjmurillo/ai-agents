@@ -267,3 +267,34 @@ def test_a_holder_with_no_known_step_needs_only_a_free_slot() -> None:
     state["merge_train"]["active"] = None
     state, _ = run_cycle(_clear_holder(state), 5, workers=[worker_read(7)])
     expect_equal((open_names(state), recheck_result(state)), ([], "passed"))
+
+
+def test_late_news_of_a_merge_on_another_head_takes_back_an_old_pass() -> None:
+    # The check failed in cycle 1 and passed in cycle 2. Another head merged before June's clear.
+    state = clear_row(failed_check(), 4)
+    state, _ = run_cycle(state, 5, events=[receipt_of(state, 2, head="b" * 40)])
+    expect_equal(recheck_result(state), "passed")
+    state["finished"].append(
+        {"issue": 7, "outcome": "merged", "head": HEAD, "finished_at": at_cycle(3)}
+    )
+    state, _ = run_cycle(state, 6)
+    expect_equal((open_names(state), recheck_result(state)), (["unknown"], "failed"))
+
+
+def test_late_news_of_an_old_failure_does_not_make_an_old_pass_new() -> None:
+    state = clear_row(failed_check(), 4)
+    state, _ = run_cycle(state, 6, events=[receipt_of(state, 6, result="failed")])
+    late = failure(2, step=CHECK, outcome="odd", at=at_cycle(2))
+    state = clear_row(run_cycle(state, 7, events=[late])[0], 8)
+    state, _ = run_cycle(state, 9, events=[receipt_of(state, 3, run="run-10")])
+    expect_equal(recheck_result(state), "pending")
+
+
+def test_a_stall_with_no_step_does_not_make_a_green_check_old() -> None:
+    stalled = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "stalled"}
+    state, _ = run_cycle(_stuck_holder(), 5, events=[stalled], workers=[worker_read(7)])
+    merge = {**MERGED, "thread_id": "t", "finished_at": at_cycle(6)}
+    state, _ = run_cycle(state, 6, events=[merge], workers=[])
+    state = clear_row(state, 7)
+    state, _ = run_cycle(state, 8, events=[receipt_of(state, 4)])
+    expect_equal((open_names(state), recheck_result(state)), ([], "passed"))

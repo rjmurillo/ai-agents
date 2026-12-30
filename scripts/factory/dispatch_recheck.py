@@ -25,7 +25,7 @@ from scripts.factory.dispatch_rules import (
     recheck_of,
     recheck_step,
 )
-from scripts.factory.dispatch_state import DispatchState, reopen
+from scripts.factory.dispatch_state import DispatchState, latest, reopen
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -120,7 +120,7 @@ class RecheckState(DispatchState):
             if merge and merge.get("head") == head:
                 row["recheck"]["merged"] = head
         else:
-            row["failed_at"] = event["at"]
+            row["failed_at"] = latest(event["at"], _failed_at(row))
             self._fail_recheck(row, [f"the recheck failed on {head}", run])
 
     def _is_old(self, row: Row, event: Row) -> bool:
@@ -170,7 +170,7 @@ class RecheckState(DispatchState):
         reopen(row, evidence, self.stamp)
         self._decide(row["issue"], row["name"], exception=row["id"])
 
-    def _merge_of(self, issue: int | None, since: str, key: str = "finished_at") -> Row | None:
+    def _merge_of(self, issue: int | None, since: str, *, seen: bool = False) -> Row | None:
         """Find a merge of the issue that came, or that the guard saw, after a moment.
 
         Returns:
@@ -180,9 +180,12 @@ class RecheckState(DispatchState):
         rows: list[Row] = self.state["finished"]
         merges = (row for row in reversed(rows) if _is_merge(row, issue))
         last = next((row for row in merges if row.get("finished_at")), None)
-        at = last and (last.get(key) or last["finished_at"])
-        held = at and read_moment(at, "merged 'finished_at'") >= start
-        return last if held else None
+        if last is None:
+            return None
+        at = last["finished_at"]
+        # The news of a merge can come much later than the merge.
+        at = latest(at, last.get("seen_at") or at) if seen else at
+        return last if read_moment(at, "merged 'finished_at'") >= start else None
 
     def _settle_rechecks(self) -> None:
         """Take the proof that the state holds already, and refuse a merge as proof of a check."""
@@ -202,7 +205,7 @@ class RecheckState(DispatchState):
                 proof = {"at": self.stamp, "thread_id": worker["thread_id"]}
                 recheck.update(result="passed", proof=proof)
             elif kind in {"launch", "work"}:
-                merge = self._merge_of(issue, row["entered_at"], "seen_at")
+                merge = self._merge_of(issue, row["entered_at"], seen=True)
                 if merge:
                     keys = ("head", "pr", "thread_id")
                     proof = {
@@ -228,10 +231,16 @@ class RecheckState(DispatchState):
     def _match_merge(self, row: Row) -> None:
         """Compare the head that passed a check with the head that merged."""
         recheck = row["recheck"]
-        merge = self._merge_of(row["issue"], recheck["since"])
+        since, proof = recheck["since"], recheck.get("proof")
+        if proof:
+            # A pass from before the clear must match each merge after the last failure.
+            old = latest(proof["at"], since) != proof["at"]
+            merge = self._merge_of(row["issue"], _failed_at(row) if old else since, seen=True)
+        else:
+            merge = self._merge_of(row["issue"], since)
         if merge is None or "merged" in recheck:
             return
-        merged, passed = merge.get("head"), recheck.get("proof", {"head": None})["head"]
+        merged, passed = merge.get("head"), proof and proof["head"]
         if merged and merged == passed:
             recheck["merged"] = merged
         else:
