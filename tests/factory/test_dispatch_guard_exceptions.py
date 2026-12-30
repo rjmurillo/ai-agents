@@ -219,11 +219,19 @@ def test_a_null_field_of_an_end_is_a_field_that_is_not_there() -> None:
     expect_equal((entry["abandoned_at"], entry["evidence"]), (entry["finished_at"], []))
 
 
-def test_a_state_with_no_workers_field_is_refused() -> None:
+@pytest.mark.parametrize("name", ["active_workers", "finished"])
+def test_a_state_that_lost_a_list_is_refused(name: str) -> None:
     state = new_state()
-    del state["active_workers"]
-    with pytest.raises(rules.InputError, match="active_workers"):
+    del state[name]
+    with pytest.raises(rules.InputError, match=name):
         run_cycle(state)
+
+
+@pytest.mark.parametrize("bad", [{"pr": "https://github.com/a/b/pull/9"}, {"head": "c0ffee1"}])
+def test_an_end_with_a_bad_pr_or_head_is_refused(bad: dict) -> None:
+    [name] = bad
+    with pytest.raises(rules.InputError, match=name):
+        run_cycle(new_state({"issue": 7, "thread_id": "t"}), events=[{**STALLED, **bad}])
 
 
 def test_the_example_facts_in_the_guard_reference_run() -> None:
