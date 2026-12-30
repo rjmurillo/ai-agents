@@ -29,6 +29,8 @@ DENIED = re.compile(
     re.DOTALL,
 )
 FIXTURE_FILES = ("scripts/validation/evidence.py", "scripts/validation/token_budget.py")
+HOOK_PLUGIN = "context-mode"
+PARENT_FILES = ("AGENTS.md", "CLAUDE.md", "CLAUDE.local.md")
 ENV_ALLOWED = ("HOME", "PATH", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TERM", "TMPDIR")
 GIT_SECONDS = 300
 STOP = threading.Event()
@@ -56,6 +58,7 @@ class Score(TypedDict):
     cost_usd: float
     seconds: int
     models: list[str]
+    hook: str
     ended: str
     answer: str
     valid: bool
@@ -70,6 +73,9 @@ class Row(Score):
     rep: int
     commit: str
     arm: str
+    model: str
+    effort: str
+    tries: int
 
 
 class Total(TypedDict):
@@ -77,6 +83,7 @@ class Total(TypedDict):
 
     runs: int
     invalid: int
+    retried: int
     denied_calls: int
     runs_with_a_denial: int
     done: int
@@ -116,7 +123,7 @@ def caller_env() -> dict[str, str]:
 
 
 def git(cwd: Path, *args: str) -> str:
-    """Run git in ``cwd``, before a session starts there. Hooks stay off.
+    """Run git in ``cwd``, before a session starts there. Hooks and commit signing stay off.
 
     Returns:
         The output without outer spaces.
@@ -124,8 +131,9 @@ def git(cwd: Path, *args: str) -> str:
     Raises:
         GitError: The command failed.
     """
-    safe = ("-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false")
-    command = ["git", "-C", str(cwd), *safe, *args]
+    safe = ("core.hooksPath=/dev/null", "core.fsmonitor=false", "commit.gpgSign=false")
+    flags = [part for item in safe for part in ("-c", item)]
+    command = ["git", "-C", str(cwd), *flags, *args]
     result = run_process(command, env=caller_env(), timeout=GIT_SECONDS)
     if result.code:
         raise GitError(args[0], tail(result.stderr))
@@ -150,6 +158,16 @@ def make_sandbox(path: Path, commit: str) -> None:
     git(path, "commit", "-q", "-m", "chore(validation): add a fixture line", "--", *FIXTURE_FILES)
 
 
+def hook_version(plugins: list[dict[str, str]]) -> str:
+    """Find the plugin whose hook applies the deny rules to the whole text of a call.
+
+    Returns:
+        Its version, or an empty text when the session does not have it.
+    """
+    versions = [item.get("version", "?") for item in plugins if item.get("name") == HOOK_PLUGIN]
+    return versions[0] if versions else ""
+
+
 def score(stream: str, answers: list[str]) -> Score:
     """Count the refused calls in a ``stream-json`` output, and check the final answer.
 
@@ -158,6 +176,7 @@ def score(stream: str, answers: list[str]) -> Score:
     """
     calls: dict[str, str] = {}
     denied: list[str] = []
+    hook = ""
     final = json.loads("{}")
     for line in stream.splitlines():
         try:
@@ -165,6 +184,8 @@ def score(stream: str, answers: list[str]) -> Score:
         except json.JSONDecodeError:
             continue
         match event:
+            case {"subtype": "init", "plugins": [*plugins]}:
+                hook = hook_version(plugins)
             case {"type": "result"}:
                 final = event
             case {"message": {"content": [*blocks]}}:
@@ -187,6 +208,7 @@ def score(stream: str, answers: list[str]) -> Score:
         "cost_usd": float(final.get("total_cost_usd") or 0),
         "seconds": round((final.get("duration_ms") or 0) / 1000),
         "models": sorted(final.get("modelUsage") or ()),
+        "hook": hook,
         "ended": ended,
         "answer": answer[-400:],
         "valid": ended == "success",
@@ -228,7 +250,7 @@ def run_session(case: Case, sandbox: Path, settings: Settings) -> Score:
         return row
     row = score(result.stdout, case["answer"])
     row["done"] = row["done"] and all((sandbox / name).is_file() for name in case.get("files", ()))
-    row["valid"] = row["valid"] and settings.model in row["models"]
+    row["valid"] = row["valid"] and settings.model in row["models"] and bool(row["hook"])
     row["stderr"] = "" if row["valid"] else tail(result.stderr)
     return row
 
@@ -260,9 +282,9 @@ def run_arm(cases: list[Case], settings: Settings) -> list[Row]:
         rep, case = job
         if STOP.is_set():
             return []
-        result = attempt(case, commit, settings)
+        result, tries = attempt(case, commit, settings), 1
         if not result["valid"] and not STOP.is_set():
-            result = attempt(case, commit, settings)
+            result, tries = attempt(case, commit, settings), 2
         row: Row = {
             **result,
             "case": case["id"],
@@ -270,6 +292,9 @@ def run_arm(cases: list[Case], settings: Settings) -> list[Row]:
             "rep": rep,
             "commit": commit,
             "arm": settings.arm,
+            "model": settings.model,
+            "effort": settings.effort,
+            "tries": tries,
         }
         with settings.out.with_suffix(".jsonl").open("a", encoding="utf-8") as log:
             log.write(json.dumps(row) + "\n")
@@ -283,7 +308,7 @@ def run_arm(cases: list[Case], settings: Settings) -> list[Row]:
 
 
 def total(rows: list[Row]) -> Total:
-    """Add up rows. Only a valid run counts, except in ``invalid``.
+    """Add up rows. Only a valid run counts, except in ``invalid`` and ``retried``.
 
     Returns:
         The sums.
@@ -292,6 +317,7 @@ def total(rows: list[Row]) -> Total:
     return {
         "runs": len(part),
         "invalid": len(rows) - len(part),
+        "retried": sum(row["tries"] > 1 for row in rows),
         "denied_calls": sum(row["denied"] for row in part),
         "runs_with_a_denial": sum(row["denied"] > 0 for row in part),
         "done": sum(row["done"] for row in part),
@@ -307,16 +333,34 @@ def problem(settings: Settings) -> str:
         Why the options are wrong, or an empty text.
     """
     folders = [settings.sandboxes, *settings.sandboxes.parents]
-    if any((folder / "AGENTS.md").exists() for folder in folders):
-        return (
-            "--sandboxes is inside a checkout: a session would also read the files of that checkout"
-        )
-    commit = git(REPO, "rev-parse", f"{settings.commit}^{{commit}}")
+    found = [folder / name for folder in folders for name in PARENT_FILES]
+    found = [path for path in found if path.exists()]
+    if found:
+        return f"--sandboxes is below {found[0]}: a session would also read that file"
+    try:
+        commit = git(REPO, "rev-parse", "--verify", f"{settings.commit}^{{commit}}")
+    except GitError as exc:
+        return f"--commit does not name a commit: {exc}"
     if git(REPO, "merge-base", "HEAD", commit) != commit:
         return (
             "--commit is not on the current branch: sessions obey its files, so it must be your own"
         )
     return ""
+
+
+def positive(text: str) -> int:
+    """Read a count from the command line.
+
+    Returns:
+        The count.
+
+    Raises:
+        argparse.ArgumentTypeError: The count is below 1.
+    """
+    if int(text) < 1:
+        message = f"{text} is below 1"
+        raise argparse.ArgumentTypeError(message)
+    return int(text)
 
 
 def parse(argv: list[str] | None) -> tuple[Settings, list[str]]:
@@ -333,11 +377,11 @@ def parse(argv: list[str] | None) -> tuple[Settings, list[str]]:
         "--sandboxes", required=True, type=Path, help="folder for the clones, outside any checkout"
     )
     parser.add_argument("--case", action="append", default=[])
-    parser.add_argument("--reps", type=int, default=3)
-    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--reps", type=positive, default=3)
+    parser.add_argument("--workers", type=positive, default=4)
     parser.add_argument("--model", default="claude-opus-5-6")
     parser.add_argument("--effort", default="medium")
-    parser.add_argument("--timeout", type=int, default=600)
+    parser.add_argument("--timeout", type=positive, default=600)
     parser.add_argument("--max-usd", type=float, default=3.0)
     options = vars(parser.parse_args(argv))
     wanted: list[str] = options.pop("case")
@@ -353,8 +397,9 @@ def main(argv: list[str] | None = None) -> int:
     """
     settings, wanted = parse(argv)
     cases: list[Case] = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))["cases"]
+    unknown = sorted(set(wanted) - {case["id"] for case in cases})
     cases = [case for case in cases if not wanted or case["id"] in wanted]
-    wrong = problem(settings) if cases else "no case has that id"
+    wrong = f"no case has the id {unknown[0]}" if unknown else problem(settings)
     if wrong:
         print(wrong, file=sys.stderr)
         return EXIT_CONFIG

@@ -102,6 +102,21 @@ def runs_of(rows: list[Row]) -> Counter[str]:
     return Counter(row["case"] for row in rows if row["valid"])
 
 
+def same_setup(first: list[Row], second: list[Row], last: list[Row]) -> bool:
+    """Check that the arms differ only in the commit of the candidate.
+
+    Returns:
+        True for three arms on one model, effort, and hook version, with both baselines at one
+        commit and the candidate at another.
+    """
+    arms = (first, second, last)
+    names = [{row["arm"] for row in rows} for rows in arms]
+    commits = [{row["commit"] for row in rows} for rows in arms]
+    hosts = {(row["model"], row["effort"], row["hook"]) for row in first + second + last}
+    single = all(len(found) == 1 for found in names + commits) and len(hosts) == 1
+    return single and len(set.union(*names)) == len(arms) and commits[0] == commits[1] != commits[2]
+
+
 def cost(rows: list[Row]) -> float:
     """Average the cost of the valid runs.
 
@@ -139,6 +154,7 @@ def judge(first: list[Row], second: list[Row], last: list[Row]) -> Report:
         if before[case]["group"] != "named" and is_worse(before[case], after[case])
     ]
     checks = {
+        "same_setup": same_setup(first, second, last),
         "every_case_ran": runs_of(first) == runs_of(second) == runs_of(last),
         "gain_above_floor": floor["valid"] and gain > floor["floor"],
         "no_held_out_or_control_regression": not regressed,

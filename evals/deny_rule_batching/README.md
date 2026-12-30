@@ -55,25 +55,38 @@ therefore higher than in daily work.
 - 3 repetitions per arm. The baseline runs twice (A/A), and the gate uses both.
 - Noise floor: `noise_floor` from `_skillopt_trust.py` over the five `named` and `held-out`
   cases, with the held-out cases as its selection set.
-- The gate passes when all arms have the same valid runs of each case, the mean gain over those
-  five cases is above the floor, no `held-out` or
-  `control` case has more refusals or fewer finished chores, and the cost per run is at most
-  1.25 times the baseline.
+- The gate passes when all of these are true:
+  - The three arms have one model, effort, and hook version. Both baselines are at one commit,
+    and the candidate is at another.
+  - All arms have the same valid runs of each case.
+  - The mean gain over those five cases is above the floor.
+  - No `held-out` or `control` case has more refusals or fewer finished chores.
+  - The cost per run is at most 1.25 times the baseline.
 
 ## Limits
 
-- The result needs the context-mode plugin on the host. Without it no call is refused, and both
-  arms score zero.
+- The result needs the context-mode plugin on the host. Without it no call is refused, so a
+  session that does not list the plugin is not valid. Each row records the plugin version.
+- A session that is not valid runs once more. The summary counts these runs in `retried`.
+- A call that ends at the commit can still be refused: a message or a script in the same call can
+  hold ` -n `. No case measures this.
+- An unfinished chore in a `named` case does not fail the gate. The report shows it.
 - The sessions are short and start fresh. A long session can forget the instruction.
 
 ## Run
 
 Put the clones outside every checkout. A session also reads the instruction files of parent
-folders, and `run.py` refuses such a place.
+folders, and `run.py` refuses a place below an `AGENTS.md`, `CLAUDE.md`, or `CLAUDE.local.md`.
+The user's own Claude settings folder still applies, equally to all arms.
+
+Both baseline arms use the commit before the fix. The candidate arm uses the commit with it.
+The three arms can run at the same time.
 
 ```bash
 E="uv run --frozen python -m evals.deny_rule_batching"
-$E.run --commit <commit> --arm a1 --sandboxes <folder> --out a1.json
+$E.run --commit <baseline-commit> --arm a1 --sandboxes <folder> --out a1.json
+$E.run --commit <baseline-commit> --arm a2 --sandboxes <folder> --out a2.json
+$E.run --commit <candidate-commit> --arm b --sandboxes <folder> --out b.json
 $E.compare --baseline a1.json a2.json --candidate b.json
 ```
 
