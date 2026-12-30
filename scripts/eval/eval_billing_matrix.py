@@ -213,7 +213,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help=(
             "Exit 3 when any selected cell is not ready. UNKNOWN does not "
             "fail: an unreadable on-disk login is not evidence of a missing "
-            "one. Use it as a precondition step before a paid run."
+            "one. Use it as a precondition step before a live run."
         ),
     )
     return parser

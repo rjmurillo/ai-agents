@@ -152,8 +152,7 @@ _MISSING_CREDENTIAL_MESSAGE = (
     "the token Claude Code stored under its config directory, the CLI's own "
     "claude.ai login, and a prompt (stdin is not a terminal). Export the "
     f"gateway pair, run `claude setup-token` and export the result as "
-    f"{OAUTH_TOKEN_ENV}, run `claude auth login`, or select the claude-api "
-    "cell to run on ANTHROPIC_API_KEY instead."
+    f"{OAUTH_TOKEN_ENV}, or run `claude auth login`."
 )
 
 

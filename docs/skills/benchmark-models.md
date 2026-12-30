@@ -57,7 +57,7 @@ Safety points:
 - The Claude provider uses `claude -p`, GPT uses `codex exec` in read-only mode, and Gemini runs with `--yolo`, which is not sandboxed. Claude and Gemini can write to the working directory.
 - By default the script makes a fresh temp directory and removes it after the run. It refuses a `--workdir` inside the repo checkout or equal to the current directory (exit `2`) unless you pass `--allow-cwd-workdir`.
 - Claude and Gemini run one after another. Providers run concurrently only when every selected provider is read-only GPT.
-- `--judge` needs `ANTHROPIC_API_KEY` and adds real cost per run (about $0.05). The skill never turns it on without your approval. A judge error leaves quality blank and does not abort the run.
+- `--judge` needs `ANTHROPIC_API_KEY` and adds real cost per run (about $0.05). The skill never turns it on without your approval. Leave it off for work in the `rjmurillo/ai-agents` repository, where [eval runs are subscription runs](../../evals/README.md#eval-runs-are-subscription-runs). A judge error leaves quality blank and does not abort the run.
 - When you benchmark a `SKILL.md` outside the repo and current directory, set `MODEL_BENCHMARK_SKILL_ROOTS` to the skills directory first, or the run exits `2`.
 - Do not put secrets in prompts. The `gpt` and `gemini` CLIs receive the prompt as command arguments.
 - Pricing comes from a `PRICING` table at the top of the script. An unpriced model costs `0.0` with a warning. Add a row instead of guessing.
