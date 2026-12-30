@@ -1,0 +1,23 @@
+{
+  "id": "issue-7850-get-pr-review-threads",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7850
+  },
+  "base_sha": "759a49c8a7e44b9186bde763f022528f06963c4c",
+  "issue": {
+    "title": "fix(github-skill): get_pr_review_threads.py --unresolved-only zeroes TotalThreads and ResolvedCount",
+    "body": "## Problem\n\nWith `--unresolved-only`, `get_pr_review_threads.py` computes `TotalThreads` and `ResolvedCount` from the filtered list. A PR with 8 resolved threads reports `TotalThreads: 0`, `ResolvedCount: 0`, `UnresolvedCount: 0`. The counts read as \"this PR has no review threads\".\n\n## Evidence (2026-11-28, PR #7654, head 228edfcefb)\n\n```text\n$ get_pr_review_threads.py --pull-request 7654 --unresolved-only\nTotalThreads 0, ResolvedCount 0, UnresolvedCount 0\n$ get_pr_review_threads.py --pull-request 7654\nTotalThreads 8, ResolvedCount 8, UnresolvedCount 0\n```\n\nBoth runs returned `PaginationTruncated: false`.\n\n## Impact\n\nA caller that uses the filtered run to decide \"was this PR reviewed?\" gets the wrong answer. Zero unresolved is correct. Zero total is not. Issue #3086 fixed a related zero-thread bug, so the failure class has precedent.\n\n## Proposed fix\n\nCompute `TotalThreads` and `ResolvedCount` from the full thread set, then filter only the `Threads` list. Add a test where all threads are resolved and `--unresolved-only` is set: expect `Threads == []`, `TotalThreads == N`, `ResolvedCount == N`.\n\n## Step 0\n\n### Q3\n\nAgents that triage PR review state from the filtered output\n\n### Q5\n\nPR 7654 returns TotalThreads 0 with --unresolved-only and 8 without, 2026-11-28\n"
+  },
+  "accept": {
+    "fix_sha": "41b03e9f482e79b2eb71f7d03042aeb1ad087c18",
+    "test_files": [
+      "tests/test_get_pr_review_threads.py"
+    ],
+    "tests": [
+      "tests.test_get_pr_review_threads::test_unresolved_only_human_summary_reports_full_total",
+      "tests.test_get_pr_review_threads::test_unresolved_only_narrows_threads_but_not_counts[all-resolved]",
+      "tests.test_get_pr_review_threads::test_unresolved_only_narrows_threads_but_not_counts[mixed]"
+    ]
+  }
+}

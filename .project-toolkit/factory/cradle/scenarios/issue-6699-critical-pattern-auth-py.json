@@ -1,0 +1,30 @@
+{
+  "id": "issue-6699-critical-pattern-auth-py",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 6699
+  },
+  "base_sha": "019abf42e548b03a0f5279713b5d6123ba407969",
+  "issue": {
+    "title": "fix(security-detection): CRITICAL pattern .*Auth.*\\.py matches 'authoring' paths",
+    "body": "## Problem\n\n`CRITICAL_PATTERNS` in `.claude/skills/security-detection/detect_infrastructure.py` includes `.*Auth.*\\.(cs|ts|js|py)$`, matched with `re.IGNORECASE`. The path `.claude/skills/api-doc-authoring/scripts/api_examples.py` contains \"auth\" inside \"authoring\", so every change to that skill and its tests (`tests/skills/api-doc-authoring/`) is classed CRITICAL.\n\n## Measured\n\nOn main 5023ded4a3 (2026-10-18), `detect_infrastructure.py --files-from-stdin --json` reported CRITICAL for `api_examples.py` in the claude, codex, copilot-cli, cursor, and hermes trees, plus `tests/skills/api-doc-authoring/test_evidence_path.py`. `git push` then failed: \"CRITICAL change without a security review marker\".\n\n## Impact\n\nA push touching these files needs a `/review` marker commit that names the security axis. Every selected axis must PASS first. The skill has no auth code, so the gate adds cost with no security value.\n\n## Fix direction\n\nMatch \"Auth\" as a path or word token (for example `(^|[/_.-])auth(entication|orization)?([/_.-]|$)`), not a substring. Add a test that `api-doc-authoring` is not CRITICAL and `auth_handler.py` still is.\n\nFound while working on #6506.\n\n## Step 0\n\n### Q3\n\nAnyone changing .claude/skills/api-doc-authoring: the pre-push gate demands a /review marker for a false-positive CRITICAL match.\n\n### Q5\n\nPushing a change to api_examples.py failed the pre-push detect_infrastructure gate: CRITICAL change without a security review marker (2026-10-18, main 5023ded4a3).\n"
+  },
+  "accept": {
+    "fix_sha": "ee4288d3db7f848005134c0c7fbd2144790acaf9",
+    "test_files": [
+      "tests/skills/security-detection/test_detect_infrastructure_risk_levels.py"
+    ],
+    "tests": [
+      "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[.claude/skills/api-doc-authoring/scripts/api_examples.py]",
+      "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[.claude/skills/api-doc-authoring/scripts/doc_examples.py]",
+      "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[lib/AuthorInfo.cs]",
+      "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[lib/AuthorsList.cs]",
+      "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[lib/author.py]",
+      "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[lib/authored_by.py]",
+      "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[lib/authorial.py]",
+      "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[lib/authors.ts]",
+      "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[lib/authorship.js]",
+      "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[tests/skills/api-doc-authoring/test_cli.py]"
+    ]
+  }
+}

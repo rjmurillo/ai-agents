@@ -12,8 +12,11 @@ import re
 from datetime import UTC, datetime
 from typing import Any, TypeAlias
 
+from scripts.factory.dispatch_kinds import RECHECKS
+
 Row = dict[str, Any]
 Json: TypeAlias = "str | int | float | bool | list[Json] | dict[str, Json] | None"
+Evidence: TypeAlias = "str | list[str] | None"
 
 ROUTES_SCHEMA = "factory-dispatch-routes/v1"
 STATE_SCHEMA = "factory-dispatcher-state/v1"
@@ -29,6 +32,9 @@ LIMITS = (
     "all_unreadable_cycles",
     "report_hours",
     "closed_exception_days",
+    "failed_rechecks",
+    "pending_recheck_days",
+    "merges_per_issue",
 )
 #: How a runner may say that an attempt ended. Any other word goes to the exception state.
 ENDED = ("merged", "abandoned", "stalled")
@@ -240,6 +246,9 @@ def check_exceptions(rows: list[Row]) -> None:
         lost = EXCEPTION_FIELDS - set(row)
         held = not lost and isinstance(row["seen"], dict) and "cycle" in row["seen"]
         InputError.unless(held, f"exception {row.get('id')!r} is not complete: {sorted(lost)}")
+        recheck = read_section(row, "recheck")
+        held = "recheck" not in row or {"result", "since", "cycle", "failed"} <= set(recheck)
+        InputError.unless(held, f"the recheck of exception {row['id']!r} is not complete")
     names = {str(row["id"]) for row in rows}
     InputError.unless(len(names) == len(rows), "two exceptions have the same id")
 
@@ -264,6 +273,9 @@ def check_routes(config: Row) -> None:
         value = limits.get(name)
         message = f"limit {name} needs a whole number above 0, not {value!r}"
         InputError.unless(is_count(value, 1), message)
+    rechecks = read_section(config, "rechecks")
+    held = set(rechecks) == set(RECHECKS) and all(rechecks.values())
+    InputError.unless(held, f"the config needs one recheck action for each of {RECHECKS}")
     differ = sorted(set(outcomes) ^ OUTCOMES)
     InputError.unless(not differ, f"these outcomes differ: {differ}")
     for name, row in outcomes.items():

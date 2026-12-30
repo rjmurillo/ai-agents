@@ -1,0 +1,26 @@
+{
+  "id": "issue-7328-mypy-changed-files-gate",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7328
+  },
+  "base_sha": "2602078d93a3bda089567d0bd85e3620e82bb3a1",
+  "issue": {
+    "title": "bug(validation): mypy changed-files gate refuses the .claude/lib symlinks that binplace creates",
+    "body": "## Problem\n\n`pre_pr.py` fails the \"Mypy Changed Files (ratchet)\" check with exit 2 when a branch adds or edits a tracked symlink under `.claude/lib/`. The runner prints `ERROR: refusing to type-check symlink: .claude/lib/ptk_run.py`.\n\n`.claude/lib/` entries are symlinks into `src/claude/lib/` by design (ADR-119 decision 14, binplace). Every new shared lib module therefore creates one, and every edit to `paths.py` or `bootstrap.py` touches one.\n\n## Cause\n\n`scripts/validation/checks_mypy.py` builds its file set with `git diff --name-only --diff-filter=ACMR` and keeps a path when `(repo_root / p).is_file()`. `is_file()` follows links, so a symlink to a file passes. `run_mypy` in `scripts/validation/git_hook_policy.py` (around line 3745) then returns 2 for any symlink. The target under `src/claude/lib/` is in the same diff and is type-checked on its own.\n\n## Measured\n\nMeasured 2026-11-12 on branch `feat/7281-ptk-run-resolver` (head 4060d8aa0 after merging main at 2602078d9): `uv run python scripts/validation/pre_pr.py` reported `[FAIL] Mypy Changed Files (ratchet) ... run_mypy exited 2 over 16 changed file(s)`. The only symlink among the 16 was `.claude/lib/ptk_run.py`.\n\n## Suggested fix\n\nDrop a tracked symlink from the file set in `checks_mypy.py` when its target is a regular file inside the repository. Keep the refusal in `run_mypy` for any caller that passes a symlink directly. Add a test for both.\n\n## Step 0\n\n### Q3\n\nAnyone adding a module to `src/claude/lib/` is blocked at pre-PR and at the pre-push mypy job until this is fixed.\n\n### Q5\n\n`pre_pr.py` output at head 4060d8aa0 on 2026-11-12, quoted above.\n\n## Names and texts that the tests read\n\n- scripts/validation/checks_mypy.py has a function _resolve_symlinked_sources(repo_root, paths) that returns the list of paths to type-check.\n"
+  },
+  "accept": {
+    "fix_sha": "d727611a628ed4f0816793e35d24a098dfbd9bf2",
+    "test_files": [
+      "tests/validation/test_checks_mypy_symlinks.py"
+    ],
+    "tests": [
+      "tests.validation.test_checks_mypy_symlinks.TestGateOnASymlinkedChange::test_negative_control_the_unresolved_list_would_pass_the_link",
+      "tests.validation.test_checks_mypy_symlinks.TestGateOnASymlinkedChange::test_run_mypy_receives_the_source_not_the_link",
+      "tests.validation.test_checks_mypy_symlinks.TestResolveSymlinkedSources::test_a_link_that_leaves_the_repo_stays_so_run_mypy_refuses_it",
+      "tests.validation.test_checks_mypy_symlinks.TestResolveSymlinkedSources::test_a_link_to_a_directory_stays",
+      "tests.validation.test_checks_mypy_symlinks.TestResolveSymlinkedSources::test_a_regular_file_is_unchanged",
+      "tests.validation.test_checks_mypy_symlinks.TestResolveSymlinkedSources::test_the_link_and_its_source_collapse_to_one_entry"
+    ]
+  }
+}

@@ -3,7 +3,8 @@
 Usage:
     python -m scripts.cradle validate RECORD [RECORD ...]
     python -m scripts.cradle run SCENARIO [--model M] [--effort E] [--budget USD]
-        [--arm NAME] [--setting NAME=VALUE ...] [--attempt N] [--out FILE] [--venv DIR]
+        [--timeout SECONDS] [--max-requests N] [--arm NAME] [--setting NAME=VALUE ...]
+        [--attempt N] [--out FILE] [--venv DIR]
     python -m scripts.cradle grade RECORD [RECORD ...] [--venv DIR]
     python -m scripts.cradle fidelity RECORD [RECORD ...] [--store DIR]
     python -m scripts.cradle compare-arms RECORD [RECORD ...] [--venv DIR]
@@ -32,7 +33,13 @@ from scripts.cradle.arms import check_comparable, compare_arms, grade_runs
 from scripts.cradle.fidelity import SAME, fidelity
 from scripts.cradle.grade import grade_record, scenario_tests
 from scripts.cradle.record import REPO_ROOT, RecordError, dump, load
-from scripts.cradle.run import MAX_BUDGET_USD, Subject, run_scenario
+from scripts.cradle.run import (
+    MAX_BUDGET_USD,
+    MAX_REQUESTS,
+    TIMEOUT_SECONDS,
+    Subject,
+    run_scenario,
+)
 from scripts.cradle.sandbox import CradleError
 from scripts.cradle.scenario import NAME, find_scenario
 from scripts.cradle.settings import EXAMPLE, RANGES, parse_settings
@@ -159,6 +166,8 @@ def _run(args: argparse.Namespace) -> int:
         args.attempt,
         parse_settings(args.setting),
         max_budget_usd=args.budget,
+        max_requests=args.max_requests,
+        timeout=args.timeout,
     )
     scenario = find_scenario(args.scenario)
     with held_interrupt() as stop:
@@ -192,6 +201,9 @@ def _grade(args: argparse.Namespace) -> int:
         grade = grade_record(record, find_scenario(record["scenario_id"]), args.venv)
         verdict = {True: "accepted", False: "rejected", None: "not graded"}[grade.accepted]
         print(f"{verdict}: {path}: {grade.reason}")
+        if len(grade.issues) > 1:
+            for issue, passed in grade.issues.items():
+                print(f"  #{issue}: {'accepted' if passed else 'rejected'}")
         failed = failed or not grade.accepted
     return int(failed)
 
@@ -230,14 +242,14 @@ def _name(text: str) -> str:
     return text
 
 
-def _attempt(text: str) -> int:
+def _count(text: str) -> int:
     if not text.isascii() or not text.isdigit() or int(text) < 1:
         message = f"{text!r} is not a whole number from 1"
         raise argparse.ArgumentTypeError(message)
     return int(text)
 
 
-def _budget(text: str) -> float:
+def _amount(text: str) -> float:
     amount = float(text)
     if not math.isfinite(amount) or amount <= 0:
         message = f"{text!r} is not an amount above 0"
@@ -272,8 +284,12 @@ def _parser() -> argparse.ArgumentParser:
         metavar="NAME=VALUE",
         help=f"a compaction setting, such as {EXAMPLE}. Names: {', '.join(RANGES)}",
     )
-    run.add_argument("--attempt", type=_attempt, default=1)
-    run.add_argument("--budget", type=_budget, default=MAX_BUDGET_USD, help="limit in USD")
+    run.add_argument("--attempt", type=_count, default=1)
+    run.add_argument("--budget", type=_amount, default=MAX_BUDGET_USD, help="limit in USD")
+    run.add_argument("--timeout", type=_amount, default=TIMEOUT_SECONDS, help="limit in seconds")
+    run.add_argument(
+        "--max-requests", type=_count, default=MAX_REQUESTS, help="limit of model calls"
+    )
     run.add_argument("--out", type=Path)
     run.set_defaults(act=_run)
     grade = commands.add_parser("grade", help="run the tests of the real fix on a record")

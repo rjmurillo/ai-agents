@@ -62,6 +62,9 @@ CONFIG_PATHS = (
     f"{FACTORY}/router/QUOTA.md",
     f"{FACTORY}/router/ANALYSIS.md",
     "scripts/factory/dispatch_guard.py",
+    "scripts/factory/dispatch_kinds.py",
+    "scripts/factory/dispatch_owed.py",
+    "scripts/factory/dispatch_recheck.py",
     "scripts/factory/dispatch_rules.py",
     "scripts/factory/dispatch_state.py",
 )

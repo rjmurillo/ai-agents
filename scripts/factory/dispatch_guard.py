@@ -20,8 +20,9 @@ a worker.
 The ledger is public, so a failure is stored as a hash of its error text, never the text.
 
 ``dispatch_rules.py`` holds the outcomes and the input checks, and ``dispatch_state.py``
-holds the state and its moves. The three files need only the standard library, so a host
-can run them from a checkout with no install::
+holds the state and its moves. ``dispatch_recheck.py`` closes an exception with proof. The
+``dispatch_*`` files need only the standard library, so a host can run them from a
+checkout with no install::
 
     python3 scripts/factory/dispatch_guard.py --state S --facts F --out O
 
@@ -40,8 +41,19 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.factory.dispatch_kinds import (
+    FROM_PICK,
+    IN_RUN,
+    is_pending,
+    is_slot,
+    kind_of,
+    owes_only_attempts,
+    owes_only_work,
+    recheck_of,
+)
+from scripts.factory.dispatch_owed import fail_check, has_unproved_merge
+from scripts.factory.dispatch_recheck import RecheckState
 from scripts.factory.dispatch_rules import (
-    DISPOSITIONS,
     FAILED,
     FLAGS,
     NO_CAUSE,
@@ -59,7 +71,6 @@ from scripts.factory.dispatch_rules import (
 )
 from scripts.factory.dispatch_state import (
     SEEN,
-    DispatchState,
     forget_outage_failures,
     shows_new_work,
 )
@@ -72,7 +83,16 @@ DEFAULT_ROUTES = (
     Path(__file__).resolve().parents[2] / ".project-toolkit/factory/dispatcher/routes.json"
 )
 #: The order in which one set of facts applies. A pick comes last, so it sees every result.
-EVENT_ORDER = ("reported", "clear", "ended", "failure", "cycle_failed", "issue_closed", "pick")
+EVENT_ORDER = (
+    "reported",
+    "clear",
+    "rechecked",
+    "ended",
+    "failure",
+    "cycle_failed",
+    "issue_closed",
+    "pick",
+)
 
 
 def _note_progress(worker: Row, read: Row) -> bool:
@@ -93,7 +113,7 @@ def _note_progress(worker: Row, read: Row) -> bool:
     return still is not None
 
 
-class Guard(DispatchState):
+class Guard(RecheckState):
     """One application of a set of facts to one dispatcher state."""
 
     def _on_reported(self, event: Row) -> None:
@@ -102,32 +122,6 @@ class Guard(DispatchState):
         row = self._exception(event)
         if row is not None:
             row["last_reported_at"] = at
-
-    def _exception(self, event: Row) -> Row | None:
-        wanted = read_text(event, "id", f"event {event['kind']}")
-        rows: list[Row] = self.state["exceptions"]
-        found = next((row for row in rows if row["id"] == wanted), None)
-        if found is None:
-            # An old message can name a row that expired, so it must not stop the cycle.
-            self.decisions.append({"exception": wanted, "action": "no such exception"})
-        return found
-
-    def _on_clear(self, event: Row) -> None:
-        by, evidence = (
-            read_text(event, "by", "event clear"),
-            read_text(event, "evidence", "event clear"),
-        )
-        held = event.get("disposition") in DISPOSITIONS
-        InputError.unless(held, f"event clear needs a disposition from {DISPOSITIONS}")
-        row = self._exception(event)
-        if row is None or row["exited_at"] is not None:
-            return
-        self._close(row, by, event["disposition"], evidence)
-        if row["issue"] is not None:
-            # Only June gives an issue a new budget. A worker can edit or close an issue, so
-            # neither act does. The launch mark of a live worker stays.
-            self._bounds(row["issue"]).update(worker_attempts=0, failures={}, cleared_at=self.stamp)
-            self._restart_clocks(row["issue"])
 
     def _on_ended(self, event: Row) -> None:
         issue, outcome = read_issue(event, "event ended"), event.get("outcome")
@@ -145,7 +139,9 @@ class Guard(DispatchState):
                 return
             if self._finish(issue, "abandoned", "abandoned", source):
                 self._bounds(issue)["worker_attempts"] += 1
-                self._raise(issue, "abandoned", source["evidence"], source)
+                row = self._raise(issue, "abandoned", source["evidence"], source)
+                # A late merge removes this time from the finished entry.
+                row["abandoned_at"] = self.state["finished"][-1]["abandoned_at"]
         elif outcome == "stalled":
             self._stall(issue, "stalled", source)
         else:
@@ -157,33 +153,44 @@ class Guard(DispatchState):
         if outcome == "merged" and earlier and earlier["outcome"] != "merged":
             self._merge_late(issue, earlier, source)
             return
+        if outcome == "merged" and earlier and source.get("head"):
+            earlier.setdefault("head", source["head"])
         word = known_word(outcome)
         self.decisions.append({"issue": issue, "outcome": word, "action": "ignored"})
 
     def _on_failure(self, event: Row) -> None:
         issue, run = read_issue(event, "event failure"), read_text(event, "id", "event failure")
         outcome, error = event.get("outcome"), read_text(event, "error", "event failure")
+        read_moment(event.get("at") or self.stamp, "failure 'at'")
         if outcome == "launch_unresolved":
             # A replay keeps its request ID, so the cycle tells two lost replies apart.
             run = f"{run} in cycle {self.cycle}"
+        # A launch has no thread yet. A check of a worker can have any name, also this one.
+        launch = event.get("step") == "launch" and event.get("thread_id") is None
         scope = (str(outcome), str(event.get("step")))
         mark = signature("" if outcome in NO_CAUSE else error, *scope)
         known = known_word(outcome)
-        if self.state.get("quota_outage"):
-            self.decisions.append({"issue": issue, "outcome": known, "action": "quota_outage"})
-            return
         failures: Row = self._bounds(issue)["failures"]
-        if any(run in entry["runs"] for entry in failures.values()):
+        if run in self._owed_runs(issue) or any(run in f["runs"] for f in failures.values()):
             self.decisions.append({"issue": issue, "outcome": known, "action": "ignored"})
             return
-        runs = failures.setdefault(mark, {"outcome": known, "runs": []})["runs"]
-        runs.append(run)
         source = {
             "pointer": event["id"],
             "step": event.get("step"),
             "head": event.get("head"),
-            "evidence": [f"failure {mark} in {len(runs)} runs", *runs],
+            "in_run": outcome in IN_RUN,
+            "launch": str(outcome).startswith("launch_") or launch,
+            "at": event.get("at"),
         }
+        if kind_of("failure", source) == "check":
+            # An outage counts no failure, but a red check still cancels its older pass.
+            fail_check(self._rows_of(issue), source, self._at(source))
+        if self.state.get("quota_outage"):
+            self.decisions.append({"issue": issue, "outcome": known, "action": "quota_outage"})
+            return
+        runs = failures.setdefault(mark, {"outcome": known, "runs": []})["runs"]
+        runs.append(run)
+        source |= {"runs": [*runs], "evidence": [f"failure {mark} in {len(runs)} runs", *runs]}
         ended = issue in self.ended_now or not self._is_current(issue, event.get("thread_id"))
         if len(runs) >= self.limits["same_failure"] and not ended:
             if self._worker(issue) is None:
@@ -204,51 +211,44 @@ class Guard(DispatchState):
         InputError.unless(is_name(name), message)
         mark = signature(read_text(event, "error", "event cycle_failed"))
         evidence = f"{name} failed, signature {mark}, last at {self.stamp}"
-        self._raise(None, "cycle_failed", evidence, {**event, "step": f"cycle:{name}"})
+        self._raise(None, "cycle_failed", evidence, {"step": f"cycle:{name}"})
 
     def _on_issue_closed(self, event: Row) -> None:
+        """Take the open rows of a closed issue from June.
+
+        Anyone can close an issue, so a close drops no check. A row that owes only a launch
+        or the work has nothing to run on a closed issue. The next pick makes it due again.
+        """
         issue = read_issue(event, "event issue_closed")
-        for row in self._open_rows(issue):
-            # A held train slot stops the queue, also after its issue closes.
-            if not (row["step"] == "merge_train" and self._holds_train(issue)):
+        for row in self._rows_of(issue):
+            # A held train slot stops the queue, also after its issue closes. A failed recheck
+            # stays with June, because the merge that failed it also closed the issue.
+            idle = owes_only_attempts(row)
+            held = is_slot(row) and self._holds_train(issue)
+            failed = recheck_of(row)["result"] == "failed" and not owes_only_work(row)
+            failed = failed or has_unproved_merge(row)
+            if row["exited_at"] is None and not held and not failed:
                 self._close(row, "issue closed", "close", event.get("evidence"))
+            if idle and is_pending(row):
+                row["recheck"]["dropped"] = True
         if not any(row["issue"] == issue for row in self._launched()):
             # The attempts stay, so a worker that closes its issue gains no budget. A lost
             # launch keeps its count, because its reservation still holds the queue.
             self._bounds(issue)["failures"] = {}
 
-    def _settle_abandon(self, issue: int, event: Row) -> None:
-        """Close the abandon after a body edit, or make sure that June owns it."""
-        edited, given = event.get("body_edited_at"), event.get("abandoned_at")
-        edited_at = read_moment(edited, "pick 'body_edited_at'") if edited else None
-        abandoned = [row for row in self._open_rows(issue) if row["name"] == "abandoned"]
-        last: Row = next(
-            (r for r in reversed(self.state["finished"]) if r.get("issue") == issue), {}
-        )
-        if last.get("outcome") == "abandoned":
-            given = last.get("abandoned_at")
-        since = read_moment(given, "pick 'abandoned_at'") if given else None
-        if edited_at and since and edited_at > since:
-            for row in abandoned:
-                self._close(row, "issue body edit", "rewrite", edited)
-        elif (last.get("outcome") == "abandoned" or since) and not (
-            self._open_rows(issue) or self._cleared_after(issue, since)
-        ):
-            # An abandon from before this program has no exception row, and nobody owns it.
-            # The same is true when the issue closed and opened again after the abandon.
-            self._raise(issue, "abandoned", last.get("evidence"), {})
-
     def _on_pick(self, event: Row) -> None:
         issue = read_issue(event, "event pick")
+        self._revive(issue)
         self._settle_abandon(issue, event)
+        settled = self._merged_for_good(issue, event)
         bounds = self._bounds(issue)
         capped = bounds["worker_attempts"] >= self.limits["worker_attempts_per_issue"]
         if capped and not self._open_rows(issue):
-            self._raise(issue, "attempt_cap", "the issue is at its attempt cap", {})
+            self._raise(issue, "attempt_cap", "the issue is at its attempt cap", FROM_PICK)
         owned = any(row["issue"] == issue for row in self._launched())
         blocked = [row["id"] for row in self._open_rows(issue)]
         frozen = self.state.get("quota_outage") or not self.facts["relay_ok"]
-        launch = not blocked and not owned and not frozen
+        launch = not blocked and not owned and not frozen and not settled
         if launch:
             bounds["launch"] = self.cycle
         elif not owned:
@@ -258,6 +258,8 @@ class Guard(DispatchState):
                 "issue": issue,
                 "action": "launch" if launch else "refuse",
                 "exceptions": blocked,
+                "rechecks": self._rechecks(issue),
+                "merged": settled,
                 "earlier_threads": [
                     row["thread_id"]
                     for row in self.state["finished"]
@@ -434,6 +436,8 @@ class Guard(DispatchState):
                     InputError.unless(held, "the first call of a cycle needs 'workers'")
             if kind == "pick":
                 self._watch_train()
+                # A merge with no pass opens its row again before a pick can launch.
+                self._settle_rechecks()
             for event in events:
                 if event["kind"] == kind:
                     getattr(self, f"_on_{kind}")(event)

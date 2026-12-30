@@ -22,7 +22,7 @@ evidenced abandon. Richard ordered it on 2026-12-18.
 | New launches per cycle | At most 2 |
 | Workers per issue | At most 3 that end without a merge, then June owns the issue ([dispatch guard](dispatcher.md#dispatch-guard)) |
 | Queue order | Milestones in order (v0.7.0, then Future); inside a milestone `priority:P0`, `P1`, `P2`, `P3`, then unlabeled; oldest issue number first inside a tier |
-| Skips | `friction` label, a `blocked:human` label with a valid statement under the [protocol rule](../protocol.md#the-blockedhuman-label) (reported to June when first seen and daily while it stays, never silently; a label whose comment names no step that meets the protocol test is removed and the issue is eligible), an open native blocked-by dependency, an issue owned by an active worker or another live T3 thread, an issue with an open [exception](../protocol.md#exception-state) other than `abandoned` (reported to June when it opens and daily), an issue with a verified merge in the T3 state record |
+| Skips | `friction` label, a `blocked:human` label with a valid statement under the [protocol rule](../protocol.md#the-blockedhuman-label) (reported to June when first seen and daily while it stays, never silently; a label whose comment names no step that meets the protocol test is removed and the issue is eligible), an open native blocked-by dependency, an issue owned by an active worker or another live T3 thread, an issue with an open [exception](../protocol.md#exception-state) other than `abandoned` (reported to June when it opens and daily), an issue with a verified merge in the T3 state record that did not open again after that merge |
 
 Priority is the only sort key. Cost reaches the queue through the priority
 label, which the friction judge sets from measured cost.
@@ -238,7 +238,7 @@ How the ledger meets the contract:
   current write would exceed 60,000 characters after compaction, or a required
   GitHub read or write fails, launch nothing further and end the cycle with a
   `FAILED CYCLE` line. Never drop `issue_bounds` or an open exception to save
-  space.
+  space. Never drop a pending recheck to save space.
 - **Finished history.** Archive comments contain only finished entries in a
   fenced JSON array under the heading `Factory dispatcher finished history`.
   The runner reads all pages of these comments on #8236 before computing queue
@@ -246,7 +246,8 @@ How the ledger meets the contract:
   archive comment. If any required history cannot be read or trusted, end
   the cycle without launches or ledger writes, and with a `FAILED CYCLE` line. Combine archived and current
   results. Repeated copies after an interrupted move count as one
-  entry. For eligibility, any verified merge counts. Give the time of the latest
+  entry. For eligibility, any verified merge counts until the issue opens again. Then give the
+  guard `merged_at`, `reopened_at`, and `merges` on the pick. Give the time of the latest
   abandon to the guard as `abandoned_at` on the pick.
 - **Out of every queue.** The issue is closed as not planned. All factory
   queues read open issues only, so no runner picks the ledger up as work.
@@ -317,7 +318,7 @@ controls which writes and worker actions each mode permits. See the dispatcher's
 | T3 relay client `client.py call-tool --name <tool>` | The native T3 tools in the run's session: `t3_thread_read`, `t3_thread_send`, `t3_thread_launch`, `t3_thread_list`, `t3_thread_configure` |
 | `gh` CLI working as rjmurillo | Same: `gh` on the workstation, logged in as `rjmurillo` |
 | `gh issue list ... --milestone <m> --state open` (body step 3) | The same command with `--limit 1000`. Without it `gh` returns only 30 issues, and Future held 188 open issues on 2026-12-19, so the oldest issues in a tier would never be seen. If the command returns 1000 rows, treat the queue read as incomplete and stop queue-dependent actions. Include the failure in the cycle receipt and record it in state only when the cycle may write dispatch state. |
-| Queue skips (body step 3) | Read current and archived finished entries for the merge skip and for the abandon time of each pick. Also skip any issue whose number has a verified `merged` entry, including merges that step 2 recorded in the current cycle. In live dispatch, record the issue number under `already merged` in the ledger's compact skip list. The finished entry holds the PR link. A PR can merge while the issue stays open. |
+| Queue skips (body step 3) | Read current and archived finished entries for the merge skip and for the abandon time of each pick. Also skip any issue whose number has a verified `merged` entry and that did not open again after that merge, including merges that step 2 recorded in the current cycle. An issue that opened again after its merge is a `pick`, not a skip. In live dispatch, record the issue number under `already merged` in the ledger's compact skip list. The finished entry holds the PR link. A PR can merge while the issue stays open. |
 | Quota outage mode | Use the [quota outage state](quota-outage.md) to track worker slots, canaries, and reports across live cycles. |
 | State file on June's VM | The state comment on issue #8236 (section State) |
 | "Report to the main chat" | The director records every cycle in its task thread. A live dispatch cycle adds event lines only for the events under [Reporting rule](#reporting-rule). |

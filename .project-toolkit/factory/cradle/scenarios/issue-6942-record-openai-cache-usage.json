@@ -1,0 +1,25 @@
+{
+  "id": "issue-6942-record-openai-cache-usage",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 6942
+  },
+  "base_sha": "18f2ff73399198699eacae01a4b46c04699b3cad",
+  "issue": {
+    "title": "feat(eval): record OpenAI cache usage in the Chat Completions transport",
+    "body": "## Problem\n\nThe OpenAI Chat Completions transport drops `resp.usage`.\nSee `_OpenAICompatibleProvider.complete` in `scripts/eval/_http_providers.py`.\nNo eval run can report cached tokens, cache writes, or input cost for OpenAI.\n\n## Ask\n\nRecord `prompt_tokens`, `completion_tokens`, `prompt_tokens_details.cached_tokens`,\nand `prompt_tokens_details.cache_write_tokens` on the provider after each call.\nMissing fields stay `None`, never `0`, so \"not reported\" differs from \"zero\".\n\n## Acceptance\n\n- The provider exposes the last call's usage, reset at the start of each call.\n- Tests cover full usage, missing usage, missing details, and a failed call.\n- No paid API call is needed to verify.\n\nSource: the official guide at https://developers.openai.com/api/docs/guides/prompt-caching\n(Monitor cache performance section).\n\n<!-- source:human -->\n\n## Names and texts that the tests read\n\n- scripts/eval/_http_providers.py defines a dataclass named OpenAIUsage with the fields prompt_tokens, completion_tokens, cached_tokens and cache_write_tokens, in that order.\n- The OpenAI provider exposes the last call's OpenAIUsage as its attribute named usage, which is None when the response reports no usage.\n"
+  },
+  "accept": {
+    "fix_sha": "4ac89f4a6e37bffc7f596c66cdde3c7e3cab78c4",
+    "test_files": [
+      "tests/eval/test_providers.py"
+    ],
+    "tests": [
+      "tests.eval.test_providers::test_openai_provider_captures_full_usage",
+      "tests.eval.test_providers::test_openai_provider_usage_is_none_when_response_has_none",
+      "tests.eval.test_providers::test_openai_provider_usage_keeps_real_zero",
+      "tests.eval.test_providers::test_openai_provider_usage_resets_when_next_call_fails",
+      "tests.eval.test_providers::test_openai_provider_usage_without_details_leaves_cache_fields_none"
+    ]
+  }
+}

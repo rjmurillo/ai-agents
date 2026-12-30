@@ -1,0 +1,28 @@
+{
+  "id": "issue-6795-act-first-exception-hint",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 6795
+  },
+  "base_sha": "a4a0d79f549b2c5ef7350b452461479af9f1c08a",
+  "issue": {
+    "title": "bug(validation): act first-exception hint matches a pytest parametrize id",
+    "body": "## Problem\n\nPR #6789 added a `[first exception in the omitted output]` line to the act failure detail. The line can match a test's parametrize id, not a raised exception.\n\n## Evidence\n\nPR #6479, push 4, 2026-10-20. The detail printed this line:\n\n`[first exception in the omitted output] ... tests/skills/skillforge/test_triage_skill_request_followup_6676.py::test_split_error_class_names[TypeError: Cannot read property-Type Error: Cannot read property]`\n\nThat is a test name. Its parameter text holds `TypeError:`. The real cause was a stage timeout (#6794).\n\n## Impact\n\nThe operator chases a test that did not fail. The hint sits right after the omission marker, so it is the first cause shown.\n\n## Acceptance\n\n- A pytest node id line (`path.py::name[...]`) never counts as the first exception.\n- A test covers a node id whose parameters hold `TypeError:`, plus a real traceback line.\n\n## Step 0\n\n### Q3\n\nOperators reading workflow-local-run failure detail\n\n### Q5\n\nPR #6479 push 4 on 2026-10-20 named a passing test id as the first exception\n"
+  },
+  "accept": {
+    "fix_sha": "92106ea8ccb3656cce97b17917abc115ba39ebcb",
+    "test_files": [
+      "tests/validation/test_run_workflow_local_test.py"
+    ],
+    "tests": [
+      "tests.validation.test_run_workflow_local_test::test_failure_detail_ignores_a_pytest_node_id_whose_params_spell_an_exception",
+      "tests.validation.test_run_workflow_local_test::test_failure_detail_skips_the_node_id_and_reports_the_real_traceback_line",
+      "tests.validation.test_run_workflow_local_test::test_omitted_exception_hint_ignores_a_node_id_line_without_a_summary_exception[FAILED tests/test_a.py::test_x[TypeError: boom]]",
+      "tests.validation.test_run_workflow_local_test::test_omitted_exception_hint_ignores_a_node_id_line_without_a_summary_exception[FAILED tests/test_a.py::test_x[a - b]-TypeError: boom]",
+      "tests.validation.test_run_workflow_local_test::test_omitted_exception_hint_ignores_a_node_id_line_without_a_summary_exception[PASSED tests/test_a.py::test_x[x] y: TypeError: z] ]",
+      "tests.validation.test_run_workflow_local_test::test_omitted_exception_hint_ignores_a_node_id_line_without_a_summary_exception[tests/test_a.py::TestK::test_x[ValueError: a-b: c]]",
+      "tests.validation.test_run_workflow_local_test::test_omitted_exception_hint_ignores_a_node_id_line_without_a_summary_exception[tests/test_a.py::test_x[TypeError: boom]]",
+      "tests.validation.test_run_workflow_local_test::test_omitted_exception_hint_ignores_a_node_id_line_without_a_summary_exception[tests/test_a.py::test_x[a] b TypeError: boom] PASSED]"
+    ]
+  }
+}
