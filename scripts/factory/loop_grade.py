@@ -90,11 +90,11 @@ def _note(row: Row) -> Note | None:
     if row["author_association"] not in MEMBERS or row["created_at"] != row["updated_at"]:
         return None
     body = (row["body"] or "").strip()
-    data = _data(body)
+    kinds = [mark for mark in (DISPUTE, RULING) if body.startswith(mark)]
+    data = _data(body) if kinds else None
     if data is None:
         return None
-    kinds = [mark for mark in (DISPUTE, RULING) if body.startswith(mark)]
-    return Note(row["id"], kinds[0], data, row["created_at"]) if kinds else None
+    return Note(row["id"], kinds[0], data, row["created_at"])
 
 
 def read_notes(rows: Iterable[Row]) -> list[Note]:

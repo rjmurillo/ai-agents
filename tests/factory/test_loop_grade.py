@@ -231,6 +231,7 @@ def _text(row: Row, body: str | None) -> Row:
         [_dispute(), _text(_ruling("accept"), None)],
         [_dispute(), _text(_ruling("accept"), f"{loop_grade.RULING}\n```json\n{{\n```")],
         [_dispute(), _text(_ruling("accept"), f"{loop_grade.RULING}\n```json\n[]\n```")],
+        [_dispute(), _text(_ruling("accept"), f"no marker\n```json\n{'9' * 5000}\n```")],
         [_dispute(4), _ruling("accept", dispute=4)],
         [_dispute(), _ruling("reject"), _dispute(3), _ruling("accept", dispute=3, number=4)],
     ],
