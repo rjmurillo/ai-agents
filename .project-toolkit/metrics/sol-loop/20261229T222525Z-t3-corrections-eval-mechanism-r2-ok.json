@@ -1,0 +1,39 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/corrections-eval-mechanism",
+  "completes": "20261229T222254Z-t3-corrections-eval-mechanism-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 1,
+    "sol_only": 1
+  },
+  "critic_sha256": "d98cedd97ec3e5ba5339294fa03b5e9dbca4398d5db737570de4ecbb3303b81b",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "still open: The guard checks the run directory, but the write follows an existing `corrections.json` symlink into a checkout",
+      "evidence": "e1dfaf819: collect resolves corrections.json itself and exits 2 when it lands in a checkout; the outside case in test_collect_refuses_a_directory_that_git_can_stage fails on d3110c83d. No atomic replace: the runbook makes a new mktemp -d directory each time.",
+      "file": "scripts/friction_judge/corrections.py",
+      "fix": "securely create a mode `0600` temporary file in the validated directory and atomically replace `corrections.json`, so the write never follows an existing output symlink.",
+      "id": "S1",
+      "line": 89,
+      "outcome": "fixed",
+      "repro": "point `corrections.json` in an external run directory at `checkout/leak.json`, then run `collect` with one synthetic turn. In a temporary copy, collection succeeded and `git add leak.json` staged the synthetic text",
+      "severity": "blocker",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "d3110c83d4e2691d793c7aa232b60173345ff9e1",
+  "key": "t3/corrections-eval-mechanism",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T22:25:25Z",
+  "verdict": "CHANGES"
+}
