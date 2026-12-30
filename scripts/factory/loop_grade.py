@@ -22,7 +22,7 @@ from scripts.github_core.api import resolve_repo_params
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Iterator, Sequence
 
     from scripts.factory.loop_core import Json
 
@@ -86,15 +86,12 @@ def _data(body: str) -> JsonObject | None:
     return data if isinstance(data, dict) else None
 
 
-def _note(row: Row) -> Note | None:
-    if row["author_association"] not in MEMBERS or row["created_at"] != row["updated_at"]:
-        return None
+def _notes(row: Row) -> Iterator[Note]:
+    trusted = row["author_association"] in MEMBERS and row["created_at"] == row["updated_at"]
     body = (row["body"] or "").strip()
-    kinds = [mark for mark in (DISPUTE, RULING) if body.startswith(mark)]
-    data = _data(body) if kinds else None
-    if data is None:
-        return None
-    return Note(row["id"], kinds[0], data, row["created_at"])
+    for kind in (DISPUTE, RULING):
+        if trusted and body.startswith(kind) and (data := _data(body)) is not None:
+            yield Note(row["id"], kind, data, row["created_at"])
 
 
 def read_notes(rows: Iterable[Row]) -> list[Note]:
@@ -103,7 +100,7 @@ def read_notes(rows: Iterable[Row]) -> list[Note]:
     Returns:
         The disputes and the rulings, oldest first.
     """
-    return sorted(filter(None, map(_note, rows)), key=lambda note: note.number)
+    return sorted((note for row in rows for note in _notes(row)), key=lambda note: note.number)
 
 
 def _names_another_agent(dispute: Note, ruling: Note) -> bool:
