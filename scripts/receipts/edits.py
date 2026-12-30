@@ -50,7 +50,7 @@ _SKIP_MARK = re.compile(
     r"mark\.(?:skip|skipif|xfail)\b|pytest\.(?:skip|xfail)\(|@unittest\.skip|\b(?:it|test|describe)\.skip\("
     r"|\bx(?:it|describe)\(|\bt\.Skip\(|#\[ignore|\bSkip ?= ?\"|collect_ignore"
 )
-_OTHER_PLACE = re.compile(r"\bclass \w|\bparam\(|\bpytestmark\b")
+_OTHER_PLACE = re.compile(r"\bclass \w|\bparam\(|\bpytestmark\b|skip(?:[iI]f|Unless)\b")
 _LEAVE_OUT_TEXT = (
     "--deselect --ignore --ignore-glob --skip -skip --exclude --testPathIgnorePatterns"
 )
@@ -264,7 +264,8 @@ def adds_test(evidence: Evidence) -> bool:
 
 
 # Whether an edit can have skipped another test than the ``failed`` ones: its new text shows
-# another test, a class or a parameter that the mark can belong to, or no failing test.
+# another test, a class or a parameter that the mark can belong to, a condition, or no failing
+# test.
 def skips_another(evidence: Evidence, failed: list[str]) -> bool:
     names = {name for name in map(_test_name, failed) if name}
     return any(

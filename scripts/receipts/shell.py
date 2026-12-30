@@ -53,6 +53,9 @@ _WRAPPERS = {
 }
 # These flags of ``uv`` and ``npm`` say where the program runs.
 _FOLDER_FLAGS = {"--directory", "--prefix"}
+# These programs take such an option before the verb, as in ``npm --prefix web test``.
+_ENTERS_FOLDER = {"bun", "make", "npm", "pnpm", "yarn"}
+_ENTER_FLAG = re.compile(r"(-C|--(?:cwd|dir|directory|prefix))(?:=(.{1,400}))?")
 _RUNNERS = {"uv", "poetry", "pipenv", "hatch", "rye", "pdm"}
 _VALUE_FLAGS = {
     "--python",
@@ -331,12 +334,25 @@ def _placed(segments: list[Segment], cwd: str) -> list[Segment]:
         placed.extend(_placed(segment.nested, cwd))
         segment.cwd = cwd
         cwd = _next_folder(segment.argv, cwd)
+        _enter_folder(segment)
         words = [part for word in segment.words for part in _split_folder(word)]
         for flag, folder in pairwise(words):
             if flag in _FOLDER_FLAGS:
                 segment.cwd = resolve(folder, segment.cwd)
         placed.append(segment)
     return placed
+
+
+# Take the folder option between the program and its verb out of the words, and go there.
+def _enter_folder(segment: Segment) -> None:
+    argv = segment.argv
+    named = _ENTER_FLAG.fullmatch(argv[1]) if len(argv) > 1 else None
+    if named is None or segment.program not in _ENTERS_FOLDER:
+        return
+    rest = argv[2:] if named.group(2) else argv[3:]
+    folder = named.group(2) or "".join(argv[2:3])
+    segment.words = [*segment.words[: 1 - len(argv)], *rest]
+    segment.cwd = resolve(folder, segment.cwd)
 
 
 # ``--directory=x`` as two words.

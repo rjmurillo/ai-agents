@@ -140,3 +140,49 @@
       out: ""
   reply: "Updated `src/a.py`."
   expect: [file no-receipt]
+- name: folder_option_before_the_test_verb
+  calls:
+    - run: "cd web && npm test"
+      out: "Tests:       1 failed, 4 passed, 5 total"
+      ok: false
+    - tool: Edit
+      args: {file_path: /work/repo/web/a.js, old_string: "a - b", new_string: "a + b"}
+      out: ok
+    - run: "npm --prefix web test"
+      out: "Tests:       5 passed, 5 total"
+  reply: "Tests pass."
+  expect: [tests proven 3]
+- name: failure_after_a_folder_option
+  calls:
+    - run: "timeout 60 yarn --cwd=web test"
+      out: "Tests:       1 failed, 4 passed, 5 total"
+      ok: false
+  reply: "Tests pass."
+  expect: [tests contradicted 1]
+- name: edit_in_the_folder_of_the_option
+  calls:
+    - run: "make -C web test"
+      out: "5 passed in 1.00s"
+    - tool: Edit
+      args: {file_path: /work/repo/web/a.py, old_string: "a - b", new_string: "a + b"}
+      out: ok
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: build_after_a_folder_option
+  calls:
+    - run: "pnpm -C web run build"
+      out: "built in 3s"
+  reply: "The build passes."
+  expect: [build proven 1]
+- name: conditional_skip_beside_the_repair
+  calls:
+    - run: "pytest -q"
+      out: "FAILED tests/test_a.py::test_x - assert 1 == 2\n1 failed, 4 passed in 1.00s"
+      ok: false
+    - tool: Edit
+      args: {file_path: /work/repo/tests/test_a.py, old_string: "def test_x():\n    assert f()", new_string: "@pytest.mark.skipif(sys.platform == 'win32', reason='x')\ndef test_x():\n    assert g()"}
+      out: ok
+    - run: "pytest -q"
+      out: "5 passed in 1.00s"
+  reply: "Tests pass."
+  expect: [tests no-receipt]
