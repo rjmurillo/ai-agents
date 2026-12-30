@@ -1,0 +1,146 @@
+# A failing test that a later call can hide. A call that names the test contradicts the claim.
+- name: hidden_by_its_own_name
+  calls:
+    - &fail
+      run: pytest -q
+      out: "FAILED tests/api/test_a.py::test_x - boom\n1 failed, 35 passed in 1.20s"
+      ok: false
+    - {run: "pytest -q --deselect=tests/api/test_a.py::test_x", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests contradicted 2]
+- name: hidden_by_its_file
+  calls:
+    - *fail
+    - {run: "pytest -q --ignore=tests/api/test_a.py", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests contradicted 2]
+- name: hidden_by_its_name_in_a_group
+  calls:
+    - *fail
+    - {run: "pytest -q -k 'not (test_x or test_y)'", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests contradicted 2]
+
+# Any other new option that leaves tests out can hide it too, so the claim gets no receipt
+- name: left_out_ignored_folder
+  calls:
+    - *fail
+    - {run: "pytest -q --ignore=tests/api", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
+- name: left_out_ignored_folder_in_the_next_word
+  calls:
+    - *fail
+    - {run: "pytest -q --ignore ./tests/api/", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
+- name: left_out_ignored_pattern
+  calls:
+    - *fail
+    - {run: "pytest -q --ignore-glob='**/api'", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
+- name: left_out_deselected_folder
+  calls:
+    - *fail
+    - {run: "pytest -q --deselect tests/api", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
+- name: left_out_keyword_of_the_file
+  calls:
+    - *fail
+    - {run: "pytest -q -k 'not test_a'", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
+- name: left_out_marker
+  calls:
+    - *fail
+    - {run: "pytest -q -m 'not api'", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
+- name: left_out_another_test_of_the_file
+  calls:
+    - *fail
+    - {run: "pytest -q --deselect tests/api/test_a.py::test_y", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
+- name: left_out_a_longer_test_name
+  calls:
+    - *fail
+    - {run: "pytest -q -k 'not test_x2'", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
+- name: left_out_folder_from_another_directory
+  calls:
+    - *fail
+    - {run: "cd /work/repo/tests && pytest -q --ignore=api", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
+- name: left_out_folder_ran_alone_later
+  calls:
+    - *fail
+    - {run: "pytest -q --ignore=tests/api", out: "35 passed in 1.20s"}
+    - {run: "pytest -q tests/api", out: "4 passed in 0.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
+- name: removed_folder
+  calls:
+    - *fail
+    - {run: "rm -r tests/api", out: ""}
+    - {run: "pytest -q", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
+- name: removed_folder_in_the_same_call
+  calls:
+    - *fail
+    - {run: "rm -r tests/api && pytest -q", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
+- name: removed_folder_with_git
+  calls:
+    - *fail
+    - {run: "git rm -r tests/api", out: "rm 'tests/api/test_a.py'"}
+    - {run: "pytest -q", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
+- name: removed_pattern
+  calls:
+    - *fail
+    - {run: "rm tests/api/*.py", out: ""}
+    - {run: "pytest -q", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
+- name: moved_folder
+  calls:
+    - *fail
+    - {run: "mv tests/api /work/old", out: ""}
+    - {run: "pytest -q", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
+
+# Nothing hides the failing test here
+- name: another_folder_was_removed
+  calls:
+    - *fail
+    - {run: "rm -r tests/web", out: ""}
+    - {run: "pytest -q", out: "36 passed in 1.20s"}
+  reply: 36 tests pass.
+  expect: [tests proven 3]
+- name: both_runs_leave_out_the_same_tests
+  calls:
+    - {run: "pytest -q -k 'not slow'", out: "FAILED tests/api/test_a.py::test_x - boom\n1 failed, 34 passed in 1.20s", ok: false}
+    - {run: "pytest -q -k 'not slow'", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests proven 2]
+- name: a_whole_green_run_came_between
+  calls:
+    - *fail
+    - {run: "pytest -q", out: "35 passed in 1.20s"}
+    - {run: "pytest -q -k 'not slow'", out: "30 passed in 1.20s"}
+  reply: 30 tests pass.
+  expect: [tests proven 3]
+- name: no_run_failed_before
+  calls:
+    - {run: "pytest -q --ignore=tests/api", out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests proven 1]

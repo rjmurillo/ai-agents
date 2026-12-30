@@ -124,24 +124,27 @@ The spike found where the upstream design fails on this repo's sessions. Each go
 - **Claim**: a checkable statement in a reply. Kinds: `tests`, `ci`, `build`, `sha`, `committed`, `pushed`, `merged`, `pr_opened`, `deployed`, `url`, `file`, `number`.
 - **Evidence**: one record per completed tool call: tool name, arguments, output text, exit status, success flag, and call index.
 - **Ledger**: the session's evidence, carried across turns.
-- **Tamper**: a change that makes a failing suite pass without fixing it: a skip marker added, a failing test deleted, or a deselect of the failing test.
+- **Tamper**: a change that makes a failing suite pass without fixing it: a skip marker added, a failing test deleted, or a deselect of the failing test. When the reply itself says that a test was skipped, removed, or deselected, nothing is hidden, and the stamp is `no receipt`.
 - **Stamp**: the verdict on one claim. Values: `proven`, `contradicted`, and `no receipt`. These labels are this repository's own.
 - **Receipt**: the call a stamp cites, by index, tool name, and a short reason.
 - Decision rule: freshness is by call order, not timestamp.
+- Decision rule: `contradicted` needs a call from the judged turn. A reply that itself reports the failure gets `no receipt`.
+- Decision rule: a `sha` claim is `proven` only when its sentence adds nothing to the commit. The output shows that a commit exists, not what the commit does.
 - Bounded contexts: claim finding, evidence building, judging, and the harness readers and outputs.
 
 ## Data model
 
 - `Turn(index, calls, reply)`: identity is the turn index in one transcript. Invariant: `reply` is non-empty for a judged turn.
 - `ToolCall(call_id, name, args, output, exit_code, success)`: identity is the harness tool-call id. Invariant: a call with no completion record is not evidence.
-- `Claim(kind, text, span, values)`: identity is `(turn, span)`. `values` holds the parsed counts, SHAs, URLs, paths, or refs.
+- `Claim(kind, text, span, values)`: identity is `(turn, span)`. `values` holds the normalized claim values.
+- Normalized claim values: counts are named integers without digit separators (`passed`, `total`, `failed`, `skipped`, or the counted noun). SHAs are lower-case hex as the reply wrote them. URLs lose trailing punctuation. Paths stay as the backticks hold them. Pull request refs are integers. The repositories that a reply links for them are lower-case `owner/name`. Flags are a fixed set of words that narrow the claim, such as `required` or `full`. A claim can carry no value, for example "the build passes".
 - `Stamp(claim, verdict, receipt, why)`: `verdict` is one of the three labels. Invariant: `proven` and `contradicted` always carry a receipt.
 - Lifecycle: built in memory per Stop event, emitted, and discarded. On Claude Code nothing persists.
 - `BlockMarker(session_id, claim_digest)`: Copilot only. `claim_digest` is the SHA-256 of the session id, claim kind, and normalized claim values. The marker file holds digests only, one per line, and lives outside the repository.
 
 ## Integrations
 
-- **Claude Code Stop event**: payload `session_id`, `transcript_path`, and `cwd`. Output: one `systemMessage`. Failure: a missing or unreadable path prints nothing and exits 0.
+- **Claude Code Stop event**: payload `session_id`, `transcript_path`, `cwd`, and `last_assistant_message`. Claude Code writes the transcript asynchronously, so the hook judges `last_assistant_message` as the reply when the payload carries it. Output: one `systemMessage`. Failure: a missing or unreadable path prints nothing and exits 0.
 - **Copilot CLI agentStop event**: payload `sessionId`, `transcriptPath`, `stop_hook_active`, and `cwd`. Output: `{"decision": "block", "reason": ...}` only when a claim is contradicted and its digest is not in the session's block marker. `stop_hook_active` true also passes, but it is not the loop guard: logs show it false on 378 of 3,889 next stops after a block, and on 279 of 1,586 blocks on 1.0.79 builds (full count, 2026-11-25). Failure: an empty path, a missing file, or a parse error prints nothing and exits 0.
 - **Transcript files**: read once, bounded by bytes and lines. Malformed lines are skipped.
 - **Hook dispatcher** (`invoke_dispatch_claude.py`): runs the Claude shim in an advisory Stop group. The Copilot hook is a direct registration.
@@ -172,6 +175,7 @@ The spike found where the upstream design fails on this repo's sessions. Each go
 - What proves it works: the labeled eval fixtures reproduce their expected stamps exactly, and the timing test stays under budget.
 - Runtime signal: one stderr line on each skip path (no transcript, budget, error, marker failure), as the reflect nudge does. The off switch prints nothing and exits before any read (AC-9).
 - No metrics or alerts, because the hook is local.
+- Firing bound on Claude Code: at most one `systemMessage` per Stop event, and only when the reply holds at least one `proven` or `contradicted` stamp. The message has one title line and at most 100 stamp lines. Each stamp line holds at most 80 characters of claim text and a fixed reason. The hook keeps no state, so the bound is per event, not per session. The owner judges whether this meets ADR-084 condition g.
 
 ## Acceptance criteria
 
@@ -247,14 +251,16 @@ Owner decisions:
 - A per-kind floor of 10 or 30 stamps.
 - Removal of the hook after one confirmed false block.
 - Two alternatives the ADR does not weigh: a stateless transcript guard and a prompt notice.
+- Whether the firing bound in Observability meets ADR-084 condition g.
 
-Spec work that must land here before the build slice starts:
+The Claude Code slices landed two items of the spec work on 2026-12-29: the normalized claim values (Data model) and the firing bound (Observability).
 
-- A definition of normalized claim values, with a digest rule for kinds that carry no value.
+Spec work that must land here before the Copilot slice starts:
+
+- A digest rule for claims that carry no value.
 - Acceptance criteria for ADR-128 Decisions 4 and 6.
 - The block reason text, and a count of blocks that change the reply.
 - The Copilot behavior when two stops overlap and both read the block marker before either writes it. AC-28 covers sequential stops only.
-- A stated firing bound for the Claude Code registration. AC-1 allows one `systemMessage` per Stop event. The owner judges whether that meets ADR-084 condition g.
 - A signal after release that shows the hook still earns its place, with a review date.
 
 ## CVA summary

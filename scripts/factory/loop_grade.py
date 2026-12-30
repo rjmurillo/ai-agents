@@ -22,7 +22,7 @@ from scripts.github_core.api import resolve_repo_params
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Iterator, Sequence
 
     from scripts.factory.loop_core import Json
 
@@ -77,27 +77,30 @@ class Answer(NamedTuple):
         return self.ruling is not None and self.ruling.data.get("verdict") == "accept"
 
 
+def _data(body: str) -> JsonObject | None:
+    block = BLOCK.search(body)
+    try:
+        data = json.loads(block[1]) if block else None
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _notes(row: Row) -> Iterator[Note]:
+    trusted = row["author_association"] in MEMBERS and row["created_at"] == row["updated_at"]
+    body = (row["body"] or "").strip()
+    for kind in (DISPUTE, RULING):
+        if trusted and body.startswith(kind) and (data := _data(body)) is not None:
+            yield Note(row["id"], kind, data, row["created_at"])
+
+
 def read_notes(rows: Iterable[Row]) -> list[Note]:
     """Leave out a comment that somebody edited, and one from outside the project.
 
     Returns:
         The disputes and the rulings, oldest first.
     """
-    found = []
-    for row in rows:
-        body = (row["body"] or "").strip()
-        kind = next((mark for mark in (DISPUTE, RULING) if body.startswith(mark)), None)
-        block = BLOCK.search(body)
-        trusted = row["author_association"] in MEMBERS and row["created_at"] == row["updated_at"]
-        if not (kind and block and trusted):
-            continue
-        try:
-            data = json.loads(block[1])
-        except json.JSONDecodeError:
-            continue
-        if isinstance(data, dict):
-            found.append(Note(row["id"], kind, data, row["created_at"]))
-    return sorted(found, key=lambda note: note.number)
+    return sorted((note for row in rows for note in _notes(row)), key=lambda note: note.number)
 
 
 def _names_another_agent(dispute: Note, ruling: Note) -> bool:
