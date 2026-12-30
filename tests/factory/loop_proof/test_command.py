@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.factory.loop_proof import __main__ as command
-from scripts.factory.loop_proof import agents, process, scenarios
-from scripts.factory.loop_proof.chain import Chain, LostWorkersError
+from scripts.factory.loop_proof import agents, process, scenarios, turns
+from scripts.factory.loop_proof.chain import QUIET, Chain, LostWorkersError
 from scripts.factory.loop_proof.evidence import UNREADABLE, Reader
 from scripts.factory.loop_proof.fake_github.store import ServiceError
 from scripts.factory.loop_proof.sandbox import (
@@ -51,6 +51,8 @@ def quiet(repository: Repository, tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(command, "PILOTS", tmp_path / "pilots")
     monkeypatch.setattr(command, "LOGS", tmp_path / "logs")
     monkeypatch.setattr(command, "run", nothing)
+    for name in ("ROOM_ALONE", "ROOM_BESIDE"):
+        monkeypatch.setattr(turns, name, 0)
     reader = "scripts.factory.loop_proof.evidence.Reader"
     monkeypatch.setattr(f"{reader}._commits", lambda _: ())
     monkeypatch.setattr(f"{reader}.main_intact", lambda _: True)
@@ -132,7 +134,9 @@ def test_a_record_keeps_a_broken_character_and_an_earlier_record_stays(
     kept = (quiet / "rare-noise-1.json").read_text(encoding="utf-8")
     check_equal(json.loads(kept)["run"], "rare-noise-1")
     with pytest.raises(FileExistsError):
-        command.one(command.Plan(quiet, "HEAD", keep=False), "rare-noise", 1)
+        command.one(
+            command.Plan(quiet, "HEAD", keep=False, turns=turns.Turns(1, quiet)), "rare-noise", 1
+        )
     check_equal((quiet / "rare-noise-1.json").read_text(encoding="utf-8"), kept)
 
 
@@ -154,6 +158,28 @@ def test_lost_workers_name_the_provider_only_when_it_stopped_too_many(
 ) -> None:
     lost = ["provider error 529"] * outages + ["stopped after 900 seconds"]
     check_equal(str(LostWorkersError(lost, 18)).partition(" in ")[0], cause)
+
+
+def test_the_next_run_works_while_the_first_one_waits(
+    quiet: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order: list[str] = []
+    second = Event()
+
+    def waiting(chain: Chain, _: Path) -> None:
+        order.append(chain.name)
+        chain.note("installed")
+        if chain.name == "rare-noise-2":
+            second.set()
+            return
+        monkeypatch.setattr(turns, "wait", lambda _: second.wait(30))
+        chain.rest(QUIET)
+        order.append("back")
+
+    monkeypatch.setattr(command, "run", waiting)
+    check_equal(command.main(["run", "--at-once", "1"]), 1)
+    check_equal(order, ["rare-noise-1", "rare-noise-2", "back"])
+    check_equal(len(list(quiet.iterdir())), 2)
 
 
 def test_a_pilot_keeps_its_records_outside_the_proof(quiet: Path, tmp_path: Path) -> None:
@@ -189,7 +215,7 @@ def test_an_interrupted_run_counts_when_the_jail_was_ready(
     monkeypatch.setattr(command, "run", interrupted)
     (tmp_path / "scratch").mkdir()
     quiet.mkdir(parents=True)
-    plan = command.Plan(quiet, "HEAD", keep=False)
+    plan = command.Plan(quiet, "HEAD", keep=False, turns=turns.Turns(1, quiet))
     check_equal(command.one(plan, "rare-noise", 1).result, result)
 
 
@@ -203,7 +229,9 @@ def test_a_run_that_the_host_ended_keeps_a_failed_record(
     (tmp_path / "scratch").mkdir()
     quiet.mkdir(parents=True)
     with pytest.raises(KeyboardInterrupt):
-        command.one(command.Plan(quiet, "HEAD", keep=False), "rare-noise", 1)
+        command.one(
+            command.Plan(quiet, "HEAD", keep=False, turns=turns.Turns(1, quiet)), "rare-noise", 1
+        )
     row = json.loads((quiet / "rare-noise-1.json").read_text(encoding="utf-8"))
     check_equal((row["result"], row["evidence"]["errors"]), ("failed", ["the run did not end"]))
 

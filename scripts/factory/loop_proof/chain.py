@@ -6,7 +6,7 @@ import json
 import re
 import shutil
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from typing import TYPE_CHECKING
 
@@ -21,10 +21,12 @@ from scripts.factory.loop_proof.sandbox import (
     WORKTREES,
     write_files,
 )
+from scripts.factory.loop_proof.turns import wait
 from scripts.oneshot_cases.sandbox import SANDBOX_TMP
 from scripts.validation.checks_tooling import MARKDOWNLINT_CLI2_PACKAGE
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from scripts.factory.loop_proof.fake_github.store import Item, Value
@@ -34,6 +36,9 @@ if TYPE_CHECKING:
 SESSIONS_BEFORE = 18
 SESSIONS_AFTER = 18
 AT_ONCE = 4
+# The live check counts a session only after it was quiet for 6 hours (``recount``). The run waits
+# for that on the real clock, because a changed clock or transcript would prove less.
+QUIET = timedelta(hours=6, minutes=5)
 # More lost workers than this stop the run before the judge counts the rest.
 LOST_LIMIT = 2
 EXPORT_FILE = JAIL_HOME / "backlog/items.json"
@@ -89,8 +94,15 @@ def now() -> str:
 class Chain:
     """The steps of one run, with a log of what each one did."""
 
-    def __init__(self, box: Sandbox, scenario: Scenario, name: str) -> None:
+    def __init__(
+        self,
+        box: Sandbox,
+        scenario: Scenario,
+        name: str,
+        rest: Callable[[timedelta], None] = wait,
+    ) -> None:
         self.box = box
+        self.rest = rest
         self.scenario = scenario
         self.name = name
         self.log: list[Item] = []
@@ -302,5 +314,7 @@ def run(chain: Chain, prompts: Path) -> None:
         if chain.merged():
             chain.check_page()
             chain.work(SESSIONS_AFTER, "after")
+            chain.rest(QUIET)
+            chain.note("sessions ended")
             chain.judge()
             chain.cycle((prompts / "cycle-prompt.md").read_text(encoding="utf-8"))

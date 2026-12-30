@@ -35,6 +35,7 @@ from scripts.factory.loop_proof.record import write
 from scripts.factory.loop_proof.sandbox import PROOF_DOCS, QUEUE, SCRATCH, Sandbox
 from scripts.factory.loop_proof.scenarios import SCENARIOS
 from scripts.factory.loop_proof.score import CRASHED, PASSED, Verdict, score
+from scripts.factory.loop_proof.turns import Turns
 from scripts.oneshot_cases.sandbox import SandboxError
 
 if TYPE_CHECKING:
@@ -70,6 +71,7 @@ class Plan(NamedTuple):
     records: Path
     commit: str
     keep: bool
+    turns: Turns
 
 
 class Case(NamedTuple):
@@ -148,7 +150,7 @@ def one(plan: Plan, scenario: str, number: int) -> Verdict:
         "cpu_pressure_at_start": pressure(),
     }
     with TemporaryDirectory(prefix="box-", dir=SCRATCH, delete=not plan.keep) as folder:
-        chain = Chain(Sandbox(Path(folder) / "run"), SCENARIOS[scenario], name)
+        chain = Chain(Sandbox(Path(folder) / "run"), SCENARIOS[scenario], name, plan.turns.rest)
         crash = ""
         path = plan.records / f"{name}.json"
         if path.exists():
@@ -203,31 +205,42 @@ def missing(records: Path, scenario: str, wanted: int) -> list[tuple[str, int]]:
     return [(scenario, len(results) + n) for n in range(1, short + 1)]
 
 
-def start(plan: Plan, jobs: list[tuple[str, int]], at_once: int) -> list[Verdict]:
-    """Run every job. An interrupt stops the programs, and each run still removes its files.
+def start(plan: Plan, jobs: list[tuple[str, int]]) -> list[Verdict]:
+    """Run each job when it gets a turn. An interrupt stops the programs, but no clean-up.
 
     Returns:
         The verdicts. After a crash no other job starts, because an outage would crash it too.
     """
     crashed = Event()
 
-    def next_one(job: tuple[str, int]) -> Verdict | None:
-        if crashed.is_set():
-            return None
-        verdict = one(plan, *job)
-        if verdict.result == CRASHED:
+    def finish(job: tuple[str, int]) -> Verdict:
+        try:
+            verdict = one(plan, *job)
+            if verdict.result == CRASHED:
+                crashed.set()
+                print("a run crashed, so no other run starts now", file=sys.stderr)
+        except BaseException:
             crashed.set()
-            print("a run crashed, so no other run starts now", file=sys.stderr)
+            raise
+        finally:
+            plan.turns.end()
         return verdict
 
-    pool = ThreadPoolExecutor(at_once)
+    # A run that waits for its live check keeps its thread, so each job has one.
+    pool = ThreadPoolExecutor(max(len(jobs), 1))
+    runs = []
     try:
-        return [verdict for verdict in pool.map(next_one, jobs) if verdict]
+        for job in jobs:
+            plan.turns.start()
+            if crashed.is_set() or process.stopped():
+                break
+            runs.append(pool.submit(finish, job))
+        return [run.result() for run in runs]
     except BaseException:
         process.stop_all()
         raise
     finally:
-        pool.shutdown(cancel_futures=True)
+        pool.shutdown()
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -255,7 +268,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             jobs += [(scenario, kept + n + 1) for n in range(args.repeats or 1)]
         else:
             jobs += missing(records, scenario, rules[scenario].runs)
-    verdicts = start(Plan(records, commit, args.keep), jobs, args.at_once)
+    verdicts = start(Plan(records, commit, args.keep, Turns(args.at_once, SCRATCH)), jobs)
     if args.pilot:
         return 0 if all(verdict.result == PASSED for verdict in verdicts) else 1
     return cmd_report(args)

@@ -20,8 +20,8 @@ the newest setup holds the registered rule. A run needs a commit without local c
 Each run removes its throwaway files at its end, also after a failure or an interrupt. Before that
 it copies its logs to `.project-toolkit/scratch/loop-proof/logs/`, which Git ignores. Do not
 interrupt a counted run, because it then counts as failed.
-`--at-once 2` starts two runs at a time. Do not use more for counted runs. A loop agent runs
-the whole `pre_pr.py` with no gate left out. The gates get one processor
+`--at-once 2` lets two runs work at a time. A run that waits for its live check does not count
+as one of them. Do not use more for counted runs. A loop agent runs the whole `pre_pr.py` with no gate left out. The gates get one processor
 (`PYTHON_CPU_COUNT=1`), and all sandboxes share one queue file, so one sandbox runs `pre_pr.py`
 at a time. The gates have time limits, and a late cycle is a failed run, so start the runs on a
 quiet host. Each record holds the processor pressure of the host at its start and its end.
@@ -159,6 +159,13 @@ count for a pull request. That was a fault of the harness. The loop closed its p
 recorded the outcome `error`, as its rules say. The fake now gives this count, and tests run the
 real merge scripts against it. The jail also lacked PowerShell and its own `/var/tmp`, so
 repository tests failed there that pass on the host. It has both now.
+
+A replay of the later steps on the kept sandbox then showed one more fault of the harness, before
+a trial met it. The live check counts a session only after it was quiet for 6 hours, and the
+harness started the live check some minutes after the last session. Now a run waits 6 hours and 5
+minutes on the real clock. No clock and no transcript is changed. While it waits, no program
+runs in its sandbox, and another run can take its turn. A new sandbox starts only with 25 GB of
+free disk space, or with 30 GB beside another one.
 
 ## What the jail allows
 
