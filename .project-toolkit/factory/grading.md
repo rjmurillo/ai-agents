@@ -11,7 +11,8 @@ The job `Grade with the base tests (blocking)` in
 `Run Python Tests` is a required check, and it needs this job to succeed.
 
 1. It takes the grader from the base commit, not from the head.
-2. It merges the head into the base in a clone of its own.
+2. It takes the merge of the head into the base, and checks out the base and the
+   merge in clones of its own.
 3. It puts the base text back in each existing test, test helper, pytest
    setting, and frozen eval asset that the pull request touched. New files in
    test folders, new entries in the root, and new files that can steer pytest
@@ -34,7 +35,8 @@ touched file needs a ruling. These also need one, whatever the tests say:
   of its own.
 
 Every file that exists under `evals/` is a frozen asset, except guides, run
-ledgers, and Python code.
+ledgers, and Python code. In a folder of eval inputs, such as
+`evals/<name>/cases/` or `evals/<name>/graders/`, those are frozen too.
 
 ## What a worker does
 
@@ -44,9 +46,13 @@ ledgers, and Python code.
 - When the task needs a different test, post the dispute comment that the grader
   prints. Give the reason for each edit. Then route the ruling to June under the
   [factory protocol](protocol.md#lights-out-escalation).
-- An issue has two rejected or open disputes. The count goes with the issue: a
-  new pull request for the same issue does not start it again. After the
-  second one, take the `Abandon` exit in the worker brief.
+- An issue has two disputes without an acceptance. The grader counts them on one
+  pull request. For a new pull request for the same issue, the worker adds the
+  disputes of the old one and names the total in the new dispute.
+- After the second one, stop. The pull request is an exception with the step
+  `grade`: take the `Abandon` exit in the
+  [worker brief](dispatcher/dispatcher.md#worker-brief) and record the restored
+  files and the dispute links.
 - Take the after number of an eval with the graders, fixtures, and baselines of
   the launch base. A change to one of them is its own pull request.
 
@@ -69,7 +75,7 @@ touches `.github/workflows/pytest.yml`, `.github/actions/`,
 request, the merger also runs the grader from `origin/main` on the exact head:
 
 ```bash
-git fetch origin main
+git fetch origin main pull/<n>/head
 git switch --detach origin/main
 uv run python -m scripts.grading --head <head-sha> --pull-request <n>
 ```
@@ -88,8 +94,9 @@ Exit code 0 passes. Put the head and the verdict in the pull request.
   code. The grade then ends with exit code 3.
 - All agents use one GitHub login. The grader compares the names in the
   comments, and cannot prove them.
-- A changed assertion that still passes on the base is restored and listed, but
-  needs no ruling. The new text gets its review with the diff.
+- When the base text of a changed test file passes on the merge, the file is
+  restored and listed, but needs no ruling. The grader does not run the new text.
+  `Run Python Tests` runs it, and it gets its review with the diff.
 - The merge run installs the lock file of the head. The base run installs the
   lock file of the base.
 - One run has 150 seconds. A slower run shows nothing, and the file needs a

@@ -170,11 +170,14 @@ and after each push that touches a test, a pytest setting, or an eval asset. It
 puts the base text of those files back and grades the change with them. Repair
 the code when the grade is red. When the task needs a different test, post the
 dispute that the grader prints, and route the ruling to June. An issue has two
-disputes. Take the after number of the eval with the graders, fixtures, and
+disputes without an acceptance, over all its PRs. Take the after number of the eval with the graders, fixtures, and
 baselines of the launch base. See [grading](../grading.md).
 
 - **Before cutover.** The local worker refreshes its branch against `main`
-  and owns integration and merge under the full-send exact-head gate.
+  and owns integration and merge under the full-send exact-head gate. When the
+  PR touches the job or the code that
+  [grades with the base tests](../grading.md#before-a-merge), the worker also
+  runs the grader from `origin/main` on that head before the merge.
 - **After cutover.** Include the launch-base SHA and verify it before work.
   Work from that base through PR preparation. Include the verification tier
   and end the preparation run with the PR URL and full head SHA. Keep `main`
