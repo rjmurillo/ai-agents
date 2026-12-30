@@ -513,6 +513,31 @@ def test_a_run_goes_from_launch_base_to_a_valid_record(
 
 
 @needs_sandbox
+def test_a_record_marks_the_calls_of_a_second_harness_and_adds_up_all(
+    bench: Bench, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reply = Reply()
+    reply.tokens = dict.fromkeys(reply.tokens, 5)
+
+    def read(raw: bytes) -> Transcript:
+        script = read_transcript(raw)
+        return script._replace(start=script.start | {"session_id": "mine"})
+
+    class Log(GatewayLog):
+        def close(self, settle: float = 0.0) -> None:
+            for name in ("mine", "other"):
+                self.finish(self.admit("claude-x", session=name) or {}, 200, reply)
+            super().close(settle)
+
+    monkeypatch.setattr(run, "read_transcript", read)
+    monkeypatch.setattr(run, "GatewayLog", Log)
+    record = fake_worker_record(bench, tmp_path, monkeypatch)[0]
+    expect_equal(problems(record), [])
+    expect_equal([row["nested"] for row in record["requests"]], [False, False, True])
+    expect_equal(record["usage"]["output_tokens"], 42 + 5 + 5)
+
+
+@needs_sandbox
 def test_equal_runs_in_one_second_get_two_ids(
     bench: Bench, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

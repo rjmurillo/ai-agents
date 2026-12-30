@@ -301,8 +301,11 @@ right.
 **Requests.** `requests` is the gateway's own list of the model calls. The worker
 cannot change it. `nested` is true when a second harness that the worker started made the
 call. The gateway tells them apart by the session id that each harness sends. A call that
-sends none belongs to the worker. Older records do not have the field, and there such a run
-is an `infrastructure_error`. `refused_requests` lists the calls that the gateway turned
+sends none belongs to the worker, and so does each call of a run whose stream is unreadable.
+A process in the sandbox can send any id, so `nested` is what the caller says. It cannot
+hide the worker's own calls, because the worker's harness sends its own id. Older records do
+not have the field. There a run is an `infrastructure_error` when its second harness called a
+tool. `refused_requests` lists the calls that the gateway turned
 down. The token counts in `usage` are the sums of the answered requests, with
 those of subagents. With no answered request, a total is 0 or null. A total is null
 when an answered request has no count. The totals leave out each request whose

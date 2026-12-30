@@ -293,6 +293,13 @@ def test_a_call_by_a_model_that_the_gateway_never_saw_keeps_a_run_out(store: For
     expect_equal(fidelity([run], store)["not_counted"], why)
 
 
+def test_a_second_harness_does_not_vouch_for_the_model_of_a_tool_call(store: Forge) -> None:
+    run = with_helper(a_run())
+    run["requests"][1]["nested"] = True
+    why = {run["run_id"]: "a tool call names a model that no request has"}
+    expect_equal(fidelity([run], store)["not_counted"], why)
+
+
 def test_a_run_that_only_a_helper_answered_is_not_counted(store: Forge) -> None:
     run = with_helper(a_run())
     run["requests"] = run["requests"][1:]
