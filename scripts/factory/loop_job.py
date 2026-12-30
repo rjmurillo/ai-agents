@@ -69,7 +69,10 @@ def _take_lock(folder: Path, name: str = "lock") -> int:
     """
     if sys.platform == "win32":
         raise LoopError(EXIT_CONFIG, "loop jobs need a POSIX host")
-    lock = os.open(folder / name, os.O_RDWR | os.O_CREAT, 0o600)
+    opened = os.open(folder / name, os.O_RDWR | os.O_CREAT, 0o600)
+    # Above the numbers that the runner gets, so that no copy at its start replaces a lock.
+    lock = fcntl.fcntl(opened, fcntl.F_DUPFD_CLOEXEC, LOCK_FILE + 2)
+    os.close(opened)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
@@ -78,11 +81,32 @@ def _take_lock(folder: Path, name: str = "lock") -> int:
     return lock
 
 
+def _read_exit_code(folder: Path) -> int | None:
+    try:
+        text = (folder / "result.json").read_text("utf-8")
+    except FileNotFoundError:
+        return None
+    return cast("int", cast("JsonObject", load_json_strict(text))["exit_code"])
+
+
+def _is_verdict(exit_code: int | None) -> bool:
+    """Tell whether the command itself ended with this code.
+
+    Returns:
+        False without a code, and when a signal stopped the command or a program that a
+        wrapper such as `uv run` started (128 plus the signal).
+    """
+    return exit_code is not None and (
+        0 <= exit_code <= SIGNAL_BASE or exit_code > SIGNAL_BASE + LAST_SIGNAL
+    )
+
+
 def _take_locks(folder: Path) -> tuple[int, int]:
     """Take the job's lock and a second one that the next command holds too.
 
     A process that a finished command left behind can still hold the old second lock, so a
-    job with a result gets a new file.
+    job with a verdict gets a new file. Without a verdict, the holder can be the command:
+    a signal can stop a wrapper and leave the program that it started.
 
     Returns:
         The open files that hold the locks.
@@ -91,7 +115,7 @@ def _take_locks(folder: Path) -> tuple[int, int]:
         BlockingIOError: While the job runs, or its command does after the runner was killed.
     """
     job = _take_lock(folder)
-    if (folder / "result.json").exists():
+    if _is_verdict(_read_exit_code(folder)):
         (folder / "command-lock").unlink(missing_ok=True)
     try:
         return job, _take_lock(folder, "command-lock")
@@ -127,7 +151,6 @@ def cmd_job_start(args: argparse.Namespace) -> tuple[int, JsonObject]:
                 (os.POSIX_SPAWN_OPEN, 0, os.devnull, os.O_RDONLY, 0),
                 (os.POSIX_SPAWN_OPEN, 1, log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600),
                 (os.POSIX_SPAWN_DUP2, 1, 2),
-                # The first lock has the lower number, so no copy overwrites the other lock.
                 *((os.POSIX_SPAWN_DUP2, lock, LOCK_FILE + i) for i, lock in enumerate(locks)),
             ],
         )
@@ -137,11 +160,11 @@ def cmd_job_start(args: argparse.Namespace) -> tuple[int, JsonObject]:
     return EXIT_OK, {"job": args.name, "state": "running", "pid": pid, "log": str(log)}
 
 
-def _state_without_result(folder: Path) -> str:
+def _state_without_verdict(folder: Path) -> str:
     try:
         os.close(_take_lock(folder, "command-lock"))
     except BlockingIOError:
-        return "running"  # Only the runner was killed.
+        return "running"  # Only the runner or a wrapper was killed.
     return "lost"
 
 
@@ -159,16 +182,11 @@ def _read(folder: Path) -> tuple[int, JsonObject]:
     except BlockingIOError:
         return EXIT_EXTERNAL, {**report, "state": "running"}
     report["tail"] = log.read_text(encoding="utf-8", errors="replace")[-TAIL_CHARS:]
-    try:
-        result = cast("JsonObject", load_json_strict((folder / "result.json").read_text("utf-8")))
-    except FileNotFoundError:
-        return EXIT_EXTERNAL, {**report, "state": _state_without_result(folder)}
-    exit_code = cast("int", result["exit_code"])
-    report["exit_code"] = exit_code
-    # A signal stopped the command, or a program that a wrapper such as `uv run` started
-    # (128 plus the signal). Neither is a verdict.
-    if exit_code < 0 or SIGNAL_BASE < exit_code <= SIGNAL_BASE + LAST_SIGNAL:
-        return EXIT_EXTERNAL, {**report, "state": "lost"}
+    exit_code = _read_exit_code(folder)
+    if exit_code is not None:
+        report["exit_code"] = exit_code
+    if not _is_verdict(exit_code):
+        return EXIT_EXTERNAL, {**report, "state": _state_without_verdict(folder)}
     return (EXIT_LOGIC if exit_code else EXIT_OK), {**report, "state": "finished"}
 
 
