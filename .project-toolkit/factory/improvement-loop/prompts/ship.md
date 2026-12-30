@@ -29,7 +29,9 @@ names passed at the merged head.
    later cycle finds an open PR only by this link. Never write `Closes` or `Fixes`: the issue stays
    open until live-check measures the fix.
 4. Watch the PR in T3. Run a fresh `review`. Fix real findings and red
-   checks. After every fix you push during review:
+   checks. When `Grade with the base tests (blocking)` is red, follow
+   `prompts/grade-ruling.md` first: only a ruling from outside the loop can accept a test
+   edit, and a wait for it uses no round. After every fix you push during review:
    - Merge the latest `origin/main` first, then rerun `check-paths` as in step 2.
      A non-zero exit blocks the merge: take the check-paths exit below. When that
      merge changed any file the eval reads, rerun the eval and apply the gate
