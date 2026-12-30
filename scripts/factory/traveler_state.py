@@ -226,7 +226,10 @@ def project(state: JsonObject, now: str, since: str = "") -> Projection:
         warnings.extend(
             f"issue {issue}: {kind}: {name} is not public or not valid" for name in lost
         )
-        first = found.setdefault(issue, {}).setdefault(cast("str", event["id"]), event)
+        name, rows = cast("str", event["id"]), found.setdefault(issue, {})
+        first = rows.setdefault(name, event)
+        # A repeated row can hold a value that the first one left out.
+        rows[name] = {**first, **{k: v for k, v in event.items() if first.get(k) is None}}
         if changed := differences(first, event):
             fields_text = ", ".join(changed)
             warnings.append(f"issue {issue}: two {kind} rows differ in {fields_text}; one counts")

@@ -83,3 +83,20 @@ def test_a_return_with_no_link_in_its_evidence_has_no_pointer() -> None:
         events, warnings, _ = project({"exceptions": [{**row, "evidence": evidence}]}, LATER)
         expect_equal(warnings, [])
         expect_equal([event["pointer"] for event in events[7]], [f"{te.REPO_URL}/runs/4021", None])
+
+
+def test_the_guard_keeps_the_fraction_of_a_second() -> None:
+    # The guard compares this time with a body edit, and both can be in the same second.
+    event = {**END, "outcome": "abandoned", "abandoned_at": "2026-12-29T11:00:00.900+02:00"}
+    state = _after(WORKER, event)
+    kept = "2026-12-29T09:00:00.900000Z"
+    expect_equal(state["finished"][-1]["abandoned_at"], kept)
+
+
+def test_a_repeated_verdict_row_fills_an_empty_time() -> None:
+    verdict = MERGED["verdicts"][0]
+    rows = [{**verdict, "at": None}, {**verdict, "at": at_cycle(1)}]
+    events, warnings, _ = project({"finished": [{**MERGED, "verdicts": rows}]}, LATER)
+    expect_equal(warnings, [])
+    times = [event["at"] for event in events[7] if event["kind"] == "verdict"]
+    expect_equal(times, [te.utc_time(at_cycle(1))])

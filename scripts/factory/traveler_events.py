@@ -82,8 +82,8 @@ _KEYS = {
     "exception_exit": _NUMBERED,
     "pr": r"\d{1,9}",
     "merge": r"\d{1,9}",
-    "verdict": f"{_WORD}:{_SHA}:(?P<link>{_LINK})",
-    "outcome": f"(?:(?P<link>{_SOURCE}):)?{_WORD}:{_TIME}",
+    "verdict": f"(?P<word>{_WORD}):{_SHA}:(?P<link>{_LINK})",
+    "outcome": f"(?:(?P<link>{_SOURCE}):)?(?P<word>{_WORD}):{_TIME}",
 }
 IDS = {kind: rf"^{kind}:{key}{_END}" for kind, key in _KEYS.items()}
 _OWN_PAGE = re.compile(rf"{re.escape(REPO_URL)}/{_PAGE}")
@@ -162,13 +162,15 @@ def bad_fields(event: JsonObject) -> list[str]:
         The sorted field names.
     """
     names = {line.split(":", 1)[0] for line in schema_errors(EVENT_SCHEMA, event)}
-    links = {name: event.get(name) for name in ("pointer", "thread")}
+    fields = ("pointer", "thread", "lane", "result", "detail")
+    texts = [(name, event.get(name)) for name in fields]
     kind = event.get("kind")
     if kind in KINDS:
         known = re.search(IDS[kind], str(event.get("id")))
-        links["id"] = (known.groupdict().get("link", known[0]) if known else "") or None
+        parts = (known.groupdict() or {"id": known[0]}) if known else {}
+        texts += [("id", part) for part in parts.values()]
         names |= set() if known else {"id"}
-    names |= {name for name, link in links.items() if link and not matches("", link)}
+    names |= {name for name, text in texts if text and not matches("", text)}
     times = {name: event.get(name) for name in ("at", "recorded_at")}
     names |= {name for name, time in times.items() if time and utc_time(time) != time}
     return sorted(names)

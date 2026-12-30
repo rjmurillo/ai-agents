@@ -143,7 +143,7 @@ def test_a_lost_reply_does_not_post_twice(
     github.lose_reply = False
     expect_equal(run(capsys, "sync", "--state-file", state_file)[1]["posted"], {})
     expect_equal(len(github.comments[7]), 1)
-    expect("7" in read(state_file)["traveler_sync"], repr(read(state_file)["traveler_sync"]))
+    expect(read(state_file)["traveler_sync"]["7"], "issue 7 has no digest")
 
 
 @pytest.mark.parametrize(

@@ -304,6 +304,8 @@ def test_the_record_starts_at_the_oldest_running_worker() -> None:
 
 
 SECRET = "ghp%5F" + "a1b2" * 9
+# This one also fits the pattern of a word.
+WORD_SECRET = "ghp_" + "a" * 36
 
 
 @pytest.mark.parametrize(
@@ -325,6 +327,8 @@ SECRET = "ghp%5F" + "a1b2" * 9
         ("config_change", "9:x"),
         ("pr", "1250x"),
         ("verdict", f"critic:{HEAD}"),
+        ("verdict", f"{WORD_SECRET}:{A}:{PR}"),
+        ("outcome", f"{WORD_SECRET}:{NOW}"),
         ("outcome", f"{THREAD}:merged"),
         ("config_change", "~/cycle"),
     ],
@@ -345,6 +349,7 @@ def test_a_key_outside_the_form_of_its_kind_is_refused(kind: str, key: str) -> N
         "a\nb",
         "password:hunter2hunter2",
         SECRET,
+        WORD_SECRET,
         "sk-ant-api03-a1",
     ],
 )
@@ -352,6 +357,12 @@ def test_detail_is_one_public_name(detail: str) -> None:
     with pytest.raises(LoopError, match="detail"):
         event(detail=detail)
     expect_equal(event(detail="worker_stalled")["detail"], "worker_stalled")
+
+
+def test_a_lane_or_a_result_that_holds_a_token_is_refused() -> None:
+    for name in ("lane", "result"):
+        with pytest.raises(LoopError, match=f"not a public value in {name}"):
+            te.make_event("pr", "1", **{"lane": "worker", "now": NOW, name: WORD_SECRET})
 
 
 # --- comments ---------------------------------------------------------------
