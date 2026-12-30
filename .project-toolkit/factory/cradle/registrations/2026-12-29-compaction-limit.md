@@ -184,3 +184,10 @@ for measure in ("usd", "fresh"):
 It holds for one suite, one model, one effort, and one busy host. It does not show the
 effect on work that needs facts from early in the session, because the eight issues are
 independent.
+
+The rule seldom says "comparable". In a simulation with no true difference it does so in 8% of
+the experiments with a spread of 0.3 and in 1% with 0.4. "No difference shown" is then the
+usual verdict, and it does not mean that the arms are equal.
+
+The 300k pilot on this suite compacted once. A 300k run that does not compact is the same
+treatment as a 1000k run, so the report gives the compactions of each run.
