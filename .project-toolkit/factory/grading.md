@@ -81,6 +81,11 @@ Exit code 0 passes. Put the head and the verdict in the pull request.
 - Code under test runs as the same user as the grader, so it can forge a
   result. [ADR-101](../architecture/ADR-101-enforcement-planes.md) accepts this
   risk for each check that runs head code. The token of the job is read-only.
+- Installs and test runs get a new home folder and no login variables. That is
+  not a sandbox: the code can still read a file by its full path. Do not grade
+  the pull request of a stranger on your own machine.
+- A package without a built wheel stops the install, because its build runs
+  code. The grade then ends with exit code 3.
 - All agents use one GitHub login. The grader compares the names in the
   comments, and cannot prove them.
 - A changed assertion that still passes on the base is restored and listed, but
