@@ -56,7 +56,7 @@ _THREAD = r"(?:run:)?thread:[A-Za-z0-9_.:%-]{1,390}"
 _LAUNCH = r"mcp:launch:[0-9a-f]{64}"
 _SHA = r"[0-9a-f]{40}"
 _PAGE = (
-    r"(?:issues/\d+|commit/[0-9a-f]{7,40}|actions/runs/\d+(?:/(?:job|attempts)/\d+)?"
+    r"(?:issues/\d+|commit/[0-9a-f]{7,40}|(?:actions/)?runs/\d+(?:/(?:job|attempts)/\d+)?"
     rf"|pull/\d+(?:/(?:files|checks|commits(?:/{_SHA})?))?)"
     r"(?:#(?:issuecomment-|pullrequestreview-|discussion_r|issue-|event-)\d+)?"
 )

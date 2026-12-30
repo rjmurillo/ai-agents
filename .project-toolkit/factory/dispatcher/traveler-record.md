@@ -64,7 +64,7 @@ The sync reads these fields. Leave out what you do not know:
 | `verdict` | each `verdicts` row: `{"pointer", "head", "result", "by", "at"}`, with the review URL, the full SHA that it judged, `approve` or `changes`, and the lane |
 | `merge` | `pr`, `head` (the merged PR head) and `merged_at` of a merged entry |
 | `outcome` | `outcome`, `finished_at` (or `abandoned_at`), and the first usable link in `evidence` |
-| `exception_enter`, `exception_exit` | each row in `exceptions`: `id`, `issue`, `name`, `entered_at`, `exited_at`, `pointer` |
+| `exception_enter`, `exception_exit` | each row in `exceptions`: `id`, `issue`, `name`, `entered_at`, `exited_at`, `reopened_at`, `pointer` |
 | `config_change` | each `config_changes` row |
 
 The [dispatch guard](dispatch-guard.md) copies the worker's fields to the finished
@@ -72,6 +72,11 @@ entry, so store new `verdicts` on the worker before its `ended` event. Give
 `pr`, `head` and `merged_at` in the `ended` event of a merge. A late merge
 replaces the outcome of its entry, so an earlier outcome that no sync posted is
 lost. Post the verdict of a late merge with `record`.
+
+An `exception_exit` says that June cleared the exception. The
+[recheck](dispatch-guard.md#rechecks) can still wait. If it fails, the same row opens
+again, and the record gets a new entry and exit. Their IDs end with `reopened_at`.
+A numeric `pointer` is a check run ID, and the record holds the link to that run.
 
 The comments are public, so an event holds no free text. The sync publishes only
 the fields above, and never reads `pending_launch`. It leaves out a value that is

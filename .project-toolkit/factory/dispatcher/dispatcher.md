@@ -429,9 +429,8 @@ attempt is one worker run that started. A run started when T3 shows a non-null
 
 Append `{"run": "<T3 run ID>", "kind": "<kind>", "at": "<startedAt>", "lane": "<lane>"}`
 to the worker's `attempts` in the same state write that records the run as started.
-Copy `at` from T3 in UTC, and leave it out when T3 shows none. The lane is
-`worker_fallback` for a run on the fallback pick, and `worker` for any other run.
-Never change the lane of an earlier run. The kind is one of:
+Copy `at` from T3 in UTC, and leave it out when T3 shows none. The lane is `worker_fallback` for
+a run on the fallback pick, else `worker`. Never change an earlier lane. The kind is one of:
 
 - `launch`: the first started run of a thread for an issue with no earlier finished
   entry, archived entries included.

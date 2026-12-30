@@ -107,6 +107,24 @@ def first_time(state: JsonObject, now: str) -> str:
     return min(times)
 
 
+def _exception_events(row: JsonObject, now: str) -> Iterator[tuple[str, JsonObject]]:
+    # The guard names a check by its run ID, and GitHub has a page for that ID.
+    pointer = row.get("pointer")
+    if isinstance(pointer, str) and pointer.isdecimal():
+        pointer = f"{REPO_URL}/runs/{pointer}"
+    base = {"key": row.get("id"), "lane": "orchestrator", "now": now}
+    base |= {"pointer": pointer, "detail": row.get("name")}
+    yield "exception_enter", {**base, "at": row.get("entered_at")}
+    if (again := row.get("reopened_at")) is not None:
+        # A failed recheck opens the same row again and removes its exit time. The sync of an
+        # earlier cycle holds that time, and an empty value never replaces it.
+        yield "exception_exit", {**base, "at": None}
+        base["key"] = f"{row.get('id')}:{utc_time(again)}"
+        yield "exception_enter", {**base, "at": again}
+    if row.get("exited_at") is not None:
+        yield "exception_exit", {**base, "at": row["exited_at"]}
+
+
 def _state_events(state: JsonObject, now: str) -> Iterator[tuple[Json, str, JsonObject]]:
     # Gives the issue, the kind and the raw fields of each event in a state record.
     # `pending_launch` is absent on purpose: a reservation is not a dispatch, and it holds
@@ -116,12 +134,9 @@ def _state_events(state: JsonObject, now: str) -> Iterator[tuple[Json, str, Json
             for kind, fields in _entry_events(entry, now):
                 yield entry.get("issue"), kind, fields
     for row in _rows(state.get("exceptions")):
-        base = {"key": row.get("id"), "lane": "orchestrator", "now": now}
-        base |= {"pointer": row.get("pointer"), "detail": row.get("name")}
         if row.get("issue") is not None:
-            yield row["issue"], "exception_enter", {**base, "at": row.get("entered_at")}
-            if row.get("exited_at") is not None:
-                yield row["issue"], "exception_exit", {**base, "at": row["exited_at"]}
+            for kind, fields in _exception_events(row, now):
+                yield row["issue"], kind, fields
     for row in _rows(state.get("config_changes")):
         # June's local job numbers its cycles. The T3 runner names a cycle by its run ID.
         cycle = str(row.get("cycle"))

@@ -3,9 +3,19 @@
 from __future__ import annotations
 
 from scripts.factory import dispatcher_state as ds
-from tests.factory.dispatch_guard_helpers import run_cycle
+from scripts.factory import traveler_events as te
+from tests.factory.dispatch_guard_helpers import failure, new_state, run_cycle
+from tests.factory.dispatch_recheck_helpers import CHECK, at_cycle, clear_row, receipt_of
 from tests.factory.dispatcher_state_helpers import record_example
-from tests.factory.traveler_helpers import LATER, MERGED, THREAD, WORKER, ids, project
+from tests.factory.traveler_helpers import (
+    LATER,
+    MERGED,
+    THREAD,
+    WORKER,
+    comment,
+    ids,
+    project,
+)
 from tests.lib.expectations import expect_equal
 
 END = {"kind": "ended", "issue": 7, "thread_id": THREAD}
@@ -33,3 +43,25 @@ def test_an_exception_that_the_guard_opened_is_an_event() -> None:
     expect_equal(warnings, [])
     kinds = [name.split(":", 1)[0] for name in ids(events[7])]
     expect_equal(sorted(kinds), ["dispatch", "exception_enter", "outcome", "run_start"])
+
+
+def test_an_exception_that_opens_again_gets_a_second_entry_and_exit() -> None:
+    state, _ = run_cycle(new_state(), events=[failure(1, step=CHECK, outcome="odd", id="4021")])
+    cleared = clear_row(state)
+    failed, _ = run_cycle(cleared, 3, events=[receipt_of(cleared, result="failed")])
+    comments: list[dict] = []
+    for number, stage in enumerate((state, cleared, failed, clear_row(failed, 4)), 1):
+        events, warnings, _ = project(stage, LATER)
+        expect_equal(warnings, [])
+        new = te.unrecorded(te.fold(comments), events[7])
+        expect_equal(len(new), 1)
+        comments.append(comment(te.render(new, 7), number))
+    rows = te.fold(comments).events
+    first = state["exceptions"][0]["id"]
+    again = f"{first}:2026-12-29T01:30:00Z"
+    wanted = [("enter", first, 1), ("exit", first, 2), ("enter", again, 3), ("exit", again, 4)]
+    expect_equal(
+        [(event["id"], event["at"]) for event in rows],
+        [(f"exception_{way}:{key}", te.utc_time(at_cycle(cycle))) for way, key, cycle in wanted],
+    )
+    expect_equal({event["pointer"] for event in rows}, {f"{te.REPO_URL}/runs/4021"})
