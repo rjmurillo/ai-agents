@@ -18,7 +18,6 @@ from urllib.parse import urlencode
 
 from scripts.factory import loop_github as github
 from scripts.factory.loop_core import EXIT_EXTERNAL, EXIT_OK, JsonObject, LoopError
-from scripts.github_core.api import resolve_repo_params
 
 if TYPE_CHECKING:
     import argparse
@@ -134,8 +133,9 @@ def answer_to(dispute: Note, notes: Iterable[Note]) -> Answer:
 def grade_state(grade: CheckRun | None, answer: Answer) -> str:
     """Name what the PR needs.
 
-    ``accepted`` and ``refused`` hold only for a grade that started before the ruling. A later
-    grade read the ruling, so when it is red, its log says what comes next.
+    ``accepted`` and ``refused`` hold for a grade that did not start after the ruling. A later
+    grade read the ruling, so when it is red, its log says what comes next. In the same second
+    the ruling holds: a second dispute costs more than one more run of the job.
 
     Returns:
         ``none``, ``running``, ``undisputed``, ``waiting``, ``accepted``, or ``refused``.
@@ -156,10 +156,19 @@ def grade_state(grade: CheckRun | None, answer: Answer) -> str:
 def newest_runs(runs: Sequence[CheckRun]) -> dict[str, CheckRun]:
     """Keep the newest run of each check.
 
+    An open run without a start time is the newest. A finished one without it is the oldest.
+
     Returns:
         The runs by check name.
     """
-    return {run["name"]: run for run in sorted(runs, key=lambda run: run["started_at"] or "")}
+    in_order = sorted(
+        runs,
+        key=lambda run: (
+            run["started_at"] is None and run["status"] != "completed",
+            run["started_at"] or "",
+        ),
+    )
+    return {run["name"]: run for run in in_order}
 
 
 def other_red(runs: dict[str, CheckRun]) -> list[str]:
@@ -212,7 +221,7 @@ def cmd_grade_state(args: argparse.Namespace) -> tuple[int, JsonObject]:
     Raises:
         LoopError: Exit 3 when GitHub gives no head.
     """
-    repo = resolve_repo_params()
+    repo = github.current_repo()
     pull = github.gh_call(["api", f"repos/{repo.owner}/{repo.repo}/pulls/{args.pull_request}"])
     head = pull.get("head") if isinstance(pull, dict) else None
     if not isinstance(head, dict) or not isinstance(head.get("sha"), str):
@@ -228,6 +237,7 @@ def cmd_grade_state(args: argparse.Namespace) -> tuple[int, JsonObject]:
         "state": grade_state(runs.get(GRADE_JOB), answer),
         "other_red": cast("Json", other_red(runs)),
         "dispute": answer.dispute.number if answer.dispute else None,
+        "files": answer.dispute.data.get("files") if answer.dispute else None,
         "ruling": answer.ruling.number if answer.ruling else None,
         "disputes_without_acceptance": sum(not item.accepted for item in answers),
     }

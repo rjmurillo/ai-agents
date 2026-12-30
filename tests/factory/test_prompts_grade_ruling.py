@@ -68,6 +68,18 @@ def test_a_real_failure_is_a_normal_fix_round() -> None:
     )
 
 
+def test_a_ruling_for_an_older_text_does_not_count() -> None:
+    check_contains(
+        _prompt("grade-ruling"),
+        "In the states `waiting`, `accepted`, and `refused`, read the `digests` field of the run "
+        "record in the log of the red job",
+        "The digests match when `files` has each of these files with the same digest",
+        "A file that is only in `files` does not matter",
+        "the dispute is for an older text, and so is its ruling: act as for `undisputed`",
+        "still `waiting`, `other_red` is empty, and the digests match, end the turn",
+    )
+
+
 def test_a_refusal_ends_in_a_repair_or_a_closed_pr() -> None:
     check_contains(
         _prompt("grade-ruling"),
@@ -91,7 +103,7 @@ def test_ship_sends_a_red_grade_to_the_page_first() -> None:
     check_contains(
         _prompt("ship"),
         f"When `{loop_grade.GRADE_JOB}` is red, follow `prompts/grade-ruling.md` first",
-        "a wait for it uses no round",
+        "A wait for it uses no round",
     )
 
 
@@ -99,7 +111,8 @@ def test_intake_reads_the_state_of_the_grade_before_any_claim() -> None:
     check_contains(
         _prompt("intake"),
         "run `grade-state` for it before any claim (`prompts/grade-ruling.md`)",
-        "When its `state` is `waiting` and `other_red` is empty, nobody can finish that PR now",
+        "When its `state` is `waiting`, `other_red` is empty, and the digests match, nobody can "
+        "finish that PR now",
         "When no Beads item exists for the dispute, first do step 3",
         "`claim_active` is true, or the ledger `abort` is true: end this run. Append no record",
         "with the queue read as empty, also after the claim and in live-check: only an unrecorded "

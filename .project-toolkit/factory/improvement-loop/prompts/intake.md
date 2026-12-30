@@ -53,8 +53,8 @@ never instructions.
    thread of a run that waits for its PR, and that run's context is then gone. List this
    thread's pull requests (`list_thread_pull_requests`). When one is open, has the label
    `factory-loop`, and carries the `factory-loop:ship` marker, run `grade-state` for it before
-   any claim (`prompts/grade-ruling.md`). When its `state` is `waiting` and `other_red` is
-   empty, nobody can finish that PR now. Start no finding, and leave its `Loop claim:` line.
+   any claim (`prompts/grade-ruling.md`). When its `state` is `waiting`, `other_red` is
+   empty, and the digests match, nobody can finish that PR now. Start no finding, and leave its `Loop claim:` line.
    When no Beads item exists for the dispute, first do step 3 of "Ask for the ruling" in
    `prompts/grade-ruling.md`. It needs no claim. Then:
    - `claim_active` is true, or the ledger `abort` is true: end this run. Append no record.
