@@ -138,32 +138,41 @@ def test_project_dir_falls_back_to_the_checkout_root_above_the_install_copy(
     assert shim._project_dir() == SHIM_PATH.resolve().parents[3]
 
 
-def _project_with_a_venv(tmp_path: Path) -> Path:
-    interpreter = tmp_path / ".venv" / "bin" / "python3"
+def _venv_interpreter(tmp_path: Path) -> Path:
+    relative = "bin/python3" if os.name == "posix" else "Scripts/python.exe"
+    interpreter = tmp_path / ".venv" / relative
     interpreter.parent.mkdir(parents=True)
     interpreter.write_text("", encoding="utf-8")
-    return tmp_path
+    return interpreter
 
 
-def test_execv_is_called_on_a_direct_run_when_the_dependency_is_missing(
+def test_venv_handoff_on_a_direct_run_when_the_dependency_is_missing(
     monkeypatch: pytest.MonkeyPatch, shim: ModuleType, fake_hook: MagicMock, tmp_path: Path
 ) -> None:
     import memory_enhancement.interpreter as interpreter
 
-    execv = MagicMock()
-    monkeypatch.setattr(os, "execv", execv)
     monkeypatch.setattr(interpreter, "dependency_available", lambda *_a: False)
     monkeypatch.setattr(interpreter, "running_under_venv", lambda _d: False)
-    monkeypatch.delenv(interpreter.REENTRY_GUARD, raising=False)
-    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(_project_with_a_venv(tmp_path)))
+    monkeypatch.setenv(interpreter.REENTRY_GUARD, "0")
+    executable = str(_venv_interpreter(tmp_path))
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    command = [executable, "-u", *sys.argv]
 
-    shim.main()
+    if os.name == "posix":
+        execv = MagicMock()
+        monkeypatch.setattr(os, "execv", execv)
+        shim.main()
+        execv.assert_called_once_with(executable, command)
+    else:
+        run = MagicMock(return_value=MagicMock(returncode=7))
+        monkeypatch.setattr("subprocess.run", run)
+        with pytest.raises(SystemExit, match=r"\A7\Z"):
+            shim.main()
+        run.assert_called_once_with(command, check=False)
+        fake_hook.main.assert_not_called()
 
-    execv.assert_called_once()
-    assert execv.call_args.args[0] == str(tmp_path / ".venv" / "bin" / "python3")
 
-
-def test_execv_is_not_called_under_the_dispatcher_even_with_a_venv_and_a_missing_dependency(
+def test_venv_handoff_is_skipped_under_dispatcher_even_when_the_dependency_is_missing(
     monkeypatch: pytest.MonkeyPatch, shim: ModuleType, fake_hook: MagicMock, tmp_path: Path
 ) -> None:
     """Negative control: the same state as above, inside the dispatcher."""
@@ -171,15 +180,19 @@ def test_execv_is_not_called_under_the_dispatcher_even_with_a_venv_and_a_missing
 
     execv = MagicMock()
     monkeypatch.setattr(os, "execv", execv)
+    run = MagicMock()
+    monkeypatch.setattr("subprocess.run", run)
     monkeypatch.setattr(interpreter, "dependency_available", lambda *_a: False)
     monkeypatch.setattr(interpreter, "running_under_venv", lambda _d: False)
     monkeypatch.delenv(interpreter.REENTRY_GUARD, raising=False)
     _run_under_dispatcher(monkeypatch)
-    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(_project_with_a_venv(tmp_path)))
+    _venv_interpreter(tmp_path)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
 
     shim.main()
 
     execv.assert_not_called()
+    run.assert_not_called()
 
 
 def test_copilot_transformed_flag_selects_the_transformed_hook(
