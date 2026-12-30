@@ -204,13 +204,14 @@ def report(capture: Capture, usage: list[HubRow], exclude: Iterable[int] = ()) -
     Args:
         capture: The private T3 capture.
         usage: The hub rows for the windows of ``merged_spans``.
-        exclude: The merged PRs that did not pass the exact-head check.
+        exclude: The merged PRs that the merge train did not verify.
 
     Returns:
         The window, the coverage, the token totals and the ratio.
 
     Raises:
-        ValueError: When a usage row names no window or names one twice.
+        ValueError: When a usage row names no window or names one twice, or when an excluded PR
+            is not a merge of this capture.
     """
     spans = merged_spans(capture)
     rows = {row[0]: row for row in usage}
@@ -266,7 +267,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run one command.
 
     Returns:
-        0 on success, 2 when an input file is missing or does not fit.
+        0 on success, 2 when an input file is missing or does not fit, or when an excluded PR
+        is not a merge of the capture.
     """
     parser = argparse.ArgumentParser(description="Measure the tokens for each merged PR.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -279,6 +281,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--exclude",
         type=int,
         nargs="+",
+        action="extend",
         default=[],
         metavar="PR",
         help="merges that are not verified",
@@ -286,7 +289,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         text = output(args)
-    except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
         print(f"error: cannot use the input: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
     if text:

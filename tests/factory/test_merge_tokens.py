@@ -148,6 +148,15 @@ def test_a_merge_time_without_a_fraction_counts_at_both_bounds(merged: str) -> N
     expect_equal(report(_capture([run], [_attempt("a")]), [])["merged_prs"], 1)
 
 
+def test_a_fractional_window_start_leaves_out_the_whole_second_before_it() -> None:
+    run = _run("a", 1)
+    link = run["links"][0]
+    link["snapshot"]["mergedAt"] = "2026-12-23T12:00:00Z"
+    capture = _capture([run], [_attempt("a")])
+    capture["since"] = "2026-12-23T12:00:00.500Z"
+    expect_equal(report(capture, [])["merged_prs"], 0)
+
+
 def test_a_fractional_window_end_keeps_the_whole_second_before_it() -> None:
     run = _run("a", 1)
     link = run["links"][0]
@@ -155,6 +164,14 @@ def test_a_fractional_window_end_keeps_the_whole_second_before_it() -> None:
     capture = _capture([run], [_attempt("a")])
     capture["before"] = "2026-12-23T12:00:00.500Z"
     expect_equal(report(capture, [])["merged_prs"], 1)
+
+
+def test_a_thread_with_two_reasons_reports_the_strongest() -> None:
+    loop = _run("loop", 2, task_class="loop")
+    capture = _capture([_run("b", 2, ordinal=2), loop], [_attempt("b")])
+    expect_equal(report(capture, [_row(0)])["unmeasured"], ["a thread has runs before the window"])
+    unknown = _capture([_run("b", 2, ordinal=2), loop], [_attempt("b", overlaps=True)])
+    expect_equal(report(unknown, [])["unmeasured"], [NO_WINDOW])
 
 
 def test_an_excluded_merge_leaves_the_count_and_the_tokens() -> None:
@@ -249,14 +266,15 @@ def test_a_later_run_and_an_agent_link_are_part_of_a_delivery() -> None:
 
 def test_report_prints_no_private_id(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     capture, usage = tmp_path / "capture.json", tmp_path / "usage.json"
-    capture.write_text(json.dumps(_capture([_run("a", 1)], [_attempt("a")])), encoding="utf-8")
-    usage.write_text(json.dumps([_row(0)]), encoding="utf-8")
+    data = _capture([_run("a", 1), _run("b", 2)], [_attempt("a"), _attempt("b")])
+    capture.write_text(json.dumps(data), encoding="utf-8")
+    usage.write_text(json.dumps([_row(0), _row(1)]), encoding="utf-8")
     expect_equal(main(["report", str(capture), str(usage)]), 0)
     printed = capsys.readouterr().out
     expect_equal(json.loads(printed)["tokens_per_merged_pr"], 3350)
     expect("session-a" not in printed, repr(printed))
     expect("run-a" not in printed, repr(printed))
-    expect_equal(main(["report", str(capture), str(usage), "--exclude", "1"]), 0)
+    expect_equal(main(["report", str(capture), str(usage), "--exclude", "1", "--exclude", "2"]), 0)
     expect_equal(json.loads(capsys.readouterr().out)["merged_prs"], 0)
 
 
