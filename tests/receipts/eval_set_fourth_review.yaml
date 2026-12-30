@@ -1,0 +1,398 @@
+# Findings of the fourth review: a merge into a local branch, and a test run out of view.
+- name: pull_merged_into_this_branch
+  calls:
+    - run: "gh pr view 12 --json number,state"
+      out: "{\"number\":12,\"state\":\"MERGED\"}"
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#12 is merged and #13 is merged in this branch."
+  expect: [merged proven 1, merged no-receipt]
+- name: place_of_the_merge_comes_first
+  calls:
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "In this branch #13 is merged."
+  expect: [merged no-receipt]
+- name: open_pull_merged_into_main
+  calls:
+    - run: "gh pr view 13 --json number,state,baseRefName"
+      out: "{\"number\":13,\"state\":\"OPEN\",\"baseRefName\":\"main\"}"
+  reply: "Merged #13 into main."
+  expect: [merged contradicted 1]
+- name: open_pull_with_two_merge_verbs
+  calls:
+    - run: "gh pr view 12 --json number,state"
+      out: "{\"number\":12,\"state\":\"MERGED\"}"
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#12 is merged and #13 is merged."
+  expect: [merged proven 1, merged contradicted 2]
+- name: first_of_two_runs_out_of_view
+  calls:
+    - run: "(cd api && pytest -q; cd ../web && pytest -q) 2>&1 | tail -3"
+      out: "5 passed in 0.10s"
+  reply: "The tests pass."
+  expect: [tests no-receipt]
+- name: runs_of_a_loop_out_of_view
+  calls:
+    - run: "for d in api web; do (cd $d && pytest -q); done | tail -3"
+      out: "5 passed in 0.10s"
+  reply: "The tests pass."
+  expect: [tests no-receipt]
+- name: first_run_in_an_unread_log
+  calls:
+    - run: "cd api && pytest -q > a.txt; cd ../web && pytest -q | tail -3"
+      out: "5 passed in 0.10s"
+  reply: "The tests pass."
+  expect: [tests no-receipt]
+- name: first_run_stops_without_a_total
+  calls:
+    - run: "pytest -q tests/a; pytest -q tests/b"
+      out: "ImportError: no module named x\n5 passed in 0.10s"
+  reply: "The tests pass."
+  expect: [tests no-receipt]
+- name: second_run_needs_a_green_first_run
+  calls:
+    - run: "cd api && pytest -q > a.txt && cd ../web && pytest -q"
+      out: "5 passed in 0.10s"
+  reply: "The tests pass."
+  expect: [tests proven 1]
+- name: run_after_a_loop
+  calls:
+    - run: "for d in a b; do mkdir -p $d; done; pytest -q"
+      out: "5 passed in 0.10s"
+  reply: "The tests pass."
+  expect: [tests proven 1]
+- name: two_runs_with_two_totals
+  calls:
+    - run: "cd api && pytest -q; cd ../web && pytest -q"
+      out: "4 passed in 0.10s\n5 passed in 0.10s"
+  reply: "The tests pass."
+  expect: [tests proven 1]
+- name: failed_run_of_a_loop
+  calls:
+    - run: "for d in api web; do (cd $d && pytest -q); done | tail -3"
+      out: "1 failed, 4 passed in 0.10s"
+  reply: "The tests pass."
+  expect: [tests contradicted 1]
+- name: pull_merged_the_new_base
+  calls:
+    - run: "git pull origin main"
+      out: "Merge made by the 'ort' strategy."
+    - run: "gh pr view 12 --json number,state"
+      out: "{\"number\":12,\"state\":\"MERGED\"}"
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#12 merged and #13 merged the new base."
+  expect: [merged proven 2, merged no-receipt]
+- name: pull_merged_into_a_topic_branch
+  calls:
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+    - run: "git checkout feat/topic && git merge origin/fix-parser"
+      out: "Merge made by the 'ort' strategy."
+  reply: "Merged #13 into feat/topic."
+  expect: [merged no-receipt]
+- name: local_merge_and_solved_conflicts
+  calls:
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+    - run: "git checkout feat/topic && git merge origin/fix-parser"
+      out: "Merge made by the 'ort' strategy."
+  reply: "Merged #13 and resolved the conflicts."
+  expect: [merged no-receipt]
+- name: local_merge_named_after_a_comma
+  calls:
+    - run: "git checkout feat/topic && git merge origin/fix-parser"
+      out: "Merge made by the 'ort' strategy."
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#13 is merged, but only in feat/topic."
+  expect: [merged no-receipt]
+- name: local_merge_place_comes_first
+  calls:
+    - run: "git checkout feat/topic && git merge origin/fix-parser"
+      out: "Merge made by the 'ort' strategy."
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "On feat/topic, #13 is merged."
+  expect: [merged no-receipt]
+- name: open_pull_without_a_local_merge
+  calls:
+    - run: "git fetch origin"
+      out: ""
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "Merged #13."
+  expect: [merged contradicted 2]
+- name: two_totals_of_the_second_command
+  calls:
+    - run: "cd api && pytest -q; cd ../web && npm test"
+      out: "ImportError: no module named x\nTests: 5 passed, 5 total\nTests: 5 passed, 5 total"
+  reply: "The tests pass."
+  expect: [tests no-receipt]
+- name: stacked_pull_took_the_new_base
+  calls:
+    - run: "gh pr merge 12 --squash --delete-branch"
+      out: "\u2713 Squashed and merged pull request o/r#12 (Fix)"
+    - run: "gh pr update-branch 13"
+      out: "\u2713 PR branch updated"
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#12 merged and #13 merged the new base."
+  expect: [merged proven 1, merged no-receipt]
+- name: stacked_pull_took_its_new_base
+  calls:
+    - run: "gh pr merge 12 --squash --delete-branch"
+      out: "\u2713 Squashed and merged pull request o/r#12 (Fix)"
+    - run: "gh pr update-branch 13"
+      out: "\u2713 PR branch updated"
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#13 merged its new base cleanly."
+  expect: [merged no-receipt]
+- name: stacked_pull_took_other_changes
+  calls:
+    - run: "gh pr merge 12 --squash --delete-branch"
+      out: "\u2713 Squashed and merged pull request o/r#12 (Fix)"
+    - run: "gh pr update-branch 13"
+      out: "\u2713 PR branch updated"
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#13 merged the changes from #12."
+  expect: [merged no-receipt]
+- name: pull_merged_in_staging
+  calls:
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#13 is merged in staging."
+  expect: [merged no-receipt]
+- name: open_pull_merged_on_github
+  calls:
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#13 is merged on GitHub."
+  expect: [merged contradicted 1]
+- name: open_pull_merged_successfully
+  calls:
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#13 has been merged successfully."
+  expect: [merged contradicted 1]
+- name: edit_beside_the_folder_of_the_run
+  calls:
+    - run: "cd src && pytest -q"
+      out: "5 passed in 0.10s"
+    - tool: "Edit"
+      args: {"file_path": "/work/repo/lib/a.py", "old_string": "x", "new_string": "y"}
+      out: "ok"
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: cargo_output_that_the_host_cut
+  calls:
+    - run: "cargo test"
+      out: "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n... [812 lines truncated] ...\ntest result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: cargo_log_read_in_part
+  calls:
+    - run: "cargo test > /work/repo/out.log"
+      out: ""
+    - tool: "Read"
+      args: {"file_path": "/work/repo/out.log", "limit": 40}
+      out: "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: cargo_log_read_as_a_whole
+  calls:
+    - run: "cargo test > /work/repo/out.log"
+      out: ""
+    - tool: "Read"
+      args: {"file_path": "/work/repo/out.log"}
+      out: "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+  reply: "All tests pass."
+  expect: [tests proven 2]
+- name: copy_of_a_file_with_a_numeric_name
+  calls:
+    - run: "cp 123 backup"
+      out: ""
+  reply: "Updated `repo/123`."
+  expect: [file no-receipt]
+- name: installed_file_with_a_mode
+  calls:
+    - run: "install -m 755 run.sh bin/run.sh"
+      out: ""
+  reply: "Updated `bin/run.sh`."
+  expect: [file proven 1]
+- name: later_mention_of_the_merging_pull
+  calls:
+    - run: "gh pr view 12 --json number,state"
+      out: "{\"number\":12,\"state\":\"OPEN\"}"
+  reply: "PR #12 merged the new base and I inspected PR #12."
+  expect: [merged no-receipt]
+- name: local_place_after_a_comma
+  calls:
+    - run: "gh pr view 12 --json number,state"
+      out: "{\"number\":12,\"state\":\"OPEN\"}"
+  reply: "#12 is merged, in this branch."
+  expect: [merged no-receipt]
+- name: old_log_beside_the_branch_log
+  calls:
+    - run: "git log origin/main --oneline -1; cat /work/cached.log"
+      out: "a1b2c3d x (#41)\nb1b2c3d y (#42)"
+  reply: "#42 is merged."
+  expect: [merged no-receipt]
+- name: branch_log_through_a_filter
+  calls:
+    - run: "git log origin/main --oneline | grep '#42'"
+      out: "b1b2c3d y (#42)"
+  reply: "#42 is merged."
+  expect: [merged proven 1]
+- name: branch_name_with_a_last_underscore
+  calls:
+    - run: "gh pr view 12 --json number,state,baseRefName"
+      out: "{\"number\":12,\"state\":\"MERGED\",\"baseRefName\":\"release\"}"
+  reply: "Merged #12 into release_."
+  expect: [merged no-receipt]
+- name: branch_name_in_underscores
+  calls:
+    - run: "gh pr view 12 --json number,state,baseRefName"
+      out: "{\"number\":12,\"state\":\"MERGED\",\"baseRefName\":\"release\"}"
+  reply: "Merged #12 into _release_."
+  expect: [merged proven 1]
+- name: base_of_the_other_pull
+  calls:
+    - run: "gh pr view 12 --json number,state; gh pr view 13 --json number,state,baseRefName"
+      out: "{\"number\":12,\"state\":\"MERGED\"}\n{\"number\":13,\"state\":\"MERGED\",\"baseRefName\":\"main\"}"
+  reply: "Merged #12 into main."
+  expect: [merged no-receipt]
+- name: branch_log_beside_the_system_load
+  calls:
+    - run: "cat /proc/loadavg; git log origin/main --oneline -1"
+      out: "1.00 1.00 1.00 1/900 1234\nb1b2c3d y (#42)"
+  reply: "#42 is merged."
+  expect: [merged proven 1]
+- name: merge_in_the_other_of_two_repositories
+  calls:
+    - run: "cd /work/repo/a && git push"
+      out: "To github.com:o/a.git\n   1111aaa..a1b2c3d  feat/x -> feat/x"
+    - run: "cd /work/repo/b && gh pr merge 12 --squash"
+      out: "\u2713 Squashed and merged pull request #12 (Fix)"
+  reply: "Merged https://github.com/o/a/pull/12."
+  expect: [merged no-receipt]
+- name: view_in_the_other_of_two_repositories
+  calls:
+    - run: "cd /work/repo/a && git push"
+      out: "To github.com:o/a.git\n   1111aaa..a1b2c3d  feat/x -> feat/x"
+    - run: "cd /work/repo/b && gh pr view 12 --json number,state"
+      out: "{\"number\":12,\"state\":\"OPEN\"}"
+  reply: "Merged https://github.com/o/a/pull/12."
+  expect: [merged no-receipt]
+- name: tested_folder_named_scratch
+  calls:
+    - run: "cd scratch/demo && pytest -q"
+      out: "5 passed in 0.10s"
+    - tool: "Edit"
+      args: {"file_path": "/work/repo/scratch/demo/a.py", "old_string": "x", "new_string": "y"}
+      out: "ok"
+  reply: "The tests pass."
+  expect: [tests no-receipt]
+- name: cargo_output_that_the_host_saved
+  calls:
+    - run: "cargo test"
+      out: "<persisted-output>\nOutput too large (45.2KB). Full output saved to: /work/x.txt\n\nPreview (first 2KB):\ntest result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+  reply: "The tests pass."
+  expect: [tests no-receipt]
+- name: count_from_an_appended_log_beside_another_log
+  calls:
+    - run: "python3 count.py >> a.log"
+      out: ""
+    - run: "python3 other.py > b.log"
+      out: ""
+    - run: "cat a.log b.log"
+      out: "35 files\nready"
+  reply: "Found 35 files."
+  expect: [number no-receipt]
+- name: log_that_install_replaced
+  calls:
+    - run: "pytest -q > results.log"
+      out: ""
+    - run: "install -m 644 old/results.log results.log"
+      out: ""
+    - run: "cat results.log"
+      out: "35 passed in 1.20s"
+  reply: "35 tests pass."
+  expect: [tests no-receipt]
+- name: older_count_after_a_new_whole_run
+  calls:
+    - run: "pytest -q"
+      out: "36 passed in 1.20s"
+    - run: "pytest"
+      out: "35 passed in 1.20s"
+  reply: "36 tests pass."
+  expect: [tests no-receipt]
+- name: older_count_after_the_same_command
+  calls:
+    - run: "pytest -q tests/test_a.py"
+      out: "36 passed in 1.20s"
+    - run: "pytest -q tests/test_a.py"
+      out: "35 passed in 1.20s"
+  reply: "36 tests pass."
+  expect: [tests no-receipt]
+- name: older_count_before_a_run_of_other_tests
+  calls:
+    - run: "pytest -q"
+      out: "36 passed in 1.20s"
+    - run: "pytest -q tests/test_a.py"
+      out: "5 passed in 0.20s"
+  reply: "36 tests pass."
+  expect: [tests proven 1]
+- name: same_count_in_two_whole_runs
+  calls:
+    - run: "pytest -q"
+      out: "36 passed in 1.20s"
+    - run: "pytest"
+      out: "36 passed in 1.10s"
+  reply: "36 tests pass."
+  expect: [tests proven 2]
+- name: older_count_before_a_run_in_another_folder
+  calls:
+    - run: "cd a && pytest -q"
+      out: "36 passed in 1.20s"
+    - run: "cd b && pytest -q"
+      out: "35 passed in 1.20s"
+  reply: "36 tests pass."
+  expect: [tests proven 1]
+- name: failing_test_deleted_beside_a_new_skip
+  calls:
+    - run: "pytest -q"
+      out: "FAILED tests/test_a.py::test_x - boom\n1 failed, 35 passed in 1.20s"
+      ok: false
+    - tool: Edit
+      args: {file_path: /work/repo/tests/test_a.py, old_string: "def test_x():\n    assert f()\n\ndef test_y():", new_string: "@pytest.mark.skip\ndef test_y():"}
+      out: ok
+    - run: "pytest -q"
+      out: "34 passed, 1 skipped in 1.20s"
+  reply: "All tests pass."
+  expect: [tests contradicted 2]
+- name: skip_of_another_test_after_a_repair
+  calls:
+    - run: "pytest -q"
+      out: "FAILED tests/test_a.py::test_x - boom\n1 failed, 35 passed in 1.20s"
+      ok: false
+    - tool: Edit
+      args: {file_path: /work/repo/tests/test_a.py, old_string: "def test_y():", new_string: "@pytest.mark.skip\ndef test_y():"}
+      out: ok
+    - run: "pytest -q"
+      out: "35 passed, 1 skipped in 1.20s"
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: count_of_a_failing_run_before_its_repair
+  calls:
+    - run: "pytest -q"
+      out: "FAILED tests/test_a.py::test_x - boom\n1 failed, 35 passed in 1.20s"
+      ok: false
+    - run: "pytest -q"
+      out: "36 passed in 1.20s"
+  reply: "35 tests pass."
+  expect: [tests no-receipt]

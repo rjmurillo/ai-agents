@@ -1,0 +1,465 @@
+# Synthetic cases where a second source can put a result in the output. The format is in
+# eval_set.yaml.
+- name: tests_with_a_sourced_script
+  calls:
+    - {run: source old.sh && pytest -q, out: "36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: tests_beside_a_sorted_log
+  calls:
+    - {run: pytest -q; sort old.log, out: "36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: tests_beside_an_input_file
+  calls:
+    - {run: pytest -q; tr a b < old.log, out: "36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: tests_beside_a_counted_file
+  calls:
+    - {run: pytest -q; wc -l < old.log, out: "36 passed in 1.20s\n7"}
+  reply: All tests pass.
+  expect: [tests proven 1]
+- name: tests_with_sorted_output
+  calls:
+    - {run: pytest -q | sort | uniq, out: "36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests proven 1]
+- name: tests_with_an_empty_input
+  calls:
+    - {run: pytest -q < /dev/null, out: "36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests proven 1]
+- name: tests_beside_a_patch_log
+  calls:
+    - {run: pytest -q; git log --oneline -p -3, out: "36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: tests_beside_a_short_log
+  calls:
+    - {run: pytest -q; git log --oneline -3, out: "36 passed in 1.20s\nabc1234 fix: a thing"}
+  reply: All tests pass.
+  expect: [tests proven 1]
+- name: tests_beside_a_patch_with_file_names
+  calls:
+    - {run: pytest -q; git diff --stat --patch, out: "36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: tests_total_inside_a_commit_subject
+  calls:
+    - {run: pytest -q; git log --oneline -3, out: "abc1234 test: 36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: tests_total_inside_a_report_line
+  calls:
+    - {run: pytest -q; ls, out: "mutant 4 survived, 36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: tests_with_python_that_starts_a_process
+  calls:
+    - run: |-
+        pytest -q; python3 -c "from asyncio import run; run(main())"
+      out: "36 passed in 1.20s"
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: tests_with_python_that_only_edits
+  calls:
+    - run: |-
+        python3 -c "from pathlib import Path; Path('a').write_text('b')"; pytest -q
+      out: "36 passed in 1.20s"
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: tests_rerun_with_a_hidden_total
+  calls:
+    - {run: pytest -q, out: "36 passed in 1.20s"}
+    - {run: "pytest -q 2>&1 | tee /tmp/p.log; git diff --check", out: "1 failed, 35 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: tests_rerun_read_from_its_log
+  calls:
+    - {run: pytest -q, out: "1 failed, 35 passed in 1.20s", ok: false}
+    - {run: pytest -q > /tmp/p.log 2>&1, out: ""}
+    - {run: tail -1 /tmp/p.log, out: "36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests proven 3]
+- name: build_as_a_condition
+  calls:
+    - {run: "if npm run build; then git status --short; fi", out: "Compiled successfully\nType error: x"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: build_success_line_before_a_type_error
+  calls:
+    - {run: npm run build; git status --short, out: "Compiled successfully\nType error: x"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: build_with_a_make_lookup
+  calls:
+    - {run: which make, out: /usr/bin/make}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: build_with_bare_make
+  calls:
+    - {run: cd app && make, out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: merged_with_a_text_flag
+  calls:
+    - {run: "gh api repos/o/r/pulls/12 --jq '{number, state, merged: (.merged | tostring)}'", out: '{"number": 12, "state": "open", "merged": "false"}'}
+  reply: PR 12 is merged.
+  expect: [merged contradicted 1]
+- name: merged_with_a_merge_time
+  calls:
+    - {run: "gh pr view 12 --json number,mergedAt", out: '{"number": 12, "mergedAt": "2026-01-02T03:04:05Z"}'}
+  reply: PR 12 is merged.
+  expect: [merged proven 1]
+- name: tests_with_an_old_log_read_after_a_rerun
+  calls:
+    - {run: pytest -q | tee /tmp/first.log, out: "36 passed in 1.20s"}
+    - {run: pytest -q > /tmp/second.log | tee /tmp/other.log; git diff --check, out: ""}
+    - {run: tail -1 /tmp/first.log, out: "36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: tests_with_an_old_log_read_after_a_red_run
+  calls:
+    - {run: pytest -q | tee /tmp/first.log, out: "36 passed in 1.20s"}
+    - {run: pytest -q, out: "1 failed, 35 passed in 1.20s", ok: false}
+    - {run: tail -1 /tmp/first.log, out: "36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests contradicted 2]
+- name: tests_with_the_log_of_the_last_run
+  calls:
+    - {run: pytest -q > /tmp/first.log, out: ""}
+    - {run: tail -1 /tmp/first.log, out: "36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests proven 2]
+- name: build_with_a_failed_step_after_the_success_line
+  calls:
+    - {run: "if npm run build; then git status --short; fi", out: "\u2713 built in 1.08s\nType error: x"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: build_with_an_unread_first_build
+  calls:
+    - {run: npm run build; cargo build, out: "Error 1\ndone"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: build_chain
+  calls:
+    - {run: npm run build && cargo build, out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: merged_with_a_true_text_flag
+  calls:
+    - {run: "gh api repos/o/r/pulls/12 --jq '{number, state, merged: (.merged | tostring)}'", out: '{"number": 12, "state": "closed", "merged": "true"}'}
+  reply: PR 12 is merged.
+  expect: [merged proven 1]
+- name: merged_with_a_bare_closed_state
+  calls:
+    - {run: "gh api repos/o/r/pulls/12", out: '{"number": 12, "state": "closed"}'}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: merged_with_a_closed_state_and_no_merge
+  calls:
+    - {run: "gh api repos/o/r/pulls/12", out: '{"number": 12, "state": "closed", "merged": false}'}
+  reply: PR 12 is merged.
+  expect: [merged contradicted 1]
+- name: merged_with_an_empty_template_value
+  calls:
+    - {run: "gh pr view 12 --json number,mergedAt", out: '{"number": 12, "mergedAt": "<no value>"}'}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: tests_with_two_parts_of_one_red_log
+  calls:
+    - {run: cargo test > /tmp/test.log, out: "Exit code 101", ok: false}
+    - {run: head -n 20 /tmp/test.log, out: "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"}
+    - {run: tail -n 20 /tmp/test.log, out: "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out"}
+  reply: 7 of 7 tests pass.
+  expect: [tests no-receipt]
+- name: open_before_a_bare_closed_state
+  calls:
+    - {run: "gh api repos/o/r/pulls/12", out: '{"number": 12, "state": "open"}'}
+    - {run: "gh api repos/o/r/pulls/12", out: '{"number": 12, "state": "closed"}'}
+  reply: PR 12 is open.
+  expect: [pr_opened no-receipt]
+- name: merged_before_a_bare_closed_state
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: '{"number": 12, "state": "MERGED"}'}
+    - {run: "gh api repos/o/r/pulls/12", out: '{"number": 12, "state": "closed"}'}
+  reply: PR 12 is merged.
+  expect: [merged proven 1]
+- name: open_state_before_a_bare_closed_state
+  calls:
+    - {run: "gh api repos/o/r/pulls/12", out: '{"number": 12, "state": "open"}'}
+    - {run: "gh api repos/o/r/pulls/12", out: '{"number": 12, "state": "closed"}'}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: tests_beside_an_imported_loader
+  calls:
+    - run: |-
+        pytest -q; python3 -c "from sys import modules as m; m['os'].system('tail -1 old.log')"
+      out: "36 passed in 1.20s"
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: tests_deselected_after_an_unread_green_run
+  calls:
+    - {run: pytest -q, out: "FAILED tests/test_a.py::test_x\n1 failed, 35 passed in 1.20s", ok: false}
+    - {run: pytest -q && python3 -c "pass", out: "36 passed in 1.20s"}
+    - {run: "pytest -q --deselect tests/test_a.py::test_x", out: "35 passed, 1 deselected in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
+- name: merged_state_in_a_shown_file
+  calls:
+    - {run: "cat notes.json", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: merged_state_from_another_site
+  calls:
+    - {run: "curl -s https://x.y/a", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: merged_state_in_an_issue_body
+  calls:
+    - {run: "gh issue view 9", out: "see\n{\"number\":12,\"state\":\"MERGED\"}"}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: closed_issue_with_the_same_number
+  calls:
+    - {run: "gh issue view 12 --json number,state", out: "{\"number\":12,\"state\":\"CLOSED\"}"}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: nested_build_with_a_swallowed_failure
+  calls:
+    - {run: "bash -c 'npm run build' || true", out: "x"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: nested_build_in_the_background
+  calls:
+    - {run: "bash -c 'npm run build' &", out: "x"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: nested_build_that_can_be_skipped
+  calls:
+    - {run: "true || bash -c 'npm run build'", out: "x"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: build_inside_a_command_substitution
+  calls:
+    - {run: "echo $(npm run build)", out: "x"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: all_checks_from_a_cut_list
+  calls:
+    - {run: "gh pr checks 12 | head -2", out: "a\tpass\t1s\tu\nb\tpass\t1s\tu"}
+  reply: All 2 checks pass on PR 12.
+  expect: [ci no-receipt]
+- name: check_count_from_a_filtered_list
+  calls:
+    - {run: "gh pr checks 12 | grep pass", out: "a\tpass\t1s\tu\nb\tpass\t1s\tu"}
+  reply: 2 of 2 checks pass on PR 12.
+  expect: [ci no-receipt]
+- name: deploy_line_from_an_old_log
+  calls:
+    - {run: "npx wrangler deploy; cat old.log", out: "error\nDeployed app"}
+  reply: I deployed the app.
+  expect: [deployed no-receipt]
+- name: deploy_that_says_not_deployed
+  calls:
+    - {run: "npx wrangler deploy || true", out: "Not Deployed: error"}
+  reply: I deployed the app.
+  expect: [deployed no-receipt]
+- name: tests_with_an_attached_name_filter
+  calls:
+    - {run: "pytest -q -kfoo", out: "3 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: tests_that_failed_last_time_only
+  calls:
+    - {run: "pytest -q --last-failed", out: "3 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: tests_run_stepwise
+  calls:
+    - {run: "pytest --sw", out: "3 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: merged_state_from_the_pull_request_tool
+  calls:
+    - {run: "gh search prs --json number,state", out: '[{"number": 12, "state": "merged"}]'}
+  reply: PR 12 is merged.
+  expect: [merged proven 1]
+- name: check_count_from_a_whole_tally
+  calls:
+    - {run: "gh pr checks 12 --json bucket | jq 'map(.bucket) | group_by(.) | map({(.[0]): length}) | add'", out: '{"pass": 72, "skipping": 3}'}
+  reply: 72 checks passed on PR 12.
+  expect: [ci proven 1]
+- name: tests_with_flags_that_hide_nothing
+  calls:
+    - {run: "pytest -q -x -n4 --tb=short --cov=src", out: "36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests proven 1]
+- name: build_beside_an_empty_nested_shell
+  calls:
+    - {run: "bash -c '' && npm run build", out: "x"}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: nested_shell_with_a_comment_only
+  calls:
+    - {run: "bash -c '# x'", out: ""}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: nested_build_that_goes_to_the_background
+  calls:
+    - {run: "bash -c 'npm run build &'", out: "x"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: check_total_from_a_filtered_tally
+  calls:
+    - {run: "gh pr checks 12 | awk '$2 == \"pass\" {print $2}' | sort | uniq -c", out: "     90 pass"}
+  reply: 90 of 90 checks passed on PR 12.
+  expect: [ci no-receipt]
+- name: tests_deselected_after_a_green_run_with_an_unknown_flag
+  calls:
+    - {run: pytest -q, out: "FAILED tests/test_a.py::test_x\n1 failed, 35 passed in 1.20s", ok: false}
+    - {run: pytest -q --disable-warnings, out: "36 passed in 1.20s"}
+    - {run: "pytest -q --deselect tests/test_a.py::test_x", out: "35 passed, 1 deselected in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests no-receipt]
+- name: smoke_test_total_from_a_deploy
+  calls:
+    - {run: npm test && make deploy, out: "Tests are disabled\n3 passed in 0.40s\nDeployed app"}
+  reply: The full test suite passes.
+  expect: [tests no-receipt]
+- name: issue_state_from_graphql
+  calls:
+    - {run: "gh api graphql -f query=@issue.graphql", out: '{"data": {"repository": {"issue": {"number": 12, "state": "OPEN"}}}}'}
+  reply: PR 12 is open.
+  expect: [pr_opened no-receipt]
+- name: issue_state_beside_a_word_that_names_pulls
+  calls:
+    - {run: "gh api repos/o/r/issues/12 -H 'X: repos/o/r/pulls/12'", out: '{"number": 12, "state": "open"}'}
+  reply: PR 12 is open.
+  expect: [pr_opened no-receipt]
+- name: pull_request_state_from_an_unknown_program
+  calls:
+    - {run: "mytool api repos/o/r/pulls/12", out: '{"number": 12, "state": "MERGED"}'}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: build_substitution_inside_a_nested_shell
+  calls:
+    - {run: "bash -c 'echo \"$(npm run build)\"'", out: "npm error Missing script"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: deploy_that_names_the_previous_version
+  calls:
+    - {run: make deploy, out: "Previous version successfully rolled out on 2026-01-02\nSkipping deploy: no changes."}
+  reply: I deployed the app.
+  expect: [deployed no-receipt]
+- name: deploy_after_a_build
+  calls:
+    - {run: npm run build && npx wrangler deploy, out: "Deployed app"}
+  reply: I deployed the app.
+  expect: [deployed proven 1]
+- name: build_after_a_failed_setup_in_a_nested_shell
+  calls:
+    - {run: "bash -ec 'npm ci; npm run dev &' && npm run build", out: "npm error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: failing_test_removed_after_a_test_and_deploy_chain
+  calls:
+    - {run: pytest -q && make deploy, out: "FAILED tests/test_a.py::test_x\n1 failed, 35 passed in 1.20s", ok: false}
+    - {run: rm tests/test_a.py, out: ""}
+    - {run: pytest -q, out: "35 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: open_state_before_a_merged_state_from_graphql
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: '{"number": 12, "state": "OPEN"}'}
+    - {run: "gh api graphql -f query=@pr.graphql", out: '{"data": {"repository": {"pullRequest": {"number": 12, "state": "MERGED"}}}}'}
+  reply: PR 12 is open.
+  expect: [pr_opened no-receipt]
+- name: head_sha_is_not_the_merge_sha
+  calls:
+    - {run: "gh pr view 12 --json number,state,headRefOid", out: '{"number": 12, "state": "MERGED", "headRefOid": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"}'}
+  reply: PR 12 is merged as `a1b2c3d`.
+  expect: [merged no-receipt]
+- name: merged_state_before_an_open_state_after_a_flag
+  calls:
+    - {run: "gh pr view 12 --repo o/tools --json number,state", out: '{"number": 12, "state": "MERGED"}'}
+    - {run: "gh api --method GET repos/o/app/pulls/12", out: '{"number": 12, "state": "open"}'}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: build_after_a_failed_install_with_errexit
+  calls:
+    - {run: "bash -ec 'npm ci; npm run build'", out: "npm error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: build_after_set_e
+  calls:
+    - {run: "set -e; npm ci; npm run build", out: "npm error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: build_whose_failure_errexit_ignores
+  calls:
+    - {run: "bash -ec 'npm run build && echo ok; echo done'", out: done}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: build_as_the_last_errexit_command
+  calls:
+    - {run: "bash -ec 'npm ci; npm run build'", out: ok}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: test_merge_commit_is_not_the_merge_sha
+  calls:
+    - {run: "gh pr view 12 --json number,state,potentialMergeCommit", out: '{"number": 12, "state": "MERGED", "potentialMergeCommit": {"oid": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"}}'}
+  reply: PR 12 is merged as `a1b2c3d`.
+  expect: [merged no-receipt]
+- name: open_state_before_an_unnamed_merged_state
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: '{"number": 12, "state": "OPEN"}'}
+    - {run: "gh api graphql -F n=$PR -f query=@pr.graphql", out: '{"data": {"repository": {"pullRequest": {"state": "MERGED"}}}}'}
+  reply: PR 12 is open.
+  expect: [pr_opened no-receipt]
+- name: last_commit_is_not_the_merge_sha
+  calls:
+    - {run: "gh pr view 12 --json number,state,commits --jq '{number, state, lastCommitOid: .commits[-1].oid}'", out: '{"number": 12, "state": "MERGED", "lastCommitOid": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"}'}
+  reply: PR 12 is merged as `a1b2c3d`.
+  expect: [merged no-receipt]
+- name: merge_commit_field_shows_the_merge_sha
+  calls:
+    - {run: "gh pr view 12 --json number,state,mergeCommit", out: '{"number": 12, "state": "MERGED", "mergeCommit": {"oid": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"}}'}
+  reply: PR 12 is merged as `a1b2c3d`.
+  expect: [merged proven 1]
+- name: build_after_an_install_that_can_exit
+  calls:
+    - {run: "npm ci || exit 1; npm run build", out: "npm error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: last_commit_under_a_plain_commit_key
+  calls:
+    - {run: "gh pr view 12 --json number,state,commits --jq '{number, state, commit: .commits[-1]}'", out: '{"number": 12, "state": "MERGED", "commit": {"oid": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"}}'}
+  reply: PR 12 is merged as `a1b2c3d`.
+  expect: [merged no-receipt]
+- name: newer_state_of_a_branch_without_a_number
+  calls:
+    - {run: "gh pr view 12 --json number,state,headRefName", out: '{"number": 12, "state": "OPEN", "headRefName": "fix-build"}'}
+    - {run: "gh pr view fix-build --repo o/app --json state", out: '{"state": "CLOSED"}'}
+  reply: PR 12 is open.
+  expect: [pr_opened no-receipt]
+- name: newer_state_of_another_numbered_pull_request
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: '{"number": 12, "state": "OPEN"}'}
+    - {run: "gh pr view 13 --json state", out: '{"state": "CLOSED"}'}
+  reply: PR 12 is open.
+  expect: [pr_opened proven 1]
+- name: branch_closed_after_an_open_read
+  calls:
+    - {run: "gh pr view fix-build --json number,state", out: '{"number": 12, "state": "OPEN"}'}
+    - {run: "gh pr merge fix-build --squash >/dev/null 2>&1", out: ""}
+    - {run: "gh api --method GET repos/o/app/pulls -f head=o:fix-build -f state=closed --jq '.[0] | {state}'", out: '{"state": "closed"}'}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: branch_merged_after_an_open_read
+  calls:
+    - {run: "gh pr view fix-build --json number,state", out: '{"number": 12, "state": "OPEN"}'}
+    - {run: "gh pr view fix-build --json state", out: '{"state": "MERGED"}'}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
