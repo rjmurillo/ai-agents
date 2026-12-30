@@ -242,8 +242,7 @@ class _CodexCLIProvider:
             "exec` from this repository, and the CLI accepts --model without "
             "echoing what it resolved. Scoring the reply anyway records a "
             f"result for an unknown model. Set {UNVERIFIED_MODEL_ENV}=1 to "
-            "accept that loss knowingly, or use the codex-api cell, whose "
-            "responses carry the served model id."
+            "accept that loss knowingly."
         )
 
     def _read_answer(self, last_message: Path) -> str:

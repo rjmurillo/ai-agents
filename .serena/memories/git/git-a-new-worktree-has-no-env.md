@@ -15,8 +15,9 @@ environment first, so exporting the variable avoids the file entirely.
 
 ## Do this
 
-1. Prefer exporting the needed variable in the shell that runs the script, for
-   example `ANTHROPIC_API_KEY`.
+1. Eval runs need no key. Set `EVAL_PROVIDER=claude-cli` (`evals/README.md`,
+   "Eval runs are subscription runs"). For other scripts, prefer exporting the
+   needed variable in the shell that runs the script.
 2. If the script needs the file, copy `.env` from the main checkout into the
    worktree root. Do not symlink it. Both readers ignore a symlinked `.env` and
    report the key as missing, with no hint that the symlink caused it.

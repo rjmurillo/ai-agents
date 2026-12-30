@@ -19,6 +19,7 @@ Adding a transport, choosing what a run costs, or wondering why a provider name 
 
 ## Load-bearing decisions
 
+- **Live eval runs use the subscription column (owner decisions 2026-12-25, 2026-12-28, 2026-12-29).** No API key is set for eval spend and no spend decision goes to the owner. #8388, which asked for a CI key, was closed as not planned on 2026-12-29. The rule is in `evals/README.md`.
 - **A subscription cell strips the metered credentials from the child process.** Claude Code's documented precedence puts `ANTHROPIC_API_KEY` above `CLAUDE_CODE_OAUTH_TOKEN` and its docs say the key is always used in `--print` mode when present; Codex reads `CODEX_API_KEY` and can reach `OPENAI_API_KEY` through a provider config. Without stripping, an operator with a key exported gets an API-billed run out of the subscription column and nothing in the report says so.
 - **claude/api is not a registry row.** `claude-api` is an alias in `DEFAULT_ANTHROPIC_NAMES`, so it stays byte-for-byte on the urllib path and no checked-in baseline moves.
 - **copilot/api has no default endpoint and refuses to run without one.** GitHub documents no public inference API billed apart from a Copilot seat; `api.githubcopilot.com/chat/completions` is live but undocumented for third parties and its headers are community-observed. GitHub Models, which used to fill this cell, returned HTTP 410 when re-probed 2026-09-16. `COPILOT_API_BASE_URL` and optional `COPILOT_API_HEADERS` (a JSON object) are the seam.

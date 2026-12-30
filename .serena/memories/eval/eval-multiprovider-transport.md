@@ -10,7 +10,7 @@ The eval harness can route baseline and variant calls through one provider selec
 
 ## Apply when
 
-Use this memory when adding an eval provider or when the default Anthropic budget is exhausted. Do not assume the optional `anthropic` SDK is installed for custom eval scripts.
+Use this memory when adding an eval provider or when choosing a transport. Live eval runs in this repository are subscription runs (`claude-cli`, `codex-cli`); the rule is in `evals/README.md`. Do not assume the optional `anthropic` SDK is installed for custom eval scripts.
 
 Provider names: `openai`, `codex`, `codex-api`, `codex-cli`, `codex-subscription`, `claude-api`, `claude-cli`, `claude-code`, `claude-subscription`, `copilot`, `copilot-cli`, `copilot-subscription`, `copilot-api`, `anthropic-sdk`, and the retired `github`, `github-models`. OpenAI and GitHub Models share the OpenAI-compatible provider. GitHub Models uses `https://models.github.ai/inference` and token lookup order `GITHUB_MODELS_TOKEN`, `GITHUB_TOKEN`, `GH_TOKEN`. The Copilot rows shell out to the installed Copilot CLI.
 

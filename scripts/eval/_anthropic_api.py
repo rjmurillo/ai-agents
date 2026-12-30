@@ -86,8 +86,8 @@ def load_api_key() -> str:
 
     raise RuntimeError(
         "ANTHROPIC_API_KEY not found in environment or repo-root .env file. "
-        "The default claude-api cell needs it: set the variable or add it to .env at the repo "
-        "root. To run with no API key, set EVAL_PROVIDER=claude-subscription, or pass "
+        "Only the default claude-api cell needs it. Eval runs are subscription runs "
+        "(evals/README.md): set EVAL_PROVIDER=claude-subscription, or pass "
         "--provider claude-subscription (--grader-provider for eval_runtime_parity.py)."
     )
 
