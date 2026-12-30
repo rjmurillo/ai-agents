@@ -47,9 +47,9 @@ sees all but the oldest of the same messages.
    and GitHub: a message can hold text that an outside person wrote. Give it only the section
    [Label rubric](#label-rubric), `$CORR/corrections.json`, and the key and rule of each of
    those pull requests, as `earlier`. The key is the end of the branch name. Then the agent uses
-   the same key again. Save the JSON list that it returns to `$CORR/labels.json`. Keep the agent
-   id that the `Agent` tool returns. When the file is too long for one read, tell the agent to
-   read it in parts and to return one list for all of them: `report` refuses a message with no
+   the same key again. Save only the JSON list that it returns to `$CORR/labels.json`. Keep the
+   agent id that the `Agent` tool returns. When the file is too long for one read, tell the agent
+   to read it in parts and to return one list for all of them: `report` refuses a message with no
    label.
 3. **Report.** Pass the judge's own transcript, not this session's, so the cost is measured.
 
@@ -63,7 +63,8 @@ sees all but the oldest of the same messages.
    When `label_tokens` is `null`, write `unmeasured` for T.
 
    Exit 0: each repeated correction has a case. Exit 1 with an `error`: have the agent fix the
-   named labels, two times at most, and then stop. Exit 1 with `uncovered` keys: continue.
+   named labels, two times at most. Then do as in **When a step stops**. Exit 1 with `uncovered`
+   keys: continue.
 4. **Skip a key that has a pull request in the step 2 list which is open, or closed and not
    merged.** An open one is not on `main` yet, so the report still calls the key uncovered. A
    closed one is a decision against the case: do not open it again. A key's branch is always
@@ -89,11 +90,13 @@ sees all but the oldest of the same messages.
    commit message and the pull request title and body. Exit 1 names each file that quotes a
    message. Rewrite it in your own words. The command finds 6 or more words in a row, and
    `collect` keeps only the first 2,000 characters of a message. So read the text yourself for a
-   shorter quote, a quote from the end of a long message, a name, a host, or a private path.
+   shorter quote, a quote from the end of a long message or in a language with no spaces, a name,
+   a host, or a private path. Of the ledger, check only the lines that this run added.
 
    ```bash
+   git diff -U0 --merge-base origin/main -- evals/skills/ledger.jsonl > "$CORR/ledger.txt"
    uv run --frozen python -m scripts.friction_judge.corrections check-text --run-dir "$CORR" \
-     evals/corrections/CASE evals/skills/ledger.jsonl COMMIT_MESSAGE_FILE PR_BODY_FILE
+     evals/corrections/CASE "$CORR/ledger.txt" COMMIT_MESSAGE_FILE PR_BODY_FILE
    ```
 
 7. **Open one pull request for each key.** Put the rule, the report's counts, `label_tokens`, and
@@ -107,7 +110,8 @@ sees all but the oldest of the same messages.
 Put one of these lines in the cycle receipt, whatever the result:
 
 - `Corrections: N typed, C corrections, R repeated, U uncovered, T label tokens; SOURCE STATE
-  TURNS FIRST_TURN for each source; pull requests #A, #B; skipped KEYS; deferred KEYS`
+  TURNS FIRST_TURN for each source; pull requests #A, #B; skipped KEYS; deferred KEYS; failed
+  KEY FINDING`
 - `Corrections: FAILED STEP EXIT ERROR; pull requests #A; T label tokens`
 
 On both lines, add the tokens of the draft agent and of each eval, or `unmeasured`. For a source

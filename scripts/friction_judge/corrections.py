@@ -74,6 +74,7 @@ WINDOW_DAYS = 30
 # A rule that shares this many words in a row with the message is a quote of it.
 QUOTE_WORDS = 6
 MAX_RULE = 300
+NO_TRACE = "it has no trace; run the case with --keep-temp"
 # A key becomes a branch name and a public tag.
 MAX_KEY = 60
 
@@ -142,7 +143,7 @@ def _words(text: str) -> list[str]:
     # JSON and frontmatter write a new line and a curly quote as an escape. Read as text, the
     # letters of the escape join the next word and hide a quote.
     text = re.sub(r"\\u([0-9a-fA-F]{4})", lambda code: chr(int(code[1], 16)), text)
-    return re.findall(r"[a-z0-9]+", re.sub(r"\\[bfnrt]", " ", text).lower())
+    return re.findall(r"[^\W_]+", re.sub(r"\\[bfnrt]", " ", text).lower())
 
 
 def quotes(rule: str, message: str) -> bool:
@@ -235,10 +236,17 @@ def report(run_dir: Path, labels_file: Path, tokens: int | None) -> dict[str, An
 
     Returns:
         The counts, the repeated rows, and the token cost for each repeated correction.
+
+    Raises:
+        CorrectionsError: The labels are not JSON, or break their contract.
     """
     collected = json.loads((run_dir / "corrections.json").read_text(encoding="utf-8"))
     turns = collected["turns"]
-    labels = check_labels(json.loads(labels_file.read_text(encoding="utf-8")), turns)
+    try:
+        loaded = json.loads(labels_file.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:  # The agent can repair this, as it can a bad label.
+        raise CorrectionsError(f"the labels file is not JSON: {exc}", 1) from exc
+    labels = check_labels(loaded, turns)
     rows = repeated(labels, turns, cases_by_key())
     return {
         "window": collected["window"],
@@ -255,7 +263,7 @@ def report(run_dir: Path, labels_file: Path, tokens: int | None) -> dict[str, An
 def _run_usage(run: dict[str, Any]) -> tuple[int, set[str]]:
     # The host result holds no token count. Its trace does, and exists only under --keep-temp.
     if run.get("error") or not run.get("tracePath"):
-        raise CorrectionsError(f"a run did not finish: {run.get('error')}", 1)
+        raise CorrectionsError(f"a run did not finish: {run.get('error') or NO_TRACE}", 1)
     # A session can report twice. Its usage is cumulative, so the last report holds all of it.
     usage: Any = None
     for record in iter_records(Path(run["tracePath"])):

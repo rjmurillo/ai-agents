@@ -185,6 +185,15 @@ def test_a_copied_session_is_not_a_second_session(tmp_path: Path) -> None:
     assert sorted(t.timestamp for t in turns) == ["2026-12-20T00:00:01Z", "2026-12-21T00:00:00Z"]
 
 
+@pytest.mark.parametrize("longer", ["s1", "s2"])
+def test_a_copied_session_that_goes_on_is_still_one_session(tmp_path: Path, longer: str) -> None:
+    for name in ("s1", "s2"):
+        later = [_typed("again, do Y", at="2026-12-21T00:00:00Z")] if name == longer else []
+        _transcript(tmp_path, [_typed("no, do Y"), *later], name=name)
+    turns = corrections.claude_turns(tmp_path, CONFIG, datetime(2026, 11, 29, tzinfo=UTC), UNTIL)
+    assert (len(turns), len({t.session for t in turns})) == (2, 1)
+
+
 @pytest.mark.usefixtures("cases")
 def test_collect_names_a_source_it_could_not_read_and_writes_a_private_file(tmp_path: Path) -> None:
     store = _store(tmp_path / "s.sqlite", [{"at": "2026-12-20T00:00:00Z", "text": "typed"}])
@@ -331,6 +340,13 @@ def test_report_exits_1_until_the_repeated_correction_has_a_case(
     assert result["label_tokens"] is None
 
 
+def test_labels_that_are_not_json_exit_1_so_the_agent_can_repair_them(tmp_path: Path) -> None:
+    (tmp_path / "corrections.json").write_text('{"turns": []}', encoding="utf-8")
+    (tmp_path / "labels.json").write_text("[]\nVERDICT: PASS", encoding="utf-8")
+    argv = ["report", "--run-dir", str(tmp_path), "--labels", str(tmp_path / "labels.json")]
+    assert corrections.main(argv) == 1
+
+
 def test_report_with_a_missing_file_exits_2(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -428,7 +444,10 @@ def test_check_text_names_the_file_and_never_the_words(
     (case / "prompt.md").write_text("One two three four five.", encoding="utf-8")
     assert corrections.main(argv) == 0
     assert json.loads(capsys.readouterr().out) == {"files": 2, "quotes": []}
-    for text in ("say One, two three four five six", "x b c d e f g"):
+    russian = "\u043d\u0435 \u0434\u0435\u043b\u0430\u0439 \u044d\u0442\u043e " * 2
+    turn["before"].append(russian)
+    (tmp_path / "corrections.json").write_text(json.dumps({"turns": [turn]}), encoding="utf-8")
+    for text in ("say One, two three four five six", "x b c d e f g", russian):
         (case / "graders" / "g.md").write_text(text, encoding="utf-8")
         assert corrections.main(argv) == 1
         assert json.loads(capsys.readouterr().out)["quotes"] == [f"{case}/graders/g.md: quotes c1"]
@@ -451,12 +470,15 @@ def test_runs_refuses_a_result_that_would_give_a_wrong_count(tmp_path: Path) -> 
     good = _result(tmp_path, "a", "2026-12-28")
     failed = _result(tmp_path, "b", "2026-12-28")
     failed["cases"][0]["arms"]["with"] = [_run(tmp_path, "x", False, error="timeout")]
+    no_trace = _result(tmp_path, "d", "2026-12-28")
+    no_trace["cases"][0]["arms"]["with"] = [_run(tmp_path, "z", True, tracePath=None)]
     untraced = _result(tmp_path, "c", "2026-12-28")
     untraced["cases"][0]["arms"]["with"] = [_run(tmp_path, "y", True, tracePath=str(empty))]
     for bad, message in (
         ({**good, "partial": True}, "partial"),
         ({**good, "cases": []}, "does not hold the case"),
         (failed, "did not finish: timeout"),
+        (no_trace, "with --keep-temp"),
         (untraced, "no usage"),
     ):
         with pytest.raises(corrections.CorrectionsError, match=message) as caught:

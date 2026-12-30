@@ -10,7 +10,7 @@ from __future__ import annotations
 import mmap
 import re
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from scripts.failure_classifier import redact_text
@@ -189,10 +189,12 @@ def claude_turns(root: Path, config: dict[str, Any], since: datetime, until: str
         raise CorrectionsError(f"no transcript changed in the window under {root}", 3)
     prefixes, patterns = config["exclude_branch_prefixes"], config["exclude_cwd_patterns"]
     # A resumed session can be a copy of another one under a new id. Its old messages keep their
-    # times, and would make one correction look like two sessions.
+    # times. So files that share a message are one session, with the id of the first file.
     turns: dict[tuple[str, str], Turn] = {}
     for path in files:
         if _may_hold_typed(path) and not is_eval_session(path, prefixes, patterns):
-            for turn in session_turns(path, iso_z(since), until):
-                turns.setdefault((turn.timestamp, turn.text), turn)
+            found = {(t.timestamp, t.text): t for t in session_turns(path, iso_z(since), until)}
+            session = next((turns[key].session for key in found if key in turns), path.stem)
+            for key, turn in found.items():
+                turns.setdefault(key, replace(turn, session=session))
     return list(turns.values())
