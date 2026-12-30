@@ -96,7 +96,7 @@ machine. Route it to June.
   [ADR-101](../architecture/ADR-101-enforcement-planes.md). The rule above
   covers it.
 - Code under test runs as the same user as the grader, so it can forge a
-  result. ADR-101 accepts this risk as requirement 2b, for each check that runs
+  result. ADR-101 leaves this open as requirement 2b, for each check that runs
   head code. The token of the job is read-only.
 - Installs and test runs get a new home folder and no login variables. That is
   not a sandbox: the code can still read a file by its full path. Do not grade

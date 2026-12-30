@@ -104,7 +104,8 @@ def explain(record: Record) -> str:
         for path, reasons in record["accepted"].items()
     ]
     lines += [
-        f"The {name} run did not finish after {facts['seconds']} s: {facts['output']}"
+        f"The {name} run stopped after {facts['seconds']} s with code {facts['code']}:"
+        f" {facts['output']}"
         for name, facts in record["runs"].items()
         if "output" in facts
     ]

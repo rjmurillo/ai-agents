@@ -188,9 +188,10 @@ of the eval with the graders, fixtures, and baselines of the launch base. See
 
 - **Before cutover.** The local worker refreshes its branch against `main`
   and owns integration and merge under the full-send exact-head gate. When the
-  PR touches the job or the code that
-  [grades with the base tests](../grading.md#before-a-merge), the worker also
-  runs the grader from `origin/main` on that head before the merge.
+  PR can turn the grading job off,
+  [both steps before a merge](../grading.md#before-a-merge) apply: a reviewer
+  that did not write the change checks the job, and the worker runs the grader
+  from `origin/main` on that head.
 - **After cutover.** Include the launch-base SHA and verify it before work.
   Work from that base through PR preparation. Include the verification tier
   and end the preparation run with the PR URL and full head SHA. Keep `main`
@@ -325,9 +326,10 @@ and push on an already published branch. Reclassify the integrated diff and
 verify the resulting head. If the PR head or target moves during verification,
 discard the superseded merge evidence and repair inside the same slot. Recheck
 current-target ancestry, required CI, reviews and mergeability immediately
-before calling the exact-head merge. When the PR touches the job or the code
-that [grades with the base tests](../grading.md#before-a-merge), also run the
-grader from `origin/main` on that head. Read back the forge's merged state and
+before calling the exact-head merge. When the PR can turn the grading job off,
+[both steps before a merge](../grading.md#before-a-merge) apply: a reviewer that
+did not write the change checks the job, and the front runs the grader from
+`origin/main` on that head. Read back the forge's merged state and
 confirm the merge commit and change on the target before advancing. A failed
 check keeps the front in place for repair. A non-factory merge can move the
 target between the final read and merge call. Check the resulting merge's

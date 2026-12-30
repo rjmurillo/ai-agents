@@ -1,6 +1,6 @@
 """The CI job that grades with the base tests, and the rules that send workers to it.
 
-Issue #8615. The job must run on every event, take the grader from the base, hold no
+Issue #8615. The job must run on every event, take the grader from main, hold no
 write permission, and block ``test-result``.
 """
 
@@ -102,7 +102,7 @@ def test_the_record_is_kept_when_the_grade_is_red(jobs: dict[str, Job]) -> None:
 
 
 def test_the_job_has_time_for_all_runs(jobs: dict[str, Job]) -> None:
-    # The checkout and the setup of the job took less than a minute on 2026-12-29.
+    # The checkout and the setup took 28 to 44 s in 12 jobs of run 52673274024 on 2026-12-30.
     longest = 60 + tree.SETUP_SECONDS + RUNS * run.RUN_SECONDS
 
     expect(jobs[JOB]["timeout-minutes"] * 60 >= longest, "the job stops first")

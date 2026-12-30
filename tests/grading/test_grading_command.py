@@ -199,11 +199,11 @@ def test_an_error_cannot_give_the_runner_an_order(
     expect("\n::" not in shown, shown)
 
 
-def test_the_summary_names_a_run_that_did_not_finish(
+def test_the_summary_names_a_run_that_stopped(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     repo.commit({TEST_FILE: f"{GATE_TEST}\n"})
     monkeypatch.setattr(run, "RUN_SECONDS", 0)
 
     expect_equal(cli.main(["--base", "main"]), 1)
-    expect("The base run did not finish after 0 s" in capsys.readouterr().out, "no reason")
+    expect("The base run stopped after 0 s with code -1" in capsys.readouterr().out, "no reason")
