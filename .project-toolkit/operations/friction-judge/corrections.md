@@ -11,7 +11,7 @@ cycle's scan cost, so it cannot trip the abort rule. It reports its own cost.
 
 **When a step stops.** Exit 2 of any command here is a bad file or argument. Exit 3 of `collect`
 is a source that did not answer: try it once more. The eval exits 3 for a case that fails, so go
-on when the `runs` command accepts its result. If a step still fails, move `$CORR` to the trash, write the failure line from [Receipt](#receipt), and end this work. Do not disable the
+on when the `runs` command accepts its result. If a step still fails, do step 8, write the failure line from [Receipt](#receipt), and end this work. Do not disable the
 schedule for it, and do not try again this week: the next week reads the last 30 days, so it
 sees all but the oldest of the same messages.
 
