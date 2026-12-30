@@ -81,15 +81,17 @@ def merge_from_ci(repo: Path, merge: str) -> Pair:
     return Pair(base=ids[1], head=ids[2], merge=ids[0])
 
 
-def clean_env(**more: str) -> dict[str, str]:
-    """The process that starts the tests keeps its login, and code of the same user can read it
-    there. So the login of a CI job that grades must only read public data.
+def clean_env() -> dict[str, str]:
+    """For git and the installers, which run no code of the pull request. They need the home
+    folder and the settings of this machine, so both stay.
+
+    The process that starts them keeps its login, and code under test of the same user can read
+    it there. So the login of a CI job that grades must only read public data.
 
     Returns:
-        This environment without a login and without the files that steer a job.
+        This environment without the variables of a GitHub job and its login.
     """
-    kept = {name: value for name, value in os.environ.items() if not name.startswith(WITHHELD)}
-    return kept | more
+    return {name: value for name, value in os.environ.items() if not name.startswith(WITHHELD)}
 
 
 def work_root(repo: Path) -> Path:
@@ -133,7 +135,8 @@ def own_clone(repo: Path, pair: Pair) -> Generator[Path]:
 def set_up(tree: Path) -> Path:
     """Install what the lock files of the checked-out commit name, the way CI does it.
 
-    The project itself is not installed, so that no build code of the pull request runs.
+    No build code of the pull request runs: the project itself is not installed, a package
+    without a built wheel stops the install, and npm runs no scripts.
 
     Returns:
         The Python of the new environment.
@@ -141,7 +144,8 @@ def set_up(tree: Path) -> Path:
     Raises:
         OutsideError: An install failed, so nothing can be graded.
     """
-    commands = [["uv", "sync", "--frozen", "--no-install-project", "--extra", "dev", "--quiet"]]
+    commands = [["uv", "sync", "--frozen", "--no-install-project", "--no-build"]]
+    commands[0] += ["--extra", "dev", "--quiet"]
     if shutil.which("npm"):
         commands += [
             ["npm", "ci", "--ignore-scripts", "--silent", "--prefix", folder]

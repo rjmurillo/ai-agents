@@ -427,6 +427,7 @@ def test_the_set_up_installs_the_lock_files(
 
     expect_equal(tree.set_up(tmp_path), tmp_path / ".venv/bin/python")
     expect_equal([command[0] for command in seen], ["uv", "npm"] if npm else ["uv"])
+    expect("--no-build" in seen[0], "no build code of the pull request may run")
 
 
 def test_the_set_up_finds_the_python_of_windows(

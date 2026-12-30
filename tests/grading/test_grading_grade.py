@@ -460,9 +460,11 @@ def test_the_code_under_test_gets_no_login(
     # gh and git read their login from the home folder.
     (tmp_path / "login").touch()
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("CI", "true")
     env = (
         "import os\nimport pathlib\n\n\ndef test_env():\n"
         "    assert 'planted' not in os.environ.values()\n"
+        "    assert os.environ['CI'] == 'true'\n"
         "    assert not (pathlib.Path.home() / 'login').exists()\n"
     )
     on_main(repo, {"tests/test_env.py": env})

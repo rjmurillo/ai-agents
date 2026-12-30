@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 RUN_SECONDS = 1200
 WORKERS = "auto"
 SHOWN_CHARS = 600
+#: Some tests run only in CI.
+KEPT = ("CI",)
 PASSED, SKIPPED, FAILED = "passed", "skipped", "failed"
 #: One test can report twice, for example when its cleanup fails. The worst result counts.
 ORDER = (PASSED, SKIPPED, FAILED)
@@ -143,7 +145,7 @@ def run_tests(
         "junit_family=xunit1",
     ]
     options += [f"--basetemp={scratch / 'pytest'}", f"--junitxml={report}"]
-    env = step_environment(home)
+    env = step_environment(home) | {name: os.environ[name] for name in KEPT if name in os.environ}
     env |= {"VIRTUAL_ENV": str(python.parents[1]), "TMPDIR": str(scratch / "tmp")}
     env["PATH"] = os.pathsep.join([str(python.parent), env.get("PATH", "")])
     started = time.monotonic()
