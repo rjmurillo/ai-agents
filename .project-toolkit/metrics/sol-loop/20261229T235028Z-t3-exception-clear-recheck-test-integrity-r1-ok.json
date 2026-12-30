@@ -1,0 +1,101 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/exception-clear-recheck-test-integrity",
+  "completes": "20261229T235027Z-t3-exception-clear-recheck-test-integrity-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 5,
+    "overlap": 0,
+    "raw": 6,
+    "sol_only": 5
+  },
+  "critic_sha256": "6425d5fa4dd0c65a14d5491167d9e920783cab3aeb6a90d18654962bdfcb789f",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The CI event adapter adds a separate entry point beyond the local CLI needed for this issue",
+        "file": "scripts/grading/__main__.py",
+        "fix": "Move the adapter, fetch path, and CI-specific tests to issue 8615.",
+        "id": "S6",
+        "line": 129,
+        "repro": "`python -m scripts.grading --help` advertises `--ci`",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The frozen-asset rules omit `evals/longitudinal-pilot/fixtures/pilot.json`, which `evals/README.md:79` identifies as frozen",
+      "evidence": "d8863be34 and 45ea57906: every file that exists under evals/ is frozen, except guides, ledgers and Python code; tests/grading/test_grading_frozen.py",
+      "file": "scripts/grading/files.py",
+      "fix": "Include the repository\u2019s documented frozen assets in the grading inventory.",
+      "id": "S1",
+      "line": 36,
+      "outcome": "fixed",
+      "repro": "Change only that fixture and grade the PR. The plan contains no restoration or ruling for it",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "New frozen assets under existing directories stay in the graded tree",
+      "evidence": "a397c108f: a new asset in the folder of an eval that exists stays out and needs a ruling; test_a_new_frozen_asset_in_an_eval_that_exists_needs_a_ruling",
+      "file": "scripts/grading/files.py",
+      "fix": "Apply the frozen-asset rule to additions and exclude them from the graded tree.",
+      "id": "S2",
+      "line": 254,
+      "outcome": "fixed",
+      "repro": "Add `evals/skills/spec/S1/graders/extra.md` and edit an existing test so the grade runs. The new grader remains in the checkout and is absent from `left_out`",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "Setup reads the head checkout before restoration, so a broken pytest setting can prevent the grade from using the base settings",
+      "evidence": "52a67a74b: run_at checks out the graded commit before set_up; test_the_set_up_reads_the_restored_settings",
+      "file": "scripts/grading/run.py",
+      "fix": "Build and check out the graded commit before setup.",
+      "id": "S3",
+      "line": 217,
+      "outcome": "fixed",
+      "repro": "Corrupt the `[tool.pytest.ini_options]` header in `pyproject.toml` and edit an existing test. The planner schedules restoration, but `uv sync` fails before it happens",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The top-level directory guard strips legitimate application code",
+      "evidence": "A root entry can stand in for any installed package, because python -m pytest puts the root on sys.path. 7b529289c: each new root entry now asks for a ruling, so nothing is silent. 0 of the last 300 merges on main (2026-12-29) add one. Two fresh critics judged it NOT UPHELD; one showed that the proposed fix lets a root folder iniconfig/ pass silently.",
+      "file": "scripts/grading/files.py",
+      "fix": "Limit exclusions to grading inputs and known harness entry points.",
+      "id": "S4",
+      "line": 254,
+      "outcome": "disagree",
+      "repro": "Add `new_api/__init__.py`, have existing application code import it, and edit an existing test. The grader removes `new_api` and can report an import failure that the PR does not have",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "The record claims files were restored when no graded checkout was built",
+      "evidence": "52a67a74b: restored is empty when no run took place; test_a_record_without_a_run_names_no_restored_file",
+      "file": "scripts/grading/__main__.py",
+      "fix": "Record planned and applied restorations separately, or apply the restoration before reporting it.",
+      "id": "S5",
+      "line": 75,
+      "outcome": "fixed",
+      "repro": "Edit only the existing `tests/conftest.py`. The record lists it under `restored`, but `runs` is empty and `grade()` returns before any checkout is created",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "934440a824387e797274cf2e0add88a52daf62b8",
+  "key": "t3/exception-clear-recheck-test-integrity",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "runner": "codex",
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T23:50:28Z",
+  "verdict": "CHANGES"
+}

@@ -124,6 +124,41 @@ label: very few things hard block, and a real hard block reaches him promptly.
    surfaces it to Richard promptly. The dispatcher reports each labeled issue it
    skips to June when it first sees it and daily until the label clears.
 
+## Exception state
+
+Richard's spec of 2026-12-29: no terminal state parks work silently. An outcome
+with no automatic route becomes an exception. The
+[dispatch guard](dispatcher/dispatcher.md#dispatch-guard) opens it in the
+`exceptions` list of the dispatcher state. June owns every open exception. A
+worker cannot open one, and cannot invent another state in which work waits.
+
+An exception that ends a worker frees its slot. Three exceptions do not end the
+worker, so it keeps its slot and its work: the active merge train slot, whose grant
+can still merge, an `unguarded_launch` of the only worker of its issue, and an
+`unknown` failure that did not repeat.
+
+1. The dispatcher reports the exception to June in the cycle that opens it, and
+   each day while it stays open.
+2. June reads the evidence. For an `unguarded_launch`, a held `pending_launch`, or an
+   `attempt_cap` whose last worker was unreadable, June first finds out if the
+   earlier thread or launch can still act.
+3. June picks one disposition in the same day:
+   - `relaunch`: the cause is gone. The issue goes back to the queue with a new
+     budget.
+   - `rewrite`: the issue text is wrong or too large. June edits the body or splits
+     the issue. A body edit after an abandon records this disposition on its own, but gives
+     no new budget.
+   - `close`: the work is done, a duplicate, or not worth its cost. June closes the
+     issue with the evidence.
+   - `blocked_human`: the next step meets the
+     [blocked:human rule](#the-blockedhuman-label). June applies that rule first.
+4. June posts the [exception clear](dispatcher/dispatch-guard.md#exception-clears) with the
+   disposition and a link to the evidence. A clear with no evidence is refused.
+
+A `cycle_failed` exception has no issue. One whole cycle in which nothing failed
+closes it, and the report still goes to June. The same source opens the same row
+again when it fails within a day, and June hears of it at most once a day. If it stays open for a day, June repairs the source.
+
 ## Quota outage mode
 
 Richard ordered this rule on 2026-12-19 after a night of manual restarts.
@@ -131,7 +166,9 @@ Before ordinary worker handling, evaluate prior run outcomes and any active
 outage. A failed run with `startedAt` null and no output is a
 never-started failure. Retain slots for workers with these failures while
 checking for an outage. A never-started nudge can be retried in the next cycle
-and does not count as the worker's stall nudge.
+and does not count as the worker's stall nudge. Outside an outage, the third
+never-started failure on one issue ends the worker under the
+[dispatch guard](dispatcher/dispatcher.md#dispatch-guard).
 
 Enter quota outage mode when both the latest and preceding dispatch cycles
 have at least one launch, nudge, or merge train grant, and every such action in
@@ -144,6 +181,6 @@ entry.
 When a canary run starts, count it as that worker's recovery resume. Nudge each
 still-parked worker once, report recovery once, and resume the normal cycle.
 Canaries and recovery nudges carry no merge train authority.
-Use the [dispatcher runner's quota state](dispatcher/README.md#quota-outage-state)
+Use the [dispatcher runner's quota state](dispatcher/quota-outage.md)
 to preserve these decisions across T3 cycles. Quota recovery runs without
 Richard's intervention.
