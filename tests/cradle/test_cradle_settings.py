@@ -11,7 +11,7 @@ from scripts.cradle import __main__ as cli
 from scripts.cradle import sandbox
 from scripts.cradle.run import Subject, run_scenario
 from scripts.cradle.sandbox import CradleError
-from scripts.cradle.scenario import Scenario
+from scripts.cradle.scenario import Part, Scenario
 from scripts.cradle.settings import RANGES, check_settings, parse_settings
 from tests.cradle.cradle_helpers import make_record, needs_sandbox, serve_gateway
 from tests.eval.oneshot_cases_support import commit, make_repo
@@ -146,7 +146,7 @@ def test_the_worker_gets_exactly_the_settings(
     repo = make_repo(tmp_path)
     base = commit(repo, {"keep.py": "KEEP = 1\n"}, "base")
     issue = ("one", "owner/name", 7, "Title", "Body")
-    scenario = Scenario(*issue, base, base, ("t.py",), ("t::a",))
+    scenario = Scenario(*issue, base, (Part(7, base, ("t.py",), ("t::a",)),))
     monkeypatch.setattr(sandbox, "find_tool", lambda _: str(fake))
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "a-real-token")
     monkeypatch.setenv(OFF, "1")

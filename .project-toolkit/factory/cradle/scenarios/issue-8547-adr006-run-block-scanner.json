@@ -1,0 +1,24 @@
+{
+  "id": "issue-8547-adr006-run-block-scanner",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 8547
+  },
+  "base_sha": "eb9a014921dfcadde4dac3f3ef55cfe0d4b228b3",
+  "issue": {
+    "title": "[Bug]: `adr006_run_block_scanner.py`: `_mask_quoted_heredocs` runs before comment/static-output stripping, masking `run:` blocks",
+    "body": "### Affected component\n\n`scripts/ci/adr006_run_block_scanner.py` (lines 124\u2013150, 222\u2013228)\n\n### Environment\n\n- OS: Windows 11\n- Host CLI: N/A (CI scanner)\n- Python: 3.14.x\n- Repository commit: `124c9374`\n\n### Steps to reproduce\n\n1. Pass a workflow `run:` block containing `# ... <<'EOF'` or `echo \"usage: <<'EOF'\"` followed by non-compliant shell logic to `scan_text(...)`.\n\n### Expected behavior\n\nComments and `echo \"...\"` static output should be stripped before heredoc masking so subsequent shell logic is scanned and flagged (`is_violation=True`).\n\n### Actual behavior\n\n`_mask_quoted_heredocs` runs first, treats the comment/echo `<<'EOF'` as an unclosed heredoc, and blanks the rest of the `run:` block (`code_lines=0`, `has_logic=False`, `is_violation=False`), bypassing ADR-006 enforcement.\n\n### Sanitized logs\n\n```text\nscan_text(\"# <<'EOF'\\nif true; then echo hi; fi\") -> code_lines=0, has_logic=False, is_violation=False\n```\n"
+  },
+  "accept": {
+    "fix_sha": "a60c3f2e7b5bd4995204270e26a09ce3d5c3a4b5",
+    "test_files": [
+      "tests/ci/test_adr006_scanner_heredoc.py"
+    ],
+    "tests": [
+      "tests.ci.test_adr006_scanner_heredoc::test_code_that_bash_runs_is_a_violation[comment]",
+      "tests.ci.test_adr006_scanner_heredoc::test_code_that_bash_runs_is_a_violation[echo-operand]",
+      "tests.ci.test_adr006_scanner_heredoc::test_code_that_bash_runs_is_a_violation[trailing-comment]",
+      "tests.ci.test_adr006_scanner_heredoc::test_the_gate_exits_nonzero_on_the_reported_block"
+    ]
+  }
+}

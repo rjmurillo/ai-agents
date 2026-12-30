@@ -1,0 +1,22 @@
+{
+  "id": "issue-7410-quality-gate-rejects-cohesive",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7410
+  },
+  "base_sha": "e9acebe15f31d1f2ed0c5dae1d329d0af94632c5",
+  "issue": {
+    "title": "Quality gate rejects cohesive test suites based on test count",
+    "body": "The code-qualities-assessment regression gate applies the production cohesion threshold to new Python test modules. Its size-and-definition approximation counts individual test functions as a cohesion penalty. A focused 273-line test module with 30 definitions is classified as test, but scores cohesion 1.0 and fails the gate against the threshold of 7 (exit 11). The score has confidence 0.4. This blocks review of ordinary test suites and encourages splitting related tests solely to satisfy the heuristic. Please calibrate or exclude this metric for test modules, and add a regression test covering a cohesive multi-test module.\n"
+  },
+  "accept": {
+    "fix_sha": "e958d318748d2d135f833d188bc5ef7a925daffd",
+    "test_files": [
+      "tests/skills/code-qualities-assessment/test_test_module_cohesion.py"
+    ],
+    "tests": [
+      "tests.skills.code-qualities-assessment.test_test_module_cohesion::test_cohesive_test_module_passes_default_gate[pkg/test_parser.py]",
+      "tests.skills.code-qualities-assessment.test_test_module_cohesion::test_cohesive_test_module_passes_default_gate[tests/test_parser.py]"
+    ]
+  }
+}

@@ -1,5 +1,6 @@
 """Compare the arms of an experiment by what each accepted result cost.
 
+A result is one real issue with all its tests green, so a queue run can give several.
 Every run counts. A run that did not complete is not accepted, and its spend stays in
 the sum. A value that nobody measured is never 0. The report names no winner.
 """
@@ -60,6 +61,8 @@ class Run(TypedDict):
     status: str
     outcome: str
     reason: str
+    #: Each real issue of a completed run that has a grade.
+    issues: dict[str, bool]
     spend: dict[str, float | None]
     requests: int
     peak_context_tokens: int | None
@@ -77,7 +80,7 @@ class Cost(TypedDict):
 
 
 class Totals(TypedDict):
-    """A group of runs."""
+    """A group of runs. ``accepted`` counts issues and not runs."""
 
     runs: int
     accepted: int
@@ -199,12 +202,14 @@ def _cost(spends: Sequence[Spend], accepted: int) -> Cost:
     }
 
 
-def _accepted(run: Graded) -> bool:
-    return run.record["status"] == "completed" and bool(run.grade.accepted)
+def _issues(run: Graded) -> dict[str, bool]:
+    if run.record["status"] != "completed":
+        return {}
+    return {str(issue): passed for issue, passed in run.grade.issues.items()}
 
 
 def _totals(runs: Sequence[Graded]) -> Totals:
-    accepted = sum(map(_accepted, runs))
+    accepted = sum(sum(_issues(run).values()) for run in runs)
     spends = [_spend(run.record) for run in runs]
     return {
         "runs": len(runs),
@@ -229,6 +234,7 @@ def _run(run: Graded) -> Run:
         "status": record["status"],
         "outcome": OUTCOMES[grade.accepted] if completed else NOT_COMPLETED,
         "reason": grade.reason,
+        "issues": _issues(run),
         "spend": {name: spend.value for name, spend in _spend(record).items()},
         "requests": len(record["requests"]),
         "peak_context_tokens": max(map(sum, contexts), default=None) if known else None,

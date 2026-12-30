@@ -1,0 +1,27 @@
+{
+  "id": "issue-7084-link-runbooks-python-built",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7084
+  },
+  "base_sha": "6bd50036f9140f0c4d9d8f2cc7c36832cee7cbe5",
+  "issue": {
+    "title": "docs(runbooks): link runbooks from the Python-built alert issue bodies",
+    "body": "## Problem\n\nFour automated alert issues do not link the runbook that tells a maintainer what to do.\nPR #7065 adds runbooks under `docs/runbooks/` and links the agent drift alert template.\nThe other alert bodies are built in Python, so a link there is a code change with tests.\n\n| Alert body source | Runbook |\n|---|---|\n| `scripts/ci/main_pytest_failure_alert.py:67` | `docs/runbooks/red-ci-on-main.md` |\n| `scripts/ci/ruleset_context_drift.py:107` | `docs/runbooks/ruleset-drift-alert.md` |\n| `scripts/validation/check_ruleset_params_drift.py:267` | `docs/runbooks/ruleset-drift-alert.md` |\n| `scripts/validation/lefthook_failure_report.py` | `docs/runbooks/local-hook-failure.md` |\n\nLine numbers are from branch `docs/runbooks` at `50f79c3fb` (2026-11-04).\n\n## Proposed change\n\nAdd one runbook link line to each alert body. Pin it with a test per script.\n\n## Acceptance criteria\n\n- [ ] Each alert body above includes its runbook link.\n- [ ] A test per script asserts the link text.\n- [ ] Each linked runbook path exists on main.\n\n## Step 0\n\n### Q3\n\nMaintainers reading an automated alert issue find no pointer to the recovery runbook.\n\n### Q5\n\nRound 3 roadmap review of PR #7065 found alerts do not link runbooks; four bodies are built in Python.\n\n## Names and texts that the tests read\n\n- The main pytest failure alert body has a line \"Runbook: <server>/<repository>/blob/main/<runbook path>\" that ends with a newline, where <server> is GITHUB_SERVER_URL or https://github.com.\n- Both ruleset drift alert bodies have a line \"**Runbook**: <server>/<repository>/blob/main/<runbook path>\" that ends with a newline, where <server> is GITHUB_SERVER_URL or https://github.com.\n"
+  },
+  "accept": {
+    "fix_sha": "e361bcdef94c4c6fed9f4c9963cf981c5348053f",
+    "test_files": [
+      "tests/ci/test_main_pytest_failure_alert.py",
+      "tests/ci/test_ruleset_context_drift.py",
+      "tests/validation/test_check_ruleset_params_drift_alert.py"
+    ],
+    "tests": [
+      "tests.ci.test_main_pytest_failure_alert::test_notification_links_the_red_ci_runbook[existing-issue]",
+      "tests.ci.test_main_pytest_failure_alert::test_notification_links_the_red_ci_runbook[new-issue]",
+      "tests.ci.test_main_pytest_failure_alert::test_runbook_link_follows_the_server_url",
+      "tests.ci.test_ruleset_context_drift::test_render_alert_links_the_ruleset_runbook",
+      "tests.validation.test_check_ruleset_params_drift_alert.TestAlert::test_alert_runbook_link_follows_the_server_url"
+    ]
+  }
+}

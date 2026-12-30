@@ -1,0 +1,26 @@
+{
+  "id": "issue-7656-table-row-gate-misreads",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7656
+  },
+  "base_sha": "bd2acba1c0513dd46fbd3a6b1a8534a91e85fefc",
+  "issue": {
+    "title": "fix(citations): table-row gate misreads backtick pairing for the second citation",
+    "body": "## Summary\n\nThe citation-freshness gate misreads backtick pairing for the second citation in a table row that holds two citations. The second citation's segment starts inside a backtick span. Every span after that pairs wrong, so prose fragments become anchors. The gate then reports a stale citation that is really fresh.\n\n## Reproduction (origin/main 868402c8e, 2026-11-26)\n\n1. Take `.agents/governance/FAIL-OPEN-INVENTORY.md` line 123 and drop its trailing `citation-freshness: ignore` marker.\n2. Find the citations with `citation_anchors._CITATION`.\n3. Build each segment with `_same_line_segment`, then pass it to `_anchor_candidates`.\n\nObserved for the second citation, `scripts/validation/evidence.py:176-222`:\n\n- Segment starts with `return 0` plus a closing backtick. The opening backtick stays in segment 1.\n- Anchors: `' typed reasons are defined at'`, `' findings print a typed'`, `'line with'`, `' a crash still blocks with exit 2 and prints a typed'`.\n- The real anchors `advisory.findings` and `script.failed` are lost. They sit at the cited range.\n\nSegment 1 ends with a lone opening backtick, so it keeps only `run_taste_advisory`.\n\n## Cause\n\n`_gap_split` in `scripts/validation/citation_anchors.py` runs `_snap_out_of_tokens` on the gap text alone. The gap begins with the closing backtick of the first citation's span. Inside the gap, span pairing is off by one. The snap therefore splits the `return 0` span it should keep whole.\n\n## Current workaround\n\nRows 123 and 126 of FAIL-OPEN-INVENTORY.md carry a reasoned `citation-freshness: ignore` marker. PR #7542 added them. Each marker names this defect and the date its content was verified.\n\n## Acceptance criteria\n\n- A two-citation table row whose cells use backtick spans yields correct anchors for both citations.\n- A regression test covers row 123's shape: a backtick span between the two citations.\n- The ignore markers on rows 123 and 126 come out once the gate passes without them.\n\n<!-- source:human -->\n"
+  },
+  "accept": {
+    "fix_sha": "9df30da9d09511ccba1512c992292ecb593bf9a3",
+    "test_files": [
+      "tests/validation/test_citation_gap_split.py"
+    ],
+    "tests": [
+      "tests.validation.test_citation_gap_split::test_gate_fails_a_row_123_shape_whose_second_anchors_are_wrong",
+      "tests.validation.test_citation_gap_split::test_row_123_shape_gives_each_citation_its_own_span_anchors",
+      "tests.validation.test_citation_gap_split::test_row_123_shape_yields_no_prose_fragment_anchors",
+      "tests.validation.test_citation_gap_split::test_split_point_never_lands_inside_a_line_span[line0]",
+      "tests.validation.test_citation_gap_split::test_split_point_never_lands_inside_a_line_span[see `hooks/policy.py:1` then `one two three four five` then `lib/util.py:3`]",
+      "tests.validation.test_citation_gap_split::test_split_point_never_lands_inside_a_line_span[| `hooks/policy.py:1` | `a b` `c d` `e f` | `lib/util.py:3` |]"
+    ]
+  }
+}
