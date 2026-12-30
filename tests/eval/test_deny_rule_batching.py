@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -12,6 +12,7 @@ from scripts.recheck.tools import Done
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 _ANSWERS = [r"\bE501\b"]
@@ -233,7 +234,7 @@ def test_a_stop_signal_starts_no_more_sessions(
 def _session(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, model: str = "m", start: str = _START
 ) -> tuple[bool, bool, str]:
-    def answer(command: list[str], **_: object) -> Done:
+    def answer(command: list[str], **_: str) -> Done:
         expect_equal(command[command.index("--max-budget-usd") + 1], "1.0")
         return Done(0, f"{start}\n{_end('E501')}", "late")
 
@@ -279,21 +280,35 @@ _NONE = {"n1": 0, "h1": 0, "h2": 0, "c1": 0}
 _WORSE = "no_held_out_or_control_regression"
 
 
-def _rows(name: str, denied: dict[str, int], cost: float = 1.0, answer: str = "E501") -> list[Any]:
-    rows = []
-    for case, count in denied.items():
-        row = run.score(f"{_START}\n{_end(answer)}", _ANSWERS)
-        row["denied"], row["cost_usd"] = count, cost
-        place = {"case": case, "group": _GROUPS[case], "arm": name, "commit": name[0]}
-        rows += [row | place | {"model": "m", "effort": "e", "rep": rep} for rep in (0, 1)]
+def _row(name: str, case: str, rep: int, denied: int, answer: str) -> run.Row:
+    return {
+        **run.score(f"{_START}\n{_end(answer)}", _ANSWERS),
+        "denied": denied,
+        "case": case,
+        "group": _GROUPS[case],
+        "rep": rep,
+        "commit": name[0],
+        "arm": name,
+        "model": "m",
+        "effort": "e",
+        "tries": 1,
+    }
+
+
+def _rows(
+    name: str, denied: dict[str, int], cost: float = 1.0, answer: str = "E501"
+) -> list[run.Row]:
+    rows = [_row(name, case, rep, denied[case], answer) for case in denied for rep in (0, 1)]
+    for row in rows:
+        row["cost_usd"] = cost
     return rows
 
 
-def _baselines(denied: dict[str, int]) -> tuple[list[Any], list[Any]]:
+def _baselines(denied: dict[str, int]) -> tuple[list[run.Row], list[run.Row]]:
     return _rows("a1", denied), _rows("a2", denied)
 
 
-def _failed(first: list[Any], second: list[Any], last: list[Any]) -> set[str]:
+def _failed(first: list[run.Row], second: list[run.Row], last: list[run.Row]) -> set[str]:
     checks = compare.judge(first, second, last)["checks"]
     return {name for name, passed in checks.items() if not passed}
 
@@ -321,10 +336,21 @@ def test_the_gate_fails_for_each_reason(
     expect_equal(_failed(*_baselines(_BEFORE), _rows("b", *candidate)), failed)
 
 
-@pytest.mark.parametrize("field", ["model", "effort", "hook", "commit", "arm"])
-def test_the_gate_fails_when_one_run_has_another_setup(field: str) -> None:
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param(lambda row: {**row, "model": "other"}, id="model"),
+        pytest.param(lambda row: {**row, "effort": "other"}, id="effort"),
+        pytest.param(lambda row: {**row, "hook": "other"}, id="hook"),
+        pytest.param(lambda row: {**row, "commit": "other"}, id="commit"),
+        pytest.param(lambda row: {**row, "arm": "other"}, id="arm"),
+    ],
+)
+def test_the_gate_fails_when_one_run_has_another_setup(
+    change: Callable[[run.Row], run.Row],
+) -> None:
     first, second = _baselines(_BEFORE)
-    second[-1] = second[-1] | {field: "other"}
+    second[-1] = change(second[-1])
     expect_equal(_failed(first, second, _rows("b", _NONE)), {"same_setup"})
 
 
@@ -332,15 +358,17 @@ def test_the_gate_needs_two_baseline_arms_and_another_commit() -> None:
     first, second = _baselines(_BEFORE)
     last = _rows("b", _NONE)
     expect_equal(_failed(first, first, last), {"same_setup"})
-    same = [row | {"commit": "a"} for row in last]
-    expect_equal(_failed(first, second, same), {"same_setup"})
+    for row in last:
+        row["commit"] = "a"
+    expect_equal(_failed(first, second, last), {"same_setup"})
 
 
 def test_a_run_that_is_not_valid_does_not_count() -> None:
     first, second = _baselines(_BEFORE)
-    broken = _rows("b", {"h1": 1}, cost=99.0)[0] | {"valid": False}
+    broken = _rows("b", {"h1": 1}, cost=99.0)[0]
+    broken["valid"] = False
     expect_equal(_failed(first, second, [*_rows("b", _NONE), broken]), set())
-    second[-1] = second[-1] | {"valid": False}
+    second[-1]["valid"] = False
     expect_equal(_failed(first, second, _rows("b", _NONE)), {"every_case_ran"})
 
 
@@ -350,9 +378,9 @@ def test_one_worse_held_out_case_is_a_regression(
 ) -> None:
     before = {"n1": 1, "h1": 0, "h2": 1, "c1": 0}
     arms = {"a1": before, "a2": before, "b": _NONE | {"h1": worse}}
-    paths = []
+    paths = [str(tmp_path / f"{name}.json") for name in arms]
     for name, denied in arms.items():
-        paths.append(str(tmp_path / f"{name}.json"))
-        (tmp_path / f"{name}.json").write_text(json.dumps({"rows": _rows(name, denied)}))
+        text = json.dumps({"rows": _rows(name, denied)})
+        (tmp_path / f"{name}.json").write_text(text, encoding="utf-8")
     expect_equal(compare.main(["--baseline", *paths[:2], "--candidate", paths[2]]), code)
     expect_equal(json.loads(capsys.readouterr().out)["regressed"], ["h1"] if worse else [])
