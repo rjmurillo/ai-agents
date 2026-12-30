@@ -8,9 +8,9 @@ does not file a finding twice.
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, NamedTuple, NotRequired, TypedDict
 
-from scripts.friction_judge import recurrence, settlements
+from scripts.friction_judge import recount, recurrence, settlements
 from scripts.friction_judge.filing_gate import (
     FilingGateError,
     gate,
@@ -19,7 +19,10 @@ from scripts.friction_judge.filing_gate import (
 )
 from scripts.friction_judge.findings import (
     KEY_MARKER_RE,
+    TOOL_FAILURE_PREFIX,
+    is_counted_key,
     is_pattern_key,
+    is_source_key,
     issue_body,
     issue_title,
     key_marker,
@@ -30,7 +33,7 @@ from scripts.friction_judge.github_io import GitHubError, LabelError, identity_m
 from scripts.friction_judge.ledger import TrustedAuthors, find_ledger, ledger_history
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     from pathlib import Path
 
     from scripts.friction_judge.findings import Finding
@@ -46,6 +49,8 @@ class FileOptions(TypedDict):
     dry_run: bool
     duplicates: dict[str, int]
     file_anyway: set[str]
+    # Where the transcripts are. Without it, the tool failure issues keep their counts.
+    env: NotRequired[Mapping[str, str]]
 
 
 def private_file(path: Path, text: str) -> Path:
@@ -54,23 +59,43 @@ def private_file(path: Path, text: str) -> Path:
     return path
 
 
-def open_keys(gh: GitHub, label: str, trusts: Callable[[str], bool]) -> dict[str, int]:
+class HeldIssue(NamedTuple):
+    number: int
+    body: str
+
+
+class OpenIssues(NamedTuple):
+    """The keys on open friction issues.
+
+    ``known`` has the first issue for each key. ``held`` has the issue whose body the
+    judge can replace, for each counted key.
+    """
+
+    known: dict[str, int]
+    held: dict[str, HeldIssue]
+
+
+def open_keys(gh: GitHub, label: str, trusts: Callable[[str], bool]) -> OpenIssues:
     """The key markers on open friction issues.
 
-    The judge rewrites the body of a pattern issue, so a pattern key counts only on an
-    issue from a trusted author that starts with its marker. Another issue can quote it.
+    The judge replaces the body of a counted issue, so an issue holds a counted key only
+    when a trusted author opened it and it starts with the marker. An issue that only
+    quotes a marker is still a duplicate for that key, except for a pattern key.
 
     Returns:
-        The first issue number for each key.
+        The issue for each key, and the issues that the judge can update.
     """
-    keys: dict[str, int] = {}
+    found = OpenIssues({}, {})
     for issue in gh.list_issues(label=label):
-        body = gh.issue_body(int(issue["number"]))
-        held = recurrence.held_pattern(body)
+        number = int(issue["number"])
+        body = gh.issue_body(number)
+        held = recurrence.held_key(body)
+        if held and trusts(issue.get("author", "")):
+            found.held.setdefault(held, HeldIssue(number, body))
         for key in KEY_MARKER_RE.findall(body):
-            if not is_pattern_key(key) or (key == held and trusts(issue.get("author", ""))):
-                keys.setdefault(key, int(issue["number"]))
-    return keys
+            if not is_pattern_key(key) or (key == held and held in found.held):
+                found.known.setdefault(key, number)
+    return found
 
 
 def remembered_duplicates(gh: GitHub, found_ledger: tuple[int, str] | None) -> dict[str, int]:
@@ -135,7 +160,7 @@ class Filer:
         self.options = options
         self.lookup_errors: list[GitHubError] = []
         self.evidence_errors: list[str] = []
-        self.pattern_issues: dict[str, int] = {}
+        self.held: dict[str, HeldIssue] = {}
         self.found, self.meta = read_findings(run_dir / "findings.json")
         self.violation_ids = {
             entry["friction_key"]: entry["id"]
@@ -167,14 +192,18 @@ class Filer:
             self._repair_labels()
         found_ledger = find_ledger(self.gh, self.config)
         trusted = TrustedAuthors(self.gh, self.config, found_ledger)
+        opened = open_keys(self.gh, self.config["label"], trusted.trusts)
+        self.held = opened.held
         known_keys = (
-            open_keys(self.gh, self.config["label"], trusted.trusts),
+            opened.known,
             self.options["duplicates"],
             remembered_duplicates(self.gh, found_ledger),
         )
         to_file = [f for f in self.found if self._is_new(f, known_keys, trusted)]
         to_file = self._still_open(to_file, trusted)
-        to_update = self._pattern_counts(known_keys[0])
+        to_update = self._pattern_counts()
+        to_file, refreshed = self._source_counts(to_file)
+        to_update += refreshed
         bodies = {f.key: self._body(f) for f in [*to_file, *to_update]}
         gate(bodies)
         for finding in to_file:
@@ -206,7 +235,7 @@ class Filer:
     def _still_open(self, to_file: list[Finding], trusted: TrustedAuthors) -> list[Finding]:
         # An issue that closed after the scan restarts its count, and these counts do not
         # know that yet. The next cycle counts from the close.
-        if not any(is_pattern_key(f.key) for f in to_file):
+        if not any(is_counted_key(f.key) for f in to_file):
             return to_file
         scanned = recurrence.load_state(self.run_dir)["count_end"]
         closed = recurrence.restarts_between(
@@ -217,16 +246,16 @@ class Filer:
             self.plan["not_updated"][key] = reason
         return [f for f in to_file if f.key not in closed]
 
-    def _pattern_counts(self, opened: dict[str, int]) -> list[Finding]:
+    def _pattern_counts(self) -> list[Finding]:
         # The new counts of each open pattern issue, also when no failed session is left.
-        self.pattern_issues = {k: n for k, n in opened.items() if is_pattern_key(k)}
+        issues = {k: held.number for k, held in self.held.items() if is_pattern_key(k)}
         for key, number in self.plan["filed"].items():
             # After a timeout the number comes from a title search, so check it again here.
-            if number and is_pattern_key(key) and self.pattern_issues.get(key) != number:
+            if number and is_pattern_key(key) and issues.get(key) != number:
                 reason = f"#{number} from an earlier pass does not hold this key"
                 self.plan["not_updated"][key] = reason
-        counted = [f for f in self.found if f.key in self.pattern_issues]
-        quiet = self.pattern_issues.keys() - {f.key for f in counted}
+        counted = [f for f in self.found if f.key in issues]
+        quiet = issues.keys() - {f.key for f in counted}
         if quiet:
             state = recurrence.load_state(self.run_dir)
             scored = self.meta.get("scored", ())
@@ -234,13 +263,49 @@ class Filer:
         known = {f.key for f in counted}
         self.plan["not_updated"] |= {
             key: f"the rubric dropped the pattern of #{number}"
-            for key, number in self.pattern_issues.items()
+            for key, number in issues.items()
             if key not in known
         }
         return counted
 
+    def _source_counts(self, to_file: list[Finding]) -> tuple[list[Finding], list[Finding]]:
+        # A tool failure and a red workflow count over the count window, in a new issue and
+        # in an open one. A new finding keeps the counts of this cycle when its source is
+        # down, unless an issue closed: those counts can hold failures from before the close.
+        new = {f.key: self._body(f) for f in to_file if is_source_key(f.key)}
+        held = {k: issue.body for k, issue in self.held.items() if is_source_key(k)}
+        if not new and not held:
+            return to_file, []
+        host = recount.Host(self.config, self.gh, self.options.get("env") or {})
+        state = recurrence.load_state(self.run_dir)
+        counts = recount.recount(host, state, held | new)
+        self.plan["not_updated"] |= {k: why for k, why in counts.left.items() if k in held}
+        kept = []
+        for finding in to_file:
+            fresh = counts.findings.get(finding.key, finding)
+            if fresh is finding and finding.key in new.keys() & state["restarts"].keys():
+                reason = f"no count since its issue closed: {counts.left[finding.key]}"
+                self.plan["not_updated"][finding.key] = reason
+            elif finding.key in new and not self._reaches_floor(fresh):
+                reason = f"{fresh.counts['failed_runs']} failed runs since its issue closed"
+                self.plan["not_updated"][finding.key] = reason
+            else:
+                kept.append(fresh)
+        return kept, [f for key, f in counts.findings.items() if key in held]
+
+    def _reaches_floor(self, finding: Finding) -> bool:
+        # A closed issue restarts the count, so what is left can be below the scan's minimum.
+        limits = self.config["thresholds"]
+        failed = finding.counts["failed_runs"]
+        if finding.key.startswith(TOOL_FAILURE_PREFIX):
+            return (
+                failed >= limits["transcript_min_sessions"]
+                and finding.cost.value >= limits["transcript_min_occurrences"]
+            )
+        return failed >= limits["actions_min_failures"]
+
     def _update_issue(self, finding: Finding, body_text: str) -> None:
-        number = self.pattern_issues[finding.key]
+        number = self.held[finding.key].number
         if not self.options["dry_run"]:
             path = self.run_dir / f"update-{number}.md"
             self.gh.edit_body(number, private_file(path, body_text))

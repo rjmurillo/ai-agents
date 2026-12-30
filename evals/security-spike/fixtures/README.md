@@ -64,7 +64,7 @@ The PRD requires at least three fixtures whose correct verdict requires knowledg
 
 ### Pilot gate status
 
-R1 mitigation in PLAN-1854 requires running each agent-discriminating fixture through both variants live (~2 API calls per fixture) before T4-5 to confirm the naive baseline fails them. Spending real money requires explicit user authorization, so the pilot gate is **deferred for user execution before T4-5**.
+R1 mitigation in PLAN-1854 requires running each agent-discriminating fixture through both variants live (~2 API calls per fixture) before T4-5 to confirm the naive baseline fails them. The pilot gate is **pending**. It is a subscription run, so an agent can run it with `EVAL_PROVIDER=claude-cli` and needs no approval (see "Eval runs are subscription runs" in `evals/README.md`).
 
 | Fixture | Pilot gate status | What the gate would test |
 |---|---|---|

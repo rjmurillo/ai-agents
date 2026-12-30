@@ -11,9 +11,9 @@ report writing.
 Spend boundary: `--dry-run` validates fixtures and prints the call plan with
 ZERO API spend, mirroring the main harness's no-spend path. A live run calls the
 model twice per fixture (agent + judge) and needs the credential of the selected
-cell. The default `claude-api` cell reads `ANTHROPIC_API_KEY`.
-`EVAL_PROVIDER=claude-subscription` runs on the `claude` CLI login and needs no
-API key.
+cell. Set `EVAL_PROVIDER=claude-subscription`: it runs on the `claude` CLI login
+and needs no API key. With no value, the `claude-api` cell reads
+`ANTHROPIC_API_KEY`.
 
 Exit codes (AGENTS.md): 0 ok, 2 config (bad path, malformed fixture, missing
 credentials, report write failure), 3 external (API failure during a live run).

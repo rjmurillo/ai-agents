@@ -8,15 +8,17 @@ Run from the repository root:
     uv run --frozen python -m scripts.friction_judge record --run-dir DIR --scan-started ISO
     uv run --frozen python -m scripts.friction_judge queue
     uv run --frozen python -m scripts.friction_judge recurrence --key KEY [--since ISO]
-        [--until ISO] [--sessions N]
+        [--until ISO] [--sessions N] [--merged-at ISO]
 
 Each step prints one JSON object on stdout. ``queue`` is read-only: it prints the issue
 queue health line, the drift findings, the unmilestoned issues, the orphan candidates,
 the monthly changes-requested rate of merged pull requests, and the factory's attempts per
 merged pull request in the last week. Drift is a finding in the JSON, not an exit code. So is
 an outage of the rate read alone, or a dispatcher ledger that gives no attempts.
-``recurrence`` is read-only too: it recounts one scorer pattern from the judge ledger and
-lists every session behind both counts.
+``recurrence`` is read-only too: it recounts one scorer pattern from the judge ledger, one
+tool failure from the transcripts, or one red workflow from the Actions history, and lists
+every run behind both counts. With ``--merged-at`` it compares the runs before a merge with
+as many runs after it.
 
 EXIT CODES (ADR-035):
     0 - Success. ``record`` exits 0 for every decision, abort included; read ``decision.action``.
@@ -26,7 +28,7 @@ EXIT CODES (ADR-035):
         friction schema v1 (``file`` and ``record`` create nothing; the error names each key).
     2 - Usage or configuration: bad arguments, unreadable config, an invalid factory loop
         blueprint, a run directory that is not empty or that an older judge scanned.
-    3 - External: GitHub failed.
+    3 - External: GitHub failed, or the source of a ``recurrence`` key is unavailable.
     4 - Authentication: GitHub rejected the credentials. ``queue`` still prints its report
         when only the rate read was denied.
 """
@@ -44,7 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.factory.loop_core import LoopError
 from scripts.factory.violations_ledger import LedgerError
-from scripts.friction_judge import cycle, queue_health, recurrence, settlements
+from scripts.friction_judge import cycle, queue_health, recount, recurrence, settlements
 from scripts.friction_judge.filing_gate import FilingGateError
 from scripts.friction_judge.findings import (
     CostUnitError,
@@ -64,6 +66,7 @@ if TYPE_CHECKING:
         FilingPlan,
         IngestResult,
         JsonObject,
+        MergeReport,
         PatternReport,
         ScanResult,
     )
@@ -113,8 +116,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     rec.add_argument("--dry-run", action="store_true")
     sub.add_parser("queue", help="read the issue queue and report its health and drift")
-    again = sub.add_parser("recurrence", help="recount one scorer pattern from the ledger")
-    again.add_argument("--key", required=True, help="scorer:<scorer>:pattern:<pattern>")
+    again = sub.add_parser("recurrence", help="recount one key from its source")
+    again.add_argument(
+        "--key",
+        required=True,
+        help="scorer:<scorer>:pattern:<pattern>, transcripts:tool-failure:<hash>, "
+        "or actions:red:<workflow>",
+    )
     again.add_argument(
         "--since",
         type=_utc,
@@ -126,6 +134,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="count rows that end before this ISO time; default: now",
     )
     again.add_argument("--sessions", type=int, help="count only the first N scored sessions")
+    again.add_argument(
+        "--merged-at",
+        type=_utc,
+        help="compare the runs before this ISO time with as many runs after it",
+    )
     return parser
 
 
@@ -151,12 +164,20 @@ def _dispatcher_ledger(config: Config) -> DispatcherLedger | None:
     return ledger
 
 
-def _pattern_report(
+def _recurrence(
     config: Config, gh: GitHub, now: datetime, args: argparse.Namespace
-) -> PatternReport:
+) -> PatternReport | MergeReport:
+    host = recount.Host(config, gh, cycle.environment())
+    period = recurrence.Period(args.since, args.until, args.sessions)
+    if args.merged_at and any(period):
+        message = "--merged-at sets both periods; it takes no --since, --until, or --sessions"
+        raise cycle.CycleError(message, 2)
     try:
-        period = recurrence.Period(args.since, args.until, args.sessions)
-        return recurrence.report(config, gh, now, args.key, period)
+        if args.merged_at:
+            return recount.compare(host, now, args.key, args.merged_at)
+        return recount.report(host, now, args.key, period)
+    except recount.SourceError as exc:
+        raise cycle.CycleError(str(exc), 3) from exc
     except ValueError as exc:
         raise cycle.CycleError(str(exc), 2) from exc
     except GitHubError as exc:
@@ -167,7 +188,9 @@ def _pattern_report(
 
 def _dispatch(
     args: argparse.Namespace,
-) -> ScanResult | IngestResult | FilingPlan | CycleRecord | QueueReport | PatternReport:
+) -> (
+    ScanResult | IngestResult | FilingPlan | CycleRecord | QueueReport | PatternReport | MergeReport
+):
     config = cycle.load_config(args.config)
     gh = GitHub(
         config["repo"]["owner"], config["repo"]["name"], milestone=config["milestone_default"]
@@ -177,7 +200,7 @@ def _dispatch(
         ledger = _dispatcher_ledger(config)
         return queue_health.report(gh, now, config["release_milestone"], ledger)
     if args.command == "recurrence":
-        return _pattern_report(config, gh, now, args)
+        return _recurrence(config, gh, now, args)
     if args.command == "scan":
         env = cycle.environment()
         return cycle.scan(config, gh, cycle.prepare_run_dir(args.run_dir), now, env)
@@ -191,6 +214,7 @@ def _dispatch(
             dry_run=args.dry_run,
             duplicates=dict(args.duplicate),
             file_anyway=set(args.file_anyway),
+            env=cycle.environment(),
         )
     root_env = config["sources"]["transcripts"]["root_env"]
     started = datetime.fromisoformat(args.scan_started) if args.scan_started else None
