@@ -86,6 +86,12 @@ class _Run(NamedTuple):
     def folder(self) -> str:
         return self.ran.test_segments[-1].cwd
 
+    @property
+    def tests(self) -> list[tuple[str, str, list[str]]]:
+        """What the call ran. Runs with equal values must print the same total."""
+        whole = self.whole
+        return [(s.program, s.cwd, [] if whole else s.argv) for s in self.ran.test_segments]
+
 
 def _whole_suite(segment: shell.Segment) -> bool:
     words = iter(segment.argv[1:])
@@ -137,6 +143,9 @@ def judge_tests(claim: Claim, ledger: Ledger) -> Stamp:
     unread = [i for i in ledger.current if i.test_segments and i.index not in ran]
     if any(item.index > run.ran.index for item in unread):
         return no_receipt(claim, "a later test run shows no total")
+    later = [r for r in runs if r.ran.index > run.ran.index and r.total != run.total]
+    if any(r.tests == run.tests for r in later):
+        return no_receipt(claim, "a later run of the same tests shows another count")
     if run.total.failed and not claim.values.counted("failed"):
         return _failing(claim, ledger, run)
     return _passing(claim, ledger, run, runs)

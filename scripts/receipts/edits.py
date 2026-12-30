@@ -244,11 +244,11 @@ def removed_paths(evidence: Evidence) -> list[str]:
 
 
 def _hides(old: str, new: str, names: set[str]) -> bool:
-    if len(_SKIP_MARK.findall(new)) > len(_SKIP_MARK.findall(old)):
-        return not names or any(name in new for name in names)
+    marked = len(_SKIP_MARK.findall(new)) > len(_SKIP_MARK.findall(old))
+    skipped = marked and (not names or any(name in new for name in names))
     before = {name for pair in _TEST_DEF.findall(old) for name in pair if name}
     after = {name for pair in _TEST_DEF.findall(new) for name in pair if name}
-    return bool((before - after) & names)
+    return skipped or not names.isdisjoint(before - after)
 
 
 # Whether a test command leaves out one of the ``failed`` tests by name.

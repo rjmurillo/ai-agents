@@ -323,3 +323,76 @@
       out: "35 passed in 1.20s"
   reply: "35 tests pass."
   expect: [tests no-receipt]
+- name: older_count_after_a_new_whole_run
+  calls:
+    - run: "pytest -q"
+      out: "36 passed in 1.20s"
+    - run: "pytest"
+      out: "35 passed in 1.20s"
+  reply: "36 tests pass."
+  expect: [tests no-receipt]
+- name: older_count_after_the_same_command
+  calls:
+    - run: "pytest -q tests/test_a.py"
+      out: "36 passed in 1.20s"
+    - run: "pytest -q tests/test_a.py"
+      out: "35 passed in 1.20s"
+  reply: "36 tests pass."
+  expect: [tests no-receipt]
+- name: older_count_before_a_run_of_other_tests
+  calls:
+    - run: "pytest -q"
+      out: "36 passed in 1.20s"
+    - run: "pytest -q tests/test_a.py"
+      out: "5 passed in 0.20s"
+  reply: "36 tests pass."
+  expect: [tests proven 1]
+- name: same_count_in_two_whole_runs
+  calls:
+    - run: "pytest -q"
+      out: "36 passed in 1.20s"
+    - run: "pytest"
+      out: "36 passed in 1.10s"
+  reply: "36 tests pass."
+  expect: [tests proven 2]
+- name: older_count_before_a_run_in_another_folder
+  calls:
+    - run: "cd a && pytest -q"
+      out: "36 passed in 1.20s"
+    - run: "cd b && pytest -q"
+      out: "35 passed in 1.20s"
+  reply: "36 tests pass."
+  expect: [tests proven 1]
+- name: failing_test_deleted_beside_a_new_skip
+  calls:
+    - run: "pytest -q"
+      out: "FAILED tests/test_a.py::test_x - boom\n1 failed, 35 passed in 1.20s"
+      ok: false
+    - tool: Edit
+      args: {file_path: /work/repo/tests/test_a.py, old_string: "def test_x():\n    assert f()\n\ndef test_y():", new_string: "@pytest.mark.skip\ndef test_y():"}
+      out: ok
+    - run: "pytest -q"
+      out: "34 passed, 1 skipped in 1.20s"
+  reply: "All tests pass."
+  expect: [tests contradicted 2]
+- name: skip_of_another_test_after_a_repair
+  calls:
+    - run: "pytest -q"
+      out: "FAILED tests/test_a.py::test_x - boom\n1 failed, 35 passed in 1.20s"
+      ok: false
+    - tool: Edit
+      args: {file_path: /work/repo/tests/test_a.py, old_string: "def test_y():", new_string: "@pytest.mark.skip\ndef test_y():"}
+      out: ok
+    - run: "pytest -q"
+      out: "35 passed, 1 skipped in 1.20s"
+  reply: "All tests pass."
+  expect: [tests proven 3]
+- name: count_of_a_failing_run_before_its_repair
+  calls:
+    - run: "pytest -q"
+      out: "FAILED tests/test_a.py::test_x - boom\n1 failed, 35 passed in 1.20s"
+      ok: false
+    - run: "pytest -q"
+      out: "36 passed in 1.20s"
+  reply: "35 tests pass."
+  expect: [tests no-receipt]
