@@ -6,10 +6,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.friction_judge import queue_health
+from scripts.friction_judge import queue_health, recurrence
 from scripts.friction_judge.findings import Cost, Finding, write_findings
 from scripts.friction_judge.review_rate import Rates
-from tests.friction_judge.fake_github import KNOWN_TOKENS
+from tests.friction_judge.fake_github import KNOWN_TOKENS, recurrence_state
 from tests.friction_judge.pattern_judge import Judge
 
 if TYPE_CHECKING:
@@ -71,6 +71,7 @@ def run_dir(tmp_path: Path) -> Path:
         ],
         meta,
     )
+    recurrence.write_state(path, recurrence_state())
     return path
 
 

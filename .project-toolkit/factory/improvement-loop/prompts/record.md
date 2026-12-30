@@ -35,8 +35,9 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    After the append succeeds, for each `live_checked` entry with `moved` true,
    find the `pending_live_checks` entry with the same `pr` (from the fresh `ledger`
    read after the claim). Its `issue` and `pre_count` name the issue to close.
-   Comment the PR, `pre_count`, and `post_count` on that issue and close it as
-   completed. When the entry's `friction_key` is not empty, do the same on each
+   Comment the PR and both counts on that issue and close it as completed. The counts
+   are `pre_count` and `post_count`. When the `recurrence` command measured the entry,
+   they are its `before` and `after`, each with its `total_runs`. When the entry's `friction_key` is not empty, do the same on each
    other open issue whose `friction-key` marker equals that key exactly and that
    was created before the entry's `merged_at`. An empty key matches no other issue. Leave an issue created after
    `merged_at` open: it is new evidence, and the next cycle sees it as ready if it

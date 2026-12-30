@@ -216,7 +216,7 @@ class ScoredRow(TypedDict):
 class Recurrence(TypedDict):
     """``recurrence.json``: what ``ingest`` needs to count a pattern over many cycles.
 
-    ``restarts`` maps a pattern key to the last close time of its issue.
+    ``restarts`` maps a counted key to the last close time of its issue.
     """
 
     schema_version: int
@@ -227,7 +227,10 @@ class Recurrence(TypedDict):
 
 
 class PatternReport(TypedDict):
-    """What ``recurrence`` prints: both counts of one pattern and the sessions behind them."""
+    """What ``recurrence`` prints: both counts of one key and the runs behind them.
+
+    A run is a session, or a workflow run for a red workflow. Both lists are oldest first.
+    """
 
     key: str
     since: str
@@ -236,6 +239,26 @@ class PatternReport(TypedDict):
     total_runs: int
     failed_sessions: list[str]
     scored_sessions: list[str]
+
+
+class PeriodCounts(TypedDict):
+    failed_runs: int
+    total_runs: int
+    failed_sessions: list[str]
+
+
+class MergeReport(TypedDict):
+    """What ``recurrence --merged-at`` prints: one key before and after a merge.
+
+    ``moved`` is None while the entry is not ``measurable``.
+    """
+
+    key: str
+    merged_at: str
+    before: PeriodCounts
+    after: PeriodCounts
+    measurable: bool
+    moved: bool | None
 
 
 class CycleRecord(TypedDict):
@@ -271,7 +294,7 @@ class FilingPlan(TypedDict):
     dry_run: bool
     complete: bool
     settlement_evidence: NotRequired[dict[str, str]]
-    # Open pattern issues whose body this run replaced, and those it left alone, with why.
+    # Open counted issues whose body this run replaced, and those it left alone, with why.
     updated: dict[str, int]
     not_updated: dict[str, str]
 
