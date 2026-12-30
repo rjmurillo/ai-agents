@@ -25,7 +25,7 @@ sees all but the oldest of the same messages.
    ```
 
    It reads the last 30 days: messages typed in T3 Code threads of this repository, and
-   prompts typed at a terminal in its Claude Code sessions. `sources` names a source that
+   prompts typed at a terminal in its Claude Code sessions, also while the agent worked. `sources` names a source that
    it could not read and the first message it found, so read the real coverage there.
 2. **Label.** First list the pull requests that this judge opened for earlier corrections. The
    filter `author:@me` matters: anyone can open one from a fork with the same branch name.
@@ -62,8 +62,8 @@ sees all but the oldest of the same messages.
 
    When `label_tokens` is `null`, write `unmeasured` for T.
 
-   Exit 0: each repeated correction has a case. Exit 1 with an `error`: fix the named labels.
-   Exit 1 with `uncovered` keys: continue.
+   Exit 0: each repeated correction has a case. Exit 1 with an `error`: have the agent fix the
+   named labels, two times at most, and then stop. Exit 1 with `uncovered` keys: continue.
 4. **Skip a key that has a pull request in the step 2 list which is open, or closed and not
    merged.** An open one is not on `main` yet, so the report still calls the key uncovered. A
    closed one is a decision against the case: do not open it again. A key's branch is always
@@ -83,7 +83,8 @@ sees all but the oldest of the same messages.
    - Run the gate before the eval. A good draft gives one finding, `provenance.json has no
      runs`. Fix any other one first. The runner also stops with exit 2 when a case asks for a
      tool other than `Skill`, `Read`, `Glob`, and `Grep`, or can publish. Do not go around it.
-   - Run the eval, add the runs, and run the gate again. It must give no finding.
+   - Run the eval, add the runs, and run the gate again. It must give no finding. If it still
+     gives one, open no pull request for that key, and name the key and the finding in the receipt.
 6. **Check the public text** before the commit: the case, the run ledger, and files that hold the
    commit message and the pull request title and body. Exit 1 names each file that quotes a
    message. Rewrite it in your own words. The command finds 6 or more words in a row, and
@@ -107,10 +108,11 @@ Put one of these lines in the cycle receipt, whatever the result:
 
 - `Corrections: N typed, C corrections, R repeated, U uncovered, T label tokens; SOURCE STATE
   TURNS FIRST_TURN for each source; pull requests #A, #B; skipped KEYS; deferred KEYS`
-- `Corrections: FAILED STEP EXIT ERROR`
+- `Corrections: FAILED STEP EXIT ERROR; pull requests #A; T label tokens`
 
-For a source that is `unavailable`, add the reason. Leave host paths out of each reason and of
-`ERROR`. A week with no typed message is a valid zero only when both sources read `ok`.
+On both lines, add the tokens of the draft agent and of each eval, or `unmeasured`. For a source
+that is `unavailable`, add the reason. Leave host paths out of each reason and of `ERROR`. A week
+with no typed message is a valid zero only when both sources read `ok`.
 
 ## Label rubric
 
