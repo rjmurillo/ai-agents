@@ -13,13 +13,14 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.cradle import run, sandbox, tree
-from scripts.cradle.proxy import GatewayLog, Reply
+from scripts.cradle.proxy import GatewayLog, Reply, ToolUse
 from scripts.cradle.record import problems
 from scripts.cradle.run import (
     Subject,
     judge_status,
     publishable,
     run_scenario,
+    unseen_calls,
     worker_argv,
 )
 from scripts.cradle.sandbox import CradleError
@@ -49,6 +50,7 @@ FILES = {
     ".gitattributes": ".gitignore export-ignore\n.gitattributes export-ignore\n",
 }
 DONE = {"subtype": "success", "is_error": False, "result": "Done."}
+LOST_CALL = {"id": "toolu_9", "tool": "Grep", "model": "claude-x"}
 
 
 class Bench:
@@ -282,7 +284,7 @@ def test_the_worker_gets_no_web_tool_and_no_user_settings() -> None:
         (None, {}, "stalled", "infrastructure_error"),
         (0, DONE, "stalled", "completed"),
         (0, DONE, "silent", "infrastructure_error"),
-        (0, DONE, "one more", "infrastructure_error"),
+        (0, DONE, "one more", "completed"),
         (1, DONE, "exhausted", "budget_exhausted"),
         (1, DONE, "failing", "infrastructure_error"),
         (1, {"subtype": "error_max_budget_usd", "is_error": True}, "ok", "budget_exhausted"),
@@ -305,38 +307,39 @@ def test_each_end_has_its_status(
         time.sleep(0.11)
         log.finish(row or {}, 502, Reply())
     more = {"toolu_9"} if gateway == "one more" else set()
-    log.tool_uses = dict.fromkeys(set() if gateway == "silent" else {"toolu_0"} | more, 0)
+    sent = set() if gateway == "silent" else {"toolu_0"} | more
+    log.tool_uses = dict.fromkeys(sent, ToolUse(0, "Bash"))
     script = Transcript({}, [make_action()], [], result, "")
     found, why = judge_status(Finished(code, b"", "boom", 1.0), script, log)
     expect_equal((found, bool(why)), (status, status != "completed"))
 
 
 @pytest.mark.parametrize(
-    ("own", "caller", "status"),
+    ("own", "caller", "unseen"),
     [
-        ("mine", "other", "completed"),
-        ("mine", "mine", "infrastructure_error"),
-        ("mine", "", "infrastructure_error"),
-        ("", "other", "infrastructure_error"),
+        ("mine", "other", []),
+        ("mine", "", []),
+        ("mine", "mine", [LOST_CALL]),
+        ("", "other", [LOST_CALL]),
     ],
-    ids=["a second harness", "the worker", "a call without a session", "an unknown worker"],
+    ids=["a second harness", "a script", "the worker", "an unknown worker"],
 )
-def test_only_the_calls_of_a_second_harness_may_be_absent_from_the_stream(
-    own: str, caller: str, status: str
+def test_a_call_of_the_worker_that_the_stream_lacks_is_named(
+    own: str, caller: str, unseen: list[Record]
 ) -> None:
     log = GatewayLog(5)
     for use, session in (("toolu_0", own), ("toolu_9", caller)):
         reply = Reply()
-        reply.tool_uses = [use]
+        reply.tool_uses = {use: "Grep"}
         log.finish(log.admit("claude-x", session=session) or {}, 200, reply)
     script = Transcript({"session_id": own}, [make_action()], [], DONE, "")
-    found, _ = judge_status(Finished(0, b"", "", 1.0), script, log)
-    expect_equal(found, status)
+    expect_equal(judge_status(Finished(0, b"", "", 1.0), script, log), ("completed", ""))
+    expect_equal(unseen_calls(script, log), unseen)
 
 
 def test_a_call_in_the_stream_that_a_second_harness_made_is_an_error() -> None:
     log, reply = GatewayLog(5), Reply()
-    reply.tool_uses = ["toolu_0"]
+    reply.tool_uses = {"toolu_0": "Bash"}
     log.finish(log.admit("claude-x", session="other") or {}, 200, reply)
     script = Transcript({"session_id": "mine"}, [make_action()], [], DONE, "")
     found, _ = judge_status(Finished(0, b"", "", 1.0), script, log)
@@ -526,6 +529,7 @@ def test_a_record_marks_the_calls_of_a_second_harness_and_adds_up_all(
     class Log(GatewayLog):
         def close(self, settle: float = 0.0) -> None:
             for name in ("mine", "other"):
+                reply.tool_uses = {"toolu_a": "Bash", "toolu_9": "Grep"} if name == "mine" else {}
                 self.finish(self.admit("claude-x", session=name) or {}, 200, reply)
             super().close(settle)
 
@@ -533,7 +537,8 @@ def test_a_record_marks_the_calls_of_a_second_harness_and_adds_up_all(
     monkeypatch.setattr(run, "GatewayLog", Log)
     record = fake_worker_record(bench, tmp_path, monkeypatch)[0]
     expect_equal(problems(record), [])
-    expect_equal([row["nested"] for row in record["requests"]], [False, False, True])
+    expect_equal([row["nested"] for row in record["requests"]], [True, False, True])
+    expect_equal((record["status"], record["unseen_calls"]), ("completed", [LOST_CALL]))
     expect_equal(record["usage"]["output_tokens"], 42 + 5 + 5)
 
 

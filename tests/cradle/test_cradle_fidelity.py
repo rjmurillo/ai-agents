@@ -274,6 +274,15 @@ def test_the_replies_of_a_second_harness_do_not_count(store: Forge, model: str) 
     expect_equal(fidelity([mixed], store)["not_counted"], {})
 
 
+def test_a_call_that_the_stream_lacks_counts_as_one_with_no_result(store: Forge) -> None:
+    run = a_run()
+    rows = [{"id": f"toolu_{name}", "tool": "Read", "model": name} for name in (PICK.name, HAIKU)]
+    before, after = tally_of(run), tally_of(run | {"unseen_calls": rows})
+    before["tools"]["Read"] += 1
+    expect_equal(after, before)
+    expect_equal(fidelity([run | {"unseen_calls": rows[:1]}], store)["not_counted"], {})
+
+
 def test_a_run_that_only_a_second_harness_answered_is_not_counted(store: Forge) -> None:
     run = a_run()
     run["requests"] = [run["requests"][0] | {"nested": True}]

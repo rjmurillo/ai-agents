@@ -107,6 +107,9 @@ def _has_answer(action: Record) -> bool:
 def tally_of(record: Record) -> SessionTally:
     """Count a record the way the Forge counts the transcript of a session.
 
+    The Forge also reads the transcripts that a workflow writes for its agents. So a call
+    that the stream lacks counts, as one with no result.
+
     Returns:
         The tally of the replies and the tool calls of the subject's model.
     """
@@ -130,6 +133,9 @@ def tally_of(record: Record) -> SessionTally:
         tally["tool_results"] += _has_answer(action)
         if action["is_error"]:
             tally["failure_modes"][failure_mode(action["output"])] += 1
+    for call in record.get("unseen_calls", ()):
+        if call["model"] == subject:
+            tally["tools"][tool_name(call["tool"][:TOOL_NAME_CHARS])] += 1
     return tally
 
 

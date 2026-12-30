@@ -41,7 +41,7 @@ STREAM = b"".join(
         {
             "type": "content_block_start",
             "index": 0,
-            "content_block": {"type": "tool_use", "id": "toolu_a"},
+            "content_block": {"type": "tool_use", "id": "toolu_a", "name": "Bash"},
         },
         {"type": "content_block_stop", "index": 0},
         {"type": "message_delta", "usage": {"output_tokens": 42}},

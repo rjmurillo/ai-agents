@@ -99,12 +99,20 @@ def _token_counts(message: JsonValue) -> dict[str, int]:
     }
 
 
+class ToolUse(NamedTuple):
+    """A tool call that the gateway sent, and the row of the reply that holds it."""
+
+    row: int
+    tool: str
+
+
 class Reply:
     """Reads the token counts and the tool calls out of one reply as it passes."""
 
     def __init__(self) -> None:
         self.tokens: dict[str, int | None] = dict.fromkeys(TOKEN_FIELDS)
-        self.tool_uses: list[str] = []
+        #: The id of each tool call, and the name of its tool.
+        self.tool_uses: dict[str, str] = {}
         #: The gateway got the call and never answered, so it can still cost tokens.
         self.lost = False
         #: The caller hung up first, so the reply has no end.
@@ -151,11 +159,11 @@ class Reply:
             self.tokens |= _token_counts(event)
 
     def _add_tool_uses(self, blocks: JsonValue) -> None:
-        self.tool_uses += [
-            str(block["id"])
+        self.tool_uses |= {
+            str(block["id"]): str(block.get("name") or "unknown")
             for block in (blocks if isinstance(blocks, list) else ())
             if isinstance(block, dict) and block.get("type") == "tool_use" and "id" in block
-        ]
+        }
 
 
 class GatewayLog:
@@ -173,8 +181,8 @@ class GatewayLog:
         self.counts = 0
         self.requests: list[Record] = []
         self.refused: list[dict[str, str]] = []
-        #: The id of each tool call, and the row of the reply that made it.
-        self.tool_uses: dict[str, int] = {}
+        #: Each tool call that a caller got, by its id.
+        self.tool_uses: dict[str, ToolUse] = {}
         #: The session that asked for each row.
         self._sessions: list[str] = []
         self.exhausted = False
@@ -212,16 +220,16 @@ class GatewayLog:
             return row
 
     def nested(self, own: str) -> set[int]:
-        """Find the calls of a second harness that the worker started, such as an eval.
+        """Find the calls that did not come from the worker's own harness.
 
-        The stream of the worker does not show what that harness did. A call that names no
-        session stays with the worker, so a gap in the stream is never explained away.
+        A second harness, such as an eval, sends its own session. A script that calls the
+        API sends none. The stream of the worker shows the tool calls of neither.
 
         Returns:
-            The rows of every other session than ``own``.
+            The rows of every other session than ``own``, when that one is known.
         """
         with self._turn:
-            return {row for row, name in enumerate(self._sessions) if own and name not in {"", own}}
+            return {row for row, name in enumerate(self._sessions) if own and name != own}
 
     def close(self, settle: float = SETTLE_SECONDS) -> None:
         """Admit no more calls, wait for the last replies, and then change no more.
@@ -251,11 +259,20 @@ class GatewayLog:
             if len(self.refused) < MAX_REFUSALS and not self._fixed:
                 self.refused.append({"method": method, "path": path[:200], "reason": reason})
 
-    def hear(self, row: Record | None) -> None:
-        """Note that the gateway still works on the call of this row."""
+    def _keep_uses(self, row: Record, reply: Reply) -> None:
+        self.tool_uses |= {
+            use: ToolUse(row["index"], tool) for use, tool in reply.tool_uses.items()
+        }
+
+    def hear(self, row: Record | None, reply: Reply) -> None:
+        """Note a part of a reply before its caller gets it.
+
+        A harness runs a tool before the reply ends, and a run can end before it too.
+        """
         with self._turn:
-            if row is not None:
+            if row is not None and not self._fixed:
                 self._lost_time.hear(row["index"])
+                self._keep_uses(row, reply)
 
     def finish(self, row: Record, status: int, reply: Reply) -> None:
         """Close the row of a call. A reply with no final count costs its worst case."""
@@ -263,7 +280,8 @@ class GatewayLog:
             if self._fixed:
                 return
             row |= {"http_status": status, **reply.tokens}
-            self.tool_uses.update((use, row["index"]) for use in reply.tool_uses)
+            if not reply.abandoned:
+                self._keep_uses(row, reply)
             held = self._held.pop(row["index"])
             spent = sum(
                 weight * (reply.tokens[name] or 0) for name, weight in TOKEN_WEIGHTS.items()
@@ -449,7 +467,7 @@ class _Handler(BaseHTTPRequestHandler):
             if row is not None:
                 self.server.log.finish(row, status, reply)
 
-    def _hear(self, row: Record | None) -> None:
+    def _hear(self, row: Record | None, reply: Reply) -> None:
         """Note that a part of the reply came in for a caller that is still there.
 
         The relay in the sandbox closes only its sending side when a caller leaves, so
@@ -461,10 +479,10 @@ class _Handler(BaseHTTPRequestHandler):
         ready = select.select([self.connection], [], [], 0)[0]
         if ready and not self.connection.recv(1, socket.MSG_PEEK):
             raise BrokenPipeError
-        self.server.log.hear(row)
+        self.server.log.hear(row, reply)
 
     def _pass_on(self, answer: http.client.HTTPResponse, reply: Reply, row: Record | None) -> None:
-        self._hear(row)
+        self._hear(row, reply)
         self.send_response(answer.status)
         for name, default in REPLY_HEADERS.items():
             if value := answer.getheader(name, default):
@@ -472,7 +490,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self.send_header(name, value.replace("\r", "").replace("\n", ""))
         self.end_headers()
         for chunk in _chunks(answer, reply):
-            self._hear(row)
+            self._hear(row, reply)
             self.wfile.write(chunk)
             self.wfile.flush()
 

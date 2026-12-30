@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.cradle import proxy
-from scripts.cradle.proxy import GatewayLog, Reply, Upstream, serving
+from scripts.cradle.proxy import GatewayLog, Reply, ToolUse, Upstream, serving
 from scripts.cradle.request_filter import refusal, worst_case
 from tests.cradle.cradle_helpers import STREAM, Gateway, serve_gateway, wait_until
 from tests.lib.expectations import expect, expect_equal
@@ -157,15 +157,16 @@ def test_a_reply_is_read_the_same_at_any_chunk_size(size: int) -> None:
         "cache_read_tokens": 7,
         "cache_write_tokens": 9,
     }
-    expect_equal((reply.tokens, reply.tool_uses), (want, ["toolu_a"]))
+    expect_equal((reply.tokens, reply.tool_uses), (want, {"toolu_a": "Bash"}))
 
 
 def test_a_reply_that_is_one_object_is_read_too() -> None:
     reply = Reply()
-    body = {"content": [{"type": "tool_use", "id": "toolu_b"}], "usage": {"output_tokens": 3}}
+    call = {"type": "tool_use", "id": "toolu_b", "name": "Read"}
+    body = {"content": [call], "usage": {"output_tokens": 3}}
     reply.feed(json.dumps(body, indent=1).encode())
     reply.close()
-    expect_equal((reply.tokens["output_tokens"], reply.tool_uses), (3, ["toolu_b"]))
+    expect_equal((reply.tokens["output_tokens"], reply.tool_uses), (3, {"toolu_b": "Read"}))
     expect_equal(reply.tokens["input_tokens"], None)
 
 
@@ -173,7 +174,7 @@ def test_a_cut_reply_has_no_output_count_and_no_half_call() -> None:
     reply = Reply()
     reply.feed(STREAM[: STREAM.index(b'data: {"type": "content_block_stop"')])
     reply.close()
-    expect_equal((reply.tokens["output_tokens"], reply.tool_uses), (None, []))
+    expect_equal((reply.tokens["output_tokens"], reply.tool_uses), (None, {}))
     expect_equal(reply.tokens["input_tokens"], 5)
 
 
@@ -290,7 +291,7 @@ def test_the_proxy_tells_the_sessions_apart(tmp_path: Path, gateway: Gateway) ->
             named = f"X-Claude-Code-Session-Id: {name}\r\n" if name else ""
             head = f"POST /v1/messages HTTP/1.1\r\nHost: x\r\n{named}Content-Length: {len(body)}"
             send_raw(tmp_path / "s", f"{head}\r\n\r\n{body}".encode())
-    expect_equal((len(log.requests), log.nested("mine"), log.nested("")), (3, {1}, set()))
+    expect_equal((len(log.requests), log.nested("mine"), log.nested("")), (3, {1, 2}, set()))
 
 
 def test_the_proxy_adds_the_token_and_logs_the_call(tmp_path: Path, gateway: Gateway) -> None:
@@ -306,9 +307,39 @@ def test_the_proxy_adds_the_token_and_logs_the_call(tmp_path: Path, gateway: Gat
         (target, headers["authorization"]), ("/hub/v1/messages?beta=true", f"Bearer {GATEWAY_KEY}")
     )
     row = log.requests[0]
-    expect_equal(
-        (row["http_status"], row["output_tokens"], log.tool_uses), (200, 42, {"toolu_a": 0})
-    )
+    expect_equal((row["http_status"], row["output_tokens"]), (200, 42))
+    expect_equal(log.tool_uses, {"toolu_a": ToolUse(0, "Bash")})
+
+
+def test_a_call_that_a_caller_got_is_known_before_the_reply_ends() -> None:
+    log, reply = GatewayLog(9), Reply()
+    row = open_row(log, 1.0)
+    reply.feed(STREAM[: STREAM.index(b'data: {"type": "message_delta"')])
+    log.hear(row, reply)
+    log.close(0)
+    expect_equal((row["http_status"], log.tool_uses), (None, {"toolu_a": ToolUse(0, "Bash")}))
+
+
+@pytest.mark.parametrize("ended", [False, True])
+def test_a_late_part_of_a_reply_does_not_change_the_log_of_an_ended_run(*, ended: bool) -> None:
+    log, reply = GatewayLog(9), Reply()
+    row = open_row(log, 1.0)
+    reply.feed(STREAM)
+    log.close(0)
+    if ended:
+        log.finish(row, 200, reply)
+    else:
+        log.hear(row, reply)
+    expect_equal(log.tool_uses, {})
+
+
+@pytest.mark.parametrize("left", [False, True])
+def test_a_call_that_no_caller_got_is_not_in_the_log(*, left: bool) -> None:
+    log, reply = GatewayLog(9), Reply()
+    reply.feed(STREAM)
+    reply.abandoned = left
+    log.finish(open_row(log, 1.0), 200, reply)
+    expect_equal(log.tool_uses, {} if left else {"toolu_a": ToolUse(0, "Bash")})
 
 
 def test_a_refused_call_never_reaches_the_gateway(tmp_path: Path, gateway: Gateway) -> None:
