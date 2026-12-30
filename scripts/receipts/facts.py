@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from functools import cached_property
 from typing import TYPE_CHECKING
 
@@ -12,6 +13,9 @@ if TYPE_CHECKING:
     from .model import JsonObject
 
 _QUIET_TOOLS = READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS
+
+_CUT_MARK = re.compile(r"\btruncated\b", re.IGNORECASE)
+_READ_LIMITS = {"limit", "offset", "view_range"}
 
 
 class Evidence(CallFacts):
@@ -51,7 +55,13 @@ class Evidence(CallFacts):
         if not self.one_source or any(map(commands.changes_rows, ran.segments)):
             return []
         filters = [*self.segments, *ran.segments]
-        return self._totals[not any(map(commands.drops_last_rows, filters))]
+        return self._totals[not (self._is_cut or any(map(commands.drops_last_rows, filters)))]
+
+    # Whether rows are missing from the output, by a size limit or because one part was read.
+    @cached_property
+    def _is_cut(self) -> bool:
+        marked = self.call.truncated or _CUT_MARK.search(self.text) is not None
+        return marked or not _READ_LIMITS.isdisjoint(self.call.args)
 
     @cached_property
     def _totals(self) -> dict[bool, list[outputs.RunTotal]]:

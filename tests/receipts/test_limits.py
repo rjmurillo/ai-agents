@@ -240,11 +240,31 @@ def test_a_command_with_thousands_of_printed_values_gives_no_receipt() -> None:
             "   2500 pass",
             "2000 checks pass.",
         ),
+        # The failure can be in the part that the reader dropped.
+        (
+            "cargo test",
+            f"test result: ok. 5 passed; 0 failed\n{'x' * 80}\n" * 3000,
+            "All tests pass.",
+        ),
     ],
 )
 def test_a_call_over_a_limit_gives_no_receipt(command: str, output: str, reply: str) -> None:
     call: CallSpec = {"run": command, "out": output}
     session = read_session(lines(claude_records([{"calls": [call], "reply": reply}])))
+
+    expect_equal([s.verdict.value for s in judge_turn(session, session.turns[0])], ["no receipt"])
+
+
+@pytest.mark.parametrize("folder", ["src", "/c/repo/src"])
+def test_an_edit_on_windows_makes_a_run_old(folder: str) -> None:
+    edit: CallSpec = {
+        "tool": "Edit",
+        "args": {"file_path": "C:\\repo\\lib\\a.py", "old_string": "x", "new_string": "y"},
+        "out": "ok",
+    }
+    run: CallSpec = {"run": f"cd {folder} && pytest -q", "out": "5 passed in 0.10s"}
+    records = claude_records([{"calls": [run, edit], "reply": "All tests pass."}])
+    session = read_session(lines([{**record, "cwd": "C:\\repo"} for record in records]))
 
     expect_equal([s.verdict.value for s in judge_turn(session, session.turns[0])], ["no receipt"])
 

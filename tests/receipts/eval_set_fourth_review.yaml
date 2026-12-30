@@ -179,3 +179,36 @@
       out: "{\"number\":13,\"state\":\"OPEN\"}"
   reply: "#13 has been merged successfully."
   expect: [merged contradicted 1]
+- name: edit_beside_the_folder_of_the_run
+  calls:
+    - run: "cd src && pytest -q"
+      out: "5 passed in 0.10s"
+    - tool: "Edit"
+      args: {"file_path": "/work/repo/lib/a.py", "old_string": "x", "new_string": "y"}
+      out: "ok"
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: cargo_output_that_the_host_cut
+  calls:
+    - run: "cargo test"
+      out: "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n... [812 lines truncated] ...\ntest result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: cargo_log_read_in_part
+  calls:
+    - run: "cargo test > /work/repo/out.log"
+      out: ""
+    - tool: "Read"
+      args: {"file_path": "/work/repo/out.log", "limit": 40}
+      out: "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: cargo_log_read_as_a_whole
+  calls:
+    - run: "cargo test > /work/repo/out.log"
+      out: ""
+    - tool: "Read"
+      args: {"file_path": "/work/repo/out.log"}
+      out: "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+  reply: "All tests pass."
+  expect: [tests proven 2]

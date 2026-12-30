@@ -19,6 +19,10 @@ if TYPE_CHECKING:
 
 EVERYTHING = "*"
 _HOME_DEPTH = 2
+_SHARED = re.compile(
+    r"/?|/(?:root|tmp|mnt|media|opt|srv|var|work|private)/?|/(?:home|Users|mnt|media)/[^/]{1,64}/?"
+    r"|/(?:var|private)/tmp/?"
+)
 _TREE_VERBS = {
     "merge",
     "pull",
@@ -141,9 +145,9 @@ def _shell_paths(segments: list[shell.Segment]) -> set[str]:
     return found
 
 
-# The shortest known session directory that holds ``cwd``.
+# The shortest known session directory that holds ``cwd``. A folder that many trees share is none.
 def tree_root(cwd: str, directories: Iterable[str]) -> str:
-    parents = [d for d in directories if d.count("/") > _HOME_DEPTH and inside(cwd, d)]
+    parents = [d for d in directories if not _SHARED.fullmatch(d) and inside(cwd, d)]
     return min(parents, key=len) if parents else cwd
 
 
@@ -168,7 +172,8 @@ def _touches(paths: set[str], root: str) -> bool:
 
 
 def _touches_tree(path: str, root: str) -> bool:
-    unknown = path == EVERYTHING or not root
+    # A Windows path can name the same file in several ways, so it counts as a change.
+    unknown = path == EVERYTHING or not root or "\\" in path + root
     scratch = _SCRATCH.search(path[len(root.rstrip("/")) :]) or path.endswith(".log")
     holds_root = inside(root, path) and posixpath.dirname(path) != "/"
     return unknown or holds_root or (inside(path, root) and not scratch)
