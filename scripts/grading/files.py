@@ -285,8 +285,9 @@ def plan_added(path: str, base: Collection[str], tops: Collection[str], plan: Pl
 
     A new entry in the root can stand in for pytest, and one in a test folder for a helper. The
     code can need the new root entry, so the run without it does not show what the merge does. A
-    new frozen asset in the folder of old ones changes an eval that exists. A whole new case in
-    a folder of its own, or a new result, only adds to an eval.
+    new frozen asset in the folder of old ones changes an eval that exists. So does a whole new
+    case in a shared folder such as ``cases/``, because a run reads all of that folder. A new
+    result does not, and neither does a new skill or agent case in a folder of its own.
     """
     folder = path[: path.rfind("/") + 1]
     evals = collection(path)
