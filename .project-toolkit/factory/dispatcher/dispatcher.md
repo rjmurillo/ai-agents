@@ -188,7 +188,7 @@ of the eval with the graders, fixtures, and baselines of the launch base. See
 
 - **Before cutover.** The local worker refreshes its branch against `main`
   and owns integration and merge under the full-send exact-head gate. When the
-  PR touches a file that the page lists,
+  PR meets a condition that the page lists,
   [both steps before a merge](../grading.md#before-a-merge) apply: a reviewer
   that did not write the change checks the job, and the worker runs the grader
   from `origin/main` on that head.
@@ -326,8 +326,8 @@ and push on an already published branch. Reclassify the integrated diff and
 verify the resulting head. If the PR head or target moves during verification,
 discard the superseded merge evidence and repair inside the same slot. Recheck
 current-target ancestry, required CI, reviews and mergeability immediately
-before calling the exact-head merge. When the PR touches a file that the page
-lists, [both steps before a merge](../grading.md#before-a-merge) apply: a
+before calling the exact-head merge. When the PR meets a condition that the
+page lists, [both steps before a merge](../grading.md#before-a-merge) apply: a
 reviewer that did not write the change checks the job, and the front runs the
 grader from `origin/main` on that head. Read back the forge's merged state and
 confirm the merge commit and change on the target before advancing. A failed
