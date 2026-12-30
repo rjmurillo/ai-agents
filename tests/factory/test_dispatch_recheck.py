@@ -376,6 +376,7 @@ def test_a_state_from_before_the_rechecks_still_runs() -> None:
         (
             "dispatcher/dispatch-guard.md",
             (
+                "For a check, always give the `head` that it ran on.",
                 "The runner gives the `rechecked` event, never the worker.",
                 "A closed issue drops no check",
                 *(f"| `{kind}` |" for kind in kinds_of.RECHECKS),
