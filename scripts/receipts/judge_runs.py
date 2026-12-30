@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from itertools import starmap, takewhile
+from itertools import starmap
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import commands, edits, outputs, scope, shell
+from . import commands, edits, exits, outputs, scope, shell
 from .ledger import Ledger, contradicted, no_receipt, proven
 
 if TYPE_CHECKING:
@@ -206,7 +206,7 @@ def _passing(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> Stamp
 
 # Whether the last test command reports a failure that its total does not name.
 def _broke_off(run: _Run) -> bool:
-    failed = not run.ran.call.success and _failed(run.ran, run.ran.test_segments[-1])
+    failed = not run.ran.call.success and exits.failed(run.ran, run.ran.test_segments[-1])
     return failed or _BROKE_OFF.search(run.shown.text) is not None
 
 
@@ -222,7 +222,7 @@ def _hides_a_run(run: _Run) -> bool:
     single = all(test.program in _ONE_TOTAL for test in tests)
     shown = single and len(run.shown.totals_of(run.ran)) >= len(tests)
     # A run can also stop before it prints a total. Then only the exit status speaks for it.
-    ended = run.ran.call.success and _succeeded(run.ran, tests[-1])
+    ended = run.ran.call.success and exits.succeeded(run.ran, tests[-1])
     every = chained and ended and not run.shown.misses_rows(run.ran)
     return looped or not (every or shown)
 
@@ -236,23 +236,32 @@ def _doubt(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> str:
         return "a later output shows failed tests"
     if _claims_whole_suite(claim) and not run.whole:
         return "the last run covered part of the suite"
-    # "18 tests pass" stays true beside a folder that failed in an earlier turn.
-    counted = claim.values.counted("passed") is not None
-    near = [r for r in runs if ledger.is_current(r.ran)] if counted else runs
-    if _fails_elsewhere(run, near) or _may_hide(ledger, run, runs) or _ran_fewer(run, runs):
+    if _may_hide(ledger, run, runs) or _ran_fewer(run, runs):
         return "the run can leave out a test that failed before"
     if any(ledger.edited_after(run.ran, segment) for segment in run.ran.test_segments):
         return "files changed after the run"
-    return ""
+    elsewhere = _tests_elsewhere(claim, ledger, run, runs)
+    return "the last run in another folder shows no pass" if elsewhere else ""
 
 
-# Whether the newest run of another folder shows failed tests.
-def _fails_elsewhere(run: _Run, runs: list[_Run]) -> bool:
-    newest: dict[str, int] = {}
-    for item in runs:
-        newest.setdefault(item.folder, item.ran.index)
-    failing = [r for r in runs if r.total.failed and r.ran.index == newest[r.folder]]
-    return any(r.folder != run.folder for r in failing)
+# Whether another folder has a test run that shows no good end. "18 tests pass" stays true
+# beside a folder that failed in an earlier turn. A good run of some tests settles no folder.
+def _tests_elsewhere(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> bool:
+    red = {r.ran.index for r in runs if r.total.failed}
+    green = {r.ran.index for r in runs if r.total.passed} - red
+    newest: dict[str, bool] = {}
+    for item in ledger.newest(whole_session=claim.values.counted("passed") is None):
+        ledger.budget.check()
+        tests = item.test_segments
+        clean = item.index not in red and exits.all_succeeded(item, tests)
+        good = item.index in green or clean
+        shown = good or item.index in red or not item.call.success
+        # A folder without a name can be this one, so an unclear end there says nothing.
+        for segment in tests:
+            if _whole_suite(segment) if good else (shown or segment.cwd):
+                newest.setdefault(segment.cwd, good)
+    here = {segment.cwd for segment in run.ran.test_segments}
+    return any(not good for folder, good in newest.items() if folder not in here)
 
 
 # Whether a test that failed since the last whole green run can be missing from ``run``. An
@@ -427,27 +436,6 @@ def _judge_check_count(claim: Claim, ledger: Ledger, listing: Evidence, states: 
     return proven(claim, listing, "the check list shows this count")
 
 
-# Whether a zero exit status of the call means that ``segment`` ran and succeeded.
-def _succeeded(item: Evidence, segment: shell.Segment) -> bool:
-    place = item.segments.index(segment)
-    certain = all(s.before != "||" for s in item.segments[: place + 1])
-    certain = certain and all(s.program != "exit" for s in item.segments[:place])
-    chained = all(s.after == "&&" for s in item.segments[place:-1])
-    lost = {segment.after, item.segments[-1].after} & {"|", "&"}
-    return certain and chained and not lost and not item.call.log_path
-
-
-# Whether a nonzero exit status of the call can only come from ``segment``.
-def _failed(item: Evidence, segment: shell.Segment) -> bool:
-    if item.segments[-1] is not segment or segment.after in {"|", "&"} or item.call.log_path:
-        return False
-    chain = takewhile(lambda s: s.after in {"&&", "||", "|", "&"}, reversed(item.segments[:-1]))
-    if any(s.program in {"set", "exit"} for s in item.segments):
-        return False  # An earlier command can end the call.
-    cd_failed = any("cd: " in row for row in outputs.lines(item.call.output))
-    return not cd_failed and all(earlier.program == "cd" for earlier in chain)
-
-
 # A build claim against the exit status of the last build. A success line can come before a failure.
 def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
     item = next((item for item in ledger.newest() if item.build_segments), None)
@@ -456,7 +444,7 @@ def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
     if not scope.covers_build(claim, item.build_segments):
         return no_receipt(claim, "the last build does not name the target in this sentence")
     if not item.call.success:
-        if _failed(item, item.build_segments[-1]):
+        if exits.failed(item, item.build_segments[-1]):
             return ledger.against(claim, item, "the last build failed")
         return no_receipt(claim, "the last build shows no success")
     doubt = _build_doubt(ledger, item)
@@ -465,16 +453,12 @@ def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
 
 # Why a build without an error does not settle the claim, or an empty string.
 def _build_doubt(ledger: Ledger, item: Evidence) -> str:
-    if not all(_succeeded(item, build) for build in item.build_segments):
+    if not all(exits.succeeded(item, build) for build in item.build_segments):
         return "the last build shows no result"
     if any(ledger.edited_after(item, build) for build in item.build_segments):
         return "files changed after the build"
-    newest: dict[str, Evidence] = {}
-    for other in ledger.newest():
-        for build in other.build_segments:
-            newest.setdefault(build.cwd, other)
-    red = any(not other.call.success for other in newest.values())
-    return "the last build in another folder failed" if red else ""
+    builds = [(other, other.build_segments) for other in ledger.newest(whole_session=True)]
+    return "" if exits.every_folder_succeeded(builds) else "the last build in another folder failed"
 
 
 # A deploy claim against the exit status and the success line of the last deploy command.
@@ -482,7 +466,8 @@ def judge_deployed(claim: Claim, ledger: Ledger) -> Stamp:
     item = next((item for item in ledger.newest() if item.deploy_segments), None)
     if item is None:
         return no_receipt(claim, "no deploy command ran in this turn")
-    ended = item.call.success and all(_succeeded(item, s) for s in item.deploy_segments)
+    deploys = [(other, other.deploy_segments) for other in ledger.newest(whole_session=True)]
+    ended = exits.every_folder_succeeded(deploys)
     if ended and item.shows_deploy and any(_DEPLOY_DONE.search(row) for row in item.rows):
         return proven(claim, item, "the deploy command printed its success line")
     return no_receipt(claim, "the last deploy command shows no success line")
