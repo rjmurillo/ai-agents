@@ -26,6 +26,7 @@ from http.server import BaseHTTPRequestHandler
 from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.cradle.lost_time import LostTime
+from scripts.cradle.reply import TOKEN_FIELDS, Reply
 from scripts.cradle.request_filter import (
     TARGETS,
     TOKEN_WEIGHTS,
@@ -44,6 +45,8 @@ if TYPE_CHECKING:
 
 PASSED_HEADERS = ("accept", "user-agent", "x-app")
 PASSED_HEADER_FAMILIES = ("anthropic-", "x-stainless-", "x-claude-")
+#: Each harness process names its own session here, and its subagents share that name.
+SESSION_HEADER = "X-Claude-Code-Session-Id"
 #: The filter read the body as UTF-8 JSON. The worker may not name another reading.
 BODY_TYPE = "application/json"
 #: A caller needs the second one to know when to call again.
@@ -66,12 +69,6 @@ CALLER_TIMEOUT_SECONDS = 60.0
 PATIENCE_SECONDS = 60.0
 CHUNK = 65536
 VERBS = ("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS")
-TOKEN_FIELDS = {
-    "input_tokens": "input_tokens",
-    "output_tokens": "output_tokens",
-    "cache_read_tokens": "cache_read_input_tokens",
-    "cache_write_tokens": "cache_creation_input_tokens",
-}
 
 
 class Upstream(NamedTuple):
@@ -83,77 +80,11 @@ class Upstream(NamedTuple):
     token: str
 
 
-def _token_counts(message: JsonValue) -> dict[str, int]:
-    """
-    Returns:
-        The counts that this event reports. A later event can report more.
-    """
-    usage = message.get("usage") if isinstance(message, dict) else None
-    held = usage if isinstance(usage, dict) else {}
-    return {
-        name: count
-        for name, field in TOKEN_FIELDS.items()
-        if isinstance(count := held.get(field), int)
-    }
+class ToolUse(NamedTuple):
+    """A tool call that the gateway sent, and the row of the reply that holds it."""
 
-
-class Reply:
-    """Reads the token counts and the tool calls out of one reply as it passes."""
-
-    def __init__(self) -> None:
-        self.tokens: dict[str, int | None] = dict.fromkeys(TOKEN_FIELDS)
-        self.tool_uses: list[str] = []
-        #: The gateway got the call and never answered, so it can still cost tokens.
-        self.lost = False
-        #: The caller hung up first, so the reply has no end.
-        self.abandoned = False
-        self._pending = b""
-        self._stream = False
-        self._open: dict[str, JsonValue] = {}
-
-    def feed(self, chunk: bytes) -> None:
-        """Take the next bytes. Each finished event line is read at once."""
-        self._pending += chunk
-        *lines, rest = self._pending.split(b"\n")
-        for line in lines:
-            if line.startswith(b"data:"):
-                self._stream = True
-                self._read(line[5:])
-        if self._stream:
-            self._pending = rest
-
-    def close(self) -> None:
-        """Read a reply that was one JSON object and not a stream."""
-        if not self._stream:
-            self._read(self._pending)
-
-    def _read(self, data: bytes) -> None:
-        try:
-            event = json.loads(data)
-        except (ValueError, RecursionError):
-            return
-        if not isinstance(event, dict):
-            return
-        kind, place = event.get("type"), str(event.get("index"))
-        if kind == "message_start":
-            # Its output count is a placeholder. The real one comes at the end.
-            counts = _token_counts(event.get("message"))
-            self.tokens |= {name: n for name, n in counts.items() if name != "output_tokens"}
-        elif kind == "content_block_start":
-            self._open[place] = event.get("content_block")
-        elif kind == "content_block_stop":
-            # A reply that breaks off inside a call is sent again under a new id.
-            self._add_tool_uses([self._open.pop(place, None)])
-        else:
-            self._add_tool_uses(event.get("content"))
-            self.tokens |= _token_counts(event)
-
-    def _add_tool_uses(self, blocks: JsonValue) -> None:
-        self.tool_uses += [
-            str(block["id"])
-            for block in (blocks if isinstance(blocks, list) else ())
-            if isinstance(block, dict) and block.get("type") == "tool_use" and "id" in block
-        ]
+    row: int
+    tool: str
 
 
 class GatewayLog:
@@ -171,7 +102,10 @@ class GatewayLog:
         self.counts = 0
         self.requests: list[Record] = []
         self.refused: list[dict[str, str]] = []
-        self.tool_uses: set[str] = set()
+        #: Each tool call that a caller got, by its id.
+        self.tool_uses: dict[str, ToolUse] = {}
+        #: The session that asked for each row.
+        self._sessions: dict[int, str] = {}
         self.exhausted = False
         self._failed = 0
         self._failed_units = 0.0
@@ -185,7 +119,7 @@ class GatewayLog:
         held = sum(self._held.values())
         return self._closed or not self._held or self.units + held + cost <= self.max_units
 
-    def admit(self, model: str, cost: float = 0.0) -> Record | None:
+    def admit(self, model: str, cost: float = 0.0, session: str = "") -> Record | None:
         """Open a row for a call, when the calls in flight leave room for its cost.
 
         Returns:
@@ -201,9 +135,22 @@ class GatewayLog:
             row = {"index": len(self.requests), "model": model, "http_status": None}
             row |= dict.fromkeys(TOKEN_FIELDS)
             self._held[len(self.requests)] = cost
+            self._sessions[len(self.requests)] = session
             self._lost_time.start(len(self.requests))
             self.requests.append(row)
             return row
+
+    def nested(self, own: str) -> set[int]:
+        """Find the calls that did not come from the worker's own harness.
+
+        A second harness, such as an eval, sends its own session. A script that calls the
+        API sends none. The stream of the worker shows the tool calls of neither.
+
+        Returns:
+            The rows of every other session than ``own``, when that one is known.
+        """
+        with self._turn:
+            return {row for row, name in self._sessions.items() if own and name != own}
 
     def close(self, settle: float = SETTLE_SECONDS) -> None:
         """Admit no more calls, wait for the last replies, and then change no more.
@@ -233,11 +180,20 @@ class GatewayLog:
             if len(self.refused) < MAX_REFUSALS and not self._fixed:
                 self.refused.append({"method": method, "path": path[:200], "reason": reason})
 
-    def hear(self, row: Record | None) -> None:
-        """Note that the gateway still works on the call of this row."""
+    def _keep_uses(self, row: Record, reply: Reply) -> None:
+        self.tool_uses |= {
+            use: ToolUse(row["index"], tool) for use, tool in reply.tool_uses.items()
+        }
+
+    def hear(self, row: Record | None, reply: Reply) -> None:
+        """Note a part of a reply before its caller gets it.
+
+        A harness runs a tool before the reply ends, and a run can end before it too.
+        """
         with self._turn:
-            if row is not None:
+            if row is not None and not self._fixed:
                 self._lost_time.hear(row["index"])
+                self._keep_uses(row, reply)
 
     def finish(self, row: Record, status: int, reply: Reply) -> None:
         """Close the row of a call. A reply with no final count costs its worst case."""
@@ -245,7 +201,8 @@ class GatewayLog:
             if self._fixed:
                 return
             row |= {"http_status": status, **reply.tokens}
-            self.tool_uses.update(reply.tool_uses)
+            if not reply.abandoned:
+                self._keep_uses(row, reply)
             held = self._held.pop(row["index"])
             spent = sum(
                 weight * (reply.tokens[name] or 0) for name, weight in TOKEN_WEIGHTS.items()
@@ -393,7 +350,8 @@ class _Handler(BaseHTTPRequestHandler):
             log.refuse(self.command, self.path, reason or "")
             self._answer(403, reason or "")
             return
-        row = log.admit(model, cost) if wants_reply else None
+        session = self.headers.get(SESSION_HEADER, "")
+        row = log.admit(model, cost, session) if wants_reply else None
         if row is None and (wants_reply or not log.admit_count()):
             self._answer(403, "this run used all its model calls")
             return
@@ -430,7 +388,7 @@ class _Handler(BaseHTTPRequestHandler):
             if row is not None:
                 self.server.log.finish(row, status, reply)
 
-    def _hear(self, row: Record | None) -> None:
+    def _hear(self, row: Record | None, reply: Reply) -> None:
         """Note that a part of the reply came in for a caller that is still there.
 
         The relay in the sandbox closes only its sending side when a caller leaves, so
@@ -442,10 +400,10 @@ class _Handler(BaseHTTPRequestHandler):
         ready = select.select([self.connection], [], [], 0)[0]
         if ready and not self.connection.recv(1, socket.MSG_PEEK):
             raise BrokenPipeError
-        self.server.log.hear(row)
+        self.server.log.hear(row, reply)
 
     def _pass_on(self, answer: http.client.HTTPResponse, reply: Reply, row: Record | None) -> None:
-        self._hear(row)
+        self._hear(row, reply)
         self.send_response(answer.status)
         for name, default in REPLY_HEADERS.items():
             if value := answer.getheader(name, default):
@@ -453,7 +411,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self.send_header(name, value.replace("\r", "").replace("\n", ""))
         self.end_headers()
         for chunk in _chunks(answer, reply):
-            self._hear(row)
+            self._hear(row, reply)
             self.wfile.write(chunk)
             self.wfile.flush()
 

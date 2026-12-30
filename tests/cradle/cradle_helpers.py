@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
 
+from scripts.cradle.request_filter import refusal
 from scripts.cradle.sandbox import CradleError, check_sandbox
 
 if TYPE_CHECKING:
@@ -23,6 +24,14 @@ if TYPE_CHECKING:
 
 SHA = "a" * 40
 LIMIT = 60.0
+#: A message call that may leave the sandbox.
+CALL: Record = {
+    "model": "claude-opus-5-6",
+    "max_tokens": 100,
+    "messages": [{"role": "user", "content": "hi"}],
+    "tools": [{"name": "Bash", "input_schema": {}}, {"type": "custom", "name": "Read"}],
+}
+BODY = json.dumps(CALL).encode()
 STREAM = b"".join(
     b"data: " + json.dumps(event).encode() + b"\n\n"
     for event in (
@@ -41,12 +50,16 @@ STREAM = b"".join(
         {
             "type": "content_block_start",
             "index": 0,
-            "content_block": {"type": "tool_use", "id": "toolu_a"},
+            "content_block": {"type": "tool_use", "id": "toolu_a", "name": "Bash"},
         },
         {"type": "content_block_stop", "index": 0},
         {"type": "message_delta", "usage": {"output_tokens": 42}},
     )
 )
+
+
+def refuse(call: JsonValue) -> str | None:
+    return refusal("POST", "/v1/messages", json.dumps(call).encode())
 
 
 def usable_bwrap() -> bool:
