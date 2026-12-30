@@ -88,10 +88,28 @@ FAILURE_FIELDS = {
     "routes": _NAME,
 }
 #: What a finished entry keeps from its worker.
-WORKER_FIELDS = ("thread_id", "pr", "attempts", "config_version", "launch_base_sha")
+WORKER_FIELDS = (
+    "thread_id",
+    "pr",
+    "attempts",
+    "launched_at",
+    "config_version",
+    "launch_base_sha",
+    "verdicts",
+)
 #: What an ``ended`` event may add to the finished entry, because the ledger is public.
 FINISHED_FIELDS = frozenset(
-    {"abandoned_at", "attempt_receipt", "evidence", "finished_at", "head", "pointer", "pr", "step"}
+    {
+        "abandoned_at",
+        "attempt_receipt",
+        "evidence",
+        "finished_at",
+        "head",
+        "merged_at",
+        "pointer",
+        "pr",
+        "step",
+    }
 )
 EXCEPTION_FIELDS = frozenset(
     {
@@ -223,7 +241,7 @@ def read_end(event: Row) -> Row:
     InputError.unless(not extra, f"event ended has fields that no finished entry holds: {extra}")
     source = {key: value for key, value in event.items() if value is not None}
     source.setdefault("evidence", [])
-    for key in ("finished_at", "abandoned_at"):
+    for key in ("finished_at", "abandoned_at", "merged_at"):
         if key in source:
             read_moment(source[key], f"ended {key!r}")
     held = is_count(source.get("pr", 1), 1)
