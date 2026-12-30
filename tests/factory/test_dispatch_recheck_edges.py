@@ -176,6 +176,47 @@ def test_a_head_that_comes_in_a_later_cycle_lets_the_check_pass() -> None:
     expect_equal((open_names(state), recheck_result(state)), ([], "passed"))
 
 
+def _fail_after_an_old_merge(merge: dict, head: str | None) -> dict:
+    # The issue opens again after a merge, and the check fails on the new work.
+    state, _ = run_cycle(new_state({"issue": 7, "thread_id": "t2"}), 1, events=[merge], workers=[])
+    merged, opened = at_cycle(1), at_cycle(2)
+    state, decision = pick(state, 3, merges=1, merged_at=merged, reopened_at=opened)
+    expect_equal(decision["action"], "launch")
+    state["active_workers"].append({"issue": 7, "thread_id": "t3", "launch_cycle": "3"})
+    red = failure(1, step=CHECK, outcome="odd", head=head)
+    state, _ = run_cycle(state, 4, events=[red], workers=[worker_read(7, progress=4)])
+    clear = {**CLEAR, "id": state["exceptions"][0]["id"], "at": at_cycle(5)}
+    return run_cycle(state, 5, events=[clear], workers=[worker_read(7, progress=5)])[0]
+
+
+@pytest.mark.parametrize(
+    ("merge", "head"),
+    [(MERGED, OTHER), ({key: MERGED[key] for key in MERGED if key != "head"}, None)],
+    ids=["other head", "no head"],
+)
+def test_a_merge_from_before_the_failure_does_not_bind_the_recheck(
+    merge: dict, head: str | None
+) -> None:
+    state = _fail_after_an_old_merge(merge, head)
+    green = receipt_of(state, 6, head=OTHER)
+    state, _ = run_cycle(state, 6, events=[green], workers=[worker_read(7, progress=6)])
+    expect_equal(recheck_result(state), "passed")
+
+
+def test_a_second_event_cannot_change_the_head_of_a_merge() -> None:
+    state, _ = run_cycle(new_state({"issue": 7, "thread_id": "t2"}), 1, events=[MERGED], workers=[])
+    state, _ = run_cycle(state, 2, events=[{**MERGED, "head": OTHER}])
+    expect_equal([merge["head"] for merge in state["finished"]], [HEAD])
+
+
+def test_a_settled_row_expires_while_a_new_worker_is_live() -> None:
+    state = _passed_with_a_worker()
+    state, _ = run_cycle(state, 5, events=[MERGED], workers=[])
+    state["active_workers"] = [{"issue": 7, "thread_id": "t3", "launch_cycle": "5"}]
+    state, _ = run_cycle(state, EXPIRY + 10, workers=[worker_read(7)])
+    expect_equal([row["name"] for row in state["exceptions"] if row["name"] == "unknown"], [])
+
+
 def test_a_pass_with_no_worker_expires() -> None:
     state = clear_row(failed_check())
     state, _ = run_cycle(state, 3, events=[receipt_of(state)])
@@ -216,6 +257,20 @@ def test_june_hears_once_that_the_guard_refused_a_clear() -> None:
         told = {"kind": "reported", "id": row["id"], "at": at_cycle(cycle)}
         state, _ = run_cycle(state, cycle + 1, events=[told])
     expect_equal(heard, [[row["id"]], []])
+
+
+def test_june_hears_again_when_the_guard_refuses_a_newer_clear() -> None:
+    state = _spent()
+    row = state["exceptions"][0]
+    heard = []
+    for cycle in (40, 44):
+        state, result = run_cycle(
+            state, cycle, events=[{**CLEAR, "id": row["id"], "at": at_cycle(cycle)}]
+        )
+        heard.append(len(result["reports"]))
+        told = {"kind": "reported", "id": row["id"], "at": at_cycle(cycle)}
+        state, _ = run_cycle(state, cycle + 1, events=[told])
+    expect_equal(heard, [1, 1])
 
 
 def _stuck_holder(state: dict, cycle: int) -> dict:
@@ -318,6 +373,12 @@ def test_an_owed_step_names_runs_and_no_other_text() -> None:
     state, _ = run_cycle(new_state(), events=[failure(1, step=CHECK, outcome="odd")])
     runs = owed_row(state)["runs"]
     expect(not any("failure" in run for run in runs), "a run is an ID, not a sentence")
+
+
+def test_the_words_of_a_worker_are_no_run() -> None:
+    ended = {**ABANDONED, "evidence": "worker gave up"}
+    state, _ = run_cycle(new_state({"issue": 7}), events=[ended], workers=[])
+    expect_equal(owed_row(state, None)["runs"], [])
 
 
 def test_a_replayed_clear_does_not_change_a_closed_row() -> None:
