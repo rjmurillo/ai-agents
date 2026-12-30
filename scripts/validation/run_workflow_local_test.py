@@ -646,6 +646,9 @@ _IMAGE_DOWNLOAD_BYTES = 20 * _GB
 _IMAGE_UNPACKED_BYTES = 55 * _GB
 _IMAGE_HEADROOM_BYTES = 5 * _GB
 _IMAGE_SPACE_NEEDED = _IMAGE_DOWNLOAD_BYTES + _IMAGE_UNPACKED_BYTES + _IMAGE_HEADROOM_BYTES
+# The ``--container-architecture`` in the repository ``.actrc``, conformance-tested
+# in test_act_platform_is_the_actrc_architecture.
+_ACT_PLATFORM = "linux/amd64"
 
 
 class ImageSpaceError(RuntimeError):
@@ -680,7 +683,12 @@ def _container_storage_root() -> Path | None:
 
 
 def _image_space_problem() -> str | None:
-    """Return why a pull of the runner image is unsafe, or None when it has room."""
+    """Return why a pull of the runner image is unsafe, or None when it has room.
+
+    The whole need is charged to the storage filesystem. Podman stages the
+    download in its image copy directory, by default ``/var/tmp``. When that is a
+    separate filesystem, its free space is not checked.
+    """
     needed = f"a pull of {_ACT_CLEANUP_IMAGE} needs {_IMAGE_SPACE_NEEDED / _GB:.1f} GB"
     root = _container_storage_root()
     try:
@@ -695,8 +703,12 @@ def _image_space_problem() -> str | None:
 
 
 def _runner_image_present() -> bool:
-    rc, _, _ = _run(["docker", "image", "inspect", _ACT_CLEANUP_IMAGE], timeout=20)
-    return rc == 0
+    """True when act can use the local image. It pulls one of another platform again."""
+    rc, out, _ = _run(
+        ["docker", "image", "inspect", _ACT_CLEANUP_IMAGE, "--format", "{{.Os}}/{{.Architecture}}"],
+        timeout=20,
+    )
+    return rc == 0 and out.strip() == _ACT_PLATFORM
 
 
 def _container_cleanup_command(root: Path) -> list[str]:

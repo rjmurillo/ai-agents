@@ -30,6 +30,7 @@ class Host:
     def __init__(self, root: Path) -> None:
         self.info: tuple[int, str, str] = (0, json.dumps({"DockerRootDir": str(root)}), "")
         self.image_rc = 1
+        self.image_platform = "linux/amd64"
         self.free = 500 * GB
         self.act_rc = 0
         self.measured: list[str] = []
@@ -41,7 +42,7 @@ class Host:
             return self.info
         if cmd[:3] == ["docker", "image", "inspect"]:
             assert cmd[3] == w._ACT_CLEANUP_IMAGE
-            return self.image_rc, "", ""
+            return self.image_rc, "" if self.image_rc else f"{self.image_platform}\n", ""
         assert cmd[:2] == ["gh", "act"], f"unexpected command {cmd}"
         return self.act_rc, "", "boom" if self.act_rc else ""
 
@@ -133,6 +134,24 @@ def test_short_space_with_the_image_runs_act_without_a_pull(host, tmp_path):
     assert host.full_runs == [["gh", "act", "--pull=false", "-W", WF]]
     assert r.stages[-1].detail.startswith("[WARN] ")
     assert "25.0 GB free" in r.stages[-1].detail
+
+
+def test_short_space_with_an_image_of_another_platform_stops_before_act(host, tmp_path):
+    # act pulls when the local image is not the platform that .actrc names, and
+    # --pull=false does not stop that.
+    host.free = 25 * GB
+    host.image_rc = 0
+    host.image_platform = "linux/arm64"
+
+    r = w.run_local_test([WF], tmp_path)
+
+    assert r.exit_code == 3
+    assert host.full_runs == []
+
+
+def test_act_platform_is_the_actrc_architecture():
+    actrc = (REPO_ROOT / ".actrc").read_text(encoding="utf-8").splitlines()
+    assert f"--container-architecture={w._ACT_PLATFORM}" in actrc
 
 
 def test_a_failed_run_without_a_pull_keeps_its_failure_detail(host, tmp_path):
