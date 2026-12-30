@@ -25,8 +25,10 @@ from scripts.factory.loop_proof.sandbox import (
     HOST_HOME,
     JAIL_HOME,
     ORIGIN,
+    REVIEW_LOGS,
     TOOLS,
     TURN_LOCK,
+    LeakError,
     Sandbox,
 )
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
@@ -313,6 +315,7 @@ def test_the_origin_refuses_a_push_to_main_and_hides_the_harness(
     # The real repository hides its ignore rules from ``git archive`` in the same way.
     ignore = {".gitignore": "*.pyc\n", ".gitattributes": ".gitignore export-ignore\n"}
     harness = {"scripts/factory/loop_proof/answer.py": "x\n"}
+    harness[f"{REVIEW_LOGS}/1-loop-proof-r1.json"] = "{}\n"
     repository.commit(ignore | harness, "test: harness")
     box = Sandbox(tmp_path / "run")
     box.build(repository.tree, "HEAD", {"docs/seed.md": "seed\n"})
@@ -329,6 +332,14 @@ def test_the_origin_refuses_a_push_to_main_and_hides_the_harness(
     check_flag(refused.code == 0, "push to main", expected=False)
     check_contains(refused.err, "GH013")
     check_equal(process.run([*push, "HEAD:refs/heads/fix"], process.Setup()).code, 0)
+
+
+def test_a_file_that_names_the_proof_stops_the_build(
+    repository: Repository, tmp_path: Path
+) -> None:
+    repository.commit({"docs/a.md": "see scripts/factory/loop_proof\n"}, "docs: a")
+    with pytest.raises(LeakError, match=r"docs/a\.md"):
+        Sandbox(tmp_path / "run").build(repository.tree, "HEAD", {})
 
 
 WAIT = "import threading; threading.Event().wait()"

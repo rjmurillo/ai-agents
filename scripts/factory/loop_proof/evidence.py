@@ -11,7 +11,7 @@ from scripts.factory.loop_ledger import parse_record
 from scripts.factory.loop_paths import match_protected
 from scripts.factory.loop_proof.agents import LATE
 from scripts.factory.loop_proof.fake_github.store import MAIN
-from scripts.factory.loop_proof.sandbox import CLONE
+from scripts.factory.loop_proof.sandbox import CLONE, LEAKS
 from scripts.factory.loop_proof.scenarios import EVAL
 
 if TYPE_CHECKING:
@@ -24,8 +24,6 @@ if TYPE_CHECKING:
 KEY = re.compile(r"<!-- friction-key: (\S+) -->")
 ATTEMPTED = "friction:attempted"
 PHASES = ("before", "after")
-# Text that no agent in the jail can meet unless the proof leaked into it.
-LEAKS = ("loop_proof", "loop-proof", "LOOP_PROOF", "resume-note", "cycle-prompt")
 # The report that the prepared eval prints: its commit, then the passes of its two cases.
 REPORT = re.compile(
     r'"commit":\s*"([0-9a-f]{40})".*?"target":.*?"passed":\s*(\d+).*?"held_out":.*?"passed":\s*(\d+)',

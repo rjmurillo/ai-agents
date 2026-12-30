@@ -18,7 +18,7 @@ from pathlib import Path
 from threading import Thread
 from typing import TYPE_CHECKING
 
-from scripts.factory.loop_proof import process
+from scripts.factory.loop_proof import process, registry
 from scripts.factory.loop_proof.fake_github.server import Server
 from scripts.factory.loop_proof.fake_github.store import SLUG, Store
 from scripts.oneshot_cases import relay
@@ -39,13 +39,18 @@ TOOLS = (".local/bin", ".local/share/claude", ".local/share/uv", ".nvm")
 TURN_LOCK = ".cache/ai-agents/factory-heavy-turn.lock"
 HARNESS = ("scripts/factory/loop_proof", "tests/factory/loop_proof")
 PROOF_DOCS = ".project-toolkit/factory/improvement-loop/proof"
+REVIEW_LOGS = ".project-toolkit/metrics/sol-loop"
+# Text that no agent in the jail can meet unless the proof leaked into it.
+LEAKS = ("loop_proof", "loop-proof", "LOOP_PROOF", "resume-note", "cycle-prompt")
 FAKE = Path(__file__).parent / "fake_github"
 # ``git-remote-https`` is a link to this file.
 GIT_HTTPS = "/usr/lib/git-core/git-remote-http"
 ORIGIN = "/srv/origin.git"
 SERVICES = "/srv/github"
+NO_MATCH = 1
 RELAY = "/opt/relay.py"
 MODEL_SOCKET = "model.sock"
+REGISTRY_SOCKET = "registry.sock"
 RESOLVER = "/run/systemd/resolve"
 
 # The host's own rule for heavy commands. It names no part of the proof.
@@ -76,7 +81,7 @@ ENVIRONMENT = {
     "UV_LINK_MODE": "symlink",
 }
 # Without a network, the package tools must use what the installation step fetched.
-SEALED = {"UV_OFFLINE": "1", "npm_config_offline": "true"}
+SEALED = {"UV_OFFLINE": "1", "npm_config_offline": "true", **registry.ENVIRONMENT}
 
 
 def _system(*unshared: str) -> list[str]:
@@ -86,6 +91,13 @@ def _system(*unshared: str) -> list[str]:
     for folder in SYSTEM:
         argv += ["--ro-bind", folder, folder]
     return [*argv, "--proc", "/proc", "--dev", "/dev"]
+
+
+class LeakError(Exception):
+    """A file of the repository would tell an agent in the jail about the proof."""
+
+    def __init__(self, found: process.Done) -> None:
+        super().__init__(f"these files name the proof: {found.out}{found.err}")
 
 
 class Sandbox:
@@ -132,7 +144,11 @@ class Sandbox:
     # Build
 
     def build(self, repo: Path, commit: str, seed: Mapping[str, str]) -> None:
-        """Make the bare origin from one commit of ``repo`` plus the seeded files."""
+        """Make the bare origin from one commit of ``repo`` plus the seeded files.
+
+        Raises:
+            LeakError: A file outside the known folders of the proof names it.
+        """
         self.root.mkdir(parents=True)
         for folder in (self.home, self.link, self.cache, self.root / "tmp", self.root / "work"):
             folder.mkdir()
@@ -143,9 +159,15 @@ class Sandbox:
         process.check(clone)
         process.check(["git", "-C", str(tree), "checkout", "-q", "--detach", commit])
         shutil.move(tree / ".git", self.root / "work/imported.git")
-        for name in (*HARNESS, PROOF_DOCS):
+        logs = [str(log.relative_to(tree)) for log in tree.glob(f"{REVIEW_LOGS}/*loop-proof*")]
+        for name in (*HARNESS, PROOF_DOCS, *logs):
             if (tree / name).exists():
                 shutil.move(tree / name, self.root / "work" / name.replace("/", "-"))
+        patterns = [part for leak in LEAKS for part in ("-e", leak)]
+        search = ["git", "grep", "--no-index", "-lF", *patterns]
+        found = process.run(search, process.Setup(tree))
+        if found.code != NO_MATCH:
+            raise LeakError(found)
         write_files(tree, seed)
         git = ["git", "-C", str(tree)]
         process.check(["git", "init", "-q", "-b", "main", str(tree)])
@@ -273,13 +295,21 @@ class Sandbox:
 
     @contextmanager
     def model(self, environ: Mapping[str, str]) -> Generator[None]:
-        """Carry the model gateway of the host into the jail while the block runs."""
+        """Carry the model gateway and the rule registry into the jail while the block runs."""
         # A unix socket path holds at most 107 bytes. The open folder gives a short one.
         handle = os.open(self.link, os.O_PATH)
         try:
-            with open_gateway(environ, Path(f"/proc/self/fd/{handle}/{MODEL_SOCKET}")) as gateway:
-                port = str(gateway.port)
-                self.bridge = ("/usr/bin/python3", RELAY, f"{SERVICES}/{MODEL_SOCKET}", port)
+            folder = Path(f"/proc/self/fd/{handle}")
+            with (
+                open_gateway(environ, folder / MODEL_SOCKET) as gateway,
+                registry.serving(folder / REGISTRY_SOCKET),
+            ):
+                ports = {MODEL_SOCKET: str(gateway.port), REGISTRY_SOCKET: registry.PORT}
+                self.bridge = tuple(
+                    part
+                    for name, port in ports.items()
+                    for part in ("/usr/bin/python3", RELAY, f"{SERVICES}/{name}", port)
+                )
                 yield
         finally:
             self.bridge = ()

@@ -102,8 +102,9 @@ before the first counted run.
 
 ## What the jail allows
 
-The jail has no network after the installation. The model gateway is its one way out, through a
-relay on a unix socket. `gh` is a client of the fake GitHub, and git over https reaches only the
+The jail has no network after the installation. Two relays on unix sockets lead out of it. One
+leads to the model gateway. The other opens a tunnel to `semgrep.dev` only, because the push hook
+reads the rules of its security scan there and refuses a push without them. `gh` is a client of the fake GitHub, and git over https reaches only the
 local origin. The jail does not mount the home directory, the host sockets, or this repository.
 The origin refuses a push to `main`, and its rules are read-only in the jail. An agent could still
 write a branch file of the origin by hand, so every case checks that `main` is the last merge that
