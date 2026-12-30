@@ -158,6 +158,10 @@
         "properties": {
           "index": {"type": "integer", "minimum": 0},
           "model": {"type": "string", "minLength": 1},
+          "nested": {
+            "type": "boolean",
+            "description": "A second harness that the worker started made the call. Older records do not have it."
+          },
           "http_status": {"type": ["integer", "null"]},
           "input_tokens": {"type": ["integer", "null"], "minimum": 0},
           "output_tokens": {"type": ["integer", "null"], "minimum": 0},

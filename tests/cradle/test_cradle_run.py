@@ -305,10 +305,42 @@ def test_each_end_has_its_status(
         time.sleep(0.11)
         log.finish(row or {}, 502, Reply())
     more = {"toolu_9"} if gateway == "one more" else set()
-    log.tool_uses = set() if gateway == "silent" else {"toolu_0"} | more
+    log.tool_uses = dict.fromkeys(set() if gateway == "silent" else {"toolu_0"} | more, 0)
     script = Transcript({}, [make_action()], [], result, "")
     found, why = judge_status(Finished(code, b"", "boom", 1.0), script, log)
     expect_equal((found, bool(why)), (status, status != "completed"))
+
+
+@pytest.mark.parametrize(
+    ("own", "caller", "status"),
+    [
+        ("mine", "other", "completed"),
+        ("mine", "mine", "infrastructure_error"),
+        ("mine", "", "infrastructure_error"),
+        ("", "other", "infrastructure_error"),
+    ],
+    ids=["a second harness", "the worker", "a call without a session", "an unknown worker"],
+)
+def test_only_the_calls_of_a_second_harness_may_be_absent_from_the_stream(
+    own: str, caller: str, status: str
+) -> None:
+    log = GatewayLog(5)
+    for use, session in (("toolu_0", own), ("toolu_9", caller)):
+        reply = Reply()
+        reply.tool_uses = [use]
+        log.finish(log.admit("claude-x", session=session) or {}, 200, reply)
+    script = Transcript({"session_id": own}, [make_action()], [], DONE, "")
+    found, _ = judge_status(Finished(0, b"", "", 1.0), script, log)
+    expect_equal(found, status)
+
+
+def test_a_call_in_the_stream_that_a_second_harness_made_is_an_error() -> None:
+    log, reply = GatewayLog(5), Reply()
+    reply.tool_uses = ["toolu_0"]
+    log.finish(log.admit("claude-x", session="other") or {}, 200, reply)
+    script = Transcript({"session_id": "mine"}, [make_action()], [], DONE, "")
+    found, _ = judge_status(Finished(0, b"", "", 1.0), script, log)
+    expect_equal(found, "infrastructure_error")
 
 
 def test_the_home_path_leaves_the_text_and_stays_in_the_diff() -> None:

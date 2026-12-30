@@ -283,6 +283,16 @@ def send_raw(path: Path, raw: bytes) -> bytes:
         return link.recv(65536)
 
 
+def test_the_proxy_tells_the_sessions_apart(tmp_path: Path, gateway: Gateway) -> None:
+    log, body = GatewayLog(max_requests=5), json.dumps(CALL)
+    with serving(tmp_path / "s", Upstream("127.0.0.1", gateway.port, "", GATEWAY_KEY), log):
+        for name in ("mine", "other", None):
+            named = f"X-Claude-Code-Session-Id: {name}\r\n" if name else ""
+            head = f"POST /v1/messages HTTP/1.1\r\nHost: x\r\n{named}Content-Length: {len(body)}"
+            send_raw(tmp_path / "s", f"{head}\r\n\r\n{body}".encode())
+    expect_equal((len(log.requests), log.nested("mine"), log.nested("")), (3, {1}, set()))
+
+
 def test_the_proxy_adds_the_token_and_logs_the_call(tmp_path: Path, gateway: Gateway) -> None:
     log = GatewayLog(max_requests=5)
     upstream = Upstream("127.0.0.1", gateway.port, "/hub", GATEWAY_KEY)
@@ -296,7 +306,9 @@ def test_the_proxy_adds_the_token_and_logs_the_call(tmp_path: Path, gateway: Gat
         (target, headers["authorization"]), ("/hub/v1/messages?beta=true", f"Bearer {GATEWAY_KEY}")
     )
     row = log.requests[0]
-    expect_equal((row["http_status"], row["output_tokens"], log.tool_uses), (200, 42, {"toolu_a"}))
+    expect_equal(
+        (row["http_status"], row["output_tokens"], log.tool_uses), (200, 42, {"toolu_a": 0})
+    )
 
 
 def test_a_refused_call_never_reaches_the_gateway(tmp_path: Path, gateway: Gateway) -> None:

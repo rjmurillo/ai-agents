@@ -44,6 +44,8 @@ if TYPE_CHECKING:
 
 PASSED_HEADERS = ("accept", "user-agent", "x-app")
 PASSED_HEADER_FAMILIES = ("anthropic-", "x-stainless-", "x-claude-")
+#: Each harness process names its own session here, and its subagents share that name.
+SESSION_HEADER = "X-Claude-Code-Session-Id"
 #: The filter read the body as UTF-8 JSON. The worker may not name another reading.
 BODY_TYPE = "application/json"
 #: A caller needs the second one to know when to call again.
@@ -171,7 +173,10 @@ class GatewayLog:
         self.counts = 0
         self.requests: list[Record] = []
         self.refused: list[dict[str, str]] = []
-        self.tool_uses: set[str] = set()
+        #: The id of each tool call, and the row of the reply that made it.
+        self.tool_uses: dict[str, int] = {}
+        #: The session that asked for each row.
+        self._sessions: list[str] = []
         self.exhausted = False
         self._failed = 0
         self._failed_units = 0.0
@@ -185,7 +190,7 @@ class GatewayLog:
         held = sum(self._held.values())
         return self._closed or not self._held or self.units + held + cost <= self.max_units
 
-    def admit(self, model: str, cost: float = 0.0) -> Record | None:
+    def admit(self, model: str, cost: float = 0.0, session: str = "") -> Record | None:
         """Open a row for a call, when the calls in flight leave room for its cost.
 
         Returns:
@@ -203,7 +208,20 @@ class GatewayLog:
             self._held[len(self.requests)] = cost
             self._lost_time.start(len(self.requests))
             self.requests.append(row)
+            self._sessions.append(session)
             return row
+
+    def nested(self, own: str) -> set[int]:
+        """Find the calls of a second harness that the worker started, such as an eval.
+
+        The stream of the worker does not show what that harness did. A call that names no
+        session stays with the worker, so a gap in the stream is never explained away.
+
+        Returns:
+            The rows of every other session than ``own``.
+        """
+        with self._turn:
+            return {row for row, name in enumerate(self._sessions) if own and name not in {"", own}}
 
     def close(self, settle: float = SETTLE_SECONDS) -> None:
         """Admit no more calls, wait for the last replies, and then change no more.
@@ -245,7 +263,7 @@ class GatewayLog:
             if self._fixed:
                 return
             row |= {"http_status": status, **reply.tokens}
-            self.tool_uses.update(reply.tool_uses)
+            self.tool_uses.update((use, row["index"]) for use in reply.tool_uses)
             held = self._held.pop(row["index"])
             spent = sum(
                 weight * (reply.tokens[name] or 0) for name, weight in TOKEN_WEIGHTS.items()
@@ -393,7 +411,8 @@ class _Handler(BaseHTTPRequestHandler):
             log.refuse(self.command, self.path, reason or "")
             self._answer(403, reason or "")
             return
-        row = log.admit(model, cost) if wants_reply else None
+        session = self.headers.get(SESSION_HEADER, "")
+        row = log.admit(model, cost, session) if wants_reply else None
         if row is None and (wants_reply or not log.admit_count()):
             self._answer(403, "this run used all its model calls")
             return

@@ -265,6 +265,21 @@ def test_the_work_of_a_helper_on_another_model_does_not_count(store: Forge) -> N
     expect_equal(tally_of(with_helper(a_run())), tally_of(a_run()))
 
 
+@pytest.mark.parametrize("model", [PICK.name, HAIKU])
+def test_the_replies_of_a_second_harness_do_not_count(store: Forge, model: str) -> None:
+    run = a_run()
+    eval_call = {"index": 1, "model": model, "output_tokens": 9000, "nested": True}
+    mixed = {**run, "requests": [*run["requests"], {**run["requests"][0], **eval_call}]}
+    expect_equal(tally_of(mixed), tally_of(run))
+    expect_equal(fidelity([mixed], store)["not_counted"], {})
+
+
+def test_a_run_that_only_a_second_harness_answered_is_not_counted(store: Forge) -> None:
+    run = a_run()
+    run["requests"] = [run["requests"][0] | {"nested": True}]
+    expect_equal(fidelity([run], store)["not_counted"], {run["run_id"]: "no model answered"})
+
+
 def test_one_call_without_a_model_keeps_a_mixed_run_out(store: Forge) -> None:
     run = with_helper(a_run())
     run["actions"][-1]["model"] = None

@@ -78,6 +78,14 @@ def worker_argv(subject: Subject) -> list[str]:
     ]
 
 
+def _session(script: Transcript) -> str:
+    """
+    Returns:
+        The session of the worker's own harness, or nothing when it never started.
+    """
+    return str(script.start.get("session_id") or "")
+
+
 def judge_status(done: Finished, script: Transcript, log: GatewayLog) -> tuple[str, str]:
     """Say how the run ended. It says nothing about the answer.
 
@@ -88,7 +96,9 @@ def judge_status(done: Finished, script: Transcript, log: GatewayLog) -> tuple[s
     kind = str(result.get("subtype"))
     error = bool(result.get("is_error"))
     seen = {action["id"] for action in script.actions}
-    strays, lost = seen - log.tool_uses, log.tool_uses - seen
+    nested = log.nested(_session(script))
+    sent = {use for use, row in log.tool_uses.items() if row not in nested}
+    strays, lost = seen - sent, sent - seen
     silence = f"no result, exit {done.code}: {done.stderr.strip()[-300:]}"
     broken = error and (kind == "success" or not script.actions)
     late = done.code is None
@@ -259,6 +269,7 @@ def _fill(scenario: Scenario, subject: Subject, work: _Work, script: Transcript)
     if "error" in work.result:
         status = "infrastructure_error"
         detail = f"the final files are unreadable: {work.result['error']}"
+    nested = work.log.nested(_session(script))
     stamp = work.started_at.replace("-", "").replace(":", "").lower()
     record: Record = {
         "schema_version": SCHEMA_VERSION,
@@ -285,7 +296,7 @@ def _fill(scenario: Scenario, subject: Subject, work: _Work, script: Transcript)
         },
         "actions": script.actions,
         "compactions": script.compactions,
-        "requests": work.log.requests,
+        "requests": [row | {"nested": row["index"] in nested} for row in work.log.requests],
         "refused_requests": work.log.refused,
         "final_message": script.result.get("result") or script.last_text or None,
         "result": {name: work.result[name] for name in NO_RESULT},

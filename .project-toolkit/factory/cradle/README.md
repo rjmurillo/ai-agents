@@ -69,6 +69,10 @@ never saw. A run with an infrastructure error does not count either, and neither
 run that no model answered. A record holds no effort per request, so a helper of the same
 model at another effort counts as the subject.
 
+A worker can also start a second harness, for example with `claude -p` or an eval. The Forge
+gives such a harness a session of its own, so its replies and tool calls do not count here
+either. They do count in `usage`, because the run paid for them.
+
 One run that does not count keeps its group from an answer, whatever the other runs
 show. A worker can take its own run out, for example when it stops its harness, so the
 runs that are left are a selection. `status_detail` in the record is a hint and no proof,
@@ -295,7 +299,10 @@ right.
   true when a part is missing, whether the Cradle or Claude Code cut it.
 
 **Requests.** `requests` is the gateway's own list of the model calls. The worker
-cannot change it. `refused_requests` lists the calls that the gateway turned
+cannot change it. `nested` is true when a second harness that the worker started made the
+call. The gateway tells them apart by the session id that each harness sends. A call that
+sends none belongs to the worker. Older records do not have the field, and there such a run
+is an `infrastructure_error`. `refused_requests` lists the calls that the gateway turned
 down. The token counts in `usage` are the sums of the answered requests, with
 those of subagents. With no answered request, a total is 0 or null. A total is null
 when an answered request has no count. The totals leave out each request whose

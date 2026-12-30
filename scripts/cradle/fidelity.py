@@ -59,8 +59,17 @@ class Verdict(TypedDict):
     stability: list[Check]
 
 
+def _asked(record: Record) -> list[Record]:
+    """The Forge counts a harness that the worker started as a session of its own.
+
+    Returns:
+        The model calls of the worker's own session. An older record names no other.
+    """
+    return [row for row in record["requests"] if not row.get("nested")]
+
+
 def _answered(record: Record) -> list[Record]:
-    return [row for row in record["requests"] if row["http_status"] == HTTP_OK]
+    return [row for row in _asked(record) if row["http_status"] == HTTP_OK]
 
 
 def _why_not(record: Record) -> str | None:
@@ -80,7 +89,7 @@ def _why_not(record: Record) -> str | None:
     # The names of the calls come from the worker's stream, and the requests from the gateway.
     # A name that the gateway never saw would take its calls out of the count.
     callers = {action.get("model") for action in record["actions"]}
-    if callers - {None} - {row["model"] for row in record["requests"]}:
+    if callers - {None} - {row["model"] for row in _asked(record)}:
         return "a tool call names a model that no request has"
     unclear = len(models) > 1 and None in callers
     return "a second model answered, and a tool call does not name its model" if unclear else None
