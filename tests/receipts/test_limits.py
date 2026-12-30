@@ -204,7 +204,7 @@ def test_a_4_mb_transcript_takes_under_2_seconds(
 
 
 def test_thousands_of_failing_totals_take_under_2_seconds() -> None:
-    rows = "FAILED t.py::test_x - e\n" + "1 failed in 1.00s\n" * 9000
+    rows = "FAILED t.py::test_x - e\n" + "1 failed in 1.00s\n" * 3000
     failed: CallSpec = {"run": "pytest -q", "out": rows, "ok": False}
     calls = [failed] * 5 + [{"run": "pytest -q", "out": "9 passed in 1.00s"}]
     session = read_session(lines(claude_records([{"calls": calls, "reply": "9 tests pass."}])))
@@ -213,8 +213,8 @@ def test_thousands_of_failing_totals_take_under_2_seconds() -> None:
     judge_turn(session, session.turns[0])
 
     # Clock kept: the judge compares failing totals with later runs, a product that a count of
-    # calls does not show. It takes 0.27 to 0.43 s of CPU with the session build included
-    # (2026-12-29).
+    # calls does not show. 3,000 rows take 0.20 s of CPU and 9,000 rows 0.58 to 0.83 s
+    # (3 runs each, 2026-12-30). 9,000 rows once took over 2 s on a loaded CI host.
     expect(time.process_time() - start < READ_SECONDS, "failing totals are slow")
 
 
