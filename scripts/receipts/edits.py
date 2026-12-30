@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from . import shell
 from .calls import WHOLE_FILE_TOOLS, WRITE_TOOLS
-from .commands import IN_PLACE, git_verb, rewrites_tree
+from .commands import edited_in_place, git_verb, rewrites_tree
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -81,8 +81,8 @@ def _segment_paths(segment: shell.Segment) -> list[str]:
         return [shell.resolve(w, folder) or EVERYTHING for w in _plain(argv[argv.index(verb) :])]
     if segment.program in _COPY_PROGRAMS:
         return _plain(argv)
-    if segment.program in {"sed", "perl"} and any(map(IN_PLACE.fullmatch, argv)):
-        return _plain(argv)[1:]
+    if edited := edited_in_place(segment):
+        return edited
     return [segment.cwd or EVERYTHING] if _writes_somewhere(segment) else []
 
 

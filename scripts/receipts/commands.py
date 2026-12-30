@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from itertools import pairwise
 from typing import TYPE_CHECKING
 
 from .shell import GIT_VALUE_FLAGS
@@ -156,11 +155,16 @@ _FORMAT_VERBS = {"fmt", "format", "lint:fix"}
 _FIX_FLAGS = {"--fix", "--fix-only", "--unsafe-fixes", "--write"}
 _ONLY_CHECKS = {"--check", "--check-only", "--diff", "--verify-no-changes"}
 
-IN_PLACE = re.compile(r"-[A-Za-z0-9]{0,6}i\S{0,200}|--in-place\S{0,200}")
+_IN_PLACE = re.compile(r"-[A-Za-z0-9]{0,6}i\S{0,200}|--in-place\S{0,200}")
 _ROW = r"(?:\d{1,9}|\$|/[^/]{1,200}/)"
 _PRINTS_ROWS = re.compile(rf"(?:{_ROW}(?:,{_ROW})?p;? ?){{1,20}}")
-_FROM_FIRST_COLUMN = re.compile(r"(?:cut)?-[bc]1?-\d{2,9}")
-_ONLY_MATCH = re.compile(r"-[A-Za-z]{0,9}o[A-Za-z]{0,9}|--only-matching")
+# ``cut -c1-80``: wide enough for each count of a summary line.
+_FROM_FIRST_COLUMN = re.compile(r"-[bc] ?1?-(?:[6-9]\d|\d{3,9})")
+# The ``grep`` and ``rg`` flags that print each chosen row as it is. ``rg -r`` changes it.
+_WHOLE_ROWS = re.compile(
+    r"-[EFGPaehinsvwx]{1,9}|-[ABCm]?\d{0,9}|--(?:colou?r|line-buffered|ignore-case|invert-match"
+    r"|extended-regexp|fixed-strings|perl-regexp|no-filename|no-line-number|no-messages|text)"
+)
 TAKES_PATTERN = {"grep", "rg", "sed", "awk", "jq"}
 SHOWS_FILES = TAKES_PATTERN | {
     "cat",
@@ -440,7 +444,19 @@ def lists_checks(segment: Segment) -> bool:
 def cuts_rows(segment: Segment) -> bool:
     if segment.program.endswith("awk"):
         return not any(map(_AWK_ALL_ROWS.fullmatch, segment.argv[1:]))
-    return segment.program in {"head", "tail", "grep", "rg", "sed", "perl"}
+    return segment.program == "tail" or drops_last_rows(segment)
+
+
+# Whether the segment can hide a row that comes after a row it shows.
+def drops_last_rows(segment: Segment) -> bool:
+    return segment.program in {"head", "grep", "rg", "sed", "perl"}
+
+
+# The files that ``sed -i`` or ``perl -i`` changes.
+def edited_in_place(segment: Segment) -> list[str]:
+    if segment.program not in {"sed", "perl"} or not any(map(_IN_PLACE.fullmatch, segment.argv)):
+        return []
+    return [word for word in segment.argv[1:] if not word.startswith("-")][1:]
 
 
 # Whether the segment can print rows that differ from its input: "1 failed, 35 passed" without
@@ -448,14 +464,13 @@ def cuts_rows(segment: Segment) -> bool:
 def changes_rows(segment: Segment) -> bool:
     found = flags(segment)
     if segment.program in {"grep", "rg"}:
-        return any(map(_ONLY_MATCH.fullmatch, found))
+        return not all(map(_WHOLE_ROWS.fullmatch, found))
     if segment.program == "cut":
-        return not any(map(_FROM_FIRST_COLUMN.fullmatch, map("".join, pairwise(segment.argv))))
+        return _FROM_FIRST_COLUMN.fullmatch(" ".join(segment.argv[1:])) is None
     if segment.program in {"perl", "sed"}:
         script = next((word for word in segment.argv[1:] if not word.startswith("-")), "")
         prints = found <= {"-n", "-nE", "-E", "-r"} and "-n" in " ".join(found)
-        in_place = any(map(IN_PLACE.fullmatch, found))
-        return not (in_place or (prints and _PRINTS_ROWS.fullmatch(script)))
+        return not (prints and _PRINTS_ROWS.fullmatch(script))
     return segment.program.endswith("awk")
 
 

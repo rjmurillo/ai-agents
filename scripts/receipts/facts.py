@@ -40,7 +40,8 @@ class Evidence(CallFacts):
     @cached_property
     def totals(self) -> list[outputs.RunTotal]:
         """Every test-run total in the output, when only a test command can have made it."""
-        return outputs.run_totals(self.rows) if self.one_source else []
+        whole = not any(map(commands.drops_last_rows, self.segments))
+        return outputs.run_totals(self.rows, whole=whole) if self.one_source else []
 
     @cached_property
     def shows_failed_tests(self) -> bool:
@@ -101,9 +102,12 @@ class Evidence(CallFacts):
             found.extend(outputs.merge_lines(self.rows))
         named = self.named_pull
         found = [outputs.PullState(item.number or named, item.state, item.shas) for item in found]
-        if self._logs_default_branch:
-            found.extend(outputs.logged_merges(self.rows))
-        return [item for item in found if item.number]
+        return [item for item in [*found, *self.logged_merges] if item.number]
+
+    @property
+    def logged_merges(self) -> list[outputs.PullState]:
+        """The pull requests that a log of the remote default branch names."""
+        return outputs.logged_merges(self.rows) if self._logs_default_branch else []
 
     # Whether an output that proves no state still speaks against "``ref`` is ``state``".
     def doubts(self, ref: int, state: str) -> bool:

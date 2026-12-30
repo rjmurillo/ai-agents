@@ -175,10 +175,13 @@ def _unittest_totals(rows: list[str]) -> Iterator[tuple[int, RunTotal]]:
                 break
 
 
-# Every test-run total in the output, in output order.
-def run_totals(rows: list[str]) -> list[RunTotal]:
+# Every test-run total in the output, in output order. Mocha prints "1 failing" on a row after
+# "5 passing", so an output that is not ``whole`` gives no Mocha total.
+def run_totals(rows: list[str], *, whole: bool = True) -> list[RunTotal]:
     found = [*enumerate(map(_line_total, rows)), *_unittest_totals(rows)]
     for pattern, read in ((_CARGO, _cargo_total), (_NODE, _node_total), (_MOCHA, _mocha_total)):
+        if pattern is _MOCHA and not whole:
+            continue
         places = [place for place, row in enumerate(rows) if pattern.match(row)]
         found.extend((place, read(rows)) for place in places[-1:])
     found.sort(key=itemgetter(0))

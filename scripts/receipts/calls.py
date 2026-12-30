@@ -105,7 +105,8 @@ class CallFacts:
         """The files that this shell call sent output to."""
         found = {self.call.log_path} if self.call.log_path else set()
         for segment in self.segments:
-            found.update(shell.resolve(target, segment.cwd) for target in _targets(segment))
+            named = [*_targets(segment), *commands.edited_in_place(segment)]
+            found.update(shell.resolve(target, segment.cwd) for target in named)
         return found - {"", "/dev/null"}
 
     @cached_property

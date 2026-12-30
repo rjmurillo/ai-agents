@@ -178,11 +178,15 @@ def _home_repositories(ledger: Ledger) -> set[str]:
 def _same_target(claim: Claim, item: Evidence) -> bool:
     before, _, after = claim.clause.partition(claim.text)
     part = _PART_END.split(before)[-1] + claim.text + _PART_END.split(after)[0]
-    names = [name.rstrip(".*_") for name in _TARGET.findall(part)[:1]]
-    names += code_tokens(part)
+    into = [name.rstrip(".*_") for name in _TARGET.findall(part)[:1]]
+    names = [*into, *code_tokens(part)]
     if claim.kind != "committed":
         names += _PLAIN_PATH.findall(_NOT_WORDS.sub(" ", part))
-    return all(_shows_target(claim.kind, name, item) for name in names if _is_place(name))
+    names = [name for name in names if _is_place(name)]
+    bases = [name for name in names if name in _MAIN or name in into]
+    if claim.kind == "merged" and not all(_shows_base(claim, name, item) for name in bases):
+        return False
+    return all(_shows_target(claim.kind, name, item) for name in names)
 
 
 # Whether the word names one place. "The remote", a commit and a PR number do not.
@@ -197,10 +201,15 @@ def _base(node: JsonObject) -> str:
     return name if isinstance(name, str) else ""
 
 
+# Whether the evidence shows that the pull request went into ``name``. Other text cannot show it:
+# "git checkout main" and the title "Fix main menu" also hold the word.
+def _shows_base(claim: Claim, name: str, item: Evidence) -> bool:
+    bases = {base for node in item.nodes if (base := _base(node))}
+    logged = {pull.number for pull in item.logged_merges} & set(claim.values.refs)
+    return bases == {name} or (not bases and bool(logged) and _holds(item.call.command, name))
+
+
 def _shows_target(kind: str, target: str, item: Evidence) -> bool:
-    if kind == "merged" and target in _MAIN:
-        bases = {base for node in item.nodes if (base := _base(node))}
-        return bases == {target} if bases else _holds(f"{item.call.command}\n{item.text}", target)
     name = target.removeprefix("origin/")
     if kind != "pushed":
         return _holds(f"{item.call.command}\n{item.text}", name)
