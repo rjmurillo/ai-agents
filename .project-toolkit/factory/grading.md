@@ -54,8 +54,8 @@ ledgers, and Python code. In a folder of eval inputs, such as
 - An issue gets at most two disputes without an acceptance. The grader counts them on one
   pull request. For a new pull request for the same issue, the worker adds the
   disputes of the old one and names the total in the new dispute.
-- Wait for the ruling on the second one. After a rejection, stop. Post the
-  restored files and the dispute links on the issue, close the pull request
+- After the second one, wait until both have a ruling. If both are rejected,
+  stop. Post the restored files and the dispute links on the issue, close the pull request
   unmerged, and report the abandon with the step `grade`. The [exception](protocol.md#exception-state) then goes to June.
 - Take the after number of an eval with the graders, fixtures, and baselines of
   the launch base. A change to one of them is its own pull request.

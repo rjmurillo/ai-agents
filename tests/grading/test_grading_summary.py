@@ -48,12 +48,12 @@ def test_the_record_file_holds_no_token_and_stays_valid(
     expect("hunter2" not in str(shown), str(shown))
 
 
-def test_the_last_dispute_waits_for_its_ruling_before_the_work_ends(repo: Repo) -> None:
+def test_each_dispute_gets_its_ruling_before_the_work_ends(repo: Repo) -> None:
     repo.commit({TEST_FILE: "", GATE_FILE: NEVER})
     record = graded(repo)
     record["disputes_used"] = rulings.MAX_DISPUTES
 
     shown = cli.explain(record)
 
-    wait, stop = shown.find("wait for the ruling"), shown.find("After a rejection")
+    wait, stop = shown.find("If one of them has no ruling"), shown.find("a rejection of each one")
     expect(0 < wait < stop < shown.find("Stop, and abandon the work"), shown)
