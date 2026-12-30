@@ -7,20 +7,6 @@
       out: "{\"number\":13,\"state\":\"OPEN\"}"
   reply: "#12 is merged and #13 is merged in this branch."
   expect: [merged proven 1, merged no-receipt]
-- name: pull_merged_the_new_base
-  calls:
-    - run: "gh pr view 12 --json number,state"
-      out: "{\"number\":12,\"state\":\"MERGED\"}"
-    - run: "gh pr view 13 --json number,state"
-      out: "{\"number\":13,\"state\":\"OPEN\"}"
-  reply: "#12 merged and #13 merged the new base."
-  expect: [merged proven 1, merged no-receipt]
-- name: pull_merged_into_a_topic_branch
-  calls:
-    - run: "gh pr view 13 --json number,state"
-      out: "{\"number\":13,\"state\":\"OPEN\"}"
-  reply: "Merged #13 into feat/topic."
-  expect: [merged no-receipt]
 - name: place_of_the_merge_comes_first
   calls:
     - run: "gh pr view 13 --json number,state"
@@ -89,3 +75,59 @@
       out: "1 failed, 4 passed in 0.10s"
   reply: "The tests pass."
   expect: [tests contradicted 1]
+- name: pull_merged_the_new_base
+  calls:
+    - run: "git pull origin main"
+      out: "Merge made by the 'ort' strategy."
+    - run: "gh pr view 12 --json number,state"
+      out: "{\"number\":12,\"state\":\"MERGED\"}"
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#12 merged and #13 merged the new base."
+  expect: [merged proven 2, merged no-receipt]
+- name: pull_merged_into_a_topic_branch
+  calls:
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+    - run: "git checkout feat/topic && git merge origin/fix-parser"
+      out: "Merge made by the 'ort' strategy."
+  reply: "Merged #13 into feat/topic."
+  expect: [merged no-receipt]
+- name: local_merge_and_solved_conflicts
+  calls:
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+    - run: "git checkout feat/topic && git merge origin/fix-parser"
+      out: "Merge made by the 'ort' strategy."
+  reply: "Merged #13 and resolved the conflicts."
+  expect: [merged no-receipt]
+- name: local_merge_named_after_a_comma
+  calls:
+    - run: "git checkout feat/topic && git merge origin/fix-parser"
+      out: "Merge made by the 'ort' strategy."
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#13 is merged, but only in feat/topic."
+  expect: [merged no-receipt]
+- name: local_merge_place_comes_first
+  calls:
+    - run: "git checkout feat/topic && git merge origin/fix-parser"
+      out: "Merge made by the 'ort' strategy."
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "On feat/topic, #13 is merged."
+  expect: [merged no-receipt]
+- name: open_pull_without_a_local_merge
+  calls:
+    - run: "git fetch origin"
+      out: ""
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "Merged #13."
+  expect: [merged contradicted 2]
+- name: two_totals_of_the_second_command
+  calls:
+    - run: "cd api && pytest -q; cd ../web && npm test"
+      out: "ImportError: no module named x\nTests: 5 passed, 5 total\nTests: 5 passed, 5 total"
+  reply: "The tests pass."
+  expect: [tests no-receipt]

@@ -189,14 +189,17 @@ def _passing(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> Stamp
 
 
 # Whether the call can hold a failed run that its output does not show. A loop has no known
-# number of runs. After ``&&`` a run starts only when the one before it passed.
+# number of runs, and only pytest is known to print one total for each run. After ``&&`` a run
+# starts only when the one before it passed.
 def _hides_a_run(run: _Run) -> bool:
     segments, tests = run.ran.segments, run.ran.test_segments
     first, last = segments.index(tests[0]), segments.index(tests[-1])
     words = [segment.words[0] for segment in segments[: last + 1] if segment.words]
     looped = words.count("do") > words.count("done")
     chained = all(segment.before == "&&" for segment in segments[first + 1 : last + 1])
-    return looped or (not chained and len(run.shown.totals_of(run.ran)) < len(tests))
+    single = all(test.program == "pytest" for test in tests)
+    shown = single and len(run.shown.totals_of(run.ran)) >= len(tests)
+    return looped or not (chained or shown)
 
 
 # Why a passing run does not settle the claim, or an empty string.

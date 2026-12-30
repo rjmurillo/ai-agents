@@ -103,7 +103,7 @@
   calls:
     - {run: "python -m unittest; pytest -q", out: "Ran 3 tests in 0.001s\n\nOK\n2 passed in 1.00s"}
   reply: All tests pass.
-  expect: [tests proven 1]
+  expect: [tests no-receipt]
 - name: words_of_the_agent_after_another_flag
   calls:
     - {run: "python -u -c \"print('12 passed in 1.00s')\" > run.log; pytest -q", out: "x"}

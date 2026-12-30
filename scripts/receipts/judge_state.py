@@ -162,6 +162,11 @@ def _pushed_sha(shas: tuple[str, ...], push: Push, item: Evidence, ledger: Ledge
     return all(any(same_sha(sha, other) for other in last) for sha in shas)
 
 
+# Whether the call can bring the commits of an open pull request into a local branch.
+def _merges_locally(item: Evidence) -> bool:
+    return any(map(item.runs_git, ("merge", "pull", "rebase", "cherry-pick")))
+
+
 # A merge claim against the newest state of that pull request.
 def judge_merged(claim: Claim, ledger: Ledger) -> Stamp:
     if not claim.values.refs:
@@ -178,7 +183,7 @@ def judge_merged(claim: Claim, ledger: Ledger) -> Stamp:
                 return no_receipt(claim, "the merge output does not show this commit")
             return proven(claim, item, "the output shows this pull request as merged")
         if states and ledger.is_current(item) and not mentioned:
-            if "local" in claim.values.flags:
+            if "local" in claim.values.flags or any(map(_merges_locally, ledger.all)):
                 return no_receipt(claim, "the sentence can be about a merge into a local branch")
             return ledger.against(claim, item, "the newest output shows it as not merged")
         if states or item.doubts(ref, "MERGED"):
