@@ -114,6 +114,10 @@ def test_each_config_path_exists_and_covers_the_linked_rules() -> None:
     for name in named:
         path = f"{ds.FACTORY}/{name}"
         expect(any(path == item or path.startswith(f"{item}/") for item in ds.CONFIG_PATHS), name)
+    programs = {
+        f"scripts/factory/{path.name}" for path in ROOT.glob("scripts/factory/dispatch_*.py")
+    }
+    expect_equal(programs - set(ds.CONFIG_PATHS), set())
 
 
 # --- pin --------------------------------------------------------------------

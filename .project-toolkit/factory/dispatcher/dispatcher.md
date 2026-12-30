@@ -31,8 +31,8 @@ Each cycle:
    If its PR closes unmerged before admission, confirm the worker has no
    active or queued work and no valid open replacement handoff. Then remove
    the waiting entry and release the worker slot.
-   Give the guard an `ended` event for each worker that ended: `abandoned` for a
-   documented abandon, otherwise `stalled` with the closed PR as evidence, so the
+   Give the guard an `ended` event for each worker that ended: `merged` for a
+   verified merge, `abandoned` for a documented abandon, otherwise `stalled` with the closed PR as evidence, so the
    issue can be picked again. Only the guard writes the finished entry and frees
    the slot.
    If the last run of any active worker, a train grant included, never started

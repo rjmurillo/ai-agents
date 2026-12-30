@@ -269,7 +269,7 @@ def test_a_late_merge_of_an_ended_thread_changes_its_entry(*, fresh: bool) -> No
     if fresh:
         state, _ = pick(state, 2)
         state["active_workers"].append({"issue": 7, "thread_id": "new", "launch_cycle": 2})
-    merge = {**end, "outcome": "merged", "pr": 9}
+    merge = {**end, "outcome": "merged", "pr": 9, "head": "c" * 40}
     reads = [worker_read(7)] if fresh else []
     for cycle in (3, 4):
         state, result = run_cycle(state, cycle, events=[merge], workers=reads)

@@ -374,7 +374,7 @@ Cutover steps:
    `7859077862` as `rjmurillo` with the validated, fenced JSON document.
 
    - Populate `active_workers` with the issue number, thread ID, launch time,
-     PR number if known, and `launch_base_sha`, `attempts`, `quota_route` and `fallback_route` when recorded. Import the
+     PR number if known, and `launch_base_sha`, `launch_cycle`, `config_version`, `attempts`, `quota_route` and `fallback_route` when recorded. Import the
      `stall_nudge` record separately from the spent timestamp. Preserve every recorded nudge run ID, including
      queued runs and runs whose status is unknown, with any available request
      arguments. The first live cycle reconciles that run before sending a
@@ -383,9 +383,12 @@ Cutover steps:
      request only when the exact arguments and `clientRequestId` are available
      for recovery. An unmatched timestamp on its own is omitted.
    - Populate `finished` with issue numbers, outcomes, evidence links, and
-     `abandoned_at`, `finished_at`, `pr`, `reason` and `attempts` when known. Keep abandons with unknown time so the
+     `abandoned_at`, `finished_at`, `pr`, `reason`, `thread_id`, `launch_base_sha`, `config_version` and `attempts` when known. Keep abandons with unknown time so the
      guard can give those issues to June. Archive retained history under
      the state size bound above if it does not fit in the current comment.
+   - Copy `exceptions`, `issue_bounds` and `guard_cycles` as they are. If the local
+     record has no `issue_bounds`, leave it out, because the first guard run counts
+     the attempts.
    - Populate `skipped` with issue numbers grouped by reason in the compact
      format above. If the local runner
      is in a quota outage, carry over its outage state, parked worker IDs,

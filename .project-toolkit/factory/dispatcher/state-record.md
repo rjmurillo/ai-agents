@@ -74,30 +74,34 @@ The dispatcher config is the set of checked-in files that a cycle reads as its
 rules: the [charter](../director.md), the [protocol](../protocol.md), the
 [standing rulings](../threads.md), this folder, and `router.yaml`,
 [`QUOTA.md`](../router/QUOTA.md) and [`ANALYSIS.md`](../router/ANALYSIS.md) in
-`router/`. Its version is the last commit on the
+`router/`, and the three `scripts/factory/dispatch_*.py` files of the
+[dispatch guard](dispatch-guard.md). Its version is the last commit on the
 first-parent line of `main` that changed one of them. A `*.schema.json` file is
 not a rule. A change on `main` takes effect at the next cycle, never inside a
 running one.
 
 Pin the version in the working copy of the state, before the write that claims
 the cycle, so one write stores both. Run it from a checkout that holds no other
-work, because the second command moves that checkout to the fetched `main`:
+work, because these commands move that checkout:
 
 ```bash
 git fetch origin main
 git switch --detach origin/main
 uv run python scripts/factory/dispatcher_state.py pin --state-file "$STATE_FILE" --cycle "$CYCLE_ID"
-git show "<commit from the output>:.project-toolkit/factory/dispatcher/dispatcher.md"
+git switch --detach "<commit from the output>"
 ```
 
 - `STATE_FILE` is the state JSON, or a file with the whole ledger comment body.
-  The command keeps the text around the `json` block.
+  The command keeps the text around the `json` block. The dispatch guard takes
+  only the JSON: give it the content of the block, and put its `--out` back into
+  the block as compact JSON.
 - `CYCLE_ID` is the new `last_cycle.run` for the T3 runner and the `cycle`
   number for June's local job. The same ID keeps its pin, so an interrupted
   cycle that resumes ends under the version it started with. A new ID takes the
   current version.
-- Read every definition at the `commit` in the output, also when you read an
-  older copy to get here.
+- Read every definition and run the guard from the checkout at the `commit` in
+  the output, also when you read another copy to get here. A cycle that resumes
+  goes back to its older commit.
 - When the version differs from the last pinned one, the command adds a
   `config_changes` row: `cycle`, `at`, `from`, `to`, and the `issues` with an
   active worker or a pending launch. It keeps the 20 newest rows.

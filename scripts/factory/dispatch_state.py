@@ -54,8 +54,11 @@ class DispatchState:
         check_routes(config)
         held = state.get("schema", STATE_SCHEMA) == STATE_SCHEMA
         InputError.unless(held, f"the state is not {STATE_SCHEMA}")
-        held = isinstance(state.get("active_workers"), list)
-        InputError.unless(held, "the state needs a list in 'active_workers'")
+        for key in ("active_workers", "finished"):
+            # An empty list would hide lost data.
+            InputError.unless(
+                isinstance(state.get(key), list), f"the state needs a list in {key!r}"
+            )
         self.facts = facts
         self.now = read_moment(facts.get("now", ""), "facts 'now'")
         self.cycle = str(facts.get("cycle") or "")

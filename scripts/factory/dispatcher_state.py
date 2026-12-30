@@ -61,6 +61,9 @@ CONFIG_PATHS = (
     f"{FACTORY}/router/router.yaml",
     f"{FACTORY}/router/QUOTA.md",
     f"{FACTORY}/router/ANALYSIS.md",
+    "scripts/factory/dispatch_guard.py",
+    "scripts/factory/dispatch_rules.py",
+    "scripts/factory/dispatch_state.py",
 )
 NOT_CONFIG = f":(exclude,glob){FACTORY}/**/*.schema.json"
 # An empty value here says "nothing happened", so a person looks for lost history first.

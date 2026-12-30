@@ -71,14 +71,25 @@ def test_the_record_example_meets_the_schema_in_full() -> None:
 
 def test_a_record_that_the_guard_wrote_meets_the_schema() -> None:
     launch = {"config_version": A, "launch_cycle": 1}
-    workers = [{"issue": n, "thread_id": f"t{n}", **launch} for n in (7, 8)]
-    before = {**record_example(), "active_workers": workers}
-    end = {"kind": "ended", "issue": 7, "thread_id": "t7", "outcome": "abandoned"}
-    reads = [worker_read(7), worker_read(8)]
-    state, _ = run_cycle(before, events=[end, failure(1, issue=8)], workers=reads)
-    expect_equal(ds.check(state), ([], []))
+    workers = [{"issue": n, "thread_id": f"t{n}", **launch} for n in (6, 7, 8)]
+    lost = {"issue": 9, "clientRequestId": "q", **launch}
+    state: Any = {**record_example(), "active_workers": workers, "pending_launch": lost}
+    ends = [
+        {"kind": "ended", "issue": 6, "thread_id": "t6", "outcome": "stalled"},
+        {"kind": "ended", "issue": 7, "thread_id": "t7", "outcome": "abandoned"},
+    ]
+    merge = {**ends[0], "outcome": "merged", "pr": 5, "head": A}
+    failed = {"kind": "cycle_failed", "source": "gh", "error": "timeout"}
+    reads = [worker_read(n) for n in (6, 7, 8)]
+    for cycle, events in enumerate([[*ends, failure(1, issue=8), failed], [merge], []], 1):
+        reply = failure(cycle, "no reply", issue=9, outcome="launch_unresolved")
+        state, _ = run_cycle(state, cycle, events=[*events, reply], workers=reads)
+        reads = [worker_read(8)]
+        expect_equal(ds.check(state), ([], []))
     expect_equal([name for name in GUARD_SECTIONS if name not in state], [])
-    expect_equal([row["issue"] for row in state["exceptions"]], [7])
+    expect_equal({row["issue"] for row in state["exceptions"]}, {None, 7, 9})
+    expect(state["exceptions"][-1]["pending_launch"], "the lost launch is not in its exception")
+    expect_equal([row["outcome"] for row in state["finished"]], ["merged", "abandoned"])
 
 
 def test_the_schema_and_the_guard_agree_on_an_exception_row() -> None:

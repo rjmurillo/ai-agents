@@ -367,7 +367,11 @@
             "minimum": 0
           },
           "failures": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["runs"]
+            }
           }
         }
       }
