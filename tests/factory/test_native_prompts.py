@@ -336,3 +336,27 @@ def test_a_failed_link_reads_the_relationships_before_the_retry_and_the_close() 
         "first read, retry, second read, close",
         expected=True,
     )
+
+
+def test_a_gate_command_runs_as_a_job_that_outlives_the_harness_limit() -> None:
+    check_contains(_prompt("gate"), "run as a job (`prompts/long-job.md`)")
+    check_contains(_prompt("ship"), "Run every `git push` as a job (`prompts/long-job.md`)")
+    check_contains(
+        _prompt("long-job"),
+        "improvement_loop.py job-start --name <name> -- <command>",
+        "improvement_loop.py job-wait --name <name>",
+        "`t3_background_wait` before you end the turn",
+        "never mark a finding attempted for a busy host",
+    )
+    check_contains(_next("gate"), "stopped twice only at its time limit", "mark nothing")
+
+
+def test_the_next_cycle_takes_over_an_open_loop_pr_and_starts_no_finding() -> None:
+    check_contains(
+        _prompt("intake"),
+        "If `claim_active` is true, another run holds the cycle: end this cycle",
+        "One exception, the takeover.",
+        "Use `claimed_at` as this run's `started_at`",
+        "Claim nothing, and start no other finding before the record",
+    )
+    check_contains(_next("intake"), "take its claim over and go to ship for that PR")

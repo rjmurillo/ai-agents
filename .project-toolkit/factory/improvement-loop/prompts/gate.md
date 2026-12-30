@@ -10,7 +10,9 @@ The fix passes only when all of these hold:
 3. For a change that adds cost: a higher pass rate at a cost ratio at or below
    `comparable_cost_ratio_max`, or an equal pass rate at or below
    `lower_cost_ratio_max`. Parity at about twice the cost fails.
-4. The repository checks pass: `uv run python scripts/validation/pre_pr.py`.
+4. The repository checks pass: `uv run python scripts/validation/pre_pr.py`, run as a
+   job (`prompts/long-job.md`). A check that stopped only at its time limit is not a
+   fail: that prompt says what to do.
 
 On a fail: mark the finding attempted as below. Its one comment, posted only after the
 claim check passes, carries the eval name, the before and after numbers, the run counts,

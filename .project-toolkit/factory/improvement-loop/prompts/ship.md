@@ -6,6 +6,8 @@ The user is out of the loop. The end state is a merged PR. Full-send rules
 apply: merge at the exact reviewed head, no admin bypass, no weakened CI, no
 merge queue, no force-push, no `--no-verify`.
 
+Run every `git push` as a job (`prompts/long-job.md`): its hooks can wait for hours.
+
 1. Run `git fetch origin`, then merge the latest `origin/main` into the branch.
    Rerun the eval if the merge changed any file the eval reads.
 2. Run `uv run python scripts/factory/improvement_loop.py check-paths --base <eval-commit>`.

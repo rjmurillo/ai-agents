@@ -1,0 +1,25 @@
+# Long job
+
+A command can wait for hours in a host queue. A harness stops a command at its own time
+limit, and the run then loses the result. Run each `pre_pr.py` and each `git push` of a
+cycle as a job. A job does not stop with the command that started it.
+
+1. Start it: `uv run python scripts/factory/improvement_loop.py job-start --name <name>
+   -- <command>`. When the host has a queue for heavy commands, put its command first in
+   `<command>`. Exit 1 means that a job with this name still runs: start no second one,
+   go to step 2.
+2. Wait for it: run `uv run python scripts/factory/improvement_loop.py job-wait --name
+   <name>` as a background command of the harness. In T3, give its task ID to
+   `t3_background_wait` before you end the turn. The scheduler then skips the next cycle
+   and does not start it in this thread while this one waits.
+3. Read the `state`:
+   - `finished`: `exit_code` is the command's result. `tail` holds the end of its `log`.
+   - `running` (exit 3), or the harness stopped the wait: do step 2 again.
+   - `lost` (exit 3): the host stopped the job. Start it again, once. When it is lost
+     again, go to record with outcome `error` and mark nothing.
+4. A result counts only for the commit that the job ran on. After a new commit, start
+   the job again.
+
+A check that stops only at its own time limit says nothing about the fix. Run it again,
+once. When it stops there again, go to record with outcome `error` and mark nothing: never
+mark a finding attempted for a busy host.
