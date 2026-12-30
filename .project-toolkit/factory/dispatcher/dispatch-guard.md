@@ -130,6 +130,9 @@ writes them.
   `recheck`, and after a failed recheck `reopened_at`. `in_run` marks a step that is not
   a check. A closed row stays for 14 days. A row with a pending recheck stays until
   the recheck has a result.
+  The row of the active train slot has `merge_train` as its `step`. Its `failed_step`
+  and its `evidence` name the failed step that the holder last got stuck on, when the
+  guard knows one. Its `pointer` and `head` stay from the event that opened the row.
 - `guard_cycles`: this cycle, the cycle before it, and the last cycle that read every
   active worker.
 - `silence` and `stillness` on a worker: the clocks of the bounds above.
@@ -165,6 +168,10 @@ step under `rechecks`:
 | `merge_train` | `merge_train` | A slot that is free in a later cycle than June's clear |
 | `cycle` | `cycle:<source>` | One whole healthy cycle |
 | `work` | None, because the whole attempt failed, or the step of a run that never started or lost its provider | A merge of the issue after the exception opened |
+
+The row of a stuck train holder can name a `failed_step`. Then that step must pass
+again, and a free slot is not enough. Its kind and the `step` of its receipt come from
+the `failed_step`.
 
 A `launch` decision lists each pending recheck of the issue under `rechecks`. Put the
 ID, the step, and its `run` action in the brief of the worker.

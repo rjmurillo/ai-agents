@@ -23,6 +23,7 @@ from scripts.factory.dispatch_rules import (
     read_text,
     recheck_kind,
     recheck_of,
+    recheck_step,
 )
 from scripts.factory.dispatch_state import HELD_SLOT, DispatchState, reopen
 
@@ -89,7 +90,8 @@ class RecheckState(DispatchState):
 
     def _is_spent(self, row: Row) -> bool:
         failed = recheck_of(row)["failed"] >= self.limits["failed_rechecks"]
-        return bool(failed and recheck_kind(row) not in _SELF_RUN)
+        # A held slot opens its row again in each cycle, so that count says nothing about a check.
+        return bool(failed and "failed_step" not in row and recheck_kind(row) not in _SELF_RUN)
 
     def _on_rechecked(self, event: Row) -> None:
         extra = sorted(set(event) - _RECEIPT)
@@ -106,7 +108,7 @@ class RecheckState(DispatchState):
             return
         if (
             not _takes_receipt(row)
-            or step != row["step"]
+            or step != recheck_step(row)
             or run in _old_runs(row)
             or at < read_moment(_last_proof(row), "recheck 'since'")
         ):
@@ -199,8 +201,10 @@ class RecheckState(DispatchState):
     def _free_train(self, row: Row) -> None:
         # June cleared this row while the slot was held, and the runner freed the slot later.
         # Any other failure of the train is new to June.
-        if row["evidence"] == HELD_SLOT and self._is_free(row):
-            self._close(row, "free train slot", "close", self.stamp, "passed")
+        if str(row["evidence"]).startswith(HELD_SLOT) and self._is_free(row):
+            # The step that stuck the holder still has to pass.
+            result = "passed" if recheck_kind(row) == "merge_train" else "pending"
+            self._close(row, "free train slot", "close", self.stamp, result)
 
     def _match_merge(self, row: Row) -> None:
         """Compare the head that passed a check with the head that merged."""
@@ -212,7 +216,7 @@ class RecheckState(DispatchState):
         if merged and merged == passed:
             recheck["merged"] = merged
         else:
-            evidence = f"{row['step']} passed on {passed}, and the work merged on {merged}"
+            evidence = f"{recheck_step(row)} passed on {passed}, and the work merged on {merged}"
             self._fail_recheck(row, [evidence])
 
     def _rechecks(self, issue: int) -> list[Row]:
@@ -227,7 +231,7 @@ class RecheckState(DispatchState):
                 # The issue is open again, so the step that its close skipped is due.
                 row["recheck"].update(result="pending")
         return [
-            {"id": row["id"], "step": row["step"], "run": self.rechecks[recheck_kind(row)]}
+            {"id": row["id"], "step": recheck_step(row), "run": self.rechecks[recheck_kind(row)]}
             for row in rows
             if is_pending(row)
         ]

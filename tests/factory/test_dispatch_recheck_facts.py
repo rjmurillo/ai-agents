@@ -17,6 +17,7 @@ from tests.factory.dispatch_guard_helpers import (
 )
 from tests.factory.dispatch_recheck_helpers import (
     ABANDONED,
+    CHECK,
     CLEAR,
     MERGED,
     abandoned,
@@ -190,3 +191,21 @@ def test_an_unguarded_launch_passes_with_a_merge_that_came_before_its_exception(
     early = {**MERGED, "finished_at": at_cycle(0)}
     state, _ = run_cycle(state, 3, events=[early], workers=[])
     expect_equal((open_names(state), recheck_result(state)), ([], "passed"))
+
+
+def test_a_free_slot_does_not_pass_the_step_that_stuck_its_holder() -> None:
+    owner = {"issue": 7, "thread_id": "t", "launch_cycle": 0}
+    state = new_state(owner, merge_train={"active": {"issue": 7, "thread_id": "t"}})
+    for cycle in range(1, LIMITS["same_failure"] + 1):
+        red = failure(cycle, thread_id="t", step=CHECK)
+        state, _ = run_cycle(state, cycle, events=[red], workers=[worker_read(7)])
+    # The worker is lost, June clears the row, and only then the runner frees the slot.
+    state["active_workers"] = []
+    state = clear_row(run_cycle(state, 5)[0], 6)
+    state["merge_train"]["active"] = None
+    state, _ = run_cycle(state, 7)
+    expect_equal((open_names(state), recheck_result(state)), ([], "pending"))
+    state, decision = pick(state, 8)
+    expect_equal([row["step"] for row in decision["rechecks"]], [CHECK])
+    state, _ = run_cycle(state, 9, events=[receipt_of(state, 9)])
+    expect_equal(recheck_result(state), "passed")

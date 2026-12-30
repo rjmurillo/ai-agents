@@ -174,13 +174,23 @@ def known_word(outcome: str | None) -> str:
     return str(outcome) if outcome in ENDED + FAILED else signature(str(outcome))
 
 
+def recheck_step(row: Row) -> str | None:
+    """Name the step that must pass again.
+
+    Returns:
+        The failed step of a stuck train holder, or else the step of the exception.
+    """
+    step: str | None = row.get("failed_step") or row["step"]
+    return step
+
+
 def recheck_kind(row: Row) -> str:
     """Say how the step of an exception runs again.
 
     Returns:
         One of ``RECHECKS``. An exception with no step is about the whole attempt.
     """
-    step = row["step"]
+    step = recheck_step(row)
     if step is None:
         return "launch" if row["name"] == "unguarded_launch" else "work"
     if row.get("in_run") and step != "launch":
