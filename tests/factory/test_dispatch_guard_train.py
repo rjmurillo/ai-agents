@@ -154,7 +154,7 @@ def test_the_exception_of_a_stuck_holder_names_the_failed_step() -> None:
     # June reads the report, and the report does not carry the step or the pointer of the row.
     expect_equal(
         [row["evidence"] for row in result["reports"]],
-        [f"{text}, stuck on failed step: Run Python Tests"],
+        [f"{text}, last stuck on failed step: Run Python Tests"],
     )
     row = state["exceptions"][0]
     expect_equal(row["failed_step"], "Run Python Tests")
@@ -162,13 +162,15 @@ def test_the_exception_of_a_stuck_holder_names_the_failed_step() -> None:
     expect_equal((row["step"], row["pointer"]), ("merge_train", "run-3"))
 
 
-def test_a_later_stall_with_no_step_keeps_the_failed_step_of_the_holder() -> None:
+@pytest.mark.parametrize("progress", [None, "a new commit"])
+def test_a_later_stall_with_no_step_keeps_the_failed_step_of_the_holder(progress: Value) -> None:
+    # New work can pass the step, so the text gives the name as history.
     state, _, last = _fail_until_stuck(_stuck_holder(), step="lint")
-    for cycle in range(last + 1, last + LIMITS["cycles_without_progress"] + 1):
-        state, _ = run_cycle(state, cycle, workers=[worker_read(7)])
+    for cycle in range(last + 1, last + LIMITS["cycles_without_progress"] + 2):
+        state, _ = run_cycle(state, cycle, workers=[worker_read(7, progress=progress)])
     expect_equal(
         [row["evidence"] for row in state["exceptions"]],
-        ["no_handoff while the worker holds the train, stuck on failed step: lint"],
+        ["no_handoff while the worker holds the train, last stuck on failed step: lint"],
     )
 
 
@@ -181,7 +183,7 @@ def test_a_failure_of_a_still_holder_names_the_step_in_the_same_cycle() -> None:
     state, _, _ = _fail_until_stuck(state, bound + 2, step="lint")
     expect_equal(
         [row["evidence"] for row in state["exceptions"]],
-        ["no_handoff while the worker holds the train, stuck on failed step: lint"],
+        ["no_handoff while the worker holds the train, last stuck on failed step: lint"],
     )
 
 
@@ -191,7 +193,7 @@ def test_a_stuck_holder_that_loses_its_worker_keeps_the_failed_step() -> None:
     state, _ = run_cycle(state, last + 1, workers=[])
     expect_equal(
         [row["evidence"] for row in state["exceptions"]],
-        ["the train slot names no live worker, stuck on failed step: lint"],
+        ["the train slot names no live worker, last stuck on failed step: lint"],
     )
 
 
@@ -209,7 +211,7 @@ def test_a_failure_below_the_bound_does_not_change_the_step_that_stuck_the_holde
         state, _ = run_cycle(state, cycle, workers=[worker_read(7)])
     expect_equal(
         [row["evidence"] for row in state["exceptions"]],
-        ["no_handoff while the worker holds the train, stuck on failed step: lint"],
+        ["no_handoff while the worker holds the train, last stuck on failed step: lint"],
     )
 
 
@@ -231,5 +233,6 @@ def test_an_end_of_the_holder_names_its_step_only_when_it_has_one(outcome: str) 
     named = {**end, "step": "lint"}
     state, _ = run_cycle(_stuck_holder(), events=[named], workers=[worker_read(7)])
     expect_equal(
-        [row["evidence"] for row in state["exceptions"]], [f"{text}, stuck on failed step: lint"]
+        [row["evidence"] for row in state["exceptions"]],
+        [f"{text}, last stuck on failed step: lint"],
     )
