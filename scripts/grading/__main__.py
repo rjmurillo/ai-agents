@@ -29,6 +29,8 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 from scripts.grading import rulings
 from scripts.grading.files import changes
 from scripts.grading.run import Results, grade
