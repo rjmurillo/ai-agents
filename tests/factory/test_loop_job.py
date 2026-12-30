@@ -61,6 +61,21 @@ def test_a_finished_job_reports_the_exit_code_and_the_output(
     check_equal(code, expected, "exit code")
     check_equal((report["state"], report["exit_code"]), ("finished", exit_code))
     check_contains(str(report["tail"]), "all gates ran")
+    check_equal(report.get("only_ratchets_at_limit"), False if exit_code else None)
+
+
+def test_a_failed_gate_says_when_only_the_limit_of_the_ratchets_stopped_it(cli: Cli) -> None:
+    lines = (
+        "=== Count Ratchets ===",
+        "[ERROR] count ratchet(s) did not finish inside the 1800s deadline: merge-tree-ratchet.",
+        "=== Validation Summary ===",
+        "RESULT: 1 validation(s) blocked the gate",
+        "  [FAIL] Count Ratchets reason=legacy.boolean_contract",
+        "Fix suggestions:",
+    )
+    cli.start(f"print({chr(10).join(lines)!r}); raise SystemExit(1)")
+    report = cli.wait()[1]
+    check_flag(report["only_ratchets_at_limit"], "only the limit", expected=True)
 
 
 def test_a_wait_that_ends_first_leaves_the_job_and_its_result(cli: Cli, tmp_path: Path) -> None:

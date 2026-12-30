@@ -171,6 +171,11 @@ RATCHETS: tuple[Ratchet, ...] = (
 # still running when the 85s deadline killed it. That run reported six count
 # failures for one storage-speed failure.
 #
+# Raised again from 600s on 2026-12-30. On a shared 8 core host under load, 9 of
+# the 13 runs recorded after 2026-12-29T19:00Z stopped at 600s with counts not
+# measured. The same registry took 169s to 286s there on a calmer day. Temp
+# storage was not the cause: 4s to 6s to unpack the tree on disk, 3.5s on tmpfs.
+#
 # The counts are the point of the gate. So the deadline is a hang bound, not a
 # speed target. Speed regressions are still measured on an uncontended runner
 # by `test_the_real_registry_finishes_with_margin_inside_the_deadline`.
@@ -178,7 +183,7 @@ RATCHETS: tuple[Ratchet, ...] = (
 # In a managed container `git_hook_policy.py count-ratchets` runs this and
 # clamps the deadline to the container ceiling and arms the whole-process
 # watchdog (ADR-104 rule 8).
-_AGGREGATE_TIMEOUT_SECONDS = 600
+_AGGREGATE_TIMEOUT_SECONDS = 1800
 
 _DEADLINE_EXHAUSTED = "aggregate timeout exhausted before this ratchet started"
 
