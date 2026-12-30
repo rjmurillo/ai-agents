@@ -10,7 +10,6 @@ import pytest
 from scripts.grading import __main__ as cli
 from scripts.grading import rulings, run
 from scripts.grading.tree import Pair, merge_from_ci
-from scripts.recheck.tools import OutsideError
 from tests.grading.conftest import (
     GATE,
     GATE_FILE,
@@ -189,7 +188,7 @@ def test_an_error_cannot_give_the_runner_an_order(
 ) -> None:
     def fails(*_: str | Path) -> None:
         message = "npm said\n::add-mask::a"
-        raise OutsideError(message)
+        raise OSError(message)
 
     monkeypatch.setattr(cli, "merge_of", fails)
 
