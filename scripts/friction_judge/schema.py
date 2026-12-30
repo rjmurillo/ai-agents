@@ -250,7 +250,7 @@ class PeriodCounts(TypedDict):
 class MergeReport(TypedDict):
     """What ``recurrence --merged-at`` prints: one key before and after a merge.
 
-    ``drop_test.Verdict`` describes the last four fields.
+    ``merge_verdict.Verdict`` describes the last four fields.
     """
 
     key: str

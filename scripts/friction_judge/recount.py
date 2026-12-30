@@ -6,7 +6,7 @@ repeats every day as a small one. ``file`` therefore counts each open issue agai
 the transcripts or from the Actions history, since the later of two times: the start of
 the count window, or the last close of an issue for the key.
 
-``report`` lists the runs behind one count. ``compare`` asks ``drop_test`` whether fewer
+``report`` lists the runs behind one count. ``compare`` asks ``merge_verdict`` whether fewer
 runs failed after a merge.
 """
 
@@ -17,7 +17,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, NamedTuple
 
-from scripts.friction_judge import actions, drop_test, recurrence, sources, transcripts
+from scripts.friction_judge import actions, merge_verdict, recurrence, sources, transcripts
 from scripts.friction_judge.findings import (
     RED_WORKFLOW_PREFIX,
     TOOL_FAILURE_PREFIX,
@@ -287,7 +287,7 @@ def _workflow_path(host: Host, key: str) -> str:
 
 
 def compare(host: Host, now: datetime, key: str, merged_at: str) -> MergeReport:
-    """Ask ``drop_test`` whether fewer runs failed after a merge.
+    """Ask ``merge_verdict`` whether fewer runs failed after a merge.
 
     The merge time fixes both groups: all runs of the days before it, also the ones from
     before an earlier close of the issue, and the first runs that started after it. An open
@@ -297,16 +297,16 @@ def compare(host: Host, now: datetime, key: str, merged_at: str) -> MergeReport:
         Both counts, whether they can be compared, whether the failures went down, and why.
         ``after`` holds only the ended runs.
     """
-    start = iso_z(datetime.fromisoformat(merged_at) - drop_test.BEFORE)
+    start = iso_z(datetime.fromisoformat(merged_at) - merge_verdict.BEFORE)
     before = _merge_runs(host, now, key, (start, merged_at), whole=False)
     after = _merge_runs(host, now, key, (merged_at, iso_z(now)), whole=True)
     # A session without an agent reply tests nothing, but an open one can still get a reply.
-    first = [run for run in after if run.worked or not run.ended][: drop_test.AFTER_RUNS]
+    first = [run for run in after if run.worked or not run.ended][: merge_verdict.AFTER_RUNS]
     old = _counts([run for run in before if run.worked])
     new = _counts([run for run in first if run.ended])
-    verdict = drop_test.judge(
-        drop_test.Group(old["failed_runs"], old["total_runs"]),
-        drop_test.Group(new["failed_runs"], new["total_runs"]),
+    verdict = merge_verdict.judge(
+        merge_verdict.Group(old["failed_runs"], old["total_runs"]),
+        merge_verdict.Group(new["failed_runs"], new["total_runs"]),
     )
     return {
         "key": key,

@@ -90,7 +90,7 @@ uv run --frozen python -m scripts.friction_judge recurrence --key scorer:factory
   only when it shows the failure. A workflow run belongs to the side on which it was created.
 
 The verdict comes from Fisher's exact test, one-sided, at the level 0.025
-(`scripts/friction_judge/drop_test.py`):
+(`scripts/friction_judge/merge_verdict.py`):
 
 | Output | Meaning |
 |---|---|

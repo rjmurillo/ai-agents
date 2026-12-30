@@ -1,4 +1,4 @@
-"""Measure how often ``drop_test`` calls a fix good, when failures come in clusters.
+"""Measure how often ``merge_verdict`` calls a fix good, when failures come in clusters.
 
 Run from the repository root:
 
@@ -21,7 +21,7 @@ import json
 import sys
 from typing import TYPE_CHECKING, NamedTuple
 
-from scripts.friction_judge.drop_test import AFTER_RUNS, Group, shows_drop
+from scripts.friction_judge.merge_verdict import AFTER_RUNS, Group, shows_drop
 from scripts.utils.resampling import sample_stream
 
 if TYPE_CHECKING:

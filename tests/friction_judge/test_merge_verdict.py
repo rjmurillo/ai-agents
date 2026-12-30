@@ -9,7 +9,7 @@ from math import comb
 import pytest
 
 from scripts.friction_judge import drop_simulation
-from scripts.friction_judge.drop_test import (
+from scripts.friction_judge.merge_verdict import (
     AFTER_RUNS,
     LEVEL,
     Group,
