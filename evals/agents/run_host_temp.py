@@ -26,7 +26,11 @@ TRACE_PATH = re.compile(rb'"tracePath"\s*:\s*("(?:[^"\\]|\\.)*")')
 
 
 def _json_path(path: Path) -> bytes:
-    """*path* as the host writes it inside a JSON string."""
+    """Encode *path* as the host writes it inside a JSON string.
+
+    Returns:
+        The quoted path as UTF-8.
+    """
     return json.dumps(str(path), ensure_ascii=False).encode()
 
 
@@ -37,21 +41,23 @@ def _save_traces(box: Path, out: Path) -> None:
         OSError: A copy or the change of `result.json` failed, or `result.json` names a trace in
             *box* that has no copy. `result.json` is then unchanged.
     """
-    saved = {}
-    for trace in sorted(box.glob("claude-eval-*/out/trace.jsonl")):
-        target = out / TRACES / f"{trace.parents[1].name}.jsonl"
+    copies = {
+        trace: out / TRACES / f"{trace.parents[1].name}.jsonl"
+        for trace in sorted(box.glob("claude-eval-*/out/trace.jsonl"))
+    }
+    for trace, target in copies.items():
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(trace, target)
-        saved[_json_path(trace)] = _json_path(target)
     result = out / RESULT
     if not result.is_file():
         return
     data = result.read_bytes()
-    for old, new in saved.items():
-        data = data.replace(old, new)
+    for trace, target in copies.items():
+        data = data.replace(_json_path(trace), _json_path(target))
     for path in TRACE_PATH.findall(data):
         if Path(json.loads(path)).resolve().is_relative_to(box):
-            raise OSError(f"{RESULT} names a trace that has no copy: {path.decode()}")
+            msg = f"{RESULT} names a trace that has no copy: {path.decode()}"
+            raise OSError(msg)
     part = out / f"{RESULT}.part"
     part.write_bytes(data)
     part.replace(result)

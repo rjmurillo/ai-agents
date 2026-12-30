@@ -42,6 +42,7 @@ finally:
     if _path_added and str(EVAL_DIR) in sys.path:
         sys.path.remove(str(EVAL_DIR))
 
+SCENARIO_FILE = support.scenario_file("skillforge")
 SCENARIOS: list[dict[str, Any]] = support.legacy_scenarios("skillforge")
 BEFORE_AFTER: list[dict[str, Any]] = json.loads(
     (support.sc.CASES_ROOT / "skillforge" / "before-after.json").read_text(encoding="utf-8")
@@ -79,7 +80,7 @@ class TestScenarioSet:
             assert option in text, f"{scenario['id']} prompt omits option {option}"
 
     def test_file_loads_through_the_runner_against_the_skillforge_skill(self) -> None:
-        loaded = runner._load_scenarios_file(str(support.scenario_file("skillforge")))
+        loaded = runner._load_scenarios_file(str(SCENARIO_FILE))
         assert not isinstance(loaded, int), f"runner refused the file with exit {loaded}"
         data, (primary, reference) = loaded
         assert primary.parent.name == "skillforge"
@@ -92,7 +93,7 @@ class TestScenarioSet:
                 sys.executable,
                 str(EVAL_DIR / "eval-rule-activation.py"),
                 "--scenarios",
-                str(support.scenario_file("skillforge")),
+                str(SCENARIO_FILE),
                 "--dry-run",
             ],
             capture_output=True,

@@ -29,11 +29,12 @@ sys.modules[_spec.name] = ev
 _spec.loader.exec_module(ev)
 
 SCENARIO_FILE = ev.DEFAULT_MODEL_SCENARIOS
+SCENARIO_JSON = support.scenario_file("autoplan")
 RUNNER = _ROOT / "scripts" / "eval" / "eval-rule-activation.py"
 
 
 def _raw() -> dict[str, Any]:
-    return support.legacy_file("autoplan")
+    return json.loads(SCENARIO_JSON.read_text(encoding="utf-8"))
 
 
 def _write(tmp_path: Path, data: object) -> Path:
@@ -322,13 +323,7 @@ def test_render_lists_unreachable_routes(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_runner_accepts_the_scenario_file_without_a_model() -> None:
     """The unchanged runner validates the file; --dry-run makes no API call."""
     proc = subprocess.run(
-        [
-            sys.executable,
-            str(RUNNER),
-            "--scenarios",
-            str(support.scenario_file("autoplan")),
-            "--dry-run",
-        ],
+        [sys.executable, str(RUNNER), "--scenarios", str(SCENARIO_JSON), "--dry-run"],
         capture_output=True,
         text=True,
         encoding="utf-8",

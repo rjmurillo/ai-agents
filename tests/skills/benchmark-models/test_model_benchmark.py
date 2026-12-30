@@ -879,12 +879,14 @@ class TestEdgeParses:
 # gemini adapters run with cwd=workdir, so a caller-selected checkout root or
 # cwd must be refused unless explicitly overridden)
 # --------------------------------------------------------------------------- #
-class TestResolveWorkdir:
-    @pytest.fixture(autouse=True)
-    def _temp_dirs_under_tmp_path(self, monkeypatch, tmp_path):
-        """Only ``main()`` deletes the default workdir, so pytest has to own it here."""
-        monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+@pytest.fixture
+def temp_dirs_under_tmp_path(monkeypatch, tmp_path):
+    """Only ``main()`` deletes the default workdir, so pytest has to own it here."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
 
+
+@pytest.mark.usefixtures("temp_dirs_under_tmp_path")
+class TestResolveWorkdir:
     def test_default_is_a_fresh_temp_dir(self):
         workdir, err = mb.resolve_workdir(None, False)
         assert err is None

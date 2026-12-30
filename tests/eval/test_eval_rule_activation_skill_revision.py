@@ -10,10 +10,10 @@ import pytest
 
 from scripts.ci.merge_tree_materialization import run_git
 from tests.build_scripts.orphan_test_helpers import symlink_or_skip
-from tests.eval import _skill_case_tree_test_support as support
 from tests.eval.test_eval_rule_activation import eval_mod
 from tests.eval.test_eval_rule_activation_selection import (
     HARNESS,
+    SPEC_SCENARIOS,
     _judge,
     _run_main,
 )
@@ -108,7 +108,7 @@ class TestSkillRevision:
             code = _run_main(
                 self._patch,
                 "--scenarios",
-                str(support.scenario_file("spec")),
+                str(SPEC_SCENARIOS),
                 "--scenario-id",
                 "S1",
                 "--arms",
@@ -141,7 +141,7 @@ class TestSkillRevision:
         self._capsys = capsys
 
     def test_skill_ref_refuses_outside_paths(self) -> None:
-        scenarios = json.loads(support.scenario_file("spec").read_text(encoding="utf-8"))
+        scenarios = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))
         skill = ".claude/skills/spec/SKILL.md"
         cases = (
             ("outside.md", None, "skill_path must be spelled under .claude/skills/"),
@@ -171,12 +171,7 @@ class TestSkillRevision:
         symlink_or_skip(shipped, "../../outside-skill", target_is_directory=True)
         self._commit("alias")
         code = _run_main(
-            self._patch,
-            "--scenarios",
-            str(support.scenario_file("spec")),
-            "--dry-run",
-            "--skill-ref",
-            "HEAD",
+            self._patch, "--scenarios", str(SPEC_SCENARIOS), "--dry-run", "--skill-ref", "HEAD"
         )
         expect_equal(code, 2)
         expect(
@@ -185,7 +180,7 @@ class TestSkillRevision:
         )
 
     def test_skill_ref_stages_child_then_parent_independently(self) -> None:
-        scenarios = json.loads(support.scenario_file("spec").read_text(encoding="utf-8"))
+        scenarios = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))
         cases = []
         for name in ("outer/inner", "outer"):
             skill = f".claude/skills/{name}/SKILL.md"
@@ -207,12 +202,7 @@ class TestSkillRevision:
         self._patch.setattr("tempfile.tempdir", None)
         self._patch.setattr("tempfile.gettempdir", lambda: pytest.fail("temp root would be probed"))
         code = _run_main(
-            self._patch,
-            "--scenarios",
-            str(support.scenario_file("spec")),
-            "--dry-run",
-            "--skill-ref",
-            "HEAD",
+            self._patch, "--scenarios", str(SPEC_SCENARIOS), "--dry-run", "--skill-ref", "HEAD"
         )
         expect_equal(code, 2)
         expect("set TMPDIR outside" in self._capsys.readouterr().err, "staging was not refused")
@@ -236,7 +226,7 @@ class TestSkillRevision:
         code = _run_main(
             self._patch,
             "--scenarios",
-            str(support.scenario_file("spec")),
+            str(SPEC_SCENARIOS),
             "--scenario-id",
             "S1",
             "--arms",
@@ -256,7 +246,7 @@ class TestSkillRevision:
         )
 
     def test_historical_reference_reaches_the_full_arm(self) -> None:
-        scenarios = json.loads(support.scenario_file("spec").read_text(encoding="utf-8"))
+        scenarios = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))
         scenarios["reference_path"] = ".claude/skills/spec/references/gate.md"
         case = self._tmp_path / "reference.json"
         case.write_text(json.dumps(scenarios), encoding="utf-8")
@@ -302,7 +292,7 @@ class TestSkillRevision:
     def test_text_attribution_preserves_only_answered_skill_prompts(
         self, routing_reply: str | None, distractors: int
     ) -> None:
-        scenarios = json.loads(support.scenario_file("spec").read_text(encoding="utf-8"))
+        scenarios = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))
         scenarios["reference_path"] = ".claude/skills/spec/references/gate.md"
         case = self._tmp_path / "reference.json"
         case.write_text(json.dumps(scenarios), encoding="utf-8")

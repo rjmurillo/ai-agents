@@ -21,6 +21,7 @@ from tests.eval.test_eval_rule_activation import eval_mod
 from tests.lib.expectations import expect, expect_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+SPEC_SCENARIOS = support.scenario_file("spec")
 HARNESS = sys.modules["_claude_skill_harness"]
 run_selected, harness_target = eval_mod._process_selected_scenario, eval_mod._harness_target
 
@@ -30,7 +31,7 @@ Calls = list[dict[str, Any]]
 
 def _args(**overrides: Any) -> argparse.Namespace:
     values: dict[str, Any] = {
-        "scenarios": [str(support.scenario_file("spec"))],
+        "scenarios": [str(SPEC_SCENARIOS)],
         "scenario_id": "S7",
         "repeats": 1,
         "arms": None,
@@ -97,7 +98,7 @@ class TestSelectionError:
         assert error == "--repeats and --arms need --scenario-id"
 
     def test_needs_exactly_one_file(self) -> None:
-        error = eval_mod._selection_error(_args(scenarios=[str(support.scenario_file("spec"))] * 2))
+        error = eval_mod._selection_error(_args(scenarios=[str(SPEC_SCENARIOS)] * 2))
         assert error == "--scenario-id needs exactly one --scenarios file"
 
     @pytest.mark.parametrize("repeats", [0, -1])
@@ -133,7 +134,7 @@ class TestDryRunPlan:
         code = _run_main(
             monkeypatch,
             "--scenarios",
-            str(support.scenario_file("spec")),
+            str(SPEC_SCENARIOS),
             "--scenario-id",
             "S7",
             "--repeats",
@@ -157,7 +158,7 @@ class TestDryRunPlan:
         code = _run_main(
             monkeypatch,
             "--scenarios",
-            str(support.scenario_file("spec")),
+            str(SPEC_SCENARIOS),
             "--scenario-id",
             "S7",
             "--dry-run",
@@ -169,12 +170,7 @@ class TestDryRunPlan:
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         code = _run_main(
-            monkeypatch,
-            "--scenarios",
-            str(support.scenario_file("spec")),
-            "--scenario-id",
-            "S99",
-            "--dry-run",
+            monkeypatch, "--scenarios", str(SPEC_SCENARIOS), "--scenario-id", "S99", "--dry-run"
         )
         assert code == 2
         assert "matches 0 scenarios" in capsys.readouterr().err
@@ -184,7 +180,7 @@ class TestDryRunPlan:
             _run_main(
                 monkeypatch,
                 "--scenarios",
-                str(support.scenario_file("spec")),
+                str(SPEC_SCENARIOS),
                 "--scenario-id",
                 "S7",
                 "--arms",
@@ -197,7 +193,7 @@ class TestDryRunPlan:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         # The pool check reads the file, not the selection, and costs no call.
-        data = json.loads(support.scenario_file("spec").read_text(encoding="utf-8"))
+        data = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))
         data["scenarios"] = [s for s in data["scenarios"] if s["id"] == "S7"]
         lone = tmp_path / "lone.json"
         lone.write_text(json.dumps(data), encoding="utf-8")
@@ -240,7 +236,7 @@ class TestHarnessTarget:
 
 class TestSelectedRun:
     def test_pairs_each_repeat_and_keeps_whole_responses(self, harness_calls: Calls) -> None:
-        loaded = eval_mod._load_scenarios_file(str(support.scenario_file("spec")))
+        loaded = eval_mod._load_scenarios_file(str(SPEC_SCENARIOS))
         assert not isinstance(loaded, int)
         data, paths = loaded
         args = _args(repeats=3, arms=["harness-baseline", "skill-routed"])
@@ -290,7 +286,7 @@ class TestSelectedRun:
         code = _run_main(
             monkeypatch,
             "--scenarios",
-            str(support.scenario_file("spec")),
+            str(SPEC_SCENARIOS),
             "--scenario-id",
             "S7",
             "--repeats",
@@ -320,7 +316,7 @@ class TestSelectedRun:
         monkeypatch.setattr(eval_mod, "_call_api", fake_api)
         monkeypatch.setattr(eval_mod, "score_response", _judge)
         monkeypatch.setattr(eval_mod, "RATE_LIMIT_SLEEP_SEC", 0)
-        loaded = eval_mod._load_scenarios_file(str(support.scenario_file("spec")))
+        loaded = eval_mod._load_scenarios_file(str(SPEC_SCENARIOS))
         assert not isinstance(loaded, int)
         data, paths = loaded
 
@@ -379,7 +375,7 @@ class TestReviewFixes:
     ) -> None:
         monkeypatch.setenv("CLAUDE_CLI_BIN", "/opt/claude/bin/claude")
         monkeypatch.setenv("CLAUDE_CLI_TIMEOUT", "1800")
-        loaded = eval_mod._load_scenarios_file(str(support.scenario_file("spec")))
+        loaded = eval_mod._load_scenarios_file(str(SPEC_SCENARIOS))
         assert not isinstance(loaded, int)
         data, paths = loaded
         run_selected("", data, paths, _args(arms=["harness-baseline"]))
@@ -396,7 +392,7 @@ class TestReviewFixes:
         monkeypatch.setattr(eval_mod, "_call_api", fake_api)
         monkeypatch.setattr(eval_mod, "score_response", _judge)
         monkeypatch.setattr(eval_mod, "RATE_LIMIT_SLEEP_SEC", 0)
-        loaded = eval_mod._load_scenarios_file(str(support.scenario_file("spec")))
+        loaded = eval_mod._load_scenarios_file(str(SPEC_SCENARIOS))
         assert not isinstance(loaded, int)
         data, paths = loaded
         run_selected("", data, paths, _args(arms=["baseline"], repeats=3, seed=42))
@@ -409,7 +405,7 @@ class TestReviewFixes:
             return _FakeReply("a", None, usage=False)
 
         monkeypatch.setattr(HARNESS, "run_harness", no_usage)
-        loaded = eval_mod._load_scenarios_file(str(support.scenario_file("spec")))
+        loaded = eval_mod._load_scenarios_file(str(SPEC_SCENARIOS))
         assert not isinstance(loaded, int)
         data, paths = loaded
         _, result, _ = run_selected("", data, paths, _args(arms=["harness-baseline"]))
@@ -440,14 +436,14 @@ def test_skill_read_needs_a_reference(capsys: pytest.CaptureFixture[str]) -> Non
 
 def test_both_installed_arms_cannot_share_one_target(harness_calls: Calls) -> None:
     # skill-routed refuses a reference target and skill-read needs one.
-    data = json.loads(support.scenario_file("spec").read_text(encoding="utf-8"))
+    data = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))
     args = _args(arms=["skill-routed", "skill-read"])
     codes = [run_selected("", data, (READ_SKILL, ref), args) for ref in (None, READ_REFERENCE)]
     expect_equal((codes, harness_calls), ([2, 2], []))
 
 
 def test_skill_read_passes_the_reference_and_records_the_read(harness_calls: Calls) -> None:
-    data = json.loads(support.scenario_file("spec").read_text(encoding="utf-8"))
+    data = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))
     paths = (READ_SKILL, READ_REFERENCE)
     _, result, _ = run_selected("", data, paths, _args(arms=READ_ARMS))
     references = [call["reference"] for call in harness_calls]

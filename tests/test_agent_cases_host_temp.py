@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
-import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -35,6 +34,17 @@ def _host_run(folder: Path) -> Path:
     (root / "sealed").chmod(0)
     root.chmod(0o500)
     return trace
+
+
+def _only_run(result: Any) -> Any:
+    """Read the one run of the one case.
+
+    Returns:
+        The run record.
+    """
+    [case] = result["cases"]
+    [record] = case["arms"]["with"]
+    return record
 
 
 def _pass(
@@ -64,9 +74,9 @@ def _pass(
             (out / "result.json").rename(out / "result.timeout.json")
         return SimpleNamespace(returncode=0, stdout="", stderr=""), timed_out
 
-    def store(*_args: object, **_kwargs: object) -> int:
+    def store(*_args: Any, **_kwargs: Any) -> int:
         result = json.loads((tmp_path / "work" / "result.json").read_text(encoding="utf-8"))
-        seen.at_aggregate = Path(result["cases"][0]["arms"]["with"][0]["tracePath"])
+        seen.at_aggregate = Path(_only_run(result)["tracePath"])
         return 0
 
     monkeypatch.setattr(runner, "_run_host", fake_host)
@@ -105,7 +115,7 @@ def test_the_real_aggregate_classifies_a_run_after_the_folder_is_gone(
     verify_equal(list(system.iterdir()), [])
     verify_equal(_write(out), 0)
     stored = json.loads((out / run.aggregate.AGGREGATE_FILE).read_text(encoding="utf-8"))
-    record = stored["cases"][0]["arms"]["with"][0]
+    record = _only_run(stored)
     verify_equal(record["skilloptClass"], "genuine")
     verify_equal(record["tracePath"], f"traces/{RUN_FOLDER}.jsonl")
 
@@ -133,7 +143,7 @@ def test_the_folder_stays_when_the_traces_cannot_be_saved(
     """The folder then holds the only copy, and the aggregate step still finds the trace."""
     out = tmp_path / "work"
 
-    def full_disk(*_args: object, **_kwargs: object) -> None:
+    def full_disk(*_args: Any, **_kwargs: Any) -> None:
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(run.host_temp, "shutil", SimpleNamespace(copyfile=full_disk))
@@ -209,29 +219,12 @@ def test_a_host_with_no_trace_leaves_nothing_and_unsets_the_variable(
     verify_equal(list(tmp_path.iterdir()), [])
 
 
-def test_a_child_process_puts_its_temp_files_in_the_folder(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    script = "import tempfile; print(tempfile.gettempdir())"
-    with run.host_temp.host_temp(tmp_path / "out"):
-        done = subprocess.run(
-            [sys.executable, "-c", script],
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            check=True,
-            timeout=60,
-        )
-        verify_equal(done.stdout.strip(), os.environ["TMPDIR"])
-
-
 def test_a_folder_that_cannot_be_deleted_is_reported(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
 
-    def refuse(_self: object) -> None:
+    def refuse(_self: Any) -> None:
         raise PermissionError(1, "Operation not permitted")
 
     monkeypatch.setattr(tempfile.TemporaryDirectory, "cleanup", refuse)

@@ -64,11 +64,23 @@ def write_legacy_file(skill: str, target: Path) -> Path:
     return target
 
 
-# Set for the session by `_scenario_folder` in `conftest.py`, so read it inside a test.
-scenario_folder: Path | None = None
+class ScenarioFile:
+    """A legacy-shape `<skill>.json` for `--scenarios`, written each time a test asks for it.
+
+    A test module names it at import, before pytest has a temp folder. `_scenario_folder` in
+    `conftest.py` sets `folder` for the session, so read it only inside a test.
+    """
+
+    folder: Path
+
+    def __init__(self, skill: str) -> None:
+        self.skill = skill
+
+    def __str__(self) -> str:
+        return str(write_legacy_file(self.skill, self.folder / f"{self.skill}.json"))
+
+    def read_text(self, encoding: str) -> str:
+        return Path(str(self)).read_text(encoding=encoding)
 
 
-def scenario_file(skill: str) -> Path:
-    """A legacy-shape `<skill>.json` in pytest's folder, for `--scenarios`."""
-    assert scenario_folder is not None, "call scenario_file() inside a test, not at import"
-    return write_legacy_file(skill, scenario_folder / f"{skill}.json")
+scenario_file = ScenarioFile

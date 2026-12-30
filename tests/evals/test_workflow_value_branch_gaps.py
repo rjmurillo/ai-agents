@@ -172,7 +172,11 @@ def test_a_linked_session_folder_is_counted_as_unsafe(tmp_path: Path) -> None:
 
 
 def _record_discards(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Record the name of each discarded plan, and still delete its folder."""
+    """Record the name of each discarded plan, and still delete its folder.
+
+    Returns:
+        The names, in the order of the calls.
+    """
     seen: list[str] = []
     drop_relay, drop_forge = wv_relay.discard, wv_forge_server.discard
 

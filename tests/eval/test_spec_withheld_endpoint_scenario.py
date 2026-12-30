@@ -16,8 +16,7 @@ from typing import Any
 
 import pytest
 
-from tests.eval import _skill_case_tree_test_support as support
-from tests.eval.test_spec_reframing_scenarios import DATA, runner
+from tests.eval.test_spec_reframing_scenarios import DATA, SCENARIO_FILE, runner
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 S7_RECORD = (
@@ -133,7 +132,7 @@ class TestProofPointPattern:
 
 class TestLoader:
     def test_loader_accepts_the_file(self) -> None:
-        loaded = runner._load_scenarios_file(str(support.scenario_file("spec")))
+        loaded = runner._load_scenarios_file(str(SCENARIO_FILE))
         assert not isinstance(loaded, int), f"runner refused the file with exit {loaded}"
 
     @pytest.mark.parametrize(
