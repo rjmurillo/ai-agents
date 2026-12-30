@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/improvement-loop-label-trust",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "f53cbfbbdfb9faf68a2938dc8ac477d73dd69c3ba84b35ddc5afeb2395856470",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "c2712cdea917b87d40dd0e5bc76e00b00a90d894",
+  "key": "fix/improvement-loop-label-trust",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-29T20:34:30Z",
+  "verdict": ""
+}
