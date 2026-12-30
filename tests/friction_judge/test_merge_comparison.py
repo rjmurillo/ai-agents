@@ -116,6 +116,17 @@ def test_a_session_with_no_agent_reply_does_not_test_the_fix(host: Host) -> None
     expect_equal((seen["after"]["total_runs"], seen["measurable"]), (0, False))
 
 
+def test_a_session_with_only_an_api_error_does_not_test_the_fix(host: Host) -> None:
+    host.sessions("a", DAY, "xxx..")
+    host.sessions_without_reply("b", MERGE, 5)
+    for path in host.folder.glob("b*.jsonl"):
+        prompt = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+        error = {**prompt, "type": "assistant", "isApiErrorMessage": True}
+        path.write_text(f"{json.dumps(prompt)}\n{json.dumps(error)}\n", encoding="utf-8")
+    seen = host.compare(KEY, MERGE)
+    expect_equal((seen["after"]["total_runs"], seen["measurable"]), (0, False))
+
+
 def test_a_copied_call_that_fails_again_counts(host: Host) -> None:
     host.sessions("a", DAY, "x..")
     host.sessions("b", MERGE, "x..")

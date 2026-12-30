@@ -398,12 +398,15 @@ def failure_runs(
         clusters: dict[str, _Cluster] = {}
         _add_session(clusters, path, records, _paired(everything, start, end))
         failed = any(finding_key(fingerprint) == key for fingerprint in clusters)
-        replied = any(
-            r.get("type") == "assistant" for r in everything if _own_in_window(r, "", end)
-        )
+        replied = any(_is_reply(r) for r in everything if _own_in_window(r, "", end))
         if failed or replied or not worked:
             runs.append(SessionRun(path.stem, min(str(r["timestamp"]) for r in records), failed))
     return sorted(runs, key=lambda run: (run.first_seen, run.session_id))
+
+
+def _is_reply(record: JsonObject) -> bool:
+    # Claude Code also writes a failed API call as an assistant record.
+    return record.get("type") == "assistant" and not record.get("isApiErrorMessage")
 
 
 def started_before(path: Path, moment: str) -> bool:
