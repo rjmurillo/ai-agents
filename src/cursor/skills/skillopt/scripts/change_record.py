@@ -194,9 +194,9 @@ def validate(record: Any) -> dict[str, Any]:
 
 
 def _steps(repo: Path, name: str) -> list[Path]:
-    """Each link in the repository on the way to a readable file, and the file.
+    """Each link on the way to a readable file, and the file.
 
-    Git records each one on its own. The walk goes one part at a time, because
+    Git records each one on its own, and none outside the repository. The walk goes one part at a time, because
     `..` after a link means the folder above its target.
     """
     steps = []
@@ -208,8 +208,7 @@ def _steps(repo: Path, name: str) -> list[Path]:
         if not step.is_symlink():
             path = step
             continue
-        if repo in step.parents:
-            steps.append(step)
+        steps.append(step)
         target = Path(os.readlink(step))
         if target.is_absolute():
             path = Path(target.anchor)

@@ -121,8 +121,8 @@ check output into the change description.
   `limit is 30` also finds `limit is 30,000`.
 - A `retired` phrase cannot hold a Markdown link. A copy can have the same words
   with no link, or with another path. Write the words, the link target, or both
-  as two phrases. The check does not see `word[text][name]` as a link, because
-  code has the same shape.
+  as two phrases. The check does not see `[text][name]` as a link directly
+  after a word, `)`, or `]`, because code has the same shape.
 - A `history` marker needs a real date. It excuses a hit only when the marker
   is in the same paragraph, list item, or table row. In a file that is not
   prose, the marker must be on the same line.
@@ -146,7 +146,7 @@ cannot be read, and proves nothing.
 |---|---|
 | `retired-text` | Change the line, or mark it as dated history |
 | `carrier-missing`, `carrier-stale` | Edit the named file, or correct the record |
-| `carrier-uncommitted` | Commit the file, and each link on the way to it. If git ignores it, name its tracked source. If an index flag hides its changes (`git ls-files -v`), clear the flag |
+| `carrier-uncommitted` | Commit the file, and each link on the way to it. No link can pass through a place outside the repository. If git ignores it, name its tracked source. If an index flag hides its changes (`git ls-files -v`), clear the flag |
 | `live-carrier-unread` | Read the live copy and record what it says |
 | `verification-missing`, `verification-flat` | Run the check on the old and the new text. A check that does not move proves nothing |
 | `unreadable` | The sweep did not read this file, link, or nested repository. Fix the access and run again, or check it yourself and name it in `exclude` |

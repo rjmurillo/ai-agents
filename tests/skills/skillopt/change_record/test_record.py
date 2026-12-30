@@ -135,12 +135,15 @@ def test_a_carrier_that_no_reader_can_open_is_not_accepted(repo: Path, check: Ch
     assert "cannot read the carrier round.md" in err
 
 
-def test_a_carrier_link_can_pass_through_another_folder(repo: Path, check: Check) -> None:
+def test_a_carrier_link_through_a_place_outside_is_open(repo: Path, check: Check) -> None:
     (repo.parent / "alias").symlink_to(repo)
-    (repo / "link.md").symlink_to(repo.parent / "alias" / "rule.md")
+    (repo / "outside.md").symlink_to(repo.parent / "alias" / "rule.md")
+    (repo / "inside.md").symlink_to(repo.resolve() / "rule.md")
     commit(repo)
-    carriers = [{"path": "link.md", "must_contain": "Local workers go first"}]
-    assert "OPEN" not in check(make_record(carriers=carriers))[1]
+    for name, found in (("outside.md", True), ("inside.md", False)):
+        carriers = [{"path": name, "must_contain": "Local workers go first"}]
+        item = f"OPEN carrier-uncommitted {name}"
+        assert (item in check(make_record(carriers=carriers))[1]) is found
 
 
 def test_the_status_does_not_count_its_own_record(repo: Path) -> None:
