@@ -18,6 +18,9 @@
 
 ### Findings and resolution
 
+Each row has the highest priority that any seat gave. The architect's four P1 findings are the P0 row and
+three of the P1 rows.
+
 | Priority | Finding | Resolution |
 | --- | --- | --- |
 | P0 | All seats: the draft reworded the Decision 1 fidelity test and added a rule about undocumented behavior, while the note said no decision changes | Fixed. The committed test is back. Only its reason changed, because the old reason was refuted |
@@ -43,12 +46,27 @@ repository file, so no result changes.
 | Critic | Accept | Four P2 text corrections |
 | Security | Accept | Two P2 text corrections |
 
-The P2 corrections are in the committed text. The critic said that they need no further vote:
+The P2 corrections are in the committed text. The critic said that they need no further vote. With
+duplicates merged, they are:
 
 - The note and Finding 1 say "plugin-root `settings.json`", not "plugin".
 - Finding 2 says that the redirect inside the project still asked with a bare `Edit` rule allowed.
 - Finding 2 says that the handling of `~` and brace expansion under migration was not measured.
 - The Serena memory names the page and the tested forms.
+
+## Fresh critic after the panel
+
+A new critic with no part in the debate read the commit and asked for changes. No finding changed a
+disposition.
+
+| Severity | Finding | Resolution |
+| --- | --- | --- |
+| Blocker | A committed Copilot skill can carry `allowed-tools`, so "no committed file allows tools by rule" was false | Fixed. The definition covers rules for the whole repository, and the table has a row for the skill field. D-A holds, because it needs a deny rule |
+| Should | The amendment note hid the portability edit in Decision 1 | Fixed. The note names it. The item now speaks of command or tool guards only |
+| Should | The ledger cut a denial text short, read too much into the `&&` run, and left out two limits of the plugin probe | Fixed in rows P5 and P7, and below the plugin table |
+| Should | Finding 1 did not say that the probe's rule files were uncommitted | Fixed |
+| Should | The memory said that a permission rule has no target on Copilot | Fixed. It has no committed target for a deny rule |
+| Should | The counts in this log did not match its tables | Fixed |
 
 ## Self-consistency
 

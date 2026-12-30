@@ -15,8 +15,9 @@ superseded by deletion after a deeper security review.
    `github/copilot-cli#5297`. The retired `invoke_skill_first_guard.py` returned 0
    when
    `skip_if_consumer_repo("skill-first-guard")` is true (git origin != ai-agents),
-   so it enforces ONLY in this repo and ships dead to every consumer. A permission
-   rule has no target on Copilot. Fix if kept: remove self-neuter + use `_plugin_root`
+   so it enforces ONLY in this repo and ships dead to every consumer. A deny rule
+   has no committed target on Copilot; `--deny-tool` and managed settings are not
+   repo files, and a skill's `allowed-tools` can only allow. Fix if kept: remove self-neuter + use `_plugin_root`
    (module lines 32-44) for script discovery instead of `project_path/.claude/...`.
 
 2. **Claude `permissions.allow` has no documented equivalent of the

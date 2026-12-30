@@ -123,11 +123,12 @@ section 7. It records a non-security `copilotExclude` whose decision field is
 
 The 2026-12-30 factual amendment corrects Findings 1 and 2 against current vendor documents and
 dated probes (ledger in References). Copilot CLI now has a settings file a repository can commit,
-but it holds no declarative command or tool rules. A plugin-root `settings.json` did not deliver
-Claude rules either. The claim that a Claude allow rule auto-approves redirects and command
-substitution is retired with its 7/10 score, for the version and forms tested; the Finding 3 risk
-stands. No disposition or eligibility test changes, only the stated reasons. A record that cites
-this ADR for "no committed permission surface" now relies on the narrower gap in Finding 1.
+but it holds no command or tool rules. A plugin-root `settings.json` did not deliver Claude rules
+either. The claim that a Claude allow rule auto-approves redirects and command substitution is
+retired with its 7/10 score, for the version and forms tested; the Finding 3 risk stands. No
+disposition changes. Decision 1 keeps its three tests; it now names the narrower gap and also
+excludes managed config. A record that cites this ADR for "no committed permission surface" now
+relies on the narrower gap in Finding 1.
 
 ## Date
 
@@ -167,21 +168,24 @@ Three survivor hooks were named in #3217 when this ADR began:
 
 ### Finding 1: Copilot has no committed command-rule surface, and the guard self-neutered before retirement
 
-A committed command-rule surface is a repository file that allows, asks about, or denies commands
-and tools by rule. Copilot CLI has a committed settings file, `.github/copilot/settings.json`, but
-it is not such a surface (checked 2026-12-30). GitHub lists the keys it supports and says any other
-keys "are silently ignored". No listed key holds command or tool rules, though the file can block
-URLs, MCP servers, and skills, and can register hooks. `copilot config --repo` refused
-`permissions.allow` and `permissions.deny`. Copilot CLI also reads part of `.claude/settings.json`.
-A `mkdir` deny rule in either file did not stop the command (1.0.130-18, `--allow-all-tools`, folder
-not marked trusted, 2 of 2 runs each); the `--deny-tool` flag did. The gap is tracked upstream by
-`github/copilot-cli#5297` (committed allow, ask, and deny rules), `#3176`, `#2398`, and the epic
-`#316`, all open on 2026-12-30. If one ships, revisit this finding.
+A committed command-rule surface is a repository file whose rules allow, ask about, or deny commands
+and tools across the repository. Copilot CLI has a committed settings file,
+`.github/copilot/settings.json`, but it is not such a surface (checked 2026-12-30). GitHub lists the
+keys it supports and says any other keys "are silently ignored". No listed key holds command or tool
+rules, though the file can block URLs, MCP servers, and skills, and can register hooks. The CLI
+refused to set `permissions.allow` or `permissions.deny` there. Copilot CLI also reads part of
+`.claude/settings.json`. A `mkdir` deny rule in either file did not stop the command (1.0.130-18,
+`--allow-all-tools`, uncommitted files, folder not marked trusted, 2 of 2 runs each); the
+`--deny-tool` flag did. A skill's `allowed-tools` can only allow, and only while that skill is
+active. The gap is tracked upstream by `github/copilot-cli#5297` (committed allow, ask, and deny
+rules), `#3176`, `#2398`, and the epic `#316`, all open on 2026-12-30. If one ships, revisit this
+finding.
 
 | Harness | Surface | Repo-committed | Fine-grained | Ships with plugin |
 |---------|---------|----------------|--------------|-------------------|
 | Claude Code | `.claude/settings.json` `permissions.allow`/`ask`/`deny`, e.g. `Bash(gh pr create:*)` | Yes; `allow` applies only after folder trust | Yes, by command pattern | Not from a plugin-root `settings.json` (2.1.358 probe) |
 | Copilot CLI | `.github/copilot/settings.json` (`copilot config --repo`) | Yes | No command rules; `deniedUrls`, `disabledMcpServers`, `disabledSkills`, `hooks` | Not documented |
+| Copilot CLI | Skill `allowed-tools`, e.g. in `.github/skills/` | Yes | Allow only, while the skill is active; documented, not measured in 1.0.130-18 | Yes, in a plugin skill |
 | Copilot CLI | Session flags `--allow-tool 'shell(git:*)'` / `--deny-tool` | No | Per-invocation only | No |
 | Copilot CLI | `~/.copilot/permissions-config.json` | No, user-global | Saved approvals only; no deny or ask rules | No |
 | Copilot CLI | Managed settings `permissions.allow`/`ask`/`deny` | No, set by an administrator | Yes, by command pattern | Not documented |
@@ -272,13 +276,12 @@ repository state, credentials available to the process, and the user's approval 
 
 ### 1. General eligibility test for hook-to-permissions migration
 
-A vendored guard hook may be replaced by host-native permissions only when all
-three hold:
+A vendored guard hook may be replaced by host-native permissions only when all three hold:
 
 1. **Portability.** An equivalent repo-committed, shippable permission surface
-   exists on every harness the hook targets. A hook that ships to Copilot fails
-   this until Copilot gains a committed command-rule surface (Finding 1). Session
-   flags, user-global or managed config, and wrapper arguments do not qualify.
+   exists on every harness the hook targets. A command or tool guard that ships to
+   Copilot fails this until Copilot gains a committed command-rule surface (Finding
+   1). Session flags, user-global or managed config, and wrapper arguments do not qualify.
 2. **Fidelity.** The hook carries no parsing or injection semantics the
    permission surface cannot replicate. A hook that screens command substitution,
    backticks, or redirects on an auto-approve or auto-deny path fails this on
@@ -290,10 +293,9 @@ three hold:
 
 ### 2. `skill_first_guard`: remove it from the vendored surface; preserve only enforceable policy (D-A)
 
-Do not migrate `skill_first_guard` to a Claude `permissions.deny` rule. It fails
-portability (Copilot has no committed command-rule surface). A permissions rule
-also cannot express the guard's conditional logic ("deny raw `gh X` only when a
-skill exists") or its instructional block message.
+Do not migrate `skill_first_guard` to a Claude `permissions.deny` rule. It fails portability
+(Copilot has no committed command-rule surface). A permissions rule also cannot express the guard's
+conditional logic ("deny raw `gh X` only when a skill exists") or its instructional block message.
 
 Rejecting a permissions migration does not require preserving a hook. It means a
 declarative deny rule is not an equivalent replacement. The current shipped-dead
@@ -317,8 +319,7 @@ raw `gh` command before it executes. The #3217 implementation contract required:
 3. Record retirement of pre-execution blocking unless a separate decision
    approves a non-vendored agent-time carrier.
 
-The D-A portion of #3217 may reach completion only in one of two terminal
-states:
+The D-A portion of #3217 may reach completion only in one of two terminal states:
 
 1. **Repository-only agent-time carrier.** A separate decision approves a
    non-vendored PreToolUse carrier. Build and artifact tests prove the guard is
@@ -329,10 +330,9 @@ states:
    removed. Repository instructions state that skill-first behavior is static
    guidance only, with Lefthook and CI covering only state they can observe.
 
-A move to Lefthook or CI that claims raw-command equivalence satisfies neither
-terminal state. For this guard, ADR-084 rule 4 applies only when Git or workflow
-state exposes an enforceable invariant. When none exists, explicit retirement
-satisfies the rule's non-vendoring purpose.
+A move to Lefthook or CI that claims raw-command equivalence satisfies neither terminal state. For
+this guard, ADR-084 rule 4 applies only when Git or workflow state exposes an enforceable invariant.
+When none exists, explicit retirement satisfies the rule's non-vendoring purpose.
 
 PR #3293 selected terminal state 2, Retirement. It removed the guard source,
 all registrations, generated Copilot artifacts, and dedicated tests. Repository
