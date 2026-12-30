@@ -24,7 +24,8 @@ can open the files. Do not point an optimizer at this tree, and do not copy a ca
 
 The runner, `run.py`, copies no `.json` file to the agent under test, so the agent cannot read the controls.
 
-A case holds no other file: the freeze and the digest read only these.
+A case holds no other file: the freeze and the digest read only these. No grader has the name
+`prompt.md`, because the host would run it as one more case. Each line ends with LF only.
 
 ## Rules
 
@@ -58,8 +59,9 @@ A case holds no other file: the freeze and the digest read only these.
      --model claude-sonnet-5-6 --runs 10 --ablation with-without -j 4 --keep-temp
    ```
 
-   The runner exits 3 when a run failed a grader, so a `both-fail` case always ends that way. The
-   result is still good when the next command accepts it.
+   The runner exits 3 when the host exits with an error. The host did that in each recorded pass
+   where a run with the plugin failed, so expect exit 3 for a `both-fail` case. The result is
+   still good when the next command accepts it.
 
 3. Count the runs, and put the output in `provenance.json` as `runs`. Pass every result of the
    case, not only the best one. Its `digest` ties the runs to this task and these graders, so an

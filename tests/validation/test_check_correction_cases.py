@@ -58,7 +58,7 @@ def _write(repo: Path, name: str, content: object) -> None:
     path = repo / name
     path.parent.mkdir(parents=True, exist_ok=True)
     text = content if isinstance(content, str) else json.dumps(content)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
 
 
 @pytest.fixture
@@ -93,7 +93,10 @@ def test_a_valid_case_passes(repo: Path) -> None:
     assert gate.check(repo, "main") == (1, [])
 
 
-@pytest.mark.parametrize("name", ["case.yaml", "scaffold/setup.md", "graders/x.json", "notes.md"])
+# The host would run the last one as a second case, with settings that no rule reads.
+@pytest.mark.parametrize(
+    "name", ["case.yaml", "scaffold/x.md", "graders/x.json", "graders/Prompt.md"]
+)
 def test_a_file_that_the_freeze_does_not_read_is_refused(repo: Path, name: str) -> None:
     _write(repo, f"{CASE}/{name}", "x")
     assert any(f"{name}: not a file of a case" in p for p in _problems(repo))
@@ -105,31 +108,19 @@ def test_a_case_gets_only_tools_that_read(repo: Path, tools: object) -> None:
     assert any("allowed_tools must list only" in p for p in _problems(repo))
 
 
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        ("artifact_publish: false", "artifact_publish: true"),
-        ("artifact_publish: false\n", ""),
-        ("tags:", 'append_system_prompt: "x"\ntags:'),
-        ("allowed_tools:", 'allowed_tools: ["Bash"]\nallowed_tools:'),
-    ],
-)
-def test_a_prompt_cannot_ask_the_host_for_more(repo: Path, old: str, new: str) -> None:
-    _write(repo, f"{CASE}/prompt.md", _prompt(*TAGS).replace(old, new))
-    assert gate.unsafe(repo / CASE)
-
-
 @pytest.mark.parametrize("source", [None, {"sessions": [{"id": "a"}, {"id": "b"}]}])
 def test_a_draft_with_no_runs_still_shows_each_other_finding(repo: Path, source: object) -> None:
     (repo / SOURCE).unlink()
     if source:
         _write(repo, SOURCE, source)
         assert _problems(repo) == [f"{CASE}: {gate.NO_RUNS}"]
-    _write(repo, f"{CASE}/prompt.md", _prompt(*TAGS, tools=["Bash"]))
+    _write(repo, f"{CASE}/prompt.md", _prompt(*TAGS[1:2], tools=["Bash"]))
     (repo / CASE / "graders/no-wait.md").unlink()
     problems = _problems(repo)
     assert any("allowed_tools must list only" in p for p in problems)
     assert any("has 1 discriminating tests, needs 2" in p for p in problems)
+    assert any("needs the tag corpus:correction" in p for p in problems)
+    assert any("exactly one min-pass-rate: tag" in p for p in problems)
 
 
 def test_a_git_failure_is_a_config_error(
@@ -148,9 +139,12 @@ def test_a_repository_with_no_cases_passes(repo: Path) -> None:
     assert gate.check(repo, "main") == (0, [])
 
 
-def test_a_python_cache_directory_is_not_a_case(repo: Path) -> None:
+def test_only_cases_and_the_files_of_the_tree_can_be_beside_a_case(repo: Path) -> None:
     (repo / "evals/corrections/__pycache__").mkdir()
+    _write(repo, "evals/corrections/run.py", "")
     assert gate.check(repo, "main") == (1, [])
+    _write(repo, "evals/corrections/case.yaml", "")
+    assert _problems(repo) == ["evals/corrections/case.yaml: not a case directory"]
 
 
 @pytest.mark.parametrize("name", ["_asks", ".asks", "asks-\u00e9", "Asks First"])
@@ -340,7 +334,8 @@ def test_one_source_session_is_refused(repo: Path, ids: tuple[object, object]) -
         ((TAGS[0], "correction:Asks_First", *TAGS[2:]), "correction:<kebab-case key>"),
         ((*TAGS, "correction:other"), "exactly one correction:<kebab-case key>"),
         (TAGS[:3], "exactly one min-pass-rate"),
-        ((*TAGS[:2], "min-pass-rate:high", TAGS[3]), "unreadable case: ValueError"),
+        ((*TAGS[:2], "min-pass-rate:high", TAGS[3]), "more than 0 and at most 1"),
+        ((*TAGS[:2], "min-pass-rate:75", TAGS[3]), "more than 0 and at most 1"),
         ((*TAGS[:2], "min-pass-rate:0", TAGS[3]), "more than 0 and at most 1"),
         ((*TAGS[:2], "min-pass-rate:1.1", TAGS[3]), "more than 0 and at most 1"),
         ((*TAGS[:2], "min-pass-rate:nan", TAGS[3]), "more than 0 and at most 1"),

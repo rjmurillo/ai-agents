@@ -47,6 +47,9 @@ ROOT = "evals/corrections"
 TUNED = ("evals/skills", "evals/agents")
 CORPUS_TAG = "corpus:correction"
 KEY_TAG = "correction:"
+RATE_TAG = "min-pass-rate:"
+CLASS_TAG = "class:"
+_RATE = re.compile(r"0?\.\d*[1-9]\d*|1(?:\.0+)?")
 MIN_SESSIONS = 2
 MIN_TESTS = 2
 # Three runs in each arm once gave 3/3 with the plugin and 1/3 without it, a discriminator. Ten
@@ -62,9 +65,11 @@ GRADER_FIELDS = ("arm", "target", "pattern", "flags", "match")
 CASE_TOOLS = frozenset({"Skill", "Read", "Glob", "Grep"})
 _SETTINGS = ("max_turns", "allowed_tools", "artifact_publish")
 PROMPT_KEYS = frozenset(("name", "description", "expected_outcome", "tags", *_SETTINGS))
-FROZEN_FILE = r"prompt\.md|controls\.json|graders/[^/]+\.md"
+# The host runs each prompt.md at any depth as a case, so no grader can have that name.
+FROZEN_FILE = r"prompt\.md|controls\.json|graders/(?!(?i:prompt\.md))[^/]+\.md"
 CASE_FILE = re.compile(rf"{FROZEN_FILE}|provenance\.json|graders")
 NO_RUNS = "provenance.json has no runs: run this case"
+TREE_FILES = ("README.md", "run.py", "__pycache__")
 # A case name, and the key of a correction.
 NAME_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
@@ -162,7 +167,10 @@ def discriminating(case_dir: Path, controls: dict[str, Any]) -> tuple[list[str],
 
 
 def _front(path: Path) -> tuple[dict[str, Any], bool]:
-    text = path.read_text(encoding="utf-8")
+    text = path.read_bytes().decode("utf-8")
+    # The host can end a line where this reader does not, and find another key there.
+    if text.splitlines() != text.removesuffix("\n").split("\n"):
+        raise ValueError(f"{path.name} holds a line break other than LF")
     keys = [line.partition(": ")[0] for line in frontmatter_lines(text, str(path))[0]]
     # The reader keeps the last copy of a key. The host can keep another one.
     return parse_frontmatter(text, str(path))[0], len(keys) != len(set(keys))
@@ -192,6 +200,8 @@ def _file_problems(case_dir: Path) -> list[str]:
     # git stores a link as its target path, so the freeze would read that path as the file.
     if any(path.is_symlink() for path in (case_dir, *case_dir.rglob("*"))):
         problems.append("holds a symlink; commit the file itself")
+    if not NAME_RE.fullmatch(case_dir.name):
+        problems.append("the name must be kebab-case")
     return problems
 
 
@@ -229,29 +239,41 @@ def _values(tags: list[str], prefix: str) -> list[str]:
     return [tag.removeprefix(prefix) for tag in tags if tag.startswith(prefix)]
 
 
-def _run_problems(tags: list[str], runs: dict[str, Any], current: str) -> list[str]:
-    if runs["digest"] != current:
+def _tag_problems(case_dir: Path) -> list[str]:
+    tags = load_case(case_dir).tags
+    keys, rates, classes = (_values(tags, prefix) for prefix in (KEY_TAG, RATE_TAG, CLASS_TAG))
+    problems = []
+    if CORPUS_TAG not in tags or len(keys) != 1 or not NAME_RE.fullmatch(keys[0]):
+        problems.append(f"needs the tag {CORPUS_TAG} and exactly one {KEY_TAG}<kebab-case key> tag")
+    if len(rates) != 1 or len(classes) != 1:
+        problems.append(f"needs exactly one {RATE_TAG} tag and one {CLASS_TAG} tag")
+    if not all(_RATE.fullmatch(rate) for rate in rates):
+        problems.append("min-pass-rate must be a number more than 0 and at most 1")
+    return problems
+
+
+def _run_problems(case_dir: Path) -> list[str]:
+    provenance = _provenance(case_dir)
+    if "runs" not in provenance:
+        return [NO_RUNS]
+    runs = provenance["runs"]
+    if runs["digest"] != case_digest(case_dir):
         return ["provenance.runs are from another task or other graders: run this case"]
     counts = [(runs[arm]["passed"], runs[arm]["total"]) for arm in ("with", "without")]
-    if any(type(n) is not int for arm in counts for n in arm) or any(
-        not 0 <= passed <= total for passed, total in counts
-    ):
+    if not all(type(n) is type(total) is int and 0 <= n <= total for n, total in counts):
         return ["provenance.runs needs whole counts, with passed from 0 to total"]
     if any(total < MIN_RUNS for _, total in counts):
         return [f"provenance.runs needs {MIN_RUNS} or more runs in each arm"]
     if not isinstance(runs["tokens"], int) or runs["tokens"] <= 0:
         return ["provenance.runs.tokens must hold the measured token total"]
-    rates, classes = _values(tags, "min-pass-rate:"), _values(tags, "class:")
-    if len(rates) != 1 or len(classes) != 1:
-        return ["needs exactly one min-pass-rate: tag and one class: tag"]
-    rate = float(rates[0])
-    if not 0 < rate <= 1:
-        return ["min-pass-rate must be more than 0 and at most 1"]
-    measured = class_of(runs, rate)
+    if _tag_problems(case_dir):  # That rule reports them. No class follows from a bad tag.
+        return []
+    rate, tagged = (_values(load_case(case_dir).tags, tag)[0] for tag in (RATE_TAG, CLASS_TAG))
+    measured = class_of(runs, float(rate))
     if measured is None:
         return ["passes only without the plugin: that is a regression, not a case"]
-    if measured != classes[0]:
-        return [f"class:{classes[0]} does not follow from the runs, which give {measured}"]
+    if measured != tagged:
+        return [f"class:{tagged} does not follow from the runs, which give {measured}"]
     return []
 
 
@@ -269,22 +291,10 @@ def _provenance(case_dir: Path) -> dict[str, Any]:
 
 
 def _source_problems(case_dir: Path) -> list[str]:
-    tags = load_case(case_dir).tags
-    keys = _values(tags, KEY_TAG)
-    problems = []
-    if CORPUS_TAG not in tags or len(keys) != 1 or not NAME_RE.fullmatch(keys[0]):
-        problems.append(f"needs the tag {CORPUS_TAG} and exactly one {KEY_TAG}<kebab-case key> tag")
     ids = {session["id"] for session in _provenance(case_dir)["sessions"]}
     if len({name for name in ids if isinstance(name, str) and name.strip()}) < MIN_SESSIONS:
-        problems.append(f"provenance.sessions needs {MIN_SESSIONS} distinct sessions")
-    return problems
-
-
-def _class_problems(case_dir: Path) -> list[str]:
-    provenance = _provenance(case_dir)
-    if "runs" not in provenance:
-        return [NO_RUNS]
-    return _run_problems(load_case(case_dir).tags, provenance["runs"], case_digest(case_dir))
+        return [f"provenance.sessions needs {MIN_SESSIONS} distinct sessions"]
+    return []
 
 
 def _each(case_dir: Path, *rules: Callable[[Path], list[str]]) -> list[str]:
@@ -302,9 +312,9 @@ def unsafe(case_dir: Path) -> list[str]:
     """Check what a case can do when it runs. The runner calls this before it starts the host.
 
     Returns:
-        The problems of the file list and the prompt settings. It reads no provenance.
+        The problems of the file list, the prompt, and the graders. It reads no provenance.
     """
-    return _each(case_dir, _file_problems, _prompt_problems)
+    return _each(case_dir, _file_problems, _prompt_problems, _outside_digest)
 
 
 def check_case(case_dir: Path) -> list[str]:
@@ -319,8 +329,9 @@ def check_case(case_dir: Path) -> list[str]:
         _prompt_problems,
         _outside_digest,
         _test_problems,
+        _tag_problems,
         _source_problems,
-        _class_problems,
+        _run_problems,
     )
 
 
@@ -410,9 +421,7 @@ def frozen(repo: Path, base: str) -> list[str]:
     before = {n: match[1] for n in _listed(repo, base) if (match := fixed.fullmatch(n))}
     kept = {case for case in before.values() if (repo / ROOT / case).is_dir()}
     problems = []
-    for name, case in sorted(before.items()):
-        if case not in kept:
-            continue
+    for name in sorted(n for n, case in before.items() if case in kept):
         path = repo / name
         old = _frozen_part(name, _git(repo, "show", f"{base}:{name}"))
         if not path.is_file() or _frozen_part(name, path.read_text(encoding="utf-8")) != old:
@@ -460,15 +469,10 @@ def check(repo: Path, base_ref: str) -> tuple[int, list[str]]:
     Returns:
         The number of cases read and the problems found.
     """
-    # Python writes __pycache__ beside the runner in this tree.
-    found = (p for p in (repo / ROOT).glob("*") if p.is_dir() and p.name != "__pycache__")
-    cases = sorted(found)
-    problems = [f"{ROOT}/{case.name}: {text}" for case in cases for text in check_case(case)]
-    problems += [
-        f"{ROOT}/{case.name}: the name must be kebab-case"
-        for case in cases
-        if not NAME_RE.fullmatch(case.name)
-    ]
+    entries = sorted(p for p in (repo / ROOT).glob("*") if p.name not in TREE_FILES)
+    cases = [path for path in entries if path.is_dir()]
+    problems = [f"{ROOT}/{p.name}: not a case directory" for p in entries if p not in cases]
+    problems += [f"{ROOT}/{case.name}: {text}" for case in cases for text in check_case(case)]
     problems += held_out(repo, cases)
     base = merge_base(repo, base_ref)
     return len(cases), problems + frozen(repo, base) + renamed(repo, base, cases)
@@ -483,11 +487,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         count, problems = check(args.repo, args.base_ref)
-    except subprocess.CalledProcessError as exc:
-        print(f"config error: {exc.stderr.strip() or exc}", file=sys.stderr)
-        return 2
-    except (OSError, ValueError, CaseTreeError, subprocess.TimeoutExpired) as exc:
-        print(f"config error: {exc}", file=sys.stderr)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(f"config error: {getattr(exc, 'stderr', None) or exc}", file=sys.stderr)
         return 2
     for problem in problems:
         print(f"FAIL {problem}")

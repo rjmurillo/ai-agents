@@ -12,6 +12,8 @@ from typing import Any
 
 import pytest
 
+from scripts.validation.check_correction_cases import unsafe
+
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -30,9 +32,13 @@ def _run() -> Any:
 
 def _case(cases: Path, name: str, prompt: str = PROMPT) -> None:
     (cases / name / "graders").mkdir(parents=True)
-    for file in ("graders/g.md", "controls.json", "provenance.json"):
-        (cases / name / file).write_text("{}", encoding="utf-8")
-    (cases / name / "prompt.md").write_text(prompt, encoding="utf-8")
+    for file, text in (
+        ("graders/g.md", '---\ntype: "llm"\n---\nJudge it.\n'),
+        ("controls.json", "{}"),
+        ("provenance.json", "{}"),
+        ("prompt.md", prompt),
+    ):
+        (cases / name / file).write_text(text, encoding="utf-8", newline="\n")
 
 
 def test_a_dry_run_stages_the_correction_cases_without_their_controls(
@@ -61,6 +67,62 @@ def test_an_unsafe_draft_stops_before_the_host_starts(
     assert _run().main(["--out", str(out), *OPTIONS, *only], cases) == 2
     assert "draft: allowed_tools must list only" in capsys.readouterr().err
     assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("artifact_publish: false", "artifact_publish: true"),
+        ("artifact_publish: false\n", ""),
+        ("tags: []", 'tags: []\nappend_system_prompt: "x"'),
+        ("allowed_tools:", 'allowed_tools: ["Bash"]\nallowed_tools:'),
+        # The host can end a line at these, and read a key that the gate does not see.
+        ("tags: []", 'description: "x\u2028allowed_tools: [Bash]"'),
+        ("Task.", "The\rtask."),
+    ],
+)
+def test_a_prompt_cannot_ask_the_host_for_more(tmp_path: Path, old: str, new: str) -> None:
+    _case(tmp_path, "draft")
+    assert unsafe(tmp_path / "draft") == []
+    (tmp_path / "draft/prompt.md").write_bytes(PROMPT.replace(old, new).encode())
+    assert len(unsafe(tmp_path / "draft")) == 1
+
+
+def test_a_grader_that_the_gate_refuses_stops_the_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cases = tmp_path / "cases"
+    _case(cases, "draft")
+    (cases / "draft/graders/g.md").write_text('---\ntype: "script"\n---\n', newline="\n")
+    assert _run().main(["--out", str(tmp_path / "work"), *OPTIONS], cases) == 2
+    assert "draft: g.md: the digest covers only the types" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("only", [[], ["--only", "asks-first"]])
+def test_the_host_gets_no_file_outside_the_checked_cases(tmp_path: Path, only: list[str]) -> None:
+    # The host runs each case.yaml and prompt.md below its root.
+    cases = tmp_path / "cases"
+    _case(cases, "asks-first")
+    (cases / "case.yaml").write_text("x", encoding="utf-8")
+    (cases / "prompt.md").write_text(PROMPT.replace("Read", "Bash"), encoding="utf-8")
+    if only:
+        (cases / "other/mocks").mkdir(parents=True)
+        (cases / "other/case.yaml").write_text("x", encoding="utf-8")
+    out = tmp_path / "work"
+    assert _run().main(["--out", str(out), *OPTIONS, *only, "--dry-run"], cases) == 0
+    evals = out / "root/evals"
+    staged = sorted(p.relative_to(evals).as_posix() for p in evals.rglob("*") if p.is_file())
+    assert staged == ["asks-first/graders/g.md", "asks-first/prompt.md"]
+
+
+@pytest.mark.parametrize("name", ["none", "../skills", "asks-first/graders"])
+def test_only_names_a_case_of_this_tree(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    cases = tmp_path / "cases"
+    _case(cases, "asks-first")
+    assert _run().main(["--out", str(tmp_path / "work"), *OPTIONS, "--only", name], cases) == 2
+    assert "--only names no case" in capsys.readouterr().err
 
 
 def test_no_optimizer_names_the_correction_tree() -> None:

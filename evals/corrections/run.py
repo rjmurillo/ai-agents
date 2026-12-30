@@ -7,13 +7,16 @@
 
 It takes that runner's options and writes to its cost ledger. Only the case tree differs. The
 runner copies no `.json` file, so the agent under test cannot read `controls.json`. It stops with
-exit 2 before the host starts when a case asks for more than the gate allows.
+exit 2 before the host starts when a case that it runs has a file, a prompt setting, or a grader
+that the gate does not allow. The host gets a copy of the checked cases and nothing else of this tree.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -32,17 +35,25 @@ def _runner() -> Any:
 
 def main(argv: list[str], cases: Path = CASES) -> int:
     sys.path.insert(0, str(CASES.parents[1]))
-    from scripts.validation.check_correction_cases import unsafe
+    from scripts.validation.check_correction_cases import TREE_FILES, unsafe
 
     runner = _runner()
 
     def build(repo: Path, work: Path, only: list[str] | None = None) -> Path:
         # A draft runs before a person reviews it, and the host trusts the whole plugin root.
-        found = [p.name for p in sorted(cases.iterdir()) if p.is_dir() and p.name != "__pycache__"]
-        problems = [f"{name}: {why}" for name in only or found for why in unsafe(cases / name)]
-        if problems:
-            raise ValueError("; ".join(problems))
-        root: Path = runner.build_root(repo, work, cases=cases, only=only)
+        found = [p.name for p in sorted(cases.iterdir()) if p.is_dir() and p.name not in TREE_FILES]
+        if missing := sorted(set(only or []) - set(found)):
+            raise ValueError(f"--only names no case: {missing}")
+        with tempfile.TemporaryDirectory() as held:
+            problems = []
+            for name in only or found:
+                copy = shutil.copytree(
+                    cases / name, Path(held) / name, symlinks=True, dirs_exist_ok=True
+                )
+                problems += [f"{name}: {why}" for why in unsafe(copy)]
+            if problems:
+                raise ValueError("; ".join(problems))
+            root: Path = runner.build_root(repo, work, cases=Path(held), only=only)
         return root
 
     code: int = runner.run_pass(["--skill", "corrections", *argv], build=build)[0]
