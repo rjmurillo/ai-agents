@@ -187,11 +187,12 @@ def issues_in_flight(state: JsonObject) -> list[int]:
         The sorted issue numbers.
 
     Raises:
-        LoopError: Exit 1 when a worker or the pending launch names no issue.
+        LoopError: Exit 1 when the workers are not a list, or when a worker or the pending
+            launch names no issue.
     """
     workers = state.get("active_workers")
     pending = state.get("pending_launch")
-    rows = [*workers, *([pending] if pending else [])] if isinstance(workers, list) else [workers]
+    rows = [*workers, *([pending] if pending else [])] if isinstance(workers, list) else [None]
     numbers = [row.get("issue") if isinstance(row, dict) else None for row in rows]
     # A bool is also an int in Python, and it is not an issue number.
     if not {type(number) for number in numbers} <= {int}:

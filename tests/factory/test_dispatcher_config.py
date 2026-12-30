@@ -155,7 +155,8 @@ def test_a_new_cycle_after_a_crash_records_the_change_once() -> None:
 
 
 @pytest.mark.parametrize(
-    "workers", [[{"thread_id": "t"}], ["x"], {"7": {}}, [{"issue": True}], None]
+    "workers",
+    [[{"thread_id": "t"}], ["x"], {"7": {}}, {"issue": 7}, [{"issue": True}], None],
 )
 def test_a_change_with_an_unnamed_issue_is_refused(workers: Json) -> None:
     state = {**record_example(), "config": pinned(A), "active_workers": workers}
