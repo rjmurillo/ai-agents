@@ -12,7 +12,9 @@ as `NOT RUN`. Merge only after each of the three required checks that `prompts/l
 names passed at the merged head.
 
 1. Run `git fetch origin`, then merge the latest `origin/main` into the branch.
-   Rerun the eval if the merge changed any file the eval reads.
+   Rerun the eval if the merge changed any file the eval reads, and apply the gate
+   decision rule in `prompts/gate.md` to the new numbers. On a fail, take the gate exit
+   below and open no PR.
 2. Run `uv run python scripts/factory/improvement_loop.py check-paths --base <eval-commit>`.
    A non-zero exit blocks the PR: take the check-paths exit below.
 3. Open the PR with the `github` skill (`new_pr.py`). The body carries the eval
@@ -59,7 +61,7 @@ names passed at the merged head.
 Exits. Never record outcome `pr` without a verified merge on `origin/main`. A run that
 took a PR over goes to record at each exit, also where an exit names the next ready finding.
 
-- Gate exit: when a re-run eval fails the gate, close the PR, mark the finding attempted with the new numbers, then take the next ready finding, or go to record with outcome `no-pr`
+- Gate exit: when a re-run eval fails the gate, close the PR if one is open, mark the finding attempted with the new numbers, then take the next ready finding, or go to record with outcome `no-pr`
   when no ready finding is left.
 - Check-paths exit: when `check-paths` exits non-zero in step 2, 4, or 5, do not
   merge. Read the `reason` field of its JSON and the `offending` list. Do not parse

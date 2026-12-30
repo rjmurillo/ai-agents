@@ -23,11 +23,11 @@ cycle as a job. A job does not stop with the command that started it.
 
 A check that stops only at its own time limit says nothing about the fix. Run the job
 again, once. For a `git push`, put `env PYTHON_CPU_COUNT=1` directly before `git push`: the
-hook then runs every gate one at a time, without the time limit of its parallel mode. When
-the same check stops at its limit again:
+hook then runs the `pre_pr.py` gates one at a time, without the 210 s limit of their worker
+pool. When the same check stops at its limit again:
 
-- Only `Count Ratchets` in `pre_pr.py` can go on, and only when each other check passed and
-  gate conditions 1 to 3 hold. Three required checks of the PR run its parts together:
+- Only `Count Ratchets` in `pre_pr.py` can go on, and only when `pre_pr.py` reports no
+  other failed or stopped check and gate conditions 1 to 3 hold. Three required checks of the PR run its parts together:
   `Check whole-tree count ratchets (blocking)`, `Run Python Tests` and `Validate PR`.
   `prompts/ship.md` says what the PR body names and what the merge waits for.
 - For each other stopped check, take the host exit.

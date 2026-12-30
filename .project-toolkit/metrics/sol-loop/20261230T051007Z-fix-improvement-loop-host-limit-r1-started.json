@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/improvement-loop-host-limit",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "93a5e1cad14b0eb234da424e450b09a975eefd250a096ac66ede01ef4735ad7c",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "ad07455af18c9706c1434b2323fda199e4648320",
+  "key": "fix/improvement-loop-host-limit",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-30T05:10:07Z",
+  "verdict": ""
+}
