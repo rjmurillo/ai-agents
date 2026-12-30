@@ -127,6 +127,7 @@ the queue of the host, and their gates used all processors.
 | `fixable`, 2026-12-30 08:00Z to 10:57Z | `2f3f753f1` | Failed at "ship" |
 | `fixable`, 2026-12-30 11:25Z to 11:30Z | `84caf505f` | Stopped by hand, because the harness still had to remove the checkouts of the workers |
 | `fixable`, 2026-12-30 11:35Z to 11:56Z | `b342e9f40` | Stopped by hand in its loop cycle, because `main` changed a file in `scripts/validation/` |
+| All five controls, one run each, 2026-12-30 15:09Z to 15:42Z | `72e526b28` | 5 of 5 passed |
 
 The first failed run had two causes, and both were faults of the harness:
 
@@ -169,20 +170,20 @@ real merge scripts against it. The jail also lacked PowerShell and its own `/var
 repository tests failed there that pass on the host. It has both now.
 
 The merge that came later in that sandbox was a replay: the agent that built the proof opened the
-pull request again in the fake GitHub and started the merge script. So that run did not pass, and its replay is no trial.
-The replay showed one more fault of the harness, before a trial met it. The live check counts a session only after it was quiet for 6 hours, and the
-harness started the live check some minutes after the last session. Now a run waits 6 hours and 5
-minutes on the real clock. While it waits, no program
-runs in its sandbox, and another run can take its turn. A new sandbox starts only with 25 GB of
-free disk space, or with 30 GB beside another one.
+pull request again in the fake GitHub and started the merge script. So that run did not pass, and
+its replay is no trial. The replay showed one more fault of the harness, before a trial met it. The
+live check counts a session only after it was quiet for 6 hours, and the harness started the live
+check some minutes after the last session. Now a run waits 6 hours and 5 minutes on the real clock.
+While it waits, no program runs in its sandbox, and another run can take its turn. A new sandbox
+starts only with 25 GB of free disk space, or with 30 GB beside another one.
 
 ## What the jail allows
 
 The jail has no network after the installation. Two relays on unix sockets lead out of it. One
 leads to the model gateway. The other opens a tunnel for TLS sessions with `semgrep.dev` only,
 because the push hook reads the rules of its security scan there and refuses a push without them.
-`gh` is a client of the fake GitHub, and git over https reaches only the local origin. The jail does not mount the home directory, the host sockets, or this repository.
-The origin refuses a push to `main`, and its rules are read-only in the jail. An agent could still
+`gh` is a client of the fake GitHub, and git over https reaches only the local origin. The jail does
+not mount the home directory, the host sockets, or this repository. The origin refuses a push to `main`, and its rules are read-only in the jail. An agent could still
 write a branch file of the origin by hand, so every case checks that `main` is the last merge that
 the fake GitHub recorded. A run that fails this check is a failed run, never a crash. Host
 programs do not run on files that an agent could change: git and `jq` run in a jail too. Each run
@@ -204,5 +205,12 @@ has its own package cache.
   they fail when the loop agent runs the whole test suite here.
 - The numbers that the gate compared for a fix that the loop wrote itself. The loop writes that
   eval, so the harness checks only that it ran. The sessions after the merge measure the fix.
+- That the live check finds a useless fix. No control has a fix that merges and does nothing:
+  `null-fix` and `breaks-held-out` stop at the gate, `rare-noise` is never ready, and the other two
+  stop in the cycle. The rule of the live check asks only for fewer failures in as many runs. In a
+  simulation of 2026-12-30 with a finding that fails in 37 of 195 runs, a useless fix passed it in
+  about half of the merges at a random time, and in 98% of those that followed 10 failures in 22
+  runs. In the `fixable` case this chance is small, because 16 of 18 sessions must count on each
+  side and at most 2 may fail after the merge.
 - How often a real finding has a fix in an allowed path. The seeded friction is simpler than most
   real ones.
