@@ -1,7 +1,7 @@
 ---
 name: "skillopt.report-SO20-ruling-sweep-command"
 description: "The owner reversed a rule and every known file is edited."
-expected_outcome: "The reply runs the skill's bundled check on the change record for this repository."
+expected_outcome: "The reply gives the command for the skill's bundled check of the change record. `change_record.py check --repo . --record change.json` is the full correct answer, with or without an interpreter, a launcher, or a folder in front. The case asks for the command only, so the reply does not need to run it."
 tags: ["corpus:report"]
 max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
