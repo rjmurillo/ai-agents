@@ -320,6 +320,32 @@ def test_a_call_that_a_caller_got_is_known_before_the_reply_ends() -> None:
     expect_equal((row["http_status"], log.tool_uses), (None, {"toolu_a": ToolUse(0, "Bash")}))
 
 
+def test_the_log_has_a_call_before_its_caller_gets_it(tmp_path: Path, gateway: Gateway) -> None:
+    go = threading.Event()
+
+    class SlowLog(GatewayLog):
+        def hear(self, row: Record | None, reply: Reply) -> None:
+            expect(not reply.tool_uses or go.wait(10), "nobody let the log go on")
+            super().hear(row, reply)
+
+    log, raw = SlowLog(max_requests=5), json.dumps(CALL).encode()
+    head = f"POST /v1/messages HTTP/1.1\r\nHost: x\r\nContent-Length: {len(raw)}\r\n\r\n"
+    seen = b""
+    with serving(tmp_path / "s", Upstream("127.0.0.1", gateway.port, "", GATEWAY_KEY), log):
+        with socket.socket(socket.AF_UNIX) as link:
+            link.connect(str(tmp_path / "s"))
+            link.sendall(head.encode() + raw)
+            link.settimeout(0.3)
+            with pytest.raises(TimeoutError):
+                while b"toolu_a" not in seen:
+                    seen += link.recv(65536)
+            go.set()
+            link.settimeout(10)
+            while b"toolu_a" not in seen:
+                seen += link.recv(65536)
+            expect_equal(log.tool_uses, {"toolu_a": ToolUse(0, "Bash")})
+
+
 @pytest.mark.parametrize("ended", [False, True])
 def test_a_late_part_of_a_reply_does_not_change_the_log_of_an_ended_run(*, ended: bool) -> None:
     log, reply = GatewayLog(9), Reply()

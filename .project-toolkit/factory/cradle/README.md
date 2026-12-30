@@ -75,8 +75,9 @@ either. The same holds for a script that calls the API itself. All of them do co
 `usage`, because the run paid for them.
 
 The Forge reads a transcript for each agent of a workflow, and the stream of a worker does
-not show what those agents do. So each row of `unseen_calls` counts as a tool call with no
-result. An error of such a call stays unknown here.
+not show what those agents do. So the rows of `unseen_calls` count as tool calls with no
+result when the stream shows a `Workflow` call, and not otherwise. The Cradle does not see
+an error of such a call, so its tool error rate can differ from the rate in the Forge.
 
 One run that does not count keeps its group from an answer, whatever the other runs
 show. A worker can take its own run out, for example when it stops its harness, so the
@@ -241,9 +242,9 @@ issue, and it accepts the run when it accepts them all.
 - A forged input in the action log. The log leaves through a socket, which no other
   process in the sandbox can open by its path. A worker that takes over the Claude
   Code process could still write there. The kernel setting `kernel.yama.ptrace_scope`
-  stops that at 1 or more, and the sandbox does not check it. The runner checks that
-  the log has the same tool calls as the gateway sent, by id. It does not compare
-  what they contain.
+  stops that at 1 or more, and the sandbox does not check it. The runner checks by id
+  that the gateway sent each tool call of the log. It does not compare what they
+  contain. A call that the log lacks does not fail the run: `unseen_calls` names it.
 - A diff that attacks its grader. The tests run the worker's code, and that code can
   read the repository's history, the real fix included, and can write the test
   report. Read a diff before you trust a surprising grade.
@@ -306,6 +307,7 @@ right.
 **Unseen calls.** `unseen_calls` holds each tool call that the gateway sent to the worker's
 own harness and that the stream does not show. The agents of a workflow make such calls. So
 does a model that answers a request for a summary with a tool call, which no harness runs.
+A script that sends the session id of the worker makes them too.
 The host does not know the input or the result, so read a run with many of them with care.
 Records made before 2026-12-30 do not have the field. There such a run is an
 `infrastructure_error`.

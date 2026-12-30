@@ -104,11 +104,21 @@ def _has_answer(action: Record) -> bool:
     return bool(action["output"] or action["exit_code"] is not None or action["is_error"])
 
 
+def _workflow_calls(record: Record) -> list[Record]:
+    """The Forge also reads the transcript of each agent of a workflow.
+
+    Only the stream proves that a workflow ran. A call that it lacks for another reason,
+    such as an answer to a request for a summary, is in no transcript.
+
+    Returns:
+        The calls that the agents of a workflow can have made. An older record names none.
+    """
+    ran = any(action["tool"] == "Workflow" for action in record["actions"])
+    return record.get("unseen_calls", []) if ran else []
+
+
 def tally_of(record: Record) -> SessionTally:
     """Count a record the way the Forge counts the transcript of a session.
-
-    The Forge also reads the transcripts that a workflow writes for its agents. So a call
-    that the stream lacks counts, as one with no result.
 
     Returns:
         The tally of the replies and the tool calls of the subject's model.
@@ -133,7 +143,7 @@ def tally_of(record: Record) -> SessionTally:
         tally["tool_results"] += _has_answer(action)
         if action["is_error"]:
             tally["failure_modes"][failure_mode(action["output"])] += 1
-    for call in record.get("unseen_calls", ()):
+    for call in _workflow_calls(record):
         if call["model"] == subject:
             tally["tools"][tool_name(call["tool"][:TOOL_NAME_CHARS])] += 1
     return tally

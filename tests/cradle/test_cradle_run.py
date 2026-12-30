@@ -50,7 +50,7 @@ FILES = {
     ".gitattributes": ".gitignore export-ignore\n.gitattributes export-ignore\n",
 }
 DONE = {"subtype": "success", "is_error": False, "result": "Done."}
-LOST_CALL = {"id": "toolu_9", "tool": "Grep", "model": "claude-x"}
+LOST_CALL = {"id": "toolu_9", "tool": "Grep", "model": "claude-y"}
 
 
 class Bench:
@@ -331,7 +331,8 @@ def test_a_call_of_the_worker_that_the_stream_lacks_is_named(
     for use, session in (("toolu_0", own), ("toolu_9", caller)):
         reply = Reply()
         reply.tool_uses = {use: "Grep"}
-        log.finish(log.admit("claude-x", session=session) or {}, 200, reply)
+        model = "claude-x" if use == "toolu_0" else "claude-y"
+        log.finish(log.admit(model, session=session) or {}, 200, reply)
     script = Transcript({"session_id": own}, [make_action()], [], DONE, "")
     expect_equal(judge_status(Finished(0, b"", "", 1.0), script, log), ("completed", ""))
     expect_equal(unseen_calls(script, log), unseen)
@@ -538,7 +539,10 @@ def test_a_record_marks_the_calls_of_a_second_harness_and_adds_up_all(
     record = fake_worker_record(bench, tmp_path, monkeypatch)[0]
     expect_equal(problems(record), [])
     expect_equal([row["nested"] for row in record["requests"]], [True, False, True])
-    expect_equal((record["status"], record["unseen_calls"]), ("completed", [LOST_CALL]))
+    expect_equal(
+        (record["status"], record["unseen_calls"]),
+        ("completed", [LOST_CALL | {"model": "claude-x"}]),
+    )
     expect_equal(record["usage"]["output_tokens"], 42 + 5 + 5)
 
 
