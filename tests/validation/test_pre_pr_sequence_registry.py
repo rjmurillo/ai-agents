@@ -122,6 +122,7 @@ EXPECTED_ORDER: tuple[str, ...] = (
     "Tracked Conflict Markers",
     "Security Suppressions Diff",
     "Skill Rewrite Evidence (ADR-127)",
+    "Correction Eval Cases",
     "Memory Placement",
     "Vendor Portability",
     "Skill Script Portability",
