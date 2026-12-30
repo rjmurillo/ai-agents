@@ -54,6 +54,12 @@ and the filesystem. A container that sets neither env marker keeps the hard exit
 3 like any other host, because a tool it can install is not an environment gap.
 Issue #5479 has why the two questions stopped sharing one answer.
 
+The full act stage starts only when the container storage has room for the
+runner image. On 2026-12-29 a pull without this check took the free space of a
+host from 50 GB to 16 GB. When the free space is short or unknown, a missing
+image is exit 3 in every environment, and a present image runs without a new
+pull.
+
 CLI
 ---
 
@@ -72,7 +78,9 @@ EXIT CODES (per ADR-035, exit-code contract in AGENTS.md)
 3 - a required tool is unavailable (actionlint, gh, gh act, or Docker). Under
     ``CLAUDECODE`` or ``CODESPACES`` this gap degrades to exit 0
     (degraded=True) instead, because the tool may not be provisionable there;
-    CI and a plain dev laptop keep the hard exit 3 (Issue #3064, #5479)
+    CI and a plain dev laptop keep the hard exit 3 (Issue #3064, #5479).
+    Also 3, with no degrade: the runner image is missing and the container
+    storage has too little free space for it, or its free space is unknown
 4 - unrunnable locally: actionlint passed but every changed workflow
     references a secret absent from this environment, so act has nothing to
     supply (auth per ADR-035). Skipped the act run audibly; CI runs it with the
@@ -626,6 +634,69 @@ _GITDIR_COPY_PREFIX = "act-gitdir-"
 # to a user the host cannot delete (#6792). Root in the same image can.
 _ACT_CLEANUP_IMAGE = "catthehacker/ubuntu:full-latest"
 _CLEANUP_TIMEOUT = 120
+
+
+_GB = 10**9
+# The space one pull of ``_ACT_CLEANUP_IMAGE`` needs, in decimal GB. The amd64
+# manifest listed 19.9 GB of compressed layers on 2026-12-30, and ``docker
+# images`` showed 54.8 GB unpacked on 2026-12-29. The two add up: podman keeps
+# the compressed layers until it commits the image. The headroom is a choice. It
+# leaves room for the files that the jobs write.
+_IMAGE_DOWNLOAD_BYTES = 20 * _GB
+_IMAGE_UNPACKED_BYTES = 55 * _GB
+_IMAGE_HEADROOM_BYTES = 5 * _GB
+_IMAGE_SPACE_NEEDED = _IMAGE_DOWNLOAD_BYTES + _IMAGE_UNPACKED_BYTES + _IMAGE_HEADROOM_BYTES
+
+
+class ImageSpaceError(RuntimeError):
+    """The runner image is missing and there is no proven room to pull it."""
+
+
+def _container_storage_root() -> Path | None:
+    """Return the directory that holds container images, or None when unknown.
+
+    Docker reports ``DockerRootDir``. Podman's docker shim reports
+    ``store.graphRoot``. A path that does not exist here belongs to a daemon in
+    a VM or on another host. Its parent is on a different filesystem, so it is
+    unknown, not approximated.
+    """
+    rc, out, _ = _run(["docker", "info", "--format", "{{json .}}"], timeout=20)
+    if rc != 0:
+        return None
+    try:
+        info = json.loads(out)
+    except ValueError:
+        return None
+    if not isinstance(info, dict):
+        return None
+    store = info.get("store")
+    root = info.get("DockerRootDir") or (
+        store.get("graphRoot") if isinstance(store, dict) else None
+    )
+    if not isinstance(root, str) or not root:
+        return None
+    path = Path(root)
+    return path if path.is_dir() else None
+
+
+def _image_space_problem() -> str | None:
+    """Return why a pull of the runner image is unsafe, or None when it has room."""
+    needed = f"a pull of {_ACT_CLEANUP_IMAGE} needs {_IMAGE_SPACE_NEEDED / _GB:.1f} GB"
+    root = _container_storage_root()
+    try:
+        free = None if root is None else shutil.disk_usage(root).free
+    except OSError:
+        free = None
+    if free is None:
+        return f"cannot measure the free space of the container storage, and {needed}."
+    if free < _IMAGE_SPACE_NEEDED:
+        return f"{root} has {free / _GB:.1f} GB free, and {needed}."
+    return None
+
+
+def _runner_image_present() -> bool:
+    rc, _, _ = _run(["docker", "image", "inspect", _ACT_CLEANUP_IMAGE], timeout=20)
+    return rc == 0
 
 
 def _container_cleanup_command(root: Path) -> list[str]:
@@ -2361,16 +2432,42 @@ def _act_dryrun_stage(files: Sequence[str], repo_root: Path) -> StageResult:
     return _run_act_stage("gh act -n", ["gh", "act", "-n"], _ACT_DRYRUN_TIMEOUT, files, repo_root)
 
 
-def _act_full_stage(files: Sequence[str], repo_root: Path) -> StageResult:
+def _act_full_stage(
+    files: Sequence[str], repo_root: Path, *, act_args: Sequence[str] = ()
+) -> StageResult:
     return _run_act_stage(
         "gh act (full)",
-        ["gh", "act"],
+        ["gh", "act", *act_args],
         _ACT_FULL_TIMEOUT,
         files,
         repo_root,
         linked_git=True,
         full_stage=True,
     )
+
+
+def _space_checked_full_stage(files: Sequence[str], repo_root: Path) -> StageResult:
+    """Run the full act stage, and let it pull the runner image only with room for it.
+
+    ``gh act`` pulls by default even when the image is present, so a moved tag
+    downloads it again. Without proven room, a present image runs with
+    ``--pull=false`` and a ``[WARN]``, and a missing image raises
+    :class:`ImageSpaceError`. The check covers the runner image, not an image
+    that a workflow names in ``container:`` or ``services:``.
+    """
+    problem = _image_space_problem()
+    if problem is None:
+        return _act_full_stage(files, repo_root)
+    if not _runner_image_present():
+        raise ImageSpaceError(
+            f"{problem} The pull was not started. Free up space there, or "
+            f"run 'docker pull {_ACT_CLEANUP_IMAGE}' yourself if you know that it fits, or "
+            f"set {_BYPASS_ENV}=true to skip the local run."
+        )
+    result = _act_full_stage(files, repo_root, act_args=["--pull=false"])
+    warning = f"[WARN] {problem} Ran with the image already on this host, without a pull."
+    detail = f"{warning}\n{result.detail}" if result.detail else warning
+    return StageResult(result.stage, result.ok, detail)
 
 
 # --- Orchestration -------------------------------------------------------
@@ -2558,7 +2655,12 @@ def run_local_test(
                 "workflow (or pass --no-full for the lint+dry-run tier)."
             )
             return _tool_gap_report(report, note)
-        s3 = _act_full_stage(runnable, repo_root)
+        try:
+            s3 = _space_checked_full_stage(runnable, repo_root)
+        except ImageSpaceError as exc:
+            report.exit_code = 3
+            report.note = str(exc)
+            return report
         report.stages.append(s3)
         if not s3.ok:
             report.exit_code = 1
