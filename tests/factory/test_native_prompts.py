@@ -352,11 +352,21 @@ def test_a_gate_command_runs_as_a_job_that_outlives_the_harness_limit() -> None:
 
 
 def test_the_next_cycle_takes_over_an_open_loop_pr_and_starts_no_finding() -> None:
+    check_contains(_prompt("ship"), "the line `Loop claim: <started_at>`")
     check_contains(
         _prompt("intake"),
-        "If `claim_active` is true, another run holds the cycle: end this cycle",
-        "One exception, the takeover.",
-        "Use `claimed_at` as this run's `started_at`",
-        "Claim nothing, and start no other finding before the record",
+        "this run finishes that PR and starts no finding",
+        "`claimed_at` equals the `Loop claim:` line in the PR body: this run owns the claim",
+        "`claim_active` is false: run `claim` as in step 7",
+        "`claim_active` is true with another time: another run holds the cycle",
+        "After each ship exit, go to record: take no next finding",
     )
-    check_contains(_next("intake"), "take its claim over and go to ship for that PR")
+    check_contains(_next("intake"), "take over its claim, or claim again")
+
+
+def test_a_busy_host_closes_the_open_pr_and_marks_nothing() -> None:
+    check_contains(
+        _prompt("long-job"),
+        "Host exit: when this run has an open PR, close it with a comment that names the cause",
+        "End the name with the short commit SHA",
+    )

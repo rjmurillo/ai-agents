@@ -116,7 +116,7 @@ def _read(folder: Path) -> tuple[int, JsonObject]:
 
     Returns:
         Exit 0 for a command that passed, 1 for one that failed, and 3 for a job that
-        still runs or that ended with no result, with the job's state.
+        still runs or that ended with no verdict, with the job's state.
     """
     log = folder / "log"
     report: JsonObject = {"job": folder.name, "log": str(log)}
@@ -129,8 +129,11 @@ def _read(folder: Path) -> tuple[int, JsonObject]:
         result = cast("JsonObject", load_json_strict((folder / "result.json").read_text("utf-8")))
     except FileNotFoundError:
         return EXIT_EXTERNAL, {**report, "state": "lost"}
-    code = EXIT_OK if result["exit_code"] == 0 else EXIT_LOGIC
-    return code, {**report, "state": "finished", "exit_code": result["exit_code"]}
+    exit_code = cast("int", result["exit_code"])
+    report["exit_code"] = exit_code
+    if exit_code < 0:  # A signal stopped the command, so it gave no verdict.
+        return EXIT_EXTERNAL, {**report, "state": "lost"}
+    return (EXIT_LOGIC if exit_code else EXIT_OK), {**report, "state": "finished"}
 
 
 def cmd_job_wait(args: argparse.Namespace) -> tuple[int, JsonObject]:

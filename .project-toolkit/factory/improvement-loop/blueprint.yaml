@@ -239,9 +239,9 @@ stages:
       pending_live_checks: list[Shipped]
     next: >-
       Check the ledger for an active claim first. If it shows one, end the cycle and
-      record nothing, and run no intake-sync. One exception: when this T3 thread has an
-      open loop PR, the run that opened it lost its context, so take its claim over and
-      go to ship for that PR. Otherwise run intake-sync, which sets or
+      record nothing, and run no intake-sync. First, when this T3 thread has an open loop
+      PR, the run that opened it lost its context: take over its claim, or claim again when
+      that claim is no longer active, and go to ship for that PR. Otherwise run intake-sync, which sets or
       clears the intake labels from the queue status. If the
       lists unrecorded_merges, they are work: claim the cycle, append a pr record
       with the merges as shipped entries, and end the cycle. This comes before the
