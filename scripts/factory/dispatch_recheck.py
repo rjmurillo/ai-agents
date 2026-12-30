@@ -297,10 +297,13 @@ class RecheckState(DispatchState):
         Returns:
             True when the issue merged and did not open again after that.
         """
+        rows = [row for row in self.state["finished"] if _is_merge(row, issue)]
+        if not event.get("merged_at") and not all(row.get("finished_at") for row in rows):
+            # Nothing shows that the issue opened again after a merge with no time.
+            return True
         merged, opened = self._last_merge(issue, event), event.get("reopened_at")
         if merged is None:
-            # Nothing shows that the issue opened again after a merge with no time.
-            return any(_is_merge(row, issue) for row in self.state["finished"])
+            return False
         back = opened is not None and read_moment(opened, "pick 'reopened_at'") > merged
         if back:
             self._bound_returns(issue, event, merged)

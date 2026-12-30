@@ -271,7 +271,12 @@ def test_an_issue_launches_after_its_merge_only_when_it_opened_again(
 
 @pytest.mark.parametrize(
     ("older", "newest"),
-    [({"finished_at": at_cycle(1)}, at_cycle(3)), ({}, at_cycle(3)), ({}, None)],
+    [
+        ({"finished_at": at_cycle(1)}, at_cycle(3)),
+        ({}, at_cycle(3)),
+        ({}, at_cycle(1)),
+        ({}, None),
+    ],
 )
 def test_the_newest_merge_counts_in_any_order(older: dict, newest: str | None) -> None:
     # A late merge can stamp an early entry, and an old entry can lack its time.
@@ -280,6 +285,15 @@ def test_the_newest_merge_counts_in_any_order(older: dict, newest: str | None) -
         rows.insert(0, {"issue": 7, "outcome": "merged", "finished_at": newest})
     _, decision = pick(new_state(finished=rows), 4, reopened_at=at_cycle(2), merges=len(rows))
     expect_equal((decision["action"], decision["merged"]), ("refuse", True))
+
+
+@pytest.mark.parametrize("stamp", [{"finished_at": at_cycle(3)}, {}])
+def test_the_merge_time_of_the_pick_wins(stamp: dict) -> None:
+    # The program can hear of a merge late, and then its own time is too new.
+    rows = [{"issue": 7, "outcome": "merged", **stamp}]
+    state = new_state(finished=rows)
+    _, decision = pick(state, 4, merged_at=at_cycle(1), reopened_at=at_cycle(2), merges=1)
+    expect_equal((decision["action"], decision["merged"]), ("launch", False))
 
 
 def test_a_merge_after_the_abandon_settles_it_in_any_order() -> None:
