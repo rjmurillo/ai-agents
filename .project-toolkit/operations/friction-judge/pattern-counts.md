@@ -78,14 +78,14 @@ uv run --frozen python -m scripts.friction_judge recurrence --key scorer:factory
 | `--until ISO` | Ends the count at this time. The start moves with it, so a merge time gives the counts from before the fix. |
 | `--since ISO` | Starts the count at this time. It leaves out a session that also has a row from the window before, so no session is on both sides of a merge. |
 | `--sessions N` | Counts only the first N scored sessions from the start. |
-| `--merged-at ISO` | Compares the runs before a merge with as many runs that started after it. A session with no agent reply counts only when it shows the failure. After the merge, so does a session with a record in the last 6 hours: it can still fail. It takes no other time flag. |
+| `--merged-at ISO` | Compares the runs before a merge with as many runs that started after it. A session with no agent reply counts only when it shows the failure. After the merge, a session with a record in the last 6 hours is still open: it can still fail, so it is no pass yet. It takes no other time flag. |
 
 `--merged-at` takes the newest runs before the merge that hold `min_failed_runs` failures
 (the loop's blueprint), or all runs in the window when they hold fewer. The output says
 `measurable: false` until the same number of runs follows the merge, so a quiet hour does not
 pass for a fix. It is also false when neither side shows a failure. As many failures after
 the merge as before are measurable at once, with `moved: false`: more runs cannot lower
-that count. Here a workflow run belongs to the side on which it was created.
+that count, because a session that is still open keeps its place in it. Here a workflow run belongs to the side on which it was created.
 
 `moved: true` says only that fewer runs failed after the merge. One failure less is enough,
 and chance alone can cause that. It does not prove that the fix had an effect.

@@ -129,9 +129,15 @@ def test_a_session_with_only_an_api_error_does_not_test_the_fix(host: Host) -> N
 
 @pytest.mark.parametrize(
     ("hours_quiet", "marks", "after"),
-    [(5, "...", (0, 0)), (7, "...", (0, 3)), (5, "x..", (1, 1))],
+    [
+        (5, "...", (0, 0)),
+        (7, "...", (0, 3)),
+        (5, "x..", (0, 0)),
+        # As many failures as before: a session that is still open cannot take one back.
+        (5, "xx.", (2, 3)),
+    ],
 )
-def test_an_open_session_counts_after_the_merge_only_when_it_failed(
+def test_an_open_session_is_no_pass_after_the_merge(
     host: Host, hours_quiet: int, marks: str, after: tuple[int, int]
 ) -> None:
     host.sessions("a", DAY, "xx.")
@@ -140,6 +146,17 @@ def test_an_open_session_counts_after_the_merge_only_when_it_failed(
         host.session(f"b{index}", last, failed=mark == "x")
     new = host.compare(KEY, MERGE)["after"]
     expect_equal((new["failed_runs"], new["total_runs"]), after)
+
+
+@pytest.mark.parametrize(("hours", "verdict"), [(2, (False, None)), (12, (True, True))])
+def test_a_failure_behind_open_sessions_gives_no_early_verdict(
+    host: Host, hours: int, verdict: tuple[bool, bool | None]
+) -> None:
+    host.sessions("a", DAY, "xx...")
+    for index, mark in enumerate(".....xx"):
+        host.session(f"b{index}", MERGE + timedelta(minutes=10 * index), failed=mark == "x")
+    seen = host.compare(KEY, MERGE, iso_z(MERGE + timedelta(hours=hours)))
+    expect_equal((seen["measurable"], seen["moved"]), verdict)
 
 
 def test_a_copied_call_that_fails_again_counts(host: Host) -> None:
