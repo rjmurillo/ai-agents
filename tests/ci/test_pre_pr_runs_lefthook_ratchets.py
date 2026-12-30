@@ -533,7 +533,7 @@ class TestBudgetHoldsAgainstMeasuredRuntime:
     to 30 seconds, which the real registry cannot meet. Constants agreeing with
     constants cannot calibrate a timeout; only running the registry can.
 
-    So this runs it. Since issue #7070 the shipped deadline is a 600s hang
+    So this runs it. Since issue #7070 the shipped deadline is an 1800s hang
     bound, so the run is held to ``_MEASUREMENT_CEILING_SECONDS`` instead, a
     speed budget well below it. A bare
     ``measured <= deadline`` would only go red once the gate was already
@@ -548,10 +548,10 @@ class TestBudgetHoldsAgainstMeasuredRuntime:
     """
 
     # The speed budget this test holds the registry to. Issue #7070 raised the
-    # shipped deadline to 600s as a hang bound for slow temp storage, so this
+    # shipped deadline to 1800s as a hang bound for slow temp storage, so this
     # ceiling is the tighter number: on the uncontended merge-group runner the
     # registry must still pass inside 100s, so a speed regression goes red
-    # here, not at the 600s deadline. Below the test's 600s pytest timeout, so
+    # here, not at the 1800s deadline. Below the test's 600s pytest timeout, so
     # a hung ratchet still reports through the assertion message below.
     _MEASUREMENT_CEILING_SECONDS = 100
 

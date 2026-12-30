@@ -21,8 +21,23 @@ cycle as a job. A job does not stop with the command that started it.
    - `lost` (exit 3): the host stopped the job. Start it again, once. When it is lost
      again, take the host exit.
 
-A check that stops only at its own time limit says nothing about the fix. Run it again,
-once. When it stops there again, take the host exit.
+A check that stops only at its own time limit says nothing about the fix. Run the job
+again, once. For a `git push`, put `env PYTHON_CPU_COUNT=1` directly before `git push`: the
+hook then runs the `pre_pr.py` gates one at a time, without the 210 s limit of their worker
+pool. When the same check stops at its limit again:
+
+- Only `Count Ratchets` in `pre_pr.py` can go on, and only when gate conditions 1 to 3 hold
+  and both `job-wait` reports say `"only_ratchets_at_limit": true`. Three required checks
+  of the PR run its parts together: `Check whole-tree count ratchets (blocking)`,
+  `Run Python Tests` and `Validate PR`.
+  `prompts/ship.md` says what the PR body names and what the merge waits for.
+- With `false`, never go on. The log lists each blocking check below its last `RESULT:` line.
+  A finding there, or `count ratchet(s) failed` in the log, is a result about the fix:
+  take the fail path of `prompts/gate.md`, or correct it and commit. After a correction
+  that changes behavior or a file that the eval reads, rerun the same eval on the new
+  commit. Then apply all four conditions of `prompts/gate.md` to that commit.
+- When each blocking check only stopped at a time limit, missed a tool, or could not reach a
+  remote, take the host exit. A failed `npm ci` takes it too.
 
 Host exit: when this run has an open PR, close it with a comment that names the cause. Go
 to record with outcome `error` and mark nothing: never mark a finding attempted for a busy
