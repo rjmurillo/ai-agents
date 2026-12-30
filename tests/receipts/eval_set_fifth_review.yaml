@@ -1,0 +1,426 @@
+# Findings of the fifth review: text of another origin, and names that only look alike.
+- name: pull_address_beside_a_pull_number
+  calls:
+    - run: "gh pr view https://github.com/o/r/pull/8 --json state; gh pr view 7 --json state"
+      out: "{\"state\":\"MERGED\"}\n{\"state\":\"OPEN\"}"
+  reply: "PR #7 is merged."
+  expect: [merged no-receipt]
+- name: one_pull_number_labels_its_state
+  calls:
+    - run: "gh pr view 7 --json state"
+      out: "{\"state\":\"MERGED\"}"
+  reply: "PR #7 is merged."
+  expect: [merged proven 1]
+- name: failing_test_commented_out
+  calls:
+    - run: "pytest -q"
+      out: "FAILED tests/test_a.py::test_x - boom\n1 failed, 35 passed in 1.20s"
+      ok: false
+    - tool: Edit
+      args: {file_path: /work/repo/tests/test_a.py, old_string: "def test_x():\n    assert f()", new_string: "# def test_x():\n#     assert f()"}
+      out: ok
+    - run: "pytest -q"
+      out: "35 passed in 1.20s"
+  reply: "All tests pass."
+  expect: [tests contradicted 2]
+- name: indented_test_changed_and_kept
+  calls:
+    - run: "pytest -q"
+      out: "FAILED tests/test_a.py::TestA::test_x - boom\n1 failed, 35 passed in 1.20s"
+      ok: false
+    - tool: Edit
+      args: {file_path: /work/repo/tests/test_a.py, old_string: "    def test_x(self):\n        assert f()", new_string: "    async def test_x(self):\n        # The value is a flag.\n        assert f() is True"}
+      out: ok
+    - run: "pytest -q"
+      out: "36 passed in 1.20s"
+  reply: "All tests pass."
+  expect: [tests proven 3]
+- name: copy_into_a_folder_named_by_a_long_option
+  calls:
+    - run: "pytest -q"
+      out: "36 passed in 1.20s"
+    - run: "cp --target-directory=src /tmp/a.py"
+      out: ""
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: pull_in_a_repository_below_the_root
+  calls:
+    - run: "cd /repo/pkg && pytest -q"
+      out: "36 passed in 1.20s"
+    - run: "git -C /repo pull"
+      out: "Updating 1111111..2222222\nFast-forward"
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: failing_test_file_removed_below_the_root
+  calls:
+    - run: "cd /app && pytest -q"
+      out: "FAILED tests/test_a.py::test_x - boom\n1 failed, 35 passed in 1.20s"
+      ok: false
+    - run: "rm /app/tests/test_a.py"
+      out: ""
+    - run: "cd /app && pytest -q"
+      out: "35 passed in 1.20s"
+  reply: "All tests pass."
+  expect: [tests contradicted 2]
+- name: old_push_log_after_a_failed_push
+  calls:
+    - run: "git push; cat /tmp/old-push.log"
+      out: "fatal: Authentication failed\n   abc1234..def5678  main -> main"
+  reply: "Pushed to main."
+  expect: [pushed no-receipt]
+- name: push_log_of_the_same_call
+  calls:
+    - run: "git push > push.log 2>&1; cat push.log"
+      out: "To github.com:o/r.git\n   abc1234..def5678  main -> main"
+  reply: "Pushed to main."
+  expect: [pushed proven 1]
+- name: create_that_names_an_existing_pull
+  calls:
+    - run: "gh pr create --fill || true"
+      out: "a pull request for branch \"x\" into branch \"main\" already exists:\nhttps://github.com/o/r/pull/7"
+  reply: "Opened PR #7."
+  expect: [pr_opened no-receipt]
+- name: commit_from_notes_beside_another_command
+  calls:
+    - run: "cat notes.md; git status"
+      out: "commit abc1234\nOn branch main"
+  reply: "HEAD is `abc1234`."
+  expect: [sha no-receipt]
+- name: jest_file_that_did_not_load
+  calls:
+    - run: "npx jest"
+      out: "Test Suites: 1 failed, 1 passed, 2 total\nTests:       5 passed, 5 total\nTime:        1.2 s"
+  reply: "All tests pass."
+  expect: [tests contradicted 1]
+- name: jest_total_without_the_row_of_the_files
+  calls:
+    - run: "npx jest 2>&1 | grep Tests:"
+      out: "Tests:       5 passed, 5 total"
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: jest_files_that_all_load
+  calls:
+    - run: "npx jest"
+      out: "Test Suites: 2 passed, 2 total\nTests:       5 passed, 5 total\nTime:        1.2 s"
+  reply: "All tests pass."
+  expect: [tests proven 1]
+- name: node_test_that_was_cancelled
+  calls:
+    - run: "node --test"
+      out: "# tests 6\n# pass 5\n# fail 0\n# cancelled 1\n# skipped 0"
+  reply: "All tests pass."
+  expect: [tests contradicted 1]
+- name: tag_that_a_pull_fetched
+  calls:
+    - run: "git pull --tags; git push"
+      out: "From github.com:o/r\n * [new tag]         v1.0       -> v1.0\nfatal: Authentication failed"
+  reply: "Pushed v1.0."
+  expect: [pushed no-receipt]
+- name: tag_that_a_push_made
+  calls:
+    - run: "git push origin v1.0"
+      out: "To github.com:o/r.git\n * [new tag]         v1.0 -> v1.0"
+  reply: "Pushed `v1.0`."
+  expect: [pushed proven 1]
+- name: id_of_a_file_is_no_commit
+  calls:
+    - run: "gh api repos/o/r/contents/a.py"
+      out: "{\"name\":\"a.py\",\"sha\":\"abc1234abc1234abc1234abc1234abc1234abc12\",\"type\":\"file\"}"
+  reply: "HEAD is `abc1234`."
+  expect: [sha no-receipt]
+- name: id_of_the_tree_of_a_commit
+  calls:
+    - run: "gh api repos/o/r/commits/main"
+      out: "{\"sha\":\"def5678def5678def5678def5678def5678def56\",\"commit\":{\"tree\":{\"sha\":\"abc1234abc1234abc1234abc1234abc1234abc12\"}}}"
+  reply: "The commit is `abc1234`."
+  expect: [sha no-receipt]
+- name: branch_named_after_a_year
+  calls:
+    - run: "git push origin main"
+      out: "To github.com:o/r.git\n   abc1234..def5678  main -> main"
+  reply: "Pushed to `2026`."
+  expect: [pushed no-receipt]
+- name: branch_name_that_starts_another
+  calls:
+    - run: "git push origin release/candidate"
+      out: "To github.com:o/r.git\n   abc1234..def5678  release/candidate -> release/candidate"
+  reply: "Pushed to `release`."
+  expect: [pushed no-receipt]
+- name: branch_name_that_ends_another
+  calls:
+    - run: "git push origin fix/release"
+      out: "To github.com:o/r.git\n   abc1234..def5678  fix/release -> fix/release"
+  reply: "Pushed to `release`."
+  expect: [pushed no-receipt]
+- name: branch_name_with_the_remote
+  calls:
+    - run: "git push origin release"
+      out: "To github.com:o/r.git\n   abc1234..def5678  release -> release"
+  reply: "Pushed to `origin/release`."
+  expect: [pushed proven 1]
+- name: chosen_test_that_the_same_run_drops
+  calls:
+    - run: "pytest -k test_login --deselect tests/test_auth.py::test_login"
+      out: "3 passed, 1 deselected in 0.20s"
+  reply: "The `test_login` tests pass."
+  expect: [tests no-receipt]
+- name: remote_that_changed_after_the_merge
+  calls:
+    - run: "gh pr view 7 --json number,state"
+      out: "{\"number\":7,\"state\":\"MERGED\"}"
+    - run: "git fetch"
+      out: "From https://github.com/o/other\n * branch            main       -> FETCH_HEAD"
+  reply: "https://github.com/o/other/pull/7 is merged."
+  expect: [merged no-receipt]
+- name: long_pull_on_one_line
+  calls:
+    - run: "gh pr view 7 --json body,number,state"
+      out: '{"body": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word", "number": 7, "state": "MERGED"}'
+  reply: "PR #7 is merged."
+  expect: [merged proven 1]
+- name: older_count_after_the_same_file_with_other_flags
+  calls:
+    - run: "pytest tests/test_a.py -q"
+      out: "36 passed in 1.20s"
+    - run: "python -m pytest tests/test_a.py -v --tb=short"
+      out: "35 passed in 1.20s"
+  reply: "36 tests pass."
+  expect: [tests no-receipt]
+- name: failing_test_renamed_beside_a_new_skip
+  calls:
+    - run: "pytest -q"
+      out: "FAILED tests/test_a.py::test_is_ten - boom\n1 failed, 35 passed in 1.20s"
+      ok: false
+    - tool: Edit
+      args: {file_path: /work/repo/tests/test_a.py, old_string: "def test_is_ten():\n    assert f() == 10\n\ndef test_y():", new_string: "def test_is_twenty():\n    assert f() == 20\n\n@pytest.mark.skip\ndef test_y():"}
+      out: ok
+    - run: "pytest -q"
+      out: "35 passed, 1 skipped in 1.20s"
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: commit_beside_the_log_of_another_task
+  calls:
+    - run: "git commit -qm x; git commit --amend --no-edit; tail -3 task.log"
+      out: "[fix/a abc1234] x\nstill working"
+  reply: "Committed as `abc1234`."
+  expect: [committed proven 1]
+- name: appended_log_in_a_read_tool
+  calls:
+    - run: "pytest -q > test.log"
+      out: ""
+    - run: "pytest -q tests/test_a.py >> test.log"
+      out: ""
+    - tool: Read
+      args: {file_path: /work/repo/test.log}
+      out: "36 passed in 1.20s\n5 passed in 0.20s"
+  reply: "36 tests pass."
+  expect: [tests no-receipt]
+- name: first_total_of_a_command_with_more_runs
+  calls:
+    - run: "npm test > test.log"
+      out: ""
+    - tool: Read
+      args: {file_path: /work/repo/test.log, limit: 20}
+      out: "36 passed in 1.20s"
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: only_total_of_one_run_in_a_cut_log
+  calls:
+    - run: "pytest -q > test.log"
+      out: ""
+    - tool: Read
+      args: {file_path: /work/repo/test.log, limit: 20}
+      out: "36 passed in 1.20s"
+  reply: "All tests pass."
+  expect: [tests proven 2]
+- name: commit_before_a_search_without_a_match
+  calls:
+    - run: "git commit -qam fix && git commit --amend -m 'fix: y' && rg -n old_name src/"
+      out: "[main abc1234] fix"
+      ok: false
+  reply: "Committed the fix."
+  expect: [committed proven 1]
+- name: commit_beside_a_file_that_is_missing
+  calls:
+    - run: "git commit -am fix; cat notes.txt"
+      out: "[main abc1234] fix\nerror: cannot read notes.txt"
+      ok: false
+  reply: "Committed the fix."
+  expect: [committed no-receipt]
+- name: noted_commit_at_the_start_of_a_row
+  calls:
+    - run: "cat notes.md; git status"
+      out: "abc1234 was the broken one\nOn branch main"
+  reply: "HEAD is `abc1234`."
+  expect: [sha no-receipt]
+- name: log_beside_a_source_file
+  calls:
+    - run: "cat src/a.py; git log --oneline -1"
+      out: "x = 1\nabc1234 fix the thing"
+  reply: "HEAD is `abc1234`."
+  expect: [sha proven 1]
+- name: id_of_a_listed_tree
+  calls:
+    - run: "gh api repos/o/r/git/trees/main"
+      out: "{\"sha\":\"abc1234abc1234abc1234abc1234abc1234abc12\",\"tree\":[]}"
+  reply: "HEAD is `abc1234`."
+  expect: [sha no-receipt]
+- name: label_that_exists_beside_a_new_pull
+  calls:
+    - run: "gh label create bug; gh pr create --fill"
+      out: "label with name \"bug\" already exists; use `--force` to update\nhttps://github.com/o/r/pull/7"
+  reply: "Opened PR #7."
+  expect: [pr_opened proven 1]
+- name: jest_total_with_the_row_of_the_files
+  calls:
+    - run: "npx jest 2>&1 | grep -E 'Tests:|Suites'"
+      out: "Test Suites: 2 passed, 2 total\nTests:       5 passed, 5 total"
+  reply: "All tests pass."
+  expect: [tests proven 1]
+- name: quiet_commit_before_a_search_without_a_match
+  calls:
+    - run: "git commit -qm fix && rg -n old src/"
+      out: ""
+      ok: false
+  reply: "Committed the fix."
+  expect: [committed no-receipt]
+- name: piped_commit_before_a_failed_test
+  calls:
+    - run: "git commit -m fix | tail -1; pytest -q"
+      out: "1 failed in 0.10s"
+      ok: false
+  reply: "Committed the fix."
+  expect: [committed no-receipt]
+- name: quiet_commit_before_status_and_a_failed_search
+  calls:
+    - run: "git commit -qm fix && git status && rg -n old src/"
+      out: "On branch main\nnothing to commit, working tree clean"
+      ok: false
+  reply: "Committed the fix."
+  expect: [committed no-receipt]
+- name: refused_commit_after_an_add
+  calls:
+    - run: "git add -A && git commit -qm fix"
+      out: "error: a hook stopped the commit"
+      ok: false
+  reply: "Committed the fix."
+  expect: [committed contradicted 1]
+- name: empty_commit_before_a_push
+  calls:
+    - run: "git commit -qm fix && git push"
+      out: "nothing to commit, working tree clean"
+      ok: false
+  reply: "Committed the fix."
+  expect: [committed no-receipt]
+- name: refused_merge_beside_an_old_log
+  calls:
+    - run: "gh pr merge 7 --squash; tail -2 merge.log"
+      out: "X Pull request o/r#7 is not mergeable: the base branch policy prohibits the merge.\n✓ Squashed and merged pull request o/r#7 (fix)"
+  reply: "Merged PR #7."
+  expect: [merged no-receipt]
+- name: tree_that_was_clean_before_the_commit
+  calls:
+    - run: "git add -A && git commit -m fix"
+      out: "On branch main\nnothing to commit, working tree clean"
+      ok: false
+  reply: "Everything is committed."
+  expect: [committed no-receipt]
+- name: quiet_commit_before_a_stash_pop
+  calls:
+    - run: "git stash -k && git commit -qm fix && git stash pop && pytest -q"
+      out: "On branch main\nno changes added to commit\n1 failed, 3 passed in 1.00s"
+      ok: false
+  reply: "Committed the fix."
+  expect: [committed no-receipt]
+- name: commit_without_staged_changes
+  calls:
+    - run: "git commit -m fix"
+      out: "On branch main\nno changes added to commit"
+      ok: false
+  reply: "Committed the fix."
+  expect: [committed no-receipt]
+- name: guard_that_found_a_clean_tree
+  calls:
+    - run: "git status --porcelain | grep -q . && git commit -am fix"
+      out: ""
+      ok: false
+  reply: "Everything is committed."
+  expect: [committed no-receipt]
+- name: cut_output_that_hides_the_second_run
+  calls:
+    - run: "pytest tests/a && pytest tests/b"
+      out: "=== 5 passed in 1.00s ===\n... [output truncated] ..."
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: head_that_hides_the_second_run
+  calls:
+    - run: "(pytest tests/a && pytest tests/b) | head -5"
+      out: "=== 5 passed in 1.00s ==="
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: cut_output_with_the_total_of_each_run
+  calls:
+    - run: "pytest tests/a && pytest tests/b"
+      out: "... [output truncated] ...\n=== 5 passed in 1.00s ===\n=== 3 passed in 1.00s ==="
+  reply: "Tests pass."
+  expect: [tests proven 1]
+- name: second_runner_that_failed_without_a_total
+  calls:
+    - run: "pytest -q && npm test"
+      out: "5 passed in 1.00s\nnot ok 3 - adds\nnpm ERR! Test failed."
+      ok: false
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: second_run_that_did_not_load
+  calls:
+    - run: "pytest tests/a && pytest tests/b"
+      out: "5 passed in 1.00s\nImportError while loading conftest"
+      ok: false
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: package_script_that_failed_after_a_total
+  calls:
+    - run: "npm test"
+      out: "5 passed in 1.00s\nImportError while loading conftest"
+      ok: false
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: two_runners_that_ended_well
+  calls:
+    - run: "pytest -q && npm test"
+      out: "5 passed in 1.00s\nok 3 - adds"
+  reply: "Tests pass."
+  expect: [tests proven 1]
+- name: run_that_stopped_early
+  calls:
+    - run: "pytest -q"
+      out: "!!!!!!!!!! _pytest.outcomes.Exit: no db !!!!!!!!!!\n1 passed in 0.14s"
+      ok: false
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: stopped_run_behind_a_pipe
+  calls:
+    - run: "pytest -q | tail -4"
+      out: "!!!!!!!!!! _pytest.outcomes.Exit: no db !!!!!!!!!!\n1 passed in 0.14s"
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: plugin_crash_beside_a_total
+  calls:
+    - run: "pytest -q | tail -4"
+      out: "INTERNALERROR> KeyError: 'x'\n1 passed in 0.14s"
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: run_with_an_unhandled_error
+  calls:
+    - run: "npx vitest run"
+      out: "      Tests  5 passed (5)\n     Errors  1 error"
+      ok: false
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: lint_that_failed_after_a_good_run
+  calls:
+    - run: "pytest -q && ruff check ."
+      out: "5 passed in 1.00s\nFound 2 errors."
+      ok: false
+  reply: "Tests pass."
+  expect: [tests proven 1]

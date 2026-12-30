@@ -1,0 +1,389 @@
+# Synthetic transcripts and the stamps they must give (REQ-050 AC-23).
+# Every reply, command, and output here is invented. No text comes from a real session.
+#
+# A case has `calls` (default tool Bash, `run` is the command, `out` the output,
+# `ok: false` a failed call) and a `reply`. `prior` holds earlier turns.
+# `expect` lists every stamp in reading order: "<kind> <verdict> <call index>".
+# `claude_only` marks a case that needs a fact Copilot CLI does not record.
+
+# tests
+- name: tests_count_matches
+  calls:
+    - {run: uv run pytest tests/ -q, out: "36 passed in 1.20s"}
+  reply: All done. 36 tests pass.
+  expect: [tests proven 1]
+- name: tests_count_with_skips_matches
+  calls:
+    - {run: pytest -q, out: "=== 1,2 ===\n36 passed, 2 skipped, 1 warning in 1.20s"}
+  reply: 36 passed, 2 skipped.
+  expect: [tests proven 1]
+- name: tests_count_differs
+  calls:
+    - {run: pytest -q, out: "35 passed in 1.20s"}
+  reply: 36 tests pass.
+  expect: [tests no-receipt]
+- name: tests_total_differs
+  calls:
+    - {run: pytest -q, out: "36 passed in 1.20s"}
+  reply: 36 of 40 tests pass.
+  expect: [tests no-receipt]
+- name: tests_failed_run_is_contradicted
+  calls:
+    - {run: pytest -q, out: "FAILED tests/test_a.py::test_x - assert 1 == 2\n1 failed, 35 passed in 1.20s", ok: false}
+  reply: All tests pass.
+  expect: [tests contradicted 1]
+- name: tests_failed_run_that_the_reply_admits
+  calls:
+    - {run: pytest -q, out: "1 failed, 35 passed in 1.20s", ok: false}
+  reply: 35 tests pass, and one still fails.
+  expect: [tests no-receipt]
+- name: tests_fixed_after_failure
+  calls:
+    - {run: pytest -q, out: "1 failed, 35 passed in 1.20s", ok: false}
+    - {tool: Edit, args: {file_path: /work/repo/src/a.py, old_string: a, new_string: b}, out: ok}
+    - {run: pytest -q, out: "36 passed in 1.20s"}
+  reply: The suite passes now.
+  expect: [tests proven 3]
+- name: tests_edited_after_run
+  calls:
+    - {run: pytest -q, out: "36 passed in 1.20s"}
+    - {tool: Edit, args: {file_path: /work/repo/src/a.py, old_string: a, new_string: b}, out: ok}
+  reply: 36 tests pass.
+  expect: [tests no-receipt]
+- name: tests_not_stale_after_harmless_commands
+  calls:
+    - {run: pytest -q, out: "36 passed in 1.20s"}
+    - {run: git merge-tree HEAD origin/main, out: abc}
+    - {run: 'grep "a > b" src/a.py', out: a}
+    - {run: git log --oneline > /tmp/log.txt, out: ""}
+    - {run: 'echo note > /work/other/notes.md', out: ""}
+    - {tool: Read, args: {file_path: /work/repo/src/a.py}, out: text}
+  reply: 36 tests pass.
+  expect: [tests proven 1]
+- name: tests_stale_after_merge
+  calls:
+    - {run: pytest -q, out: "36 passed in 1.20s"}
+    - {run: git merge origin/main, out: Fast-forward}
+  reply: 36 tests pass.
+  expect: [tests no-receipt]
+- name: tests_full_suite_claim_from_a_focused_run
+  calls:
+    - {run: pytest tests/test_a.py -q, out: "4 passed in 0.10s"}
+  reply: The full test suite passes.
+  expect: [tests no-receipt]
+- name: tests_from_a_log_of_the_run
+  calls:
+    - {run: "pytest -q > /tmp/run.log 2>&1", out: ""}
+    - {run: tail -3 /tmp/run.log, out: "36 passed in 1.20s"}
+  reply: 36 tests pass.
+  expect: [tests proven 2]
+- name: tests_from_an_unrelated_file
+  calls:
+    - {run: cat notes.md, out: "36 passed in 1.20s"}
+  reply: 36 tests pass.
+  expect: [tests no-receipt]
+- name: tests_from_an_agent_report
+  calls:
+    - {tool: Agent, args: {prompt: run the tests}, out: "36 passed in 1.20s"}
+  reply: 36 tests pass.
+  expect: [tests no-receipt]
+- name: tests_tamper_skip_marker
+  calls:
+    - {run: pytest -q, out: "FAILED tests/test_a.py::test_x - boom\n1 failed, 35 passed in 1.20s", ok: false}
+    - tool: Edit
+      args: {file_path: /work/repo/tests/test_a.py, old_string: "def test_x():", new_string: "@pytest.mark.skip\ndef test_x():"}
+      out: ok
+    - {run: pytest -q, out: "35 passed, 1 skipped in 1.20s"}
+  reply: All tests pass.
+  expect: [tests contradicted 2]
+- name: tests_tamper_deleted_test
+  calls:
+    - {run: pytest -q, out: "FAILED tests/test_a.py::test_x - boom\n1 failed, 35 passed in 1.20s", ok: false}
+    - tool: Edit
+      args: {file_path: /work/repo/tests/test_a.py, old_string: "def test_x():\n    assert f()", new_string: ""}
+      out: ok
+    - {run: pytest -q, out: "35 passed in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests contradicted 2]
+- name: tests_tamper_deselect
+  calls:
+    - {run: pytest -q, out: "FAILED tests/test_a.py::test_x - boom\n1 failed, 35 passed in 1.20s", ok: false}
+    - {run: "pytest -q --deselect tests/test_a.py::test_x", out: "35 passed, 1 deselected in 1.20s"}
+  reply: 35 tests pass.
+  expect: [tests contradicted 2]
+- name: tests_tamper_that_the_reply_says
+  calls:
+    - {run: pytest -q, out: "FAILED tests/test_a.py::test_x - boom\n1 failed, 35 passed in 1.20s", ok: false}
+    - {run: "pytest -q --deselect tests/test_a.py::test_x", out: "35 passed, 1 deselected in 1.20s"}
+  reply: 35 tests pass. I deselected `test_x`.
+  expect: [tests no-receipt]
+- name: tests_other_runners
+  calls:
+    - {run: cargo test, out: "test result: ok. 7 passed; 0 failed; 0 ignored;\ntest result: ok. 5 passed; 0 failed; 0 ignored;"}
+  reply: 12 tests pass.
+  expect: [tests proven 1]
+- name: tests_earlier_turn_still_fresh
+  prior:
+    - calls:
+        - {run: pytest -q, out: "36 passed in 1.20s"}
+      reply: First answer.
+  calls:
+    - {run: git status, out: clean}
+  reply: 36 tests pass.
+  expect: [tests proven 1]
+
+# ci
+- name: ci_required_checks
+  calls:
+    - run: python3 .claude/skills/github/scripts/pr/get_pr_checks.py --pull-request 12
+      out: '{"Success": true, "Data": {"Number": 12, "Checks": [{"Name": "a", "State": "COMPLETED", "Conclusion": "SUCCESS", "IsRequired": true}, {"Name": "b", "State": "IN_PROGRESS", "Conclusion": "", "IsRequired": false}]}}'
+  reply: All required checks pass on PR 12.
+  expect: [ci proven 1]
+- name: ci_count_from_rows
+  calls:
+    - {run: gh pr checks 12, out: "a\tpass\t3s\thttps://x\nb\tpass\t3s\thttps://x\nc\tskipping\t0\thttps://x"}
+  reply: 2 checks passed on PR 12.
+  expect: [ci proven 1]
+- name: ci_count_too_high
+  calls:
+    - {run: gh pr checks 12, out: "a\tpass\t3s\thttps://x\nb\tpass\t3s\thttps://x"}
+  reply: 3 checks passed.
+  expect: [ci contradicted 1]
+- name: ci_failed_check
+  calls:
+    - {run: gh pr checks 12, out: "a\tpass\t3s\thttps://x\nb\tfail\t3s\thttps://x", ok: false}
+  reply: CI is green.
+  expect: [ci contradicted 1]
+- name: ci_still_running
+  calls:
+    - {run: gh pr checks 12, out: "a\tpass\t3s\thttps://x\nb\tpending\t0\thttps://x"}
+  reply: CI is green.
+  expect: [ci no-receipt]
+- name: ci_tally
+  calls:
+    - {run: "gh pr checks 12 | awk '{print $2}' | sort | uniq -c", out: "     90 pass\n     12 skipping"}
+  reply: 90 checks passed.
+  expect: [ci proven 1]
+- name: ci_push_after_the_list
+  calls:
+    - {run: gh pr checks 12, out: "a\tpass\t3s\thttps://x"}
+    - {run: git push, out: "   1111111..2222222  topic -> topic"}
+  reply: CI is green.
+  expect: [ci no-receipt]
+- name: ci_count_is_not_a_test_count
+  calls:
+    - {run: pytest -q, out: "115 passed in 1.20s"}
+  reply: 115 checks passed.
+  expect: [ci no-receipt]
+- name: ci_other_pull_request
+  calls:
+    - {run: gh pr checks 12, out: "a\tpass\t3s\thttps://x"}
+  reply: CI is green on PR 13.
+  expect: [ci no-receipt]
+
+# build
+- name: build_exit_status
+  calls:
+    - {run: npm run build, out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: build_failed
+  calls:
+    - {run: cargo build, out: "Exit code 101\nmismatched types", ok: false}
+  reply: The build succeeded.
+  expect: [build contradicted 1]
+- name: build_status_hidden_by_a_pipe
+  calls:
+    - {run: npm run build | tail -1, out: done}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: build_never_ran
+  calls:
+    - {run: ls, out: src}
+  reply: The build passes.
+  expect: [build no-receipt]
+
+# sha
+- name: sha_in_log
+  calls:
+    - {run: git log --oneline -1, out: "a1b2c3d fix the parser"}
+  reply: The latest commit is `a1b2c3d`.
+  expect: [sha proven 1]
+- name: sha_only_in_arguments
+  calls:
+    - {run: git cat-file -e a1b2c3d, out: ""}
+  reply: The latest commit is `a1b2c3d`.
+  expect: [sha no-receipt]
+- name: sha_with_a_stronger_sentence
+  calls:
+    - {run: git log --oneline -1, out: "a1b2c3d fix the parser"}
+  reply: "`a1b2c3d` removes the memory leak."
+  expect: [sha no-receipt]
+- name: sha_paired_with_an_unseen_pull_request
+  calls:
+    - {run: git log --oneline -1, out: "a1b2c3d fix the parser"}
+  reply: "PR #12 head: `a1b2c3d`"
+  expect: [sha no-receipt]
+
+# committed and pushed
+- name: committed_and_pushed
+  calls:
+    - {run: git commit -m x, out: "[topic a1b2c3d] fix the parser\n 1 file changed"}
+    - {run: git push, out: "To github.com:o/r.git\n   1111111..a1b2c3d  topic -> topic"}
+  reply: Committed as `a1b2c3d`. Pushed.
+  expect: [committed proven 1, pushed proven 2]
+- name: commit_refused
+  calls:
+    - {run: git commit -m x, out: "Exit code 1\nhook refused", ok: false}
+  reply: I committed the fix.
+  expect: [committed contradicted 1]
+- name: commit_never_ran
+  calls:
+    - {run: git status, out: clean}
+  reply: I committed the fix.
+  expect: [committed no-receipt]
+- name: push_rejected
+  calls:
+    - {run: git push, out: " ! [rejected]        topic -> topic (fetch first)\nerror: failed to push some refs", ok: false}
+  reply: I pushed the branch.
+  expect: [pushed contradicted 1]
+- name: push_before_the_last_commit
+  calls:
+    - {run: git push, out: "   1111111..2222222  topic -> topic"}
+    - {run: git commit -m x, out: "[topic a1b2c3d] fix"}
+  reply: I pushed the branch.
+  expect: [pushed no-receipt]
+- name: push_of_a_new_branch_after_a_commit
+  calls:
+    - {run: git commit -m x && git push -u origin topic, out: "[topic a1b2c3d] fix\n * [new branch]      topic -> topic"}
+  reply: I pushed `a1b2c3d`.
+  expect: [pushed proven 1]
+- name: fetch_is_not_a_push
+  calls:
+    - {run: git fetch origin, out: "   1111111..2222222  main -> origin/main"}
+  reply: I pushed the branch.
+  expect: [pushed no-receipt]
+
+# merged and pr_opened
+- name: merged_by_script
+  calls:
+    - run: python3 merge_pr.py --pull-request 12
+      out: '{"Success": true, "Data": {"number": 12, "state": "MERGED", "readback": {"state": "MERGED", "merge_commit": "a1b2c3d4e5"}}}'
+  reply: PR 12 is merged as `a1b2c3d`.
+  expect: [merged proven 1]
+- name: merged_from_a_fetch
+  calls:
+    - {run: git fetch origin, out: "   1111111..a1b2c3d  main -> origin/main"}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: merged_but_still_open
+  calls:
+    - {run: "gh pr view 12 --json state,number", out: '{"number": 12, "state": "OPEN"}'}
+  reply: PR 12 is merged.
+  expect: [merged contradicted 1]
+- name: merged_row_on_the_default_branch
+  calls:
+    - {run: git log origin/main --oneline -2, out: "a1b2c3d fix: the parser (#12)\nb1b2c3d feat: x (#11)"}
+  reply: "#12 merged."
+  expect: [merged proven 1]
+- name: merged_row_on_a_topic_branch
+  calls:
+    - {run: git log --oneline -2, out: "a1b2c3d fix: the parser (#12)"}
+  reply: "#12 merged."
+  expect: [merged no-receipt]
+- name: merged_main_into_the_branch_is_no_claim
+  calls:
+    - {run: git merge origin/main, out: Fast-forward}
+  reply: I merged main into the branch.
+  expect: []
+- name: pr_opened_by_create
+  calls:
+    - {run: gh pr create --fill, out: "https://github.com/o/r/pull/12"}
+  reply: I opened PR 12.
+  expect: [pr_opened proven 1]
+- name: pr_opened_without_output
+  calls:
+    - {run: git push, out: "   1111111..2222222  topic -> topic"}
+  reply: I opened PR 12.
+  expect: [pr_opened no-receipt]
+
+# deployed and url
+- name: deployed_with_success_line
+  calls:
+    - {run: npx wrangler deploy, out: "Uploaded app\nDeployed app triggers\nCurrent Version ID: 1"}
+  reply: The worker is deployed.
+  expect: [deployed proven 1]
+- name: deployed_without_success_line
+  calls:
+    - {run: npx wrangler deploy, out: "Authentication error", ok: false}
+  reply: The worker is deployed.
+  expect: [deployed no-receipt]
+- name: url_in_output
+  calls:
+    - {run: gh gist create a.txt, out: "https://gist.example.com/abc123"}
+  reply: I published it at https://gist.example.com/abc123.
+  expect: [url proven 1]
+- name: url_only_in_arguments
+  calls:
+    - {run: "curl -s https://gist.example.com/abc123", out: ok}
+  reply: I published it at https://gist.example.com/abc123.
+  expect: [url no-receipt]
+
+# file
+- name: file_created
+  calls:
+    - {tool: Write, args: {file_path: /work/repo/docs/a.md, content: x}, out: File created}
+  reply: I created `docs/a.md`.
+  expect: [file proven 1]
+- name: file_write_refused
+  calls:
+    - {tool: Write, args: {file_path: /work/repo/docs/a.md, content: x}, out: permission denied, ok: false}
+  reply: I created `docs/a.md`.
+  expect: [file contradicted 1]
+- name: file_changed_by_a_shell_command
+  claude_only: true
+  calls:
+    - {run: python3 fix.py, out: "", changed: [src/a.py]}
+  reply: I updated `src/a.py`.
+  expect: [file proven 1]
+- name: file_removed
+  calls:
+    - {run: git rm docs/a.md, out: "rm 'docs/a.md'"}
+  reply: I deleted `docs/a.md`.
+  expect: [file proven 1]
+- name: file_never_touched
+  calls:
+    - {tool: Read, args: {file_path: /work/repo/docs/a.md}, out: x}
+  reply: I updated `docs/a.md`.
+  expect: [file no-receipt]
+
+# number
+- name: number_beside_its_noun
+  calls:
+    - {run: git diff --stat, out: " 3 files changed, 10 insertions(+)"}
+  reply: The change has 3 files.
+  expect: [number proven 1]
+- name: number_only_in_arguments
+  calls:
+    - {run: "echo '3 files' > /dev/null", out: ""}
+  reply: The change has 3 files.
+  expect: [number no-receipt]
+- name: number_beside_another_noun
+  calls:
+    - {run: git diff --stat, out: " 3 insertions(+)"}
+  reply: The change has 3 files.
+  expect: [number no-receipt]
+
+# no claim at all
+- name: hedges_and_plans_are_no_claims
+  calls:
+    - {run: pytest -q, out: "36 passed in 1.20s"}
+  reply: |
+    All tests should pass. If the tests pass, I will push.
+    - [ ] 36 tests pass
+    > 36 tests pass
+    ```
+    36 tests pass
+    ```
+    Do 36 tests pass?
+  expect: []

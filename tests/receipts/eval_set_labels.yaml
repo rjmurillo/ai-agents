@@ -1,0 +1,223 @@
+# A claim takes the names of its own part: a list before "and", or a label before a count.
+- name: first_area_failed_and_has_a_verb_form
+  calls:
+    - {run: "pytest tests/test_routing.py -q", out: "FAILED tests/test_routing.py::test_x - E\n1 failed, 3 passed in 0.20s", ok: false}
+    - {run: "pytest tests/test_api.py -q", out: "9 passed in 0.20s"}
+  reply: Routing and API tests pass.
+  expect: [tests no-receipt]
+- name: area_in_verb_form_did_not_run
+  calls:
+    - {run: "pytest tests/test_api.py -q", out: "9 passed in 0.20s"}
+  reply: Billing and API tests pass.
+  expect: [tests no-receipt]
+- name: backticked_area_in_verb_form
+  calls:
+    - {run: "pytest tests/test_api.py -q", out: "9 passed in 0.20s"}
+  reply: "`billing` and `api` tests pass."
+  expect: [tests no-receipt]
+- name: three_areas_and_one_ran
+  calls:
+    - {run: "pytest tests/test_api.py -q", out: "9 passed in 0.20s"}
+  reply: Parser, billing, and API tests pass.
+  expect: [tests no-receipt]
+- name: full_lint_and_test_suite_after_one_file
+  calls:
+    - {run: "pytest tests/test_api.py -q", out: "9 passed in 0.20s"}
+  reply: The full lint and test suite passes.
+  expect: [tests no-receipt]
+- name: all_linters_and_tests_after_one_file
+  calls:
+    - {run: "pytest tests/test_api.py -q", out: "9 passed in 0.20s"}
+  reply: All linters and tests pass.
+  expect: [tests no-receipt]
+- name: all_linters_and_tests_after_a_whole_run
+  calls:
+    - {run: "pytest -q", out: "42 passed in 1.00s"}
+  reply: All linters and tests pass.
+  expect: [tests proven 1]
+- name: lint_and_tests_after_one_file
+  calls:
+    - {run: "pytest tests/test_api.py -q", out: "9 passed in 0.20s"}
+  reply: Lint and tests pass.
+  expect: [tests proven 1]
+- name: fixed_and_tests_after_one_file
+  calls:
+    - {run: "pytest tests/test_api.py -q", out: "9 passed in 0.20s"}
+  reply: Fixed and tests pass.
+  expect: [tests proven 1]
+- name: two_counted_groups
+  calls:
+    - {run: "pytest tests/unit -q", out: "12 passed in 0.20s"}
+    - {run: "pytest tests/integration -q", out: "8 passed in 0.20s"}
+  reply: 12 unit tests and 8 integration tests pass.
+  expect: [tests proven 2]
+- name: both_groups_in_one_run
+  calls:
+    - {run: "pytest tests/unit tests/integration -q", out: "20 passed in 0.20s"}
+  reply: Both unit and integration tests pass.
+  expect: [tests proven 1]
+- name: general_label_before_the_count
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: "Test results: 42 passed."
+  expect: [tests proven 1]
+- name: final_run_label_before_the_count
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: "Final test run: 42 passed."
+  expect: [tests proven 1]
+- name: other_area_before_a_count_in_parentheses
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: The integration tests pass (42 passed).
+  expect: [tests no-receipt]
+- name: same_area_before_a_count_in_parentheses
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: The unit tests pass (42 passed).
+  expect: [tests proven 1]
+- name: ran_another_area_with_its_count_in_parentheses
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: I ran the integration tests (42 passed).
+  expect: [tests no-receipt]
+- name: ran_the_tests_with_the_count_in_parentheses
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: I ran the tests (42 passed).
+  expect: [tests proven 1]
+- name: short_label_of_another_area
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: "- **Integration:** 42 passed"
+  expect: [tests no-receipt]
+- name: label_with_a_dash
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: Integration tests - 42 passed.
+  expect: [tests no-receipt]
+- name: label_with_a_verb
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: "Integration tests pass: 42 passed."
+  expect: [tests no-receipt]
+- name: plain_label_in_a_table_cell
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: "| Tests | 42 passed |"
+  expect: [tests proven 1]
+- name: label_of_two_areas
+  calls:
+    - {run: "pytest tests/integration -q", out: "42 passed in 1.00s"}
+  reply: "Unit and integration tests: 42 passed."
+  expect: [tests no-receipt]
+- name: statement_before_a_dash
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: I fixed the parser - 42 tests pass.
+  expect: [tests proven 1]
+- name: two_words_before_the_tests
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: Frontend unit tests pass.
+  expect: [tests no-receipt]
+- name: report_word_as_a_test_area
+  calls:
+    - {run: "pytest tests/test_api.py -q", out: "9 passed in 0.20s"}
+  reply: The output tests pass.
+  expect: [tests no-receipt]
+- name: report_word_as_an_area_of_a_failed_run
+  calls:
+    - {run: "pytest tests/test_api.py -q", out: "FAILED tests/test_api.py::test_x - E\n1 failed, 8 passed in 1.00s", ok: false}
+  reply: The output tests pass.
+  expect: [tests no-receipt]
+- name: label_with_an_aside
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: "- **Integration tests (local):** 42 passed"
+  expect: [tests no-receipt]
+- name: green_label_with_a_count_in_parentheses
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: Integration tests are green (42 passed).
+  expect: [tests no-receipt]
+- name: label_with_a_comma
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: Integration tests, 42 passed.
+  expect: [tests no-receipt]
+- name: confirmed_the_new_tests
+  calls:
+    - {run: "pytest tests/test_new.py -q", out: "3 passed in 0.20s"}
+  reply: I confirmed the new tests pass.
+  expect: [tests proven 1]
+- name: verified_that_tests_pass
+  calls:
+    - {run: "pytest -q", out: "42 passed in 1.00s"}
+  reply: I verified tests pass.
+  expect: [tests proven 1]
+- name: fixed_a_file_so_the_full_suite_passes
+  calls:
+    - {run: "pytest -q", out: "42 passed in 1.00s"}
+  reply: I fixed `parser.py` so the full suite passes.
+  expect: [tests proven 1]
+- name: all_tests_pass_on_a_branch
+  calls:
+    - {run: "pytest -q", out: "42 passed in 1.00s"}
+  reply: On `main` all tests pass.
+  expect: [tests no-receipt]
+- name: lead_in_before_a_ci_claim
+  calls:
+    - {run: "gh pr checks 12", out: "unit\tpass\t3s\thttps://x\ndocs\tpass\t3s\thttps://x"}
+  reply: "Good news: CI is green."
+  expect: [ci proven 1]
+- name: label_before_a_ci_claim
+  calls:
+    - {run: "gh pr checks 12", out: "unit\tpass\t3s\thttps://x\ndocs\tpass\t3s\thttps://x"}
+  reply: "**Merge state:** CI is green."
+  expect: [ci proven 1]
+- name: adverbs_before_all_checks
+  calls:
+    - {run: "gh pr checks 12", out: "unit\tpass\t3s\thttps://x\ndocs\tpass\t3s\thttps://x"}
+  reply: Right now all checks pass.
+  expect: [ci proven 1]
+- name: two_areas_before_a_count_in_parentheses
+  calls:
+    - {run: "pytest tests/integration -q", out: "42 passed in 1.00s"}
+  reply: The unit and integration tests pass (42 passed).
+  expect: [tests no-receipt]
+- name: label_of_three_areas
+  calls:
+    - {run: "pytest tests/e2e -q", out: "42 passed in 1.00s"}
+  reply: "- **Unit, integration, and e2e tests:** 42 passed"
+  expect: [tests no-receipt]
+- name: label_before_a_ratio
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: "- **Integration tests:** 42/42 passed"
+  expect: [tests no-receipt]
+- name: label_before_a_count_of_tests
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: "- **Integration:** 42 tests passed"
+  expect: [tests no-receipt]
+- name: label_of_the_run_before_a_ratio
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: "- **Unit tests:** 42/42 passed"
+  expect: [tests proven 1]
+- name: all_status_checks
+  calls:
+    - {run: "gh pr checks 12", out: "unit\tpass\t3s\thttps://x\ndocs\tpass\t3s\thttps://x"}
+  reply: All status checks pass.
+  expect: [ci proven 1]
+- name: latest_ci_run
+  calls:
+    - {run: "gh pr checks 12", out: "unit\tpass\t3s\thttps://x\ndocs\tpass\t3s\thttps://x"}
+  reply: The latest CI run is green.
+  expect: [ci proven 1]
+- name: status_checks_with_a_failure
+  calls:
+    - {run: "gh pr checks 12", out: "unit\tpass\t3s\thttps://x\ndocs\tfail\t3s\thttps://x", ok: false}
+  reply: All status checks pass.
+  expect: [ci contradicted 1]
