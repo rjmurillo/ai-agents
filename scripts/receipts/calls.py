@@ -129,9 +129,9 @@ class CallFacts:
 
     @cached_property
     def copied_files(self) -> set[str]:
-        """The files that ``cp``, ``mv``, ``install`` or ``sed -i`` gave text. Nothing shows who wrote it.
+        """The files that ``cp``, ``mv``, ``install`` or ``sed -i`` gave text.
 
-        ``folder/*`` stands for everything below a folder.
+        Nothing shows who wrote that text. ``folder/*`` stands for everything below a folder.
         """
         copies = [s for s in self.segments if s.program in {"cp", "mv", "install"}]
         found = {path for segment in copies for path in _placed(segment)}
