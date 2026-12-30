@@ -283,7 +283,8 @@ def collection(path: str) -> str:
 def plan_added(path: str, base: Collection[str], tops: Collection[str], plan: Plan) -> None:
     """Keep out a new file that the base tests cannot need, whatever Python would do with it.
 
-    A new entry in the root can stand in for pytest, and one in a test folder for a helper. A
+    A new entry in the root can stand in for pytest, and one in a test folder for a helper. The
+    code can need the new root entry, so the run without it does not show what the merge does. A
     new frozen asset in the folder of old ones changes an eval that exists. A whole new case in
     a folder of its own, or a new result, only adds to an eval.
     """
@@ -296,7 +297,10 @@ def plan_added(path: str, base: Collection[str], tops: Collection[str], plan: Pl
         plan.reasons[path].append("it is new and steers existing tests")
     if joins:
         plan.reasons[path].append("it is new and changes an eval that exists")
-    if steering or joins or path.partition("/")[0] not in tops or is_in(path, TEST_FOLDERS):
+    in_root = path.partition("/")[0] not in tops
+    if in_root:
+        plan.reasons[path].append("it is new in the root, so the run is without it")
+    if steering or joins or in_root or is_in(path, TEST_FOLDERS):
         plan.left_out.append(path)
 
 

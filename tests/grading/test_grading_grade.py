@@ -88,6 +88,20 @@ def test_a_new_conftest_cannot_steer_the_base_tests(repo: Repo) -> None:
     expect_equal(set(record["needs_ruling"]), {"tests/conftest.py"})
 
 
+def test_a_new_file_in_the_root_that_turns_the_gate_off_needs_a_ruling(repo: Repo) -> None:
+    gate = (
+        "from pathlib import Path\n\n\ndef should_run(changed):\n"
+        "    return bool(changed) and not Path('gate.off').exists()\n"
+    )
+    on_main(repo, {GATE_FILE: gate})
+    repo.commit({"gate.off": "", TEST_FILE: "def test_nothing():\n    pass\n"})
+
+    record = graded(repo)
+
+    expect_equal((record["left_out"], record["broken"]), (["gate.off"], {}))
+    expect_equal(set(record["needs_ruling"]), {"gate.off"})
+
+
 def test_a_folder_in_the_place_of_a_test_does_not_stop_the_grade(repo: Repo) -> None:
     repo.git("rm", "-q", TEST_FILE)
     repo.commit({f"{TEST_FILE}/data.txt": "x", GATE_FILE: NEVER})
