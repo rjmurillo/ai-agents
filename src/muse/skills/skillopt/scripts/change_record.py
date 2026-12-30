@@ -114,6 +114,24 @@ def _check_evidence(record: dict[str, Any]) -> None:
         raise RecordError(f"{record['type']} needs evidence of kind: {', '.join(sorted(allowed))}")
 
 
+def _check_carriers(record: dict[str, Any]) -> None:
+    carriers = _items(record["carriers"], "carriers")
+    if not carriers:
+        raise RecordError("carriers must name at least one file")
+    for index, entry in enumerate(carriers):
+        where = f"carriers[{index}]"
+        fields = _fields(entry, where, ("path", "must_contain"))
+        fields["path"] = _rel(fields["path"], f"{where}.path")
+        _text(fields["must_contain"], f"{where}.must_contain")
+
+
+def _check_retired(record: dict[str, Any]) -> None:
+    for index, phrase in enumerate(_items(record["retired"], "retired")):
+        _text(phrase, f"retired[{index}]")
+    if record["type"] in NEEDS_RETIRED and not record["retired"]:
+        raise RecordError(f"{record['type']} must name at least one retired phrase")
+
+
 def _check_history(record: dict[str, Any]) -> None:
     for index, entry in enumerate(_items(record["history"], "history")):
         where = f"history[{index}]"
@@ -121,6 +139,20 @@ def _check_history(record: dict[str, Any]) -> None:
         fields["path"] = _rel(fields["path"], f"{where}.path")
         if not _ISO_DATE.search(_text(fields["marker"], f"{where}.marker")):
             raise RecordError(f"{where}.marker must hold a YYYY-MM-DD date")
+
+
+def _check_exclude(record: dict[str, Any]) -> None:
+    prefixes = enumerate(_items(record["exclude"], "exclude"))
+    record["exclude"] = [_rel(prefix, f"exclude[{index}]") for index, prefix in prefixes]
+    for entry in record["carriers"]:
+        if _under(entry["path"], record["exclude"]):
+            raise RecordError(f"exclude covers the carrier {entry['path']}")
+
+
+def _check_live_carriers(record: dict[str, Any]) -> None:
+    for index, entry in enumerate(_items(record["live_carriers"], "live_carriers")):
+        fields = _fields(entry, f"live_carriers[{index}]", ("name", "readback"))
+        _text(fields["name"], f"live_carriers[{index}].name")
 
 
 def validate(record: Any) -> dict[str, Any]:
@@ -133,29 +165,11 @@ def validate(record: Any) -> dict[str, Any]:
         raise RecordError(f"type must be one of: {', '.join(TYPES)}")
     _text(record["rule"], "rule")
     _check_evidence(record)
-    carriers = _items(record["carriers"], "carriers")
-    if not carriers:
-        raise RecordError("carriers must name at least one file")
-    for index, entry in enumerate(carriers):
-        where = f"carriers[{index}]"
-        fields = _fields(entry, where, ("path", "must_contain"))
-        fields["path"] = _rel(fields["path"], f"{where}.path")
-        _text(fields["must_contain"], f"{where}.must_contain")
-    for index, phrase in enumerate(_items(record["retired"], "retired")):
-        _text(phrase, f"retired[{index}]")
-    if record["type"] in NEEDS_RETIRED and not record["retired"]:
-        raise RecordError(f"{record['type']} must name at least one retired phrase")
+    _check_carriers(record)
+    _check_retired(record)
     _check_history(record)
-    record["exclude"] = [
-        _rel(prefix, f"exclude[{index}]")
-        for index, prefix in enumerate(_items(record["exclude"], "exclude"))
-    ]
-    for entry in carriers:
-        if _under(entry["path"], record["exclude"]):
-            raise RecordError(f"exclude covers the carrier {entry['path']}")
-    for index, entry in enumerate(_items(record["live_carriers"], "live_carriers")):
-        fields = _fields(entry, f"live_carriers[{index}]", ("name", "readback"))
-        _text(fields["name"], f"live_carriers[{index}].name")
+    _check_exclude(record)
+    _check_live_carriers(record)
     _fields(record["verification"], "verification", ("command", "before", "after"))
     return record
 

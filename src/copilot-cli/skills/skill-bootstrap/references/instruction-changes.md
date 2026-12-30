@@ -59,9 +59,9 @@ reason.
 ## Route
 
 For each confirmed type, compare what the team's own skills and documents
-already say about these five parts: inputs, evidence before the change, the
-change, the sweep, and the closing check. Report each part as covered, covered
-in part, or missing.
+already say about the inputs, the evidence before the change, the change, the
+sweep, and the closing check. Report each part as covered, covered in part, or
+missing.
 
 - **The change to an existing instruction** goes to `skillopt`, with the type
   as its input. It does not go to `skillforge`, and it is not a new skill.
