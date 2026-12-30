@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import re
 import stat
 import sys
@@ -300,8 +301,14 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.reconfigure(errors="backslashreplace")
     try:
         code: int = args.func(args)
+        sys.stdout.flush()
     except RecordError as exc:
         _show(f"change_record: {exc}", sys.stderr)
+        return 2
+    except OSError as exc:
+        # The reader left, or the disk is full. Python writes the rest again at exit.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        _show(f"change_record: cannot write the report: {exc}", sys.stderr)
         return 2
     return code
 

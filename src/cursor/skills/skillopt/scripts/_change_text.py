@@ -30,8 +30,9 @@ _ESCAPED_CHARS = re.compile(r"(?:\\u[0-9a-fA-F]{4})+")
 _ENTITY = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]*);")
 _ESCAPED_MARK = re.compile(r"\\([^\w\s]|_)")
 # The `f` of a string literal that continues on its own line.
-_STRING_PREFIX = re.compile(r"^([ \t]*)[bBfFrRuU]{1,2}(?=[\"'])", re.MULTILINE)
+_STRING_PREFIX = re.compile(r"^([ \t]*(?:\+[ \t]*)?)[bBfFrRuU]{1,2}(?=[\"'])", re.MULTILINE)
 _BREAK_TAG = re.compile(r"<br[ \t]*/?>")
+_AUTOLINK = re.compile(r"<((?:https?|mailto):[^<>\s]*)>")
 _STYLE_TAG = re.compile(r"</?(?:b|code|em|i|kbd|strong|u)>")
 _LINK_TARGET = re.compile(r"\]\((?:[^()\n]|\([^()\n]*\))*\)|\]\[[^\]\n]*\]")
 _LINK_EDGE = re.compile(r"\](?=[(\[])")
@@ -43,7 +44,7 @@ _UNDERSCORES = re.compile("_+")
 # with `+`. The limits keep a hostile file from slowing the search.
 _SPACE = r"(?:[^\S\n]|\\t)"
 _LEAD = rf"(?:{_SPACE}|[>#/|;+-]){{0,200}}"
-_GAP = rf"(?:{_SPACE}{{0,200}}\+?(?:(?:\\?\n|\\[nr]){_LEAD}){{1,20}}|{_SPACE}{{1,200}})"
+_GAP = rf"(?:{_SPACE}{{0,200}}(?:\+{_SPACE}{{0,200}})?(?:(?:\\?\n|\\[nr]){_LEAD}){{1,20}}|{_SPACE}{{1,200}})"
 _LEAD_WORD = re.compile(r"[>#/|;+-]+")
 # A line can break after the hyphen of `pre-commit`.
 _INNER_HYPHEN = re.compile(r"(?<=\w)\\-(?=\w)")
@@ -51,9 +52,11 @@ _HYPHEN = rf"\-(?:\n{_LEAD})?"
 
 _QUOTE = re.compile(r"^\s*(?:>\s*)+")
 _ITEM = re.compile(r"\s*(?:[-+\u2022]|\*+|\.+|(?:\d+|[A-Za-z])[.)])\s")
-_FENCE = re.compile(r"\s*(?:```|~~~)")
-# A line that ends the paragraph above it: blank, heading, rule, fence, or table row.
-_ALONE = re.compile(r"\s*(?:$|#|=+\s*$|(?:[-*_]\s*){3,}$|```|~~~)|.*\|")
+# A backtick fence has no backtick after it, or the line is a code span.
+_FENCE = re.compile(r"\s*(?:(?:[-+*]|\d+[.)])\s+)*(`{3,}(?=[^`]*$)|~{3,})\s*(.*)")
+# A line that ends the paragraph above it: blank, heading, or rule.
+_ALONE = re.compile(r"\s*(?:$|#{1,6}(?:\s|$)|=+\s*$|(?:[-*_]\s*){3,}$)")
+_CODE_SPAN = re.compile(r"`[^`\n]*`")
 
 
 class RecordError(ValueError):
@@ -123,7 +126,7 @@ def folds(text: str) -> list[str]:
     """
     text = _plain(text)
     if "<" in text:
-        text = _STYLE_TAG.sub("", _BREAK_TAG.sub(" ", text))
+        text = _STYLE_TAG.sub("", _BREAK_TAG.sub(" ", _AUTOLINK.sub(r"\1", text)))
     readings = [text]
     if "](" in text or "][" in text:
         readings = [_LINK_EDGE.sub(" ", text), _LINK_TARGET.sub("", text)]
@@ -150,7 +153,10 @@ class Phrase:
         if not any(char.isalnum() for word in words for char in word):
             raise RecordError(f"{where} must hold at least one word: {text!r}")
         parts = (_INNER_HYPHEN.sub(lambda _: _HYPHEN, re.escape(word)) for word in words)
-        self._pattern = re.compile(_GAP.join(parts))
+        # `limit is 30` is not in `limit is 300`.
+        start = r"(?<!\d)" if words[0][0].isdigit() else ""
+        end = r"(?!\d)" if words[-1][-1].isdigit() else ""
+        self._pattern = re.compile(start + _GAP.join(parts) + end)
         self._probes = frozenset(re.findall(r"[a-z0-9]+", " ".join(words)))
 
     def lines(self, texts: list[str]) -> list[tuple[int, int]]:
@@ -180,19 +186,36 @@ def _front_matter(lines: list[str]) -> int:
     return next(ends, 0)
 
 
+def _fence_after(line: str, fence: str) -> str:
+    """The marks of the code fence that is open after this line, or nothing."""
+    found = _FENCE.match(line)
+    if not found:
+        return fence
+    if not fence:
+        return found[1]
+    return "" if found[1].startswith(fence) and not found[2] else fence
+
+
 def _block_ids(lines: list[str], prose: bool) -> list[int]:
     """Number the paragraph, list item, table row, or heading that holds each line."""
     ids: list[int] = []
     current = depth = 0
     closed = True
-    fenced = False
+    fence = ""
     fields = _front_matter(lines)
     for index, line in enumerate(lines):
         bare = _QUOTE.sub("", line)
         quotes = line[: len(line) - len(bare)].count(">")
-        if _FENCE.match(bare):
-            fenced = not fenced
-        alone = not prose or fenced or index < fields or _ALONE.match(bare) is not None
+        # A fence inside a quote ends with the quote.
+        opened = fence if quotes >= depth else ""
+        fence = _fence_after(bare, opened)
+        alone = (
+            not prose
+            or bool(opened or fence)
+            or index < fields
+            or _ALONE.match(bare) is not None
+            or "|" in _CODE_SPAN.sub("", bare)
+        )
         if alone or closed or quotes != depth or _ITEM.match(bare):
             current += 1
         ids.append(current)

@@ -235,6 +235,23 @@ def test_a_narrow_console_does_not_stop_the_report(repo: Path) -> None:
     assert rb"retired-text doc.md:1: \u4e2d\u6587" in done.stdout
 
 
+@pytest.mark.skipif(not os.path.exists("/dev/full"), reason="needs a full device")
+def test_a_report_that_cannot_be_written_exits_2(repo: Path) -> None:
+    path = repo.parent / "change.json"
+    path.write_text(json.dumps(make_record()), encoding="utf-8")
+    with open("/dev/full", "w", encoding="utf-8") as full:
+        done = subprocess.run(
+            [sys.executable, str(SCRIPT), "check", "--repo", str(repo), "--record", str(path)],
+            stdout=full,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+    assert done.returncode == 2
+    assert "cannot write the report" in done.stderr
+    assert "Traceback" not in done.stderr
+
+
 def test_the_cli_reports_an_unreadable_record_and_missing_arguments(repo: Path) -> None:
     def run(*args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(

@@ -18,6 +18,8 @@ from tests.skills.skillopt.change_record.conftest import (
     make_record,
 )
 
+FENCED = "```yaml\nwas: 2026-12-01\nrule: hosted workers go first\n```\n"
+
 
 def test_a_document_that_states_the_old_rule_is_open(repo: Path, check: Check) -> None:
     (repo / "doc.md").write_text("Intro.\n\nHosted workers go first.\n", encoding="utf-8")
@@ -54,6 +56,9 @@ def test_a_document_that_states_the_old_rule_is_open(repo: Path, check: Check) -
         ("Hosted workers \\\ngo first", 1),
         ("Hosted workers\n>\n>   - go first", 1),
         ("a = (\n    'Hosted workers '\n    f'go first'\n)", 2),
+        ("a = (\n    'Hosted workers '\n    + f'go first'\n)", 2),
+        ("a = 'Hosted workers ' + \\\n    'go first'", 1),
+        ("a = 'Hosted workers ' + \n    'go first'", 1),
         ("a = 'Hosted ' +\n  'workers go first'", 1),
         ("; Hosted workers\n; go first", 1),
         ("Hosted [workers](https://x.test/a_(b)) go first", 1),
@@ -357,6 +362,12 @@ def test_an_escape_does_not_move_the_line_number(repo: Path, check: Check) -> No
         ("a.md", "---\ndate: 2026-12-01\ndescription: Hosted workers go first\n---\nText.\n"),
         ("a.md", "Changed on 2026-12-01.\n> Hosted workers go first.\n"),
         ("a.md", "```yaml\nwas: 2026-12-01\nrule: hosted workers go first\n```\n"),
+        ("a.md", "~~~yaml\nwas: 2026-12-01\nrule: hosted workers go first\n~~~\n"),
+        ("a.md", f"````md\n{FENCED}````\n"),
+        ("a.md", f"~~~md\n{FENCED}~~~\n"),
+        ("a.md", f"1. ```sh\n   ls\n   ```\n\n{FENCED}"),
+        ("a.md", f"```x``` is code.\n\n{FENCED}"),
+        ("a.md", f"> ```\n> ls\n\n{FENCED}"),
         ("a.md", "a) 2026-12-01 was x\nb) Hosted workers go first\n"),
         ("a.md", "a <br\n/> b\n\n- 2026-12-01 was x\n- Hosted workers go first\n"),
     ],
@@ -367,6 +378,43 @@ def test_a_marker_excuses_no_other_item(repo: Path, check: Check, name: str, tex
     code, out, _ = check(record)
     assert code == 1
     assert "1 open" in out
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The owner said in issue\n#8504 on 2026-12-01 that\nhosted workers go first.\n",
+        "On 2026-12-01 the `a|b` rule was:\nhosted workers go first.\n",
+        "```sh\nls\n```\nOn 2026-12-01 the rule was:\nhosted workers go first.\n",
+    ],
+)
+def test_a_marker_covers_each_line_of_its_paragraph(repo: Path, check: Check, text: str) -> None:
+    (repo / "a.md").write_text(text, encoding="utf-8")
+    assert check(make_record(history=[{"path": "a.md", "marker": "2026-12-01"}]))[0] == 0
+
+
+def test_a_marker_must_stand_in_each_reading_of_an_unknown_encoding(
+    repo: Path, check: Check
+) -> None:
+    marker = "2026-12-01 \u00e9t\u00e9"
+    (repo / "a.md").write_bytes(f"{marker}: hosted workers go first".encode("cp1252"))
+    assert check(make_record(history=[{"path": "a.md", "marker": marker}]))[0] == 1
+
+
+@pytest.mark.parametrize(
+    ("phrase", "text", "expected"),
+    [
+        ("limit is 30", "The limit is 300.", 0),
+        ("limit is 30", "The limit is 30.", 1),
+        ("30 workers", "Use 130 workers.", 0),
+        ("the route is https://x.test/old", "The route is <https://x.test/old>.", 1),
+    ],
+)
+def test_a_phrase_keeps_its_number_and_reads_a_bare_link(
+    repo: Path, check: Check, phrase: str, text: str, expected: int
+) -> None:
+    (repo / "a.md").write_text(text, encoding="utf-8")
+    assert check(make_record(retired=[phrase]))[0] == expected
 
 
 def test_a_marker_after_the_front_matter_covers_its_paragraph(repo: Path, check: Check) -> None:
