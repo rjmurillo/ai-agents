@@ -32,7 +32,7 @@ label, which the friction judge sets from measured cost.
 The state record holds seven things:
 
 1. Active workers: issue number, thread id, launch time, `launch_cycle`, and PR
-   number when known. A pinned worker also records `launch_base_sha`, carried forward from
+   number when known, and the fields of the [traveler record](traveler-record.md). A pinned worker also records `launch_base_sha`, carried forward from
    the reservation only after verifying its checkout, and each new worker records the `config_version` of its reservation. A worker launched on a quota policy route records that
    provider instance, model and effort in `quota_route`. Any worker that takes the [OpenAI fallback](dispatcher.md#openai-fallback) records the switch in `fallback_route`. A worker entry keeps the last stall-nudge request and its T3 run ID
    in `stall_nudge`. `nudged_at` records a stall nudge that spent the worker's allowance and
@@ -306,7 +306,8 @@ part of this contract.
 
 The [factory director](../director.md) invokes this dispatch policy. Its T3
 task reads [the factory protocol](../protocol.md), `dispatcher.md`, this whole
-README, and `state-record.md` from `origin/main` at the start of every cycle.
+README, `state-record.md`, and `traveler-record.md` from `origin/main` at the
+start of every cycle.
 Use the T3 bindings below for reads in every director cycle, including the
 first observation and the live trial. This includes native T3 tools, the
 paginated queue read, and the GitHub ledger and archives. The director charter
