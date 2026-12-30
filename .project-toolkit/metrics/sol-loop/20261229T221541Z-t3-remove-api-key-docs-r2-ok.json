@@ -1,0 +1,51 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/remove-api-key-docs",
+  "completes": "20261229T221411Z-t3-remove-api-key-docs-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 2,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 2
+  },
+  "critic_sha256": "3745c450cd63145c561fd8c01005da95ccfd0ec3736a023e769728218a4bca23",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "still open: The Copilot subscription example inherits BYOK settings from the shell",
+      "evidence": "scripts/eval/README.md: the example runs under env -u COPILOT_PROVIDER_BASE_URL; copilot_routing (_runtime_harness.py:437) returns github when that variable is unset",
+      "file": "scripts/eval/README.md",
+      "fix": "Clear the `COPILOT_PROVIDER_*` variables passed through by the runner before the example so it uses the GitHub subscription login.",
+      "id": "S1",
+      "line": 659,
+      "outcome": "fixed",
+      "repro": "Trace the example with `COPILOT_PROVIDER_BASE_URL` and `COPILOT_PROVIDER_API_KEY` already exported. `runtime_env` forwards both, and the runner classifies the route as BYOK",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The routing benchmark example can use the gateway's billing account when run from a `claudex` shell",
+      "evidence": "The brief names claude-cli from a claudex session as a subscription transport. scripts/eval/README.md states that claude uses the gateway in a claudex session, and _routing_claude.py:158 says the env bills the subscription login or the gateway. Clearing the pair would remove an approved route.",
+      "file": "scripts/eval/README.md",
+      "fix": "Clear both variables in the live example and direct readers to use a signed-in Claude or Codex CLI.",
+      "id": "S5",
+      "line": 1772,
+      "outcome": "disagree",
+      "repro": "Trace the documented `--live --real-home` command for a planned Claude row with `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` both exported. `_routing_claude.py` preserves the pair, so the gateway authenticates the run",
+      "severity": "blocker",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "21c44a96dd37cad60cbb448f847e6966a7a2a932",
+  "key": "t3/remove-api-key-docs",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T22:15:41Z",
+  "verdict": "CHANGES"
+}

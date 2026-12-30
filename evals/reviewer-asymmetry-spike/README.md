@@ -86,8 +86,8 @@ Keep original grades for comparison. Neither run includes F007.
 # Dry-run validation (no API calls)
 python3 scripts/eval/eval-reviewer-asymmetry.py --dry-run
 
-# Live run (10 trials × 7 fixtures × 2 conditions = 140 API calls)
-python3 scripts/eval/eval-reviewer-asymmetry.py \
+# Live run (10 trials × 7 fixtures × 2 conditions = 140 model calls)
+EVAL_PROVIDER=claude-cli python3 scripts/eval/eval-reviewer-asymmetry.py \
     --trials 10 \
     --base-ref 76b7a7257a^ \
     --output evals/reviewer-asymmetry-spike/runs/"<run-id>".json
