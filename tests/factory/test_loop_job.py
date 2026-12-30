@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import signal
-import subprocess
 import sys
 import time
 from typing import TYPE_CHECKING, cast
@@ -191,17 +190,13 @@ def test_a_process_that_the_command_leaves_does_not_hold_the_job(cli: Cli, tmp_p
     check_equal((report["state"], again), ("finished", 0))
 
 
-def test_a_process_that_misses_the_file_ends_with_the_folder(tmp_path: Path) -> None:
+def test_a_process_that_misses_the_file_ends_with_the_folder(cli: Cli, tmp_path: Path) -> None:
     folder = tmp_path / "removed"
     folder.mkdir()
-    with subprocess.Popen([sys.executable, "-c", UNTIL.format(str(folder / "go"))]) as process:
-        try:
-            with pytest.raises(subprocess.TimeoutExpired):
-                process.wait(0.5)
-            folder.rmdir()
-            check_equal(process.wait(30), 0, "exit code")
-        finally:
-            process.kill()
+    cli.start(UNTIL.format(str(folder / "go")))
+    check_equal(cli.wait("0")[1]["state"], "running")
+    folder.rmdir()
+    check_equal(cli.wait()[1]["exit_code"], 0)
 
 
 def test_a_command_that_cannot_start_fails(cli: Cli) -> None:
