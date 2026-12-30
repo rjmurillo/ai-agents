@@ -391,25 +391,34 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """Run one command and print its JSON.
+def run_cli(parser: argparse.ArgumentParser, argv: Sequence[str] | None) -> int:
+    """Run the handler that the parser picks, and print its JSON.
 
     Returns:
         The ADR-035 exit code. A failure prints its reason on stderr too.
     """
-    args = build_parser().parse_args(argv)
+    args = parser.parse_args(argv)
     handler: Handler = args.handler
     try:
         code, payload = handler(args)
     except LoopError as exc:
         cause = f" ({exc.__cause__})" if isinstance(exc.__cause__, OSError | ValueError) else ""
         code, payload = exc.code, {"error": exc.message + cause}
-        print(f"{exc.message}{cause}", file=sys.stderr)
     except OSError as exc:
         code, payload = EXIT_CONFIG, {"error": f"cannot write the state file: {exc}"}
+    if payload.get("error"):
         print(payload["error"], file=sys.stderr)
     print(json.dumps(payload, indent=2))
     return code
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run one command and print its JSON.
+
+    Returns:
+        The ADR-035 exit code.
+    """
+    return run_cli(build_parser(), argv)
 
 
 if __name__ == "__main__":

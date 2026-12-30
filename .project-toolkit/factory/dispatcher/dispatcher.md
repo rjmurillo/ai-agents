@@ -66,7 +66,7 @@ Each cycle:
    have the pinned commit. If it cannot resolve the commit, defer the launch
    and fetch that object on the checkout host before retrying. For each runner, copy the cycle's
    [config version](state-record.md#config-version) to the reservation as `config_version`.
-6. Write the updated state file. Report to the main chat only when a PR merged, an attempt was abandoned, a worker meets the protocol's [lights-out escalation test](../protocol.md#lights-out-escalation), the queue holds a valid blocked:human issue, or the guard lists an exception under `reports`. Send June one line for each listed exception with its `id`, issue, name, and evidence, then record the confirmed message as a `reported` event. Read every open blocked:human issue in every milestone each cycle (`list_issues.py --owner rjmurillo --repo ai-agents --label blocked:human --state open --limit 1000 --output-format json`), even while an earlier milestone has work. Report a valid one to June, with the named step or decision, when it has no `blocked_human_reports` entry or its `last_reported_at` is 24 hours old. Before reporting, read the dispatcher task thread for a completed final message that carries that issue's line and is newer than `last_reported_at` (any age when there is no entry). If one exists, take its time and report nothing new. Otherwise report it. Set `last_reported_at`, and `first_reported_at` on the first report, from the confirmed message in the next ledger write. Never skip one silently. Include the proof in the escalation report to June. One line per event: repo, issue title, outcome, and the PR or evidence link. Quota outage and recovery reports follow the protocol below.
+6. [Sync the traveler record](traveler-record.md#sync-the-record), then write the updated state file. Report to the main chat only when a PR merged, an attempt was abandoned, a worker meets the protocol's [lights-out escalation test](../protocol.md#lights-out-escalation), the queue holds a valid blocked:human issue, or the guard lists an exception under `reports`. Send June one line for each listed exception with its `id`, issue, name, and evidence, then record the confirmed message as a `reported` event. Read every open blocked:human issue in every milestone each cycle (`list_issues.py --owner rjmurillo --repo ai-agents --label blocked:human --state open --limit 1000 --output-format json`), even while an earlier milestone has work. Report a valid one to June, with the named step or decision, when it has no `blocked_human_reports` entry or its `last_reported_at` is 24 hours old. Before reporting, read the dispatcher task thread for a completed final message that carries that issue's line and is newer than `last_reported_at` (any age when there is no entry). If one exists, take its time and report nothing new. Otherwise report it. Set `last_reported_at`, and `first_reported_at` on the first report, from the confirmed message in the next ledger write. Never skip one silently. Include the proof in the escalation report to June. One line per event: repo, issue title, outcome, and the PR or evidence link. Quota outage and recovery reports follow the protocol below.
 7. Abort conditions: if no milestone in the order has eligible issues and no active workers remain, end silently, unless step 6 owes June a blocked:human report or an exception report. If the T3 relay is unreachable, run the guard with `relay_ok` false, launch nothing, and report the failed cycle to June. If `gh` fails, run the guard with `relay_ok` true and a `cycle_failed` event with the source `gh`, launch nothing, and report the failed cycle to June. If the state cannot be read or written, or the cycle stops for any other reason, the final message of the run says `FAILED CYCLE`, the source, and the error class, without credentials or private paths. No failed cycle ends silently.
 
 ## Worker model routing
@@ -427,8 +427,10 @@ Tokens show what a merge cost. Attempts show how much of it was redone. An
 attempt is one worker run that started. A run started when T3 shows a non-null
 `startedAt` or output for it. A never-started run is not an attempt.
 
-Append `{"run": "<T3 run ID>", "kind": "<kind>"}` to the worker's `attempts` in
-the same state write that records the run as started. The kind is one of:
+Append `{"run": "<T3 run ID>", "kind": "<kind>", "at": "<startedAt>", "lane": "<lane>"}`
+to the worker's `attempts` in the same state write that records the run as started.
+Copy `at` from T3 in UTC, and leave it out when T3 shows none. The lane is `worker_fallback` for
+a run on the fallback pick, else `worker`. Never change an earlier lane. The kind is one of:
 
 - `launch`: the first started run of a thread for an issue with no earlier finished
   entry, archived entries included.
@@ -456,8 +458,8 @@ A finished entry, with the fields that this count reads:
   "pr": 1250,
   "evidence": ["https://github.com/rjmurillo/ai-agents/pull/1250"],
   "attempts": [
-    {"run": "<T3 run ID>", "kind": "launch"},
-    {"run": "<T3 run ID>", "kind": "nudge"}
+    {"run": "<T3 run ID>", "kind": "launch", "at": "2026-12-27T21:00:00Z", "lane": "worker"},
+    {"run": "<T3 run ID>", "kind": "nudge", "at": "2026-12-27T23:00:00Z", "lane": "worker"}
   ]
 }
 ```

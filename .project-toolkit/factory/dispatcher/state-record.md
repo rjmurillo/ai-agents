@@ -20,6 +20,7 @@ The schema name is `factory-dispatcher-state/v1`:
   "director_trial": null,
   "config": null,
   "config_changes": [],
+  "traveler_sync": {},
   "pending_launch": null,
   "quota_outage": null,
   "dispatch_cycles": [],
