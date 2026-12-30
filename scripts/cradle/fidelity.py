@@ -77,9 +77,13 @@ def _why_not(record: Record) -> str | None:
         return "no model answered"
     if record["subject"]["model"] not in models:
         return "only a second model answered"
-    unnamed = any(action.get("model") is None for action in record["actions"])
-    mixed = len(models) > 1 and unnamed
-    return "a second model answered, and a tool call does not name its model" if mixed else None
+    # The names of the calls come from the worker's stream, and the requests from the gateway.
+    # A name that the gateway never saw would take its calls out of the count.
+    callers = {action.get("model") for action in record["actions"]}
+    if callers - {None} - {row["model"] for row in record["requests"]}:
+        return "a tool call names a model that no request has"
+    unclear = len(models) > 1 and None in callers
+    return "a second model answered, and a tool call does not name its model" if unclear else None
 
 
 def _has_answer(action: Record) -> bool:

@@ -64,7 +64,8 @@ It exits with 2 in these cases:
 When a worker starts a subagent on another model, only the replies and the tool calls of the
 subject's model count, as in the Forge. A record made before 2026-12-30 does not say which
 model made a tool call, so such a run with two models does not count. `not_counted` names it
-and the reason. A run with an infrastructure error does not count either, and neither does a
+and the reason. A run also does not count when a tool call names a model that the gateway
+never saw. A run with an infrastructure error does not count either, and neither does a
 run that no model answered. A record holds no effort per request, so a helper of the same
 model at another effort counts as the subject.
 
@@ -279,6 +280,8 @@ right.
 **Actions.** `actions` holds each tool call in order, with its full input.
 
 - `actor` is `main`, or the id of the earlier action that started the subagent.
+- `model` is the model that made the call, as the worker's stream names it. Records made
+  before 2026-12-30 do not have the field, and it is null when the stream names none.
 - `exit_code_source` says how the exit code is known. Claude Code reports the
   code of a failed command only. So a command with no error has the code 0 and
   the source `inferred`. A tool that is not a command has `not_applicable`. A
@@ -310,13 +313,14 @@ name of the setting.
 
 **Null is not zero.** A value that nobody measured is null, and `unmeasured`
 gives the reason by field path. All rows of a list share one path, such as
-`requests[].output_tokens`. A null exit code is the exception: its reason is in
-`exit_code_source`. A record with an unexplained null is invalid. An empty list
+`requests[].output_tokens`. There are two exceptions. The reason of a null exit code is in
+`exit_code_source`, and an action has a null `model` when the stream names none. A record with an unexplained null is invalid. An empty list
 is a measured value: nothing was there.
 
 ## Change the format
 
-The schema refuses unknown fields, so each change to the fields is a new version.
+The schema refuses unknown fields, so each change to the fields is a new version. A new
+optional field is the exception: older records stay valid, so the version stays.
 Change `schema_version` in the schema, `SCHEMA_VERSION` in
 `scripts/cradle/record.py`, the records in `fixtures/`, and this page together, and tell the
 owners of the graders. `load` reads the current version only.
