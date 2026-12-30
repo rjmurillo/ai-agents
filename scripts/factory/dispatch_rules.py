@@ -243,7 +243,8 @@ def read_end(event: Row) -> Row:
     source.setdefault("evidence", [])
     for key in ("finished_at", "abandoned_at", "merged_at"):
         if key in source:
-            read_moment(source[key], f"ended {key!r}")
+            moment = read_moment(source[key], f"ended {key!r}").astimezone(UTC)
+            source[key] = moment.strftime("%Y-%m-%dT%H:%M:%SZ")
     held = is_count(source.get("pr", 1), 1)
     InputError.unless(held, f"ended 'pr' needs a PR number, not {source.get('pr')!r}")
     held = re.fullmatch(r"[0-9a-f]{40}", str(source.get("head", "0" * 40))) is not None

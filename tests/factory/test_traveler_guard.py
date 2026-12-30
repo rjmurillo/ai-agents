@@ -20,7 +20,8 @@ def _after(worker: dict, event: dict) -> dict:
 
 def test_a_merge_that_the_guard_wrote_keeps_the_whole_evidence_list() -> None:
     told = ("outcome", "pr", "head", "merged_at", "finished_at", "evidence")
-    event = {**END, **{key: MERGED[key] for key in told}}
+    event = {**END, **{key: MERGED[key] for key in told}, "merged_at": "2026-12-29T11:00:00+02:00"}
+    event["finished_at"] = "2026-12-29T09:30:00"
     state = _after({**WORKER, "verdicts": MERGED["verdicts"]}, event)
     expect_equal(state["active_workers"], [])
     expect_equal(project(state, LATER), project({"finished": [MERGED]}, LATER))

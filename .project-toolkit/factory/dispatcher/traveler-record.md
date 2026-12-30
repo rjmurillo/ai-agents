@@ -68,7 +68,10 @@ The sync reads these fields. Leave out what you do not know:
 | `config_change` | each `config_changes` row |
 
 The [dispatch guard](dispatch-guard.md) copies the worker's fields to the finished
-entry. Give it `pr`, `head` and `merged_at` in the `ended` event of a merge.
+entry, so store new `verdicts` on the worker before its `ended` event. Give
+`pr`, `head` and `merged_at` in the `ended` event of a merge. A late merge
+replaces the outcome of its entry, so an earlier outcome that no sync posted is
+lost. Post the verdict of a late merge with `record`.
 
 The comments are public, so an event holds no free text. The sync publishes only
 the fields above, and never reads `pending_launch`. It leaves out a value that is
