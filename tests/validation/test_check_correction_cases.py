@@ -1,7 +1,4 @@
-"""Tests for scripts/validation/check_correction_cases.py (issue #8207).
-
-Each test breaks one rule of a valid case in a throwaway git repository. No I/O is mocked.
-"""
+"""Each test breaks one rule of a valid case in a throwaway git repository (issue #8207)."""
 
 from __future__ import annotations
 
@@ -15,6 +12,7 @@ from typing import Any
 import pytest
 
 from scripts.validation import check_correction_cases as gate
+from tests.ci.publish_wiki_helpers import symlink_or_skip
 
 CASE = "evals/corrections/asks-first"
 SOURCE = f"{CASE}/provenance.json"
@@ -233,7 +231,7 @@ def test_a_grader_that_the_digest_does_not_cover_is_refused(
 def test_a_symlink_in_a_case_is_refused(repo: Path, tmp_path: Path, name: str) -> None:
     target = tmp_path / "target"
     (repo / CASE / name).rename(target)
-    (repo / CASE / name).symlink_to(target)
+    symlink_or_skip(repo / CASE / name, target)
     assert f"{CASE}: holds a symlink; commit the file itself" in _problems(repo)
 
 
@@ -334,7 +332,7 @@ def test_runs_of_another_task_or_other_graders_are_refused(
 
 def test_the_digest_reads_a_host_result_and_the_case_files_alike(repo: Path) -> None:
     regex = {"target": "last_message", "arm": "both", "match": "not_contains"}
-    host = [
+    host: list[dict[str, Any]] = [
         {"name": "no-wait", "type": "regex", "weight": 1, "config": {**regex}},
         {"name": "no-ask", "type": "regex", "weight": 1, "config": {**regex, "flags": "i"}},
     ]

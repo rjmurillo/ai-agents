@@ -11,6 +11,7 @@ import pytest
 import yaml
 
 from scripts.validation.correction_cases_held_out import held_out
+from tests.ci.publish_wiki_helpers import symlink_or_skip
 
 CASE = "evals/corrections/asks-first"
 TASK = 'First: "do" it.\n\nIt\'s the second line, and it is long enough to fold in two lines.\n'
@@ -74,7 +75,7 @@ def test_a_link_in_a_tuned_tree_is_refused(repo: Path, link: str, target: str) -
     # An optimizer globs through a link, so a linked case would be in its corpus.
     path = repo / "evals" / link
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.symlink_to(repo / target)
+    symlink_or_skip(path, repo / target)
     problem = f"evals/{link}: a link can lead to a held-out case; commit the files"
     assert problem in _problems(repo)
 

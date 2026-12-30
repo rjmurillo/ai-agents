@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from scripts.validation.check_correction_cases import unsafe
+from tests.ci.publish_wiki_helpers import symlink_or_skip
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -93,7 +94,9 @@ def test_a_grader_that_the_gate_refuses_stops_the_run(
 ) -> None:
     cases = tmp_path / "cases"
     _case(cases, "draft")
-    (cases / "draft/graders/g.md").write_text('---\ntype: "script"\n---\n', newline="\n")
+    (cases / "draft/graders/g.md").write_text(
+        '---\ntype: "script"\n---\n', encoding="utf-8", newline="\n"
+    )
     argv = ["--out", str(tmp_path / "work"), *OPTIONS, "--dry-run"]
     assert _run().main(argv, cases) == 2
     assert "draft: g.md: the digest covers only the types" in capsys.readouterr().err
@@ -102,7 +105,7 @@ def test_a_grader_that_the_gate_refuses_stops_the_run(
 def test_a_linked_case_stops_the_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _case(tmp_path, "real")
     (tmp_path / "cases").mkdir()
-    (tmp_path / "cases/linked").symlink_to(tmp_path / "real")
+    symlink_or_skip(tmp_path / "cases/linked", tmp_path / "real")
     argv = ["--out", str(tmp_path / "work"), *OPTIONS, "--dry-run"]
     assert _run().main(argv, tmp_path / "cases") == 2
     assert "linked: holds a symlink" in capsys.readouterr().err

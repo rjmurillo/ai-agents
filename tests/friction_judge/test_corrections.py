@@ -1,7 +1,6 @@
 """Tests for scripts/friction_judge/corrections.py (issue #8207).
 
-The T3 store is a real SQLite file with the three tables the reader joins. The transcripts and
-the host results are real files. Nothing is mocked except the case tree and the clock.
+The SQLite store and the other files are real. Only the case tree and the clock are mocked.
 """
 
 from __future__ import annotations
@@ -16,8 +15,9 @@ from typing import Any
 
 import pytest
 
-from scripts.friction_judge import corrections
+from scripts.friction_judge import corrections, typed_turns
 from scripts.validation.check_correction_cases import digest
+from tests.ci.publish_wiki_helpers import symlink_or_skip
 
 NOW = datetime(2026, 12, 29, tzinfo=UTC)
 SINCE, UNTIL = "2026-11-29T00:00:00Z", "2026-12-29T00:00:00Z"
@@ -116,7 +116,7 @@ def test_t3_reads_only_what_a_person_typed_in_this_project(tmp_path: Path) -> No
             {"at": UNTIL, "text": "too new"},
         ],
     )
-    turns = corrections.t3_turns(store, "ai-agents", SINCE, UNTIL)
+    turns = typed_turns.t3_turns(store, "ai-agents", SINCE, UNTIL)
     assert [(t.session, t.text, t.before) for t in turns] == [
         ("thread-1", "typed", ["a3", "a4", "a5"])
     ]
@@ -132,8 +132,8 @@ def test_a_missing_or_foreign_t3_store_is_unavailable(tmp_path: Path) -> None:
         (broken, "ai-agents"),
         (renamed, "new-name"),
     ):
-        with pytest.raises(corrections.CorrectionsError) as caught:
-            corrections.t3_turns(store, project, SINCE, UNTIL)
+        with pytest.raises(typed_turns.CorrectionsError) as caught:
+            typed_turns.t3_turns(store, project, SINCE, UNTIL)
         assert caught.value.code == 3
 
 
@@ -152,7 +152,7 @@ def test_terminal_sessions_give_typed_prompts_with_the_agent_text_before(tmp_pat
     _transcript(tmp_path, [_typed("eval prompt", gitBranch="eval/x")], name="s2")
     _transcript(tmp_path, [], name="s3")
     since = datetime(2026, 11, 29, tzinfo=UTC)
-    turns = corrections.claude_turns(tmp_path, CONFIG, since, UNTIL)
+    turns = typed_turns.claude_turns(tmp_path, CONFIG, since, UNTIL)
     assert [(t.session, t.text, t.before) for t in turns] == [("s1", "no, do Y", ["I did X"])]
 
 
@@ -162,14 +162,14 @@ def _queued(prompt: object, sender: str = "human") -> dict[str, Any]:
 
 
 def test_a_message_sent_while_the_agent_works_is_read(tmp_path: Path) -> None:
-    human = {"promptSource": "queued", "origin": {"kind": "human"}}
+    human: dict[str, Any] = {"promptSource": "queued", "origin": {"kind": "human"}}
     # Each shape is alone in its file, so the byte scan must find it too.
     _transcript(tmp_path, [_queued("stop")], name="s1")
     _transcript(tmp_path, [_queued([{"type": "text", "text": "not that"}])], name="s2")
     _transcript(tmp_path, [_said("user", "wait", **human)], name="s3")
     _transcript(tmp_path, [_queued("a task ended", "task-notification")], name="s4")
     _transcript(tmp_path, [_said("user", "from a peer", promptSource="queued")], name="s5")
-    turns = corrections.claude_turns(tmp_path, CONFIG, datetime(2026, 11, 29, tzinfo=UTC), UNTIL)
+    turns = typed_turns.claude_turns(tmp_path, CONFIG, datetime(2026, 11, 29, tzinfo=UTC), UNTIL)
     assert sorted((t.session, t.text) for t in turns) == [
         ("s1", "stop"),
         ("s2", "not that"),
@@ -181,7 +181,7 @@ def test_a_copied_session_is_not_a_second_session(tmp_path: Path) -> None:
     for name in ("s1", "s2"):
         _transcript(tmp_path, [_typed("no, do Y")], name=name)
     _transcript(tmp_path, [_typed("no, do Y", at="2026-12-21T00:00:00Z")], name="s3")
-    turns = corrections.claude_turns(tmp_path, CONFIG, datetime(2026, 11, 29, tzinfo=UTC), UNTIL)
+    turns = typed_turns.claude_turns(tmp_path, CONFIG, datetime(2026, 11, 29, tzinfo=UTC), UNTIL)
     assert sorted(t.timestamp for t in turns) == ["2026-12-20T00:00:01Z", "2026-12-21T00:00:00Z"]
 
 
@@ -190,7 +190,7 @@ def test_a_copied_session_that_goes_on_is_still_one_session(tmp_path: Path, long
     for name in ("s1", "s2"):
         later = [_typed("again, do Y", at="2026-12-21T00:00:00Z")] if name == longer else []
         _transcript(tmp_path, [_typed("no, do Y"), *later], name=name)
-    turns = corrections.claude_turns(tmp_path, CONFIG, datetime(2026, 11, 29, tzinfo=UTC), UNTIL)
+    turns = typed_turns.claude_turns(tmp_path, CONFIG, datetime(2026, 11, 29, tzinfo=UTC), UNTIL)
     assert (len(turns), len({t.session for t in turns})) == (2, 1)
 
 
@@ -204,7 +204,7 @@ def test_a_copy_of_two_sessions_joins_them(tmp_path: Path, order: str) -> None:
     }
     for n, name in enumerate(order):
         _transcript(tmp_path, rows[name], name=f"s{n}")
-    turns = corrections.claude_turns(tmp_path, CONFIG, datetime(2026, 11, 29, tzinfo=UTC), UNTIL)
+    turns = typed_turns.claude_turns(tmp_path, CONFIG, datetime(2026, 11, 29, tzinfo=UTC), UNTIL)
     assert ({t.text for t in turns}, len({t.session for t in turns})) == ({"one", "two"}, 1)
 
 
@@ -252,10 +252,10 @@ def test_collect_refuses_a_directory_that_git_can_stage(
     else:
         (checkout / ".git").mkdir()
     link = tmp_path / "link"
-    link.symlink_to(inside)
+    symlink_or_skip(link, inside)
     outside = tmp_path / "outside"
     outside.mkdir()
-    (outside / "corrections.json").symlink_to(inside / "leak.json")
+    symlink_or_skip(outside / "corrections.json", inside / "leak.json")
     store = _store(tmp_path / "s.sqlite", [{"at": "2026-12-20T00:00:00Z", "text": "typed"}])
     for run_dir in (inside, link, outside):
         argv = ["collect", "--run-dir", str(run_dir), "--t3-store", str(store)]
@@ -314,17 +314,17 @@ def test_a_correction_repeats_only_across_sessions(cases: Path) -> None:
 def test_a_bad_label_is_refused(label: dict[str, Any], message: str) -> None:
     turns = _turns("s1")
     turns[0]["text"] = "please run the whole test suite before you push"
-    with pytest.raises(corrections.CorrectionsError, match=message) as caught:
+    with pytest.raises(typed_turns.CorrectionsError, match=message) as caught:
         corrections.check_labels([label], turns)
     assert caught.value.code == 1
 
 
 def test_each_message_needs_exactly_one_label() -> None:
     with pytest.raises(
-        corrections.CorrectionsError, match="c1: labeled more than once; c2: no label"
+        typed_turns.CorrectionsError, match="c1: labeled more than once; c2: no label"
     ):
         corrections.check_labels([_label(1), _label(1)], _turns("s1", "s2"))
-    with pytest.raises(corrections.CorrectionsError, match="JSON list"):
+    with pytest.raises(typed_turns.CorrectionsError, match="JSON list"):
         corrections.check_labels({"c1": True}, _turns("s1"))
 
 
@@ -425,7 +425,7 @@ def test_runs_refuses_results_that_do_not_pool(tmp_path: Path) -> None:
     other = _result(tmp_path, "b", "2026-12-28")
     other["cases"][0]["promptMarkdown"] = "Do another task."
     for second, message in ((first, "counted twice"), (other, "different tasks or graders")):
-        with pytest.raises(corrections.CorrectionsError, match=message) as caught:
+        with pytest.raises(typed_turns.CorrectionsError, match=message) as caught:
             corrections.count_runs([first, second], "asks")
         assert caught.value.code == 1
 
@@ -445,7 +445,7 @@ def test_runs_names_a_file_that_is_not_a_host_result(
 def test_check_text_names_the_file_and_never_the_words(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    turn = {"id": "c1", "text": "one two three four five six", "before": ["a b c d e f g"]}
+    turn = dict[str, Any](id="c1", text="one two three four five six", before=["a b c d e f g"])
     (tmp_path / "corrections.json").write_text(json.dumps({"turns": [turn]}), encoding="utf-8")
     case = tmp_path / "case"
     (case / "graders").mkdir(parents=True)
@@ -495,6 +495,6 @@ def test_runs_refuses_a_result_that_would_give_a_wrong_count(tmp_path: Path) -> 
         (no_trace, "with --keep-temp"),
         (untraced, "no usage"),
     ):
-        with pytest.raises(corrections.CorrectionsError, match=message) as caught:
+        with pytest.raises(typed_turns.CorrectionsError, match=message) as caught:
             corrections.count_runs([bad], "asks")
         assert caught.value.code == 1
