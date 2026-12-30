@@ -12,7 +12,7 @@ from typing import Literal, TypedDict
 import pytest
 import yaml
 
-from scripts.grading import run
+from scripts.grading import run, tree
 from tests.lib.expectations import expect, expect_equal
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -70,11 +70,11 @@ def test_the_job_has_no_gate_of_its_own(jobs: dict[str, Job]) -> None:
     expect_equal({"needs", "if", "continue-on-error"} & jobs[JOB].keys(), set())
 
 
-def test_the_grader_comes_from_the_base(jobs: dict[str, Job]) -> None:
+def test_the_grader_comes_from_main(jobs: dict[str, Job]) -> None:
     options = _step(jobs[JOB], "uses", "actions/checkout@")["with"]
 
     expected = {
-        "ref": "${{ github.event.pull_request.base.sha || github.sha }}",
+        "ref": "refs/heads/main",
         "fetch-depth": 0,
         "persist-credentials": False,
     }
@@ -102,7 +102,10 @@ def test_the_record_is_kept_when_the_grade_is_red(jobs: dict[str, Job]) -> None:
 
 
 def test_the_job_has_time_for_all_runs(jobs: dict[str, Job]) -> None:
-    expect(jobs[JOB]["timeout-minutes"] * 60 > RUNS * run.RUN_SECONDS, "the job stops first")
+    # The checkout and the setup of the job took less than a minute on 2026-12-29.
+    longest = 60 + tree.SETUP_SECONDS + RUNS * run.RUN_SECONDS
+
+    expect(jobs[JOB]["timeout-minutes"] * 60 >= longest, "the job stops first")
 
 
 def test_the_required_check_needs_the_grade(jobs: dict[str, Job]) -> None:
@@ -126,4 +129,5 @@ def test_the_worker_brief_and_the_merge_rule_name_the_grader() -> None:
 def test_the_page_names_the_limits_that_the_code_has() -> None:
     text = (FACTORY / "grading.md").read_text(encoding="utf-8")
 
-    expect(f"One run has {run.RUN_SECONDS} seconds" in text, "the time limit differs")
+    expect(f"One run has {run.RUN_SECONDS} seconds" in text, "the time limit of a run differs")
+    expect(f"One install has {tree.SETUP_SECONDS} seconds" in text, "the limit of an install")

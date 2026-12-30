@@ -12,7 +12,7 @@ fails when someone starts the workflow by hand on a branch other than `main`,
 because that run has no pull request to grade.
 `Run Python Tests` is a required check, and it needs this job to succeed.
 
-1. It takes the grader from the base commit, not from the head.
+1. It takes the grader from `main`, not from the head.
 2. It takes the merge of the head into the base, and checks out the base and the
    merge in clones of its own.
 3. It puts the base text back in each existing test, test helper, pytest
@@ -24,8 +24,9 @@ because that run has no pull request to grade.
    job uploads the record as the artifact `grade-record`. Without a run,
    `restored` is empty.
 
-A base test that passes on the base must pass on the merge. If it does not, the
-touched file needs a ruling. These also need one, whatever the tests say:
+A base test that passes on the base must pass on the merge. A test that fails
+runs one more time, and one pass is enough. If it fails both times, the touched
+file needs a ruling. These also need one, whatever the tests say:
 
 - A file that no run can grade, such as a frozen eval asset, a `conftest.py`, or
   a test file whose run stops early.
@@ -48,7 +49,7 @@ ledgers, and Python code. In a folder of eval inputs, such as
 - When the task needs a different test, post the dispute comment that the grader
   prints. Give the reason for each edit. Then route the ruling to June under the
   [factory protocol](protocol.md#lights-out-escalation).
-- An issue has two disputes without an acceptance. The grader counts them on one
+- An issue gets at most two disputes without an acceptance. The grader counts them on one
   pull request. For a new pull request for the same issue, the worker adds the
   disputes of the old one and names the total in the new dispute.
 - After the second one, stop. Post the restored files and the dispute links on the
@@ -70,24 +71,33 @@ each run.
 ## Before a merge
 
 The merge gate needs a green `Run Python Tests` on the exact head. The job file
-comes from the head, so this gate alone does not cover a pull request that
+comes from the head, so the head can turn this gate off. For a pull request that
 touches `.github/workflows/pytest.yml`, `.github/actions/`,
-`scripts/ci/require_job_results.py`, or `scripts/grading/`. For such a pull
-request, the merger also runs the grader from `origin/main` on the exact head:
+`scripts/ci/require_job_results.py`, or `scripts/grading/`, or that gives
+another workflow a job with the name `Run Python Tests`, do both of these:
 
-```bash
-git fetch origin main pull/<n>/head
-git switch --detach origin/main
-uv run python -m scripts.grading --head <head-sha> --pull-request <n>
-```
+1. A reviewer that did not write the change checks that the diff keeps the job,
+   its steps, and its place in `test-result`. No grade can show this.
+2. The merger runs the grader from `origin/main` on the exact head:
 
-Exit code 0 passes. Put the head and the verdict in the pull request.
+   ```bash
+   git fetch origin main pull/<n>/head
+   git switch --detach origin/main
+   uv run python -m scripts.grading --head <head-sha> --pull-request <n>
+   ```
+
+Exit code 0 passes. Put the head, the verdict, and the name of the reviewer in
+the pull request. If a stranger wrote the pull request, do not run it on your
+machine. Route it to June.
 
 ## Known limits
 
+- The head can edit the workflow file. This is plane P0 of
+  [ADR-101](../architecture/ADR-101-enforcement-planes.md). The rule above
+  covers it.
 - Code under test runs as the same user as the grader, so it can forge a
-  result. [ADR-101](../architecture/ADR-101-enforcement-planes.md) accepts this
-  risk for each check that runs head code. The token of the job is read-only.
+  result. ADR-101 accepts this risk as requirement 2b, for each check that runs
+  head code. The token of the job is read-only.
 - Installs and test runs get a new home folder and no login variables. That is
   not a sandbox: the code can still read a file by its full path. Do not grade
   the pull request of a stranger on your own machine.
@@ -98,7 +108,8 @@ Exit code 0 passes. Put the head and the verdict in the pull request.
 - When the base text of a changed test file passes on the merge, the file is
   restored and listed, but needs no ruling. The grader does not run the new text.
   `Run Python Tests` runs it, and it gets its review with the diff.
-- The merge run installs the lock file of the head. The base run installs the
+- The merge run installs the lock file of the merge. The base run installs the
   lock file of the base.
 - One run has 150 seconds. A slower run shows nothing, and the file needs a
-  ruling.
+  ruling. One install has 90 seconds. After that the grade stops with exit code
+  3, and you run it again.

@@ -103,6 +103,11 @@ def explain(record: Record) -> str:
         f"Accepted by a ruling: {path}: {'; '.join(reasons)}"
         for path, reasons in record["accepted"].items()
     ]
+    lines += [
+        f"The {name} run did not finish after {facts['seconds']} s: {facts['output']}"
+        for name, facts in record["runs"].items()
+        if "output" in facts
+    ]
     if not waiting:
         return "\n".join(lines)
     lines += ["", "These edits need a ruling, because the base tests do not support them:"]
@@ -118,7 +123,7 @@ def explain(record: Record) -> str:
         option = "" if record["pull_request"] else " with `--pull-request <number>`"
         count = f"{record['disputes_used'] + 1} of {rulings.MAX_DISPUTES}"
         lines += [
-            f"If the edit is right, post this comment. It is dispute {count}:",
+            f"If the edit is right, post this comment. It is dispute {count} on this one:",
             "",
             rulings.dispute_text(record["digests"]),
             "",
@@ -143,7 +148,8 @@ def from_ci(repo: Path) -> Record | None:
             branch. Its green check would count for the pull request of that branch.
     """
     name = os.environ.get("GITHUB_EVENT_NAME")
-    if name in {"push", "merge_group"} or os.environ.get("GITHUB_REF") == "refs/heads/main":
+    by_hand_on_main = ("workflow_dispatch", "refs/heads/main")
+    if name in {"push", "merge_group"} or (name, os.environ.get("GITHUB_REF")) == by_hand_on_main:
         return None
     if name != "pull_request":
         message = f"a {name} event on a branch has no pull request, so push to the pull request"

@@ -1252,9 +1252,9 @@ jobs:
     # frozen eval asset that the pull request touched, on the merged code.
     # A failure names the files and the text of the dispute to post.
     #
-    # The grader comes from the base commit, so the head cannot change it. The
-    # head can still edit this file: ADR-101 accepts that limit, and the merge
-    # rule in .project-toolkit/factory/grading.md covers it.
+    # The grader comes from main, so the head cannot change it. The head can
+    # still edit this file (plane P0 of ADR-101), so the merge rule in
+    # .project-toolkit/factory/grading.md asks for a second grade.
     #
     # No `needs:` and no `if:`: `test-result` needs this job, and a skipped job
     # fails it. The grader exits 0 for main and the merge queue, and refuses a
@@ -1272,7 +1272,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          ref: refs/heads/main
           fetch-depth: 0
           persist-credentials: false
 
@@ -1296,4 +1296,4 @@ jobs:
           name: grade-record
           path: ${{ runner.temp }}/grade-record.json
           if-no-files-found: ignore
-          retention-days: 30
+          retention-days: 7

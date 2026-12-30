@@ -8,8 +8,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.grading import __main__ as cli
-from scripts.grading import rulings
+from scripts.grading import rulings, run
 from scripts.grading.tree import Pair, merge_from_ci
+from scripts.recheck.tools import OutsideError
 from tests.grading.conftest import (
     GATE,
     GATE_FILE,
@@ -135,6 +136,8 @@ def test_ci_grades_the_merge_that_github_made(
     event.write_text(json.dumps({"number": 7}), encoding="utf-8")
     monkeypatch.setattr(rulings, "gh", lambda *_: "")
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    # A test run for a push to main has this value.
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
     monkeypatch.setenv("GITHUB_SHA", merge)
     path = tmp_path / "record.json"
@@ -171,7 +174,36 @@ def test_a_start_by_hand_on_a_branch_does_not_pass(
     expect_equal(cli.main(["--ci"]), code)
 
 
-def test_ci_has_nothing_to_grade_on_a_push(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
+@pytest.mark.parametrize("event", ["push", "merge_group"])
+def test_ci_has_nothing_to_grade_without_a_pull_request(
+    event: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/work")
 
     expect_equal(cli.main(["--ci"]), 0)
+
+
+def test_an_error_cannot_give_the_runner_an_order(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def fails(*_: str | Path) -> None:
+        message = "npm said\n::add-mask::a"
+        raise OutsideError(message)
+
+    monkeypatch.setattr(cli, "merge_of", fails)
+
+    expect_equal(cli.main([]), 3)
+    shown = capsys.readouterr().err
+    expect("npm said" in shown, shown)
+    expect("\n::" not in shown, shown)
+
+
+def test_the_summary_names_a_run_that_did_not_finish(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo.commit({TEST_FILE: f"{GATE_TEST}\n"})
+    monkeypatch.setattr(run, "RUN_SECONDS", 0)
+
+    expect_equal(cli.main(["--base", "main"]), 1)
+    expect("The base run did not finish after 0 s" in capsys.readouterr().out, "no reason")

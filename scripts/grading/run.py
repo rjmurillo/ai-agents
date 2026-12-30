@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from scripts.grading.files import Change, Plan
     from scripts.grading.tree import Pair
 
-#: Three of these and the installs fit in the 10 minutes that a job of pytest.yml has.
+#: A job of pytest.yml has 10 minutes. Three of these and one install that hangs still fit.
 RUN_SECONDS = 150
 WORKERS = "auto"
 SHOWN_CHARS = 600
