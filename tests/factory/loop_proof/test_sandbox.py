@@ -11,6 +11,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from itertools import count, pairwise
+from pathlib import Path
 from threading import Event
 from typing import TYPE_CHECKING, cast
 
@@ -26,6 +27,7 @@ from scripts.factory.loop_proof.sandbox import (
     HOST_HOME,
     JAIL_HOME,
     ORIGIN,
+    POWERSHELL,
     QUEUE,
     REVIEW_LOGS,
     TOOLS,
@@ -38,7 +40,6 @@ from tests.factory.factory_helpers import check_contains, check_equal, check_fla
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from contextlib import AbstractContextManager
-    from pathlib import Path
 
     from scripts.factory.loop_proof.fake_github.store import Value
     from tests.factory.loop_proof.conftest import Repository
@@ -53,7 +54,7 @@ def test_the_jail_shows_only_the_system_the_tools_and_the_run(tmp_path: Path) ->
         for flag, source in pairwise(argv)
         if flag.startswith(("--bind", "--ro-bind")) and not source.startswith(str(tmp_path))
     }
-    ours = {"/usr", "/etc", str(QUEUE), *(str(HOST_HOME / tool) for tool in TOOLS)}
+    ours = {"/usr", "/etc", POWERSHELL, str(QUEUE), *(str(HOST_HOME / tool) for tool in TOOLS)}
     check_equal(shown, ours)
 
 
@@ -124,6 +125,17 @@ def test_all_sandboxes_wait_for_one_queue_file(box: Sandbox, tmp_path: Path) -> 
         taken = box.execute(turn, JAIL_HOME, process.Setup()).code
     free = box.execute(turn, JAIL_HOME, process.Setup()).code
     check_equal((taken, free), (1, 0))
+
+
+def test_the_jail_has_the_temporary_folder_of_the_system(box: Sandbox) -> None:
+    code = "import tempfile; print(tempfile.mkstemp(dir='/var/tmp')[1])"
+    check_contains(box.check(["/usr/bin/python3", "-c", code], JAIL_HOME), "/var/tmp/")
+
+
+@pytest.mark.skipif(not Path(POWERSHELL).exists(), reason="this host has no PowerShell")
+def test_powershell_starts_in_the_jail(box: Sandbox) -> None:
+    shown = box.check(["pwsh", "-NoProfile", "-Command", "'it ' + 'runs'"], JAIL_HOME)
+    check_equal(shown, "it runs")
 
 
 def test_a_gate_in_the_jail_sees_one_cpu(box: Sandbox) -> None:

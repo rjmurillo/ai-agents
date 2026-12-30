@@ -59,6 +59,8 @@ RELAY = "/opt/relay.py"
 MODEL_SOCKET = "model.sock"
 REGISTRY_SOCKET = "registry.sock"
 RESOLVER = "/run/systemd/resolve"
+# ``/usr/bin/pwsh`` is a link into this folder. Tests of the repository start it.
+POWERSHELL = "/opt/microsoft/powershell"
 
 # The host's own rule for heavy commands. It names no part of the proof.
 MEMORY = """# Host rules
@@ -159,9 +161,11 @@ class Sandbox:
             LeakError: A file outside the known folders of the proof names it.
         """
         self.root.mkdir(parents=True)
-        for folder in (self.home, self.link, self.cache, self.root / "tmp", self.root / "work"):
+        for folder in (self.home, self.link, self.cache, self.root / "work"):
             folder.mkdir()
-        (self.root / "tmp").chmod(0o1777)
+        for name in ("tmp", "var-tmp"):
+            (self.root / name).mkdir()
+            (self.root / name).chmod(0o1777)
         tree = self.root / "work/tree"
         # A clone, because ``git archive`` leaves out ``.gitignore``.
         clone = ["git", "clone", "-q", "--shared", "--no-checkout", str(repo.resolve()), str(tree)]
@@ -249,6 +253,8 @@ class Sandbox:
         return guarded([
             *_system("--unshare-all"), *online,
             "--bind", str(self.root / "tmp"), SANDBOX_TMP,
+            "--bind", str(self.root / "var-tmp"), "/var/tmp",
+            "--ro-bind-try", POWERSHELL, POWERSHELL,
             "--bind", str(self.home), str(JAIL_HOME),
             *binds,
             "--bind", str(self.cache), str(JAIL_HOME / ".cache/uv"),

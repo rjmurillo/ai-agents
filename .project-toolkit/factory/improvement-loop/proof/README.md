@@ -176,6 +176,8 @@ has its own package cache.
 - The takeover of an open pull request from an earlier cycle. It needs the pull requests of a T3
   thread.
 - The plugins and the MCP servers of the host.
+- The tests of the repository that start a jail of their own. No jail can start inside this one, so
+  they fail when the loop agent runs the whole test suite here.
 - The numbers that the gate compared for a fix that the loop wrote itself. The loop writes that
   eval, so the harness checks only that it ran. The sessions after the merge measure the fix.
 - How often a real finding has a fix in an allowed path. The seeded friction is simpler than most
