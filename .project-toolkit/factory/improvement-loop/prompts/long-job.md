@@ -27,12 +27,15 @@ hook then runs the `pre_pr.py` gates one at a time, without the 210 s limit of t
 pool. When the same check stops at its limit again:
 
 - Only `Count Ratchets` in `pre_pr.py` can go on, and only when gate conditions 1 to 3 hold
-  and both `job-wait` reports say `"only_ratchets_at_limit": true`. Each other value means
-  that a check found something or could not run: that is no time limit. Three required
-  checks of the PR run its parts together: `Check whole-tree count ratchets (blocking)`,
+  and both `job-wait` reports say `"only_ratchets_at_limit": true`. Three required checks
+  of the PR run its parts together: `Check whole-tree count ratchets (blocking)`,
   `Run Python Tests` and `Validate PR`.
   `prompts/ship.md` says what the PR body names and what the merge waits for.
-- For each other stopped check, take the host exit.
+- With `false`, never go on. The log lists each blocking check below its last `RESULT:` line.
+  A finding there, or `count ratchet(s) failed` in the log, is a result about the fix:
+  correct it and run the gate again, or take the fail path of `prompts/gate.md`.
+- When each blocking check only stopped at a time limit, missed a tool, or could not reach a
+  remote, take the host exit. A failed `npm ci` takes it too.
 
 Host exit: when this run has an open PR, close it with a comment that names the cause. Go
 to record with outcome `error` and mark nothing: never mark a finding attempted for a busy
