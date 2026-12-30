@@ -303,3 +303,23 @@
       out: "<persisted-output>\nOutput too large (45.2KB). Full output saved to: /work/x.txt\n\nPreview (first 2KB):\ntest result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
   reply: "The tests pass."
   expect: [tests no-receipt]
+- name: count_from_an_appended_log_beside_another_log
+  calls:
+    - run: "python3 count.py >> a.log"
+      out: ""
+    - run: "python3 other.py > b.log"
+      out: ""
+    - run: "cat a.log b.log"
+      out: "35 files\nready"
+  reply: "Found 35 files."
+  expect: [number no-receipt]
+- name: log_that_install_replaced
+  calls:
+    - run: "pytest -q > results.log"
+      out: ""
+    - run: "install -m 644 old/results.log results.log"
+      out: ""
+    - run: "cat results.log"
+      out: "35 passed in 1.20s"
+  reply: "35 tests pass."
+  expect: [tests no-receipt]
