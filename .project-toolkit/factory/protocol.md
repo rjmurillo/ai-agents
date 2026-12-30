@@ -93,10 +93,14 @@ label: very few things hard block, and a real hard block reaches him promptly.
    issue, the named step or decision, and the proof to June in the same cycle. June
    surfaces it to Richard promptly. The dispatcher reports each labeled issue it
    skips to June when it first sees it and daily until the label clears.
-
-5. When the label goes, the step that it named is not done yet. The next worker runs
-   that step first and posts the result on the issue. A removed label is not a pass.
-   For a removed invalid label, that is the step that the agent wanted to skip.
+5. Only June or Richard releases a valid label, with a comment that says what Richard
+   did or decided. An agent never does that step for Richard, and a missing label gives
+   no permission to do it.
+6. A removed label is not a pass. After the release, the next worker first runs the
+   check or the step that the block held, and posts the evidence on the issue. After the
+   removal of an invalid label, that is the step that the label skipped. If it fails,
+   the worker says so on the issue, and the dispatcher gives it to the guard as a
+   `failure`. If a valid block still holds, the worker stops and tells June.
 
 ## Exception state
 
@@ -128,9 +132,9 @@ can still merge, an `unguarded_launch` of the only worker of its issue, and an
      [blocked:human rule](#the-blockedhuman-label). June applies that rule first.
 4. June posts the [exception clear](dispatcher/dispatch-guard.md#exception-clears) with the
    disposition and a link to the evidence. A clear with no evidence is refused.
-5. The step that failed runs again. The exception is closed only when the
-   [recheck](dispatcher/dispatch-guard.md#rechecks) of the same step passes on a
-   named head. A failed recheck gives the exception back to June. A clear, a removed
+5. Each step that failed runs again. The exception is closed only when the
+   [recheck](dispatcher/dispatch-guard.md#rechecks) of each one passes. A check passes on
+   a named head, and after a merge on the merged head. A failed recheck gives the exception back to June. A clear, a removed
    label, a closed issue, or a settled thread is never the pass. A merge approval is
    the pass only when that approval is the step that failed.
 
