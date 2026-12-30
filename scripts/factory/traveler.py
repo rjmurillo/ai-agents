@@ -20,7 +20,6 @@ EXIT CODES (ADR-035):
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sys
 from datetime import UTC, datetime
@@ -33,7 +32,7 @@ from scripts.ci import merge_tree_materialization as git_runner
 from scripts.factory import traveler_events as te
 from scripts.factory import traveler_state as ts
 from scripts.factory.dispatch_rules import signature
-from scripts.factory.dispatcher_state import load_state, save_state
+from scripts.factory.dispatcher_state import load_state, run_cli, save_state
 from scripts.factory.loop_core import (
     EXIT_AUTH,
     EXIT_CONFIG,
@@ -368,21 +367,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run one command and print its JSON.
 
     Returns:
-        The ADR-035 exit code. A failure prints its reason on stderr too.
+        The ADR-035 exit code.
     """
-    args = build_parser().parse_args(argv)
-    handler: Handler = args.handler
-    try:
-        code, payload = handler(args)
-    except LoopError as exc:
-        cause = f" ({exc.__cause__})" if isinstance(exc.__cause__, OSError | ValueError) else ""
-        code, payload = exc.code, {"error": exc.message + cause}
-    except OSError as exc:
-        code, payload = EXIT_CONFIG, {"error": f"cannot write the state file: {exc}"}
-    if payload.get("error"):
-        print(payload["error"], file=sys.stderr)
-    print(json.dumps(payload, indent=2))
-    return code
+    return run_cli(build_parser(), argv)
 
 
 if __name__ == "__main__":
