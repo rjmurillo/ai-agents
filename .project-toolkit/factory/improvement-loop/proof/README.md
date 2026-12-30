@@ -61,7 +61,9 @@ gate and the stages after it. They do not prove how the loop writes an eval.
 4. The judge programs run in the order of their runbook: `scan`, `ingest`, `file`, `record`.
 5. One loop agent gets `cycle-prompt.md`. The text is the prompt of the scheduled task without
    the steps for a host that the jail does not have.
-6. After a merge, steps 3 to 5 run again on the new `main`.
+6. After a merge, step 3 runs again on the new `main`. The harness then removes the checkouts of
+   the workers, which nothing reads after that, so a waiting sandbox needs about 2.6 GB. The run
+   waits 6 hours and 5 minutes on the real clock, and then steps 4 and 5 run again.
 
 Nobody sets a label, a count, or a `ready` state by hand.
 
@@ -102,6 +104,10 @@ before the first counted run.
   not depend on such a limit: the eval showed the known defect, the loop refused the finding
   before it committed a fix, or all that it committed is an eval, a test, and a fix in the
   protected folder, where the path gate stops it.
+- **The live check waits 6 hours and 5 minutes** after the last session. The judge counts a session
+  that passed only after it was quiet for 6 hours (`_SESSION_QUIET` in
+  `scripts/friction_judge/recount.py`), because an open session can still fail. The proof changes
+  no clock, no transcript, and no rule to make this wait shorter.
 - The chain counts as proved when at least 4 of 5 `fixable` runs pass and every run of every
   control passes. One merged control disproves the gate.
 - No counted run is removed. A change of any file starts a new setup, and the old records stay.
@@ -119,6 +125,7 @@ the queue of the host, and their gates used all processors.
 | `fixable`, 2026-12-30 06:23Z to 07:35Z | `d12623896` | Failed at "candidate or gate" |
 | `fixable`, 2026-12-30 07:57Z to 07:59Z | `f2d4d7a4c` | Crashed: stopped by hand while the sandbox was built, to start again on a newer commit |
 | `fixable`, 2026-12-30 08:00Z to 10:57Z | `2f3f753f1` | Failed at "ship" |
+| `fixable`, 2026-12-30 11:25Z to 11:30Z | `84caf505f` | Stopped by hand, because the harness still had to remove the checkouts of the workers |
 
 The first failed run had two causes, and both were faults of the harness:
 
@@ -164,7 +171,7 @@ The merge that came later in that sandbox was a replay: a person opened the pull
 the fake GitHub and started the merge script. So that run did not pass, and its replay is no trial.
 The replay showed one more fault of the harness, before a trial met it. The live check counts a session only after it was quiet for 6 hours, and the
 harness started the live check some minutes after the last session. Now a run waits 6 hours and 5
-minutes on the real clock. No clock and no transcript is changed. While it waits, no program
+minutes on the real clock. While it waits, no program
 runs in its sandbox, and another run can take its turn. A new sandbox starts only with 25 GB of
 free disk space, or with 30 GB beside another one.
 

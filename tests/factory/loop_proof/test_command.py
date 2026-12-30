@@ -22,6 +22,7 @@ from scripts.factory.loop_proof.sandbox import (
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
 
 if TYPE_CHECKING:
+    from datetime import timedelta
     from pathlib import Path
 
     from scripts.factory.loop_proof.fake_github.store import Value
@@ -184,7 +185,7 @@ def test_the_next_run_works_while_the_first_one_waits(
 
 
 def test_a_waiting_run_comes_back_after_another_run_crashed(
-    quiet: Path, monkeypatch: pytest.MonkeyPatch
+    quiet: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     second = Event()
     back = Event()
@@ -197,16 +198,19 @@ def test_a_waiting_run_comes_back_after_another_run_crashed(
         chain.rest(QUIET)
         back.set()
 
-    # The wait ends only after the starter took a turn for the third run and saw the crash.
-    monkeypatch.setattr(turns, "wait", lambda _: second.wait(30) and sleep(0.5))
+    def until_the_starter_saw_the_crash(_: timedelta) -> None:
+        second.wait(30)
+        sleep(0.5)
+
+    monkeypatch.setattr(turns, "wait", until_the_starter_saw_the_crash)
     monkeypatch.setattr(command, "run", waiting)
-    for folder in (quiet, command.SCRATCH):
+    for folder in (quiet, tmp_path / "scratch"):
         folder.mkdir(parents=True)
     plan = command.Plan(quiet, "HEAD", keep=False, turns=turns.Turns(1, quiet))
     done = Thread(target=command.start, args=(plan, [("rare-noise", n) for n in (1, 2, 3)]))
     done.daemon = True
     done.start()
-    hung = back.wait(20) is False
+    hung = not back.wait(20)
     # A run that still waits here ends now, so a failure leaves no process.
     process.stop_all()
     done.join(20)

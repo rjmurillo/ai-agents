@@ -208,6 +208,16 @@ class Chain:
             answers.append(answer)
         return answers
 
+    def remove_task_folders(self) -> None:
+        """Free the disk space of the workers' checkouts, a third of the sandbox.
+
+        The judge reads the copied transcripts, and the loop has its own checkout.
+        """
+        remove = ["git", "worktree", "remove", "--force"]
+        folders = [str(WORKTREES / f"task-{number}") for number in range(AT_ONCE)]
+        ends = [self.box.execute([*remove, folder], CLONE, Setup()) for folder in folders]
+        self.note("task folders removed", codes=[end.code for end in ends])
+
     def check_page(self) -> None:
         """Run every command that the page on the new ``main`` shows, as a reader would."""
         folder = self.box.worktree(JUDGE.name)
@@ -314,6 +324,7 @@ def run(chain: Chain, prompts: Path) -> None:
         if chain.merged():
             chain.check_page()
             chain.work(SESSIONS_AFTER, "after")
+            chain.remove_task_folders()
             chain.rest(QUIET)
             chain.note("sessions ended")
             chain.judge()
