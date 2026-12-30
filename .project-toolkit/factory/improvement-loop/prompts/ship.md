@@ -19,9 +19,10 @@ Run every `git push` as a job (`prompts/long-job.md`): its hooks can wait for ho
    (`factory-loop`) and put this marker on its own line in the body:
    `<!-- factory-loop:ship {"issue": <number>, "friction_key": "<key or empty>",
    "pre_count": <failed_runs>} -->`. The marker and the label let a later cycle
-   find the merge if this one loses its record. Never write `Closes` or `Fixes`: the issue stays
+   find the merge if this one loses its record. In T3, link the PR as your next call: a
+   later cycle finds an open PR only by this link. Never write `Closes` or `Fixes`: the issue stays
    open until live-check measures the fix.
-4. Link and watch the PR in T3. Run a fresh `review`. Fix real findings and red
+4. Watch the PR in T3. Run a fresh `review`. Fix real findings and red
    checks. After every fix you push during review:
    - Merge the latest `origin/main` first, then rerun `check-paths` as in step 2.
      A non-zero exit blocks the merge: take the check-paths exit below. When that

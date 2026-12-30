@@ -367,7 +367,10 @@ def test_the_next_cycle_takes_over_an_open_loop_pr_and_starts_no_finding() -> No
         "After each ship exit, go to record: take no next finding",
     )
     check_contains(
-        _next("intake"), "take over the claim that the PR names", "never to another finding"
+        _next("intake"),
+        "take over the claim that the PR names",
+        "never to another finding",
+        "When another run holds the claim, end the cycle",
     )
 
 
