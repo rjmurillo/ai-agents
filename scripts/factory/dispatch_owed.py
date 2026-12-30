@@ -12,7 +12,7 @@ from scripts.factory.dispatch_kinds import is_unsettled, kind_of
 from scripts.factory.dispatch_rules import read_moment
 
 if TYPE_CHECKING:
-    from scripts.factory.dispatch_rules import Evidence, Json, Row
+    from scripts.factory.dispatch_rules import Evidence, Row
 
 
 #: How many failed runs a step keeps. A pass must also end after the last failure, so an
@@ -34,10 +34,10 @@ def owe(row: Row, step: str | None, kind: str, source: Row, at: str) -> None:
     found = known[0]
     found["failed_at"] = latest(at, found["failed_at"])
     found.pop("proof", None)
-    named: Json = source.get("runs") or source.get("evidence")
-    runs = [*(named if isinstance(named, list) else [named]), source.get("pointer")]
-    known_runs = dict.fromkeys([*found["runs"], *(str(run) for run in runs if run)])
-    found["runs"] = list(known_runs)[-KEPT_RUNS:]
+    given = [str(run) for run in (*source.get("runs", ()), source.get("pointer")) if run]
+    # The given runs are in order, so a run that comes again goes to its newest place.
+    older = [run for run in found["runs"] if run not in given]
+    found["runs"] = [*older, *dict.fromkeys(given)][-KEPT_RUNS:]
 
 
 def fail_check(rows: list[Row], source: Row, at: str) -> None:
@@ -67,10 +67,11 @@ def seed_owed(rows: list[Row]) -> None:
     """Give each open row from before ``owed`` the steps that its own fields name."""
     for row in rows:
         if "owed" not in row:
-            steps = _legacy_steps(row)
+            steps, named = _legacy_steps(row), row.get("evidence")
             row["owed"] = []
+            source = {**row, "runs": named if isinstance(named, list) else [named]}
             for step, kind in steps:
-                owe(row, step, kind, row, row["entered_at"])
+                owe(row, step, kind, source, row["entered_at"])
 
 
 def reopen(row: Row, evidence: Evidence, stamp: str, *, counts: bool) -> None:

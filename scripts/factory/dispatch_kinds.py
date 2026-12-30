@@ -73,6 +73,10 @@ def is_bounded(row: Row) -> bool:
     return any(owed["kind"] not in SELF_RUN for owed in row["owed"])
 
 
+def owes_only_work(row: Row) -> bool:
+    return {owed["kind"] for owed in row["owed"]} == {"work"}
+
+
 def owes_only_attempts(row: Row) -> bool:
     """Say whether each step of a row needs a new attempt at the issue, and no check.
 

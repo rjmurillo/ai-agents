@@ -8,6 +8,7 @@ from scripts.factory import dispatch_rules as rules
 from scripts.factory.dispatch_owed import KEPT_RUNS, owe
 from tests.factory.dispatch_guard_helpers import (
     LIMITS,
+    Value,
     failure,
     new_state,
     open_names,
@@ -16,8 +17,10 @@ from tests.factory.dispatch_guard_helpers import (
     worker_read,
 )
 from tests.factory.dispatch_recheck_helpers import (
+    ABANDONED,
     CHECK,
     CLEAR,
+    HEAD,
     MERGED,
     abandoned,
     at_cycle,
@@ -96,6 +99,16 @@ def test_the_limit_of_merges_uses_up_no_recheck() -> None:
     expect_equal(decision["action"], "launch")
 
 
+def test_a_relaunch_passes_the_limit_of_merges_only_until_the_next_merge() -> None:
+    state, _ = _pick_after_merges(new_state(), 2)
+    state, decision = _pick_after_merges(clear_row(state, 3), 4)
+    expect_equal(decision["action"], "launch")
+    more = LIMITS["merges_per_issue"] + 1
+    merged, opened = at_cycle(5), at_cycle(6)
+    state, decision = pick(state, 7, merges=more, merged_at=merged, reopened_at=opened)
+    expect_equal((decision["action"], open_names(state)), ("refuse", ["attempt_cap"]))
+
+
 # Merges.
 
 
@@ -112,8 +125,55 @@ def test_a_pass_on_another_head_outlives_the_expiry_while_the_worker_lives() -> 
     last = EXPIRY + 10
     for cycle in (EXPIRY, last):
         state, _ = run_cycle(state, cycle, workers=[worker_read(7, progress=cycle)])
-    state, _ = run_cycle(state, last + 1, events=[{**MERGED, "head": OTHER}], workers=[])
+    state, result = run_cycle(state, last + 1, events=[{**MERGED, "head": OTHER}], workers=[])
     expect_equal((open_names(state), recheck_result(state)), (["unknown"], "failed"))
+    told = [row["exception"] for row in result["decisions"] if "exception" in row]
+    expect_equal(told, [state["exceptions"][0]["id"]])
+
+
+def test_a_pass_outlives_the_worker_that_ends_after_the_expiry() -> None:
+    state = _passed_with_a_worker()
+    state, _ = run_cycle(state, EXPIRY + 9, workers=[worker_read(7, progress=2)])
+    ended = {**ABANDONED, "thread_id": "t2", "outcome": "stalled"}
+    state, _ = run_cycle(state, EXPIRY + 10, events=[ended], workers=[])
+    state = launch_again(state, EXPIRY + 11, "t3")
+    merge = {**MERGED, "thread_id": "t3", "head": OTHER}
+    state, _ = run_cycle(state, EXPIRY + 12, events=[merge], workers=[])
+    expect_equal((open_names(state), recheck_result(state)), (["unknown"], "failed"))
+
+
+def test_a_second_event_in_the_cycle_can_name_the_head_of_a_merge() -> None:
+    state = new_state({"issue": 7, "thread_id": "t2"})
+    hidden = {key: value for key, value in MERGED.items() if key != "head"}
+    state, _ = run_cycle(state, 1, events=[hidden], workers=[])
+    red = failure(1, step=CHECK, outcome="odd")
+    state, _ = run_cycle(state, 1, events=[MERGED, red], workers=[])
+    [row] = state["exceptions"]
+    merge = row["merge"]
+    expect_equal(merge["head"], HEAD)
+
+
+def test_a_failure_on_the_merged_head_with_no_time_needs_a_pass_on_that_head() -> None:
+    state, _ = run_cycle(new_state({"issue": 7, "thread_id": "t2"}), 1, events=[MERGED], workers=[])
+    red = failure(1, step=CHECK, outcome="odd", head=HEAD)
+    state = clear_row(run_cycle(state, 2, events=[red])[0], 3)
+    state, _ = run_cycle(state, 4, events=[receipt_of(state, 4, head=OTHER)])
+    expect_equal(recheck_result(state), "pending")
+    state, _ = run_cycle(state, 5, events=[receipt_of(state, 5, run="run-10")])
+    expect_equal(recheck_result(state), "passed")
+
+
+def test_a_head_that_comes_in_a_later_cycle_lets_the_check_pass() -> None:
+    state = new_state({"issue": 7, "thread_id": "t2"})
+    hidden = {key: value for key, value in MERGED.items() if key != "head"}
+    state, _ = run_cycle(state, 3, events=[hidden], workers=[])
+    red = failure(1, step=CHECK, outcome="odd", at=at_cycle(2))
+    state, _ = run_cycle(state, 4, events=[red])
+    state = clear_row(state, 5)
+    state, _ = run_cycle(state, 6, events=[MERGED])
+    state = clear_row(state, 7)
+    state, _ = run_cycle(state, 8, events=[receipt_of(state, 8)])
+    expect_equal((open_names(state), recheck_result(state)), ([], "passed"))
 
 
 def test_a_pass_with_no_worker_expires() -> None:
@@ -124,6 +184,13 @@ def test_a_pass_with_no_worker_expires() -> None:
 
 
 # June.
+
+
+def _lose_launches(state: dict, first: int) -> dict:
+    for cycle in range(first, first + LIMITS["same_failure"]):
+        lost = failure(cycle, outcome="launch_rejected", step="launch")
+        state, _ = run_cycle(state, cycle, events=[lost])
+    return state
 
 
 def _spent() -> dict:
@@ -138,22 +205,58 @@ def _spent() -> dict:
 def test_june_hears_once_that_the_guard_refused_a_clear() -> None:
     state = _spent()
     row = state["exceptions"][0]
-    again = {**CLEAR, "id": row["id"], "at": at_cycle(40)}
+    told = {"kind": "reported", "id": row["id"], "at": at_cycle(38)}
+    state, _ = run_cycle(state, 38, events=[told])
+    again = [{**CLEAR, "id": row["id"], "at": at_cycle(cycle)} for cycle in (39, 40)]
     heard = []
     for cycle in (40, 42):
-        state, result = run_cycle(state, cycle, events=[again])
+        state, result = run_cycle(state, cycle, events=again)
         heard.append([report["id"] for report in result["reports"]])
+        expect_equal({row["action"] for row in result["decisions"]}, {"clear refused"})
         told = {"kind": "reported", "id": row["id"], "at": at_cycle(cycle)}
         state, _ = run_cycle(state, cycle + 1, events=[told])
     expect_equal(heard, [[row["id"]], []])
 
 
-def test_a_held_slot_keeps_the_drop_that_june_gave() -> None:
-    owner = {"issue": 7, "thread_id": "t", "launch_cycle": 0}
-    state = new_state(owner, merge_train=dict(TRAIN))
+def _stuck_holder(state: dict, cycle: int) -> dict:
+    # The holder of the train slot gives up, and the guard keeps its slot.
+    return run_cycle(state, cycle, events=[ABANDONED], workers=[worker_read(7)])[0]
+
+
+def _clear_holder(state: dict, cycle: int, **fields: Value) -> dict:
+    clear = {**CLEAR, "id": state["exceptions"][0]["id"], "at": at_cycle(cycle), **fields}
+    return run_cycle(state, cycle, events=[clear], workers=[worker_read(7)])[0]
+
+
+def _holder() -> dict:
+    return new_state({"issue": 7, "thread_id": "t", "launch_cycle": 0}, merge_train=dict(TRAIN))
+
+
+def _failed_holder() -> dict:
+    state = _holder()
     for cycle in range(1, 1 + LIMITS["same_failure"]):
         red = failure(cycle, thread_id="t", step=CHECK)
         state, _ = run_cycle(state, cycle, events=[red], workers=[worker_read(7, progress=cycle)])
+    return state
+
+
+def test_a_stuck_train_never_uses_up_the_clears_of_june() -> None:
+    state = _holder()
+    for turn in range(LIMITS["failed_rechecks"] + 1):
+        state = _stuck_holder(state, 2 * turn + 1)
+        expect_equal(open_names(state), ["unknown"])
+        state = _clear_holder(state, 2 * turn + 2)
+    expect_equal(open_names(state), [])
+
+
+def test_a_drop_of_the_work_does_not_free_the_train_slot() -> None:
+    state = _clear_holder(_failed_holder(), 4, disposition="close", reason="not_planned")
+    state, _ = run_cycle(state, 5, workers=[worker_read(7)])
+    expect_equal(recheck_result(state), "pending")
+
+
+def test_a_held_slot_keeps_the_drop_that_june_gave() -> None:
+    state = _failed_holder()
     state["active_workers"] = []
     state = clear_row(state, 4, disposition="close", reason="not_planned")
     state, _ = run_cycle(state, 5)
@@ -168,15 +271,18 @@ def test_a_held_slot_keeps_the_drop_that_june_gave() -> None:
 
 
 def test_a_closed_issue_needs_no_launch_until_it_opens_again() -> None:
-    state = new_state()
-    for cycle in range(1, 1 + LIMITS["same_failure"]):
-        lost = failure(cycle, outcome="launch_rejected", step="launch")
-        state, _ = run_cycle(state, cycle, events=[lost])
-    state = clear_row(state, 5, disposition="close")
+    state = clear_row(_lose_launches(new_state(), 1), 5, disposition="close")
     state, _ = run_cycle(state, 6, events=[CLOSED])
     expect_equal(recheck_result(state), "waived")
     state, decision = pick(state, 7)
     expect_equal([row["step"] for row in decision["rechecks"]], ["launch"])
+
+
+def test_a_closed_issue_does_not_free_a_launch_that_failed_after_the_clear() -> None:
+    state = _lose_launches(clear_row(_lose_launches(new_state(), 1), 5), 6)
+    state, _ = run_cycle(state, 10, events=[CLOSED])
+    state, decision = pick(state, 11)
+    expect_equal((decision["action"], open_names(state)), ("refuse", ["repeat_failure"]))
 
 
 def test_a_lost_launch_that_appears_after_the_clear_is_not_the_new_launch() -> None:
@@ -197,6 +303,15 @@ def test_a_step_keeps_only_its_newest_runs() -> None:
         owe(row, CHECK, "check", {"pointer": f"run-{run}"}, at_cycle(run))
     runs = row["owed"][0]["runs"]
     expect_equal((len(runs), runs[-1]), (KEPT_RUNS, f"run-{KEPT_RUNS + 4}"))
+
+
+def test_the_newest_runs_stay_when_each_failure_names_all_of_them() -> None:
+    row: dict = {}
+    names = [f"run-{number}" for number in range(KEPT_RUNS + 5)]
+    for last in range(1, len(names) + 1):
+        owe(row, CHECK, "check", {"runs": names[:last]}, at_cycle(last))
+    owe(row, CHECK, "check", {"runs": names[-2:]}, at_cycle(len(names)))
+    expect_equal(row["owed"][0]["runs"], names[-KEPT_RUNS:])
 
 
 def test_an_owed_step_names_runs_and_no_other_text() -> None:

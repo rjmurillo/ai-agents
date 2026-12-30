@@ -48,6 +48,7 @@ from scripts.factory.dispatch_kinds import (
     is_slot,
     kind_of,
     owes_only_attempts,
+    owes_only_work,
     recheck_of,
 )
 from scripts.factory.dispatch_owed import fail_check
@@ -126,9 +127,6 @@ class Guard(RecheckState):
         issue, outcome = read_issue(event, "event ended"), event.get("outcome")
         source, thread = read_end(event), read_text(event, "thread_id", "event ended")
         if outcome == "merged":
-            # A recheck compares the merged head, so a merge that hides it proves nothing.
-            held = bool(source.get("head")) or not self._waits(issue)
-            InputError.unless(held, "event ended needs the merged 'head' for a pending recheck")
             self._release_train(issue, thread)
         if not self._is_current(issue, thread):
             self._on_stale_end(issue, outcome, source)
@@ -153,6 +151,8 @@ class Guard(RecheckState):
         if outcome == "merged" and earlier and earlier["outcome"] != "merged":
             self._merge_late(issue, earlier, source)
             return
+        if outcome == "merged" and earlier and source.get("head"):
+            earlier.setdefault("head", source["head"])
         word = known_word(outcome)
         self.decisions.append({"issue": issue, "outcome": word, "action": "ignored"})
 
@@ -223,7 +223,7 @@ class Guard(RecheckState):
             # stays with June, because the merge that failed it also closed the issue.
             idle = owes_only_attempts(row)
             held = is_slot(row) and self._holds_train(issue)
-            failed = recheck_of(row)["result"] == "failed" and not idle
+            failed = recheck_of(row)["result"] == "failed" and not owes_only_work(row)
             if row["exited_at"] is None and not held and not failed:
                 self._close(row, "issue closed", "close", event.get("evidence"))
             if idle and is_pending(row):

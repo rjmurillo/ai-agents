@@ -10,7 +10,7 @@ import copy
 from datetime import UTC, datetime, timedelta
 
 from scripts.factory.dispatch_kinds import is_pending, is_unsettled, kind_of, recheck_of
-from scripts.factory.dispatch_owed import owe, reopen, seed_owed
+from scripts.factory.dispatch_owed import latest, owe, reopen, seed_owed
 from scripts.factory.dispatch_rules import (
     FINISHED_FIELDS,
     OUTAGE,
@@ -432,19 +432,20 @@ class DispatchState:
                 row["owed"] = [{**owed, **proof} for owed in row["owed"]]
                 row["recheck"].update(result="passed", settled=True)
 
-    def _still_owes(self, row: Row) -> bool:
-        # A pass is for one head, so it stays until the live worker of the issue merges.
-        live = row["issue"] is not None and self._worker(row["issue"]) is not None
-        return is_pending(row) or (live and is_unsettled(row))
+    def _is_old(self, row: Row) -> bool:
+        at = latest(*(row[key] for key in ("exited_at", "kept_at") if key in row))
+        keep = timedelta(days=self.limits["closed_exception_days"])
+        return self.now - read_moment(at, "exception 'exited_at'") >= keep
 
     def _prune(self) -> None:
-        keep = timedelta(days=self.limits["closed_exception_days"])
+        for row in self.state["exceptions"]:
+            # A pass is for one head, so its days start when the last worker is gone.
+            if row["issue"] is not None and self._worker(row["issue"]) and is_unsettled(row):
+                row["kept_at"] = self.stamp
         self.state["exceptions"] = [
             row
             for row in self.state["exceptions"]
-            if row["exited_at"] is None
-            or self._still_owes(row)
-            or self.now - read_moment(row["exited_at"], "exception 'exited_at'") < keep
+            if row["exited_at"] is None or is_pending(row) or not self._is_old(row)
         ]
         self.state["issue_bounds"] = {
             issue: row

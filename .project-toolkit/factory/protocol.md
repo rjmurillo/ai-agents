@@ -124,7 +124,7 @@ can still merge, an `unguarded_launch` of the only worker of its issue, and an
    earlier thread or launch can still act.
 3. June picks one disposition in the same day:
    - `relaunch`: the cause is gone. The issue goes back to the queue with a new
-     budget.
+     budget. If its work already merged, June also opens the issue again.
    - `rewrite`: the issue text is wrong or too large. June edits the body or splits
      the issue. A body edit after an abandon records this disposition on its own, but gives
      no new budget.

@@ -39,7 +39,7 @@ writes no state on exit 2 or 3, and keeps every state field that it does not own
 
 | Kind | Fields | Use |
 | --- | --- | --- |
-| `ended` | `issue`, `thread_id`, `outcome`, `evidence` | A worker merged, abandoned, or stalled. A valid handoff is not an end. It can also hold `pr`, `head`, `step`, `pointer`, `finished_at`, `abandoned_at`, and `attempt_receipt`. Always give the merged `head` with `merged`. The guard refuses a merge without it while the issue has an exception to close, and in the cycle in which a check of the issue fails. |
+| `ended` | `issue`, `thread_id`, `outcome`, `evidence` | A worker merged, abandoned, or stalled. A valid handoff is not an end. It can also hold `pr`, `head`, `step`, `pointer`, `finished_at`, `abandoned_at`, and `attempt_receipt`. Always give the merged `head` with `merged`. The guard refuses a merge without it while the issue has an exception to close that owes more than the train slot, also when that exception opens in the same cycle. |
 | `failure` | `issue`, `thread_id`, `id`, `outcome`, `step`, `error`, `at` | One failed run, call, or required check. Leave out `thread_id` for a launch. `id` is its run, request, or check run ID. `step` is a stable name: for a check, its exact name on GitHub. `error` names the failing test, file, or line, not only the exit status. `at` is the end of the run. Give it when GitHub shows it. |
 | `cycle_failed` | `source`, `error` | A read or write that the cycle needs failed. `source` is lowercase words and short numbers joined by `_` or `-`, such as `gh` or `t3_read`. |
 | `issue_closed` | `issue` | An issue closed that has an open exception or a pending recheck, or that has `failures` and no active worker or pending launch. |
@@ -130,8 +130,8 @@ writes them.
   cycle), `name`, `entered_at`, `exited_at`, `pointer`, `step`, `head`, `evidence`,
   `seen`, `last_reported_at`, `cleared`, `failed_at` with the time of its first failure,
   and `owed`. A closed row stays for 14 days. A row with a pending recheck stays until
-  the recheck has a result. A row that passed on a head that did not merge also stays
-  while the issue has a live worker. A row that June dropped expires, so an issue that
+  the recheck has a result. For a row that passed on a head that did not merge, the 14
+  days start again as `kept_at` while the issue has a live worker. A row that June dropped expires, so an issue that
   opens again later than that starts with no rechecks.
 - `owed` on an exception: one entry for each step that failed, with its `kind`, the time
   of its last failure, and the newest 20 `runs` that failed. A check also holds its `passes` by
@@ -179,7 +179,7 @@ exception is closed only when each of those steps runs again and passes.
 | Kind | Step that failed | What the guard takes as a pass |
 | --- | --- | --- |
 | `check` | A check, or `grade` | A `rechecked` event with the result `passed` |
-| `launch` | A launch | A live worker that launched after the clear, or a merge |
+| `launch` | A launch | A live worker that launched after the clear, or a merge that the guard saw after the failure |
 | `merge_train` | The active train slot | A slot that is free in a later cycle than June's clear |
 | `cycle` | `cycle:<source>` | One whole healthy cycle |
 | `work` | The whole attempt, or a run that never started or lost its provider | A merge of the issue after the failure |
@@ -198,6 +198,8 @@ The runner gives the `rechecked` event, never the worker. Read the check on GitH
 - `run` is a new run that ended after the last failure of that check. The guard answers
   `not a recheck` for a known or older run, and for a step that the row does not owe as a
   check.
+- A check can lose its name on GitHub. June then names the check that took its place in
+  the clear. Give the event with the `step` of the row and the run of that new check.
 - Give the event for an open row too. The pass then counts from June's clear.
 - For a step that is not a check on GitHub, such as a failed call, `run` is the ID of
   the new run or request in which the step passed.
@@ -210,8 +212,8 @@ The runner gives the `rechecked` event, never the worker. Read the check on GitH
   with no pass gives the exception back to June. Then the close of the issue does not
   close it. Only June does.
 - A closed issue drops no check, whatever its close reason, because anyone can close an
-  issue. A row that owes only a `launch` or the `work` has nothing to run then, so its
-  result is `waived`.
+  issue. A cleared row that owes only a `launch` or the `work` has nothing to run then, so
+  its result is `waived`. A launch that failed again after June's clear stays with June.
   If the issue opens again, or its work merges, the recheck is due again.
 
 ## Exception clears
