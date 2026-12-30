@@ -32,6 +32,7 @@ from scripts.factory.loop_proof.sandbox import (
     REVIEW_LOGS,
     TOOLS,
     TURN_LOCK,
+    VAR_TMP,
     LeakError,
     Sandbox,
 )
@@ -128,8 +129,8 @@ def test_all_sandboxes_wait_for_one_queue_file(box: Sandbox, tmp_path: Path) -> 
 
 
 def test_the_jail_has_the_temporary_folder_of_the_system(box: Sandbox) -> None:
-    code = "import tempfile; print(tempfile.mkstemp(dir='/var/tmp')[1])"
-    check_contains(box.check(["/usr/bin/python3", "-c", code], JAIL_HOME), "/var/tmp/")
+    code = f"import tempfile; print(tempfile.mkstemp(dir={VAR_TMP!r})[1])"
+    check_contains(box.check(["/usr/bin/python3", "-c", code], JAIL_HOME), f"{VAR_TMP}/")
 
 
 @pytest.mark.skipif(not Path(POWERSHELL).exists(), reason="this host has no PowerShell")

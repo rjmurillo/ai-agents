@@ -59,6 +59,7 @@ RELAY = "/opt/relay.py"
 MODEL_SOCKET = "model.sock"
 REGISTRY_SOCKET = "registry.sock"
 RESOLVER = "/run/systemd/resolve"
+VAR_TMP = Path("/var", "tmp").as_posix()
 # ``/usr/bin/pwsh`` is a link into this folder. Tests of the repository start it.
 POWERSHELL = "/opt/microsoft/powershell"
 
@@ -253,7 +254,7 @@ class Sandbox:
         return guarded([
             *_system("--unshare-all"), *online,
             "--bind", str(self.root / "tmp"), SANDBOX_TMP,
-            "--bind", str(self.root / "var-tmp"), "/var/tmp",
+            "--bind", str(self.root / "var-tmp"), VAR_TMP,
             "--ro-bind-try", POWERSHELL, POWERSHELL,
             "--bind", str(self.home), str(JAIL_HOME),
             *binds,

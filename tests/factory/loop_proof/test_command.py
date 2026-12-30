@@ -180,27 +180,27 @@ def test_a_failed_build_is_a_crash_and_gets_a_limited_number_of_new_runs(
 
 @pytest.mark.parametrize(("step", "result"), [("installed", "failed"), ("packages", "crashed")])
 def test_an_interrupted_run_counts_when_the_jail_was_ready(
-    quiet: Path, monkeypatch: pytest.MonkeyPatch, step: str, result: str
+    quiet: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: str, result: str
 ) -> None:
     def interrupted(chain: Chain, _: Path) -> None:
         chain.note(step)
         process.stop_all()
 
     monkeypatch.setattr(command, "run", interrupted)
-    command.SCRATCH.mkdir()
+    (tmp_path / "scratch").mkdir()
     quiet.mkdir(parents=True)
     plan = command.Plan(quiet, "HEAD", keep=False)
     check_equal(command.one(plan, "rare-noise", 1).result, result)
 
 
 def test_a_run_that_the_host_ended_keeps_a_failed_record(
-    quiet: Path, monkeypatch: pytest.MonkeyPatch
+    quiet: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def lost(*_: Value) -> None:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(command, "run", lost)
-    command.SCRATCH.mkdir()
+    (tmp_path / "scratch").mkdir()
     quiet.mkdir(parents=True)
     with pytest.raises(KeyboardInterrupt):
         command.one(command.Plan(quiet, "HEAD", keep=False), "rare-noise", 1)
