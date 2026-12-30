@@ -215,19 +215,58 @@ def test_each_trace_of_an_answer_counts(fields: dict[str, JsonValue], answers: i
     expect_equal(tally_of(record)["tool_results"], answers)
 
 
+UNNAMED = "a second model answered, and a tool call does not name its model"
+HAIKU = "claude-haiku-5-5"
+
+
 def ask_haiku(run: Record) -> None:
-    cheap = {**run["requests"][0], "index": 1, "model": "claude-haiku-5-5"}
+    cheap = {**run["requests"][0], "index": 1, "model": HAIKU}
     run["requests"] = [*run["requests"], cheap]
 
 
+def with_helper(run: Record, calls: int = 50) -> Record:
+    """
+    Returns:
+        The run with a cheap subagent that made failed calls and one long reply.
+    """
+    own = [action | {"model": PICK.name} for action in run["actions"]]
+    act: dict[str, JsonValue] = {"tool": "Read", "actor": "toolu_0", "model": HAIKU}
+    helper = [make_action(CALLS + n, is_error=True, **act) for n in range(calls)]
+    mixed = {**run, "actions": own + helper}
+    ask_haiku(mixed)
+    mixed["requests"][1]["output_tokens"] = 9000
+    return mixed
+
+
+def test_the_work_of_a_helper_on_another_model_does_not_count(store: Forge) -> None:
+    verdict = fidelity([with_helper(run) for run in runs()], store)
+    expect_equal((verdict["verdict"], verdict["not_counted"]), (SAME, {}))
+    expect_equal(tally_of(with_helper(a_run())), tally_of(a_run()))
+
+
+def test_one_call_without_a_model_keeps_a_mixed_run_out(store: Forge) -> None:
+    run = with_helper(a_run())
+    run["actions"][-1]["model"] = None
+    expect_equal(fidelity([run], store)["not_counted"], {run["run_id"]: UNNAMED})
+
+
+def test_a_run_that_only_a_helper_answered_is_not_counted(store: Forge) -> None:
+    run = with_helper(a_run())
+    run["requests"] = run["requests"][1:]
+    why = {run["run_id"]: "only a second model answered"}
+    expect_equal(fidelity([run], store)["not_counted"], why)
+
+
 @pytest.mark.parametrize("actor", ["main", "toolu_0"])
-def test_a_run_with_a_second_model_is_named_and_not_counted(store: Forge, actor: str) -> None:
+def test_an_older_run_with_a_second_model_is_named_and_not_counted(
+    store: Forge, actor: str
+) -> None:
     group = runs(ENOUGH + 1)
     mixed = group[0]
     mixed["actions"].append(make_action(CALLS, tool="Read", actor=actor))
     ask_haiku(mixed)
     verdict = fidelity(group, store)
-    expect_equal(verdict["not_counted"], {mixed["run_id"]: "a second model answered"})
+    expect_equal(verdict["not_counted"], {mixed["run_id"]: UNNAMED})
     expect(mixed["run_id"] not in verdict["runs"], "the mixed run was counted")
     # The other 60 match the baseline, but the group is no longer whole.
     expect({c["status"] for c in verdict["checks"]} <= {"pass", "unavailable"}, "a check failed")

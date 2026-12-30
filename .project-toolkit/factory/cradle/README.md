@@ -61,9 +61,10 @@ It exits with 2 in these cases:
 - The list has one run twice.
 - The records differ in model, effort, arm, or settings.
 
-A run in which a second model answered, such as a cheaper subagent, does not count. A
-record does not say which model made a tool call. `not_counted` names each such run and
-the reason. A run with an infrastructure error does not count either, and neither does a
+When a worker starts a subagent on another model, only the replies and the tool calls of the
+subject's model count, as in the Forge. A record made before 2026-12-30 does not say which
+model made a tool call, so such a run with two models does not count. `not_counted` names it
+and the reason. A run with an infrastructure error does not count either, and neither does a
 run that no model answered. A record holds no effort per request, so a helper of the same
 model at another effort counts as the subject.
 

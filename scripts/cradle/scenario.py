@@ -124,6 +124,9 @@ def _parts(accept: Record | list[Record], number: int) -> tuple[Part, ...]:
 
     Returns:
         One part for each real issue.
+
+    Raises:
+        ValueError: The queue is empty, or it has an issue or a test file twice.
     """
     if isinstance(accept, dict):
         return (_part(accept, number),)
