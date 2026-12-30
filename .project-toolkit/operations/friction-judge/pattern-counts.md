@@ -102,7 +102,8 @@ The verdict comes from Fisher's exact test, one-sided, at the level 0.025
 A session has ended when its last record is 6 hours old. The Actions history holds only
 completed runs, so a workflow run counts as ended 1 day after its creation: an older run can
 still be open until then. A run that stays open longer, for example one that waits for an
-approval, is left out. A long open session among the first 100 holds the verdict back. For a
+approval, is left out. When it ends, the command fails for that key, and the entry stays
+pending. A long open session among the first 100 holds the verdict back. For a
 scorer key, a run is a session that the judge scored: the judge scores a sample, and the
 ledger does not name the other sessions.
 A session that starts again after 6 quiet hours, or a rerun, can still change a count, and
