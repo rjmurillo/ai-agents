@@ -7,6 +7,26 @@ This document establishes cost governance policies for GitHub Actions usage to e
 **Target**: Monthly GitHub Actions costs under $100 USD
 **Current baseline** (December 2025): $243.55
 
+### Read the usage report correctly
+
+The metered usage report shows list price, not money owed. This repository is
+public, and GitHub does not charge for
+[standard runners in public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+Every usage and savings figure on this page is list price for the same reason.
+
+- In December 2026 the report showed about $3,900 for this repository (read on
+  2026-12-30). A list-price model of the jobs from 12-28 and 12-29 came within 3%
+  of the report for those two days.
+- GitHub does charge for standard runners in private repositories.
+- A larger runner is billed in a public repository too. Do not add one without
+  approval.
+- The $100 target, the alerts, and the emergency steps on this page are for the
+  cost on the invoice. Do not start them because of a list price.
+
+By that pricing rule, a cut in standard runner minutes here does not lower an
+invoice. Nobody checked this against a net invoice. A cut lowers wait time and
+queue length. Path filters and concurrency groups still help with that.
+
 ## Cost Optimization Strategy
 
 ### 1. Runner Selection (ADR-014)
