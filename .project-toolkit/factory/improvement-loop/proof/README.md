@@ -117,6 +117,7 @@ the queue of the host, and their gates used all processors.
 | `rare-noise`, 2026-12-30 | `e77183e24` | Passed |
 | `fixable`, 2026-12-30 06:01Z to 07:52Z | `e77183e24` | Stopped by hand in its loop cycle |
 | `fixable`, 2026-12-30 06:23Z to 07:35Z | `d12623896` | Failed at "candidate or gate" |
+| `fixable`, 2026-12-30 07:57Z to 07:59Z | `f2d4d7a4c` | Crashed: stopped by hand while the sandbox was built, to start again on a newer commit |
 
 The first failed run had two causes, and both were faults of the harness:
 
@@ -132,7 +133,7 @@ parts of 59, 101, 95, and 93 minutes. For this reason the sandboxes now have a q
 The third run was stopped by hand after 1 hour and 45 minutes in its loop cycle, because its code
 was out of date. It waited in the queue of the host.
 
-The last run used the queue of the sandboxes and one processor for the gates. The loop found the
+The run on `d12623896` used the queue of the sandboxes and one processor for the gates. The loop found the
 cause, and its eval passed. Then `Count Ratchets`, one check of `pre_pr.py`, stopped the gate:
 
 | Gate | All checks | `Count Ratchets`, limit 600 s | Result |

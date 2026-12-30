@@ -59,21 +59,31 @@ def _hello(link: socket.socket) -> tuple[bytes, list[str | None]]:
     return sent, names
 
 
-def _tunnel(link: socket.socket) -> None:
+def _upstream(link: socket.socket) -> socket.socket | None:
+    """Connect a client to the registry when it asks for that host and no other.
+
+    Returns:
+        The connection, or None for a refused client.
+    """
     host, port = REGISTRY
+    if _head(link).split()[:2] != [b"CONNECT", f"{host}:{port}".encode()]:
+        link.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+        return None
+    link.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+    sent, names = _hello(link)
+    if names != [host]:
+        return None
+    upstream = relay.tcp_connect(host, port)
+    upstream.sendall(sent)
+    return upstream
+
+
+def _tunnel(link: socket.socket) -> None:
     try:
-        if _head(link).split()[:2] != [b"CONNECT", f"{host}:{port}".encode()]:
-            link.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
-            link.close()
-            return
-        link.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
-        sent, names = _hello(link)
-        if names != [host]:
-            link.close()
-            return
-        upstream = relay.tcp_connect(host, port)
-        upstream.sendall(sent)
+        upstream = _upstream(link)
     except OSError:
+        upstream = None
+    if upstream is None:
         link.close()
         return
     link.settimeout(relay.SILENCE_TIMEOUT_SECONDS)

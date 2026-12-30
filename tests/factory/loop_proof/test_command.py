@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from threading import Event
 from typing import TYPE_CHECKING
 
@@ -67,8 +68,9 @@ def test_each_run_has_a_record_and_leaves_no_files(quiet: Path, tmp_path: Path) 
 
 def test_the_logs_outlive_the_sandbox(quiet: Path, tmp_path: Path) -> None:
     check_equal(command.main(["run"]), 1)
-    commit = json.loads((quiet / "rare-noise-1.json").read_text(encoding="utf-8"))["commit"]
-    kept = tmp_path / "logs" / commit[:12] / "rare-noise-1/steps.json"
+    row = json.loads((quiet / "rare-noise-1.json").read_text(encoding="utf-8"))
+    folder = f"rare-noise-1-{row['started_at'].replace(':', '')}"
+    kept = tmp_path / "logs" / row["commit"][:12] / folder / "steps.json"
     check_equal(json.loads(kept.read_text(encoding="utf-8"))[0]["step"], "installed")
 
 
@@ -82,6 +84,18 @@ def test_saved_logs_follow_no_link_and_a_second_copy_is_refused(
     for _ in range(2):
         command.save_logs(tmp_path / "run", tmp_path / "kept")
     check_flag((tmp_path / "kept/transcripts/a.jsonl").is_symlink(), "link", expected=True)
+    check_contains(capsys.readouterr().err, "kept: some logs were not saved")
+
+
+def test_a_folder_too_deep_to_copy_stops_no_other_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    deep = tmp_path / "run/transcripts"
+    deep.mkdir(parents=True)
+    for _ in range(sys.getrecursionlimit()):
+        deep /= "d"
+        deep.mkdir()
+    command.save_logs(tmp_path / "run", tmp_path / "kept")
     check_contains(capsys.readouterr().err, "kept: some logs were not saved")
 
 

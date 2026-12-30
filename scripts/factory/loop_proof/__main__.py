@@ -123,7 +123,8 @@ def save_logs(run_folder: Path, target: Path) -> None:
                 shutil.copytree(source, target / source.name, symlinks=True)
             elif source.exists():
                 shutil.copyfile(source, target / source.name, follow_symlinks=False)
-    except OSError as error:
+    except (OSError, RecursionError) as error:
+        # An agent can make folders so deep that the copy gives up. No other run may stop then.
         print(f"{target.name}: some logs were not saved: {error}", file=sys.stderr)
 
 
@@ -137,12 +138,13 @@ def one(plan: Plan, scenario: str, number: int) -> Verdict:
         FileExistsError: An earlier run has that name.
     """
     name = f"{scenario}-{number}"
+    started = now()
     head: Item = {
         "run": name,
         "scenario": scenario,
         "expected": SCENARIOS[scenario].expected,
         "commit": plan.commit,
-        "started_at": now(),
+        "started_at": started,
         "cpu_pressure_at_start": pressure(),
     }
     with TemporaryDirectory(prefix="box-", dir=SCRATCH, delete=not plan.keep) as folder:
@@ -173,7 +175,9 @@ def one(plan: Plan, scenario: str, number: int) -> Verdict:
         verdict = score(scenario, evidence)
         head |= {"ended_at": now(), "cpu_pressure_at_end": pressure()}
         write(path, head, chain, (evidence, verdict))
-        save_logs(chain.box.root, LOGS / plan.commit[:12] / name)
+        # A trial run and a counted run can have the same name and commit.
+        stamp = started.replace(":", "")
+        save_logs(chain.box.root, LOGS / plan.commit[:12] / f"{name}-{stamp}")
         kept = f" in {folder}" if plan.keep else ""
     print(f"{name}: {verdict.result} at {verdict.stage}{kept}", flush=True)
     return verdict
