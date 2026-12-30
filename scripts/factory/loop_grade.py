@@ -18,7 +18,6 @@ from urllib.parse import urlencode
 
 from scripts.factory import loop_github as github
 from scripts.factory.loop_core import EXIT_EXTERNAL, EXIT_OK, JsonObject, LoopError
-from scripts.github_core.api import resolve_repo_params
 
 if TYPE_CHECKING:
     import argparse
@@ -154,12 +153,13 @@ def grade_state(grade: CheckRun | None, answer: Answer) -> str:
 
 
 def newest_runs(runs: Sequence[CheckRun]) -> dict[str, CheckRun]:
-    """Keep the newest run of each check.
+    """Keep the newest run of each check. A queued run can have no start time, and is the newest.
 
     Returns:
         The runs by check name.
     """
-    return {run["name"]: run for run in sorted(runs, key=lambda run: run["started_at"] or "")}
+    in_order = sorted(runs, key=lambda run: (run["started_at"] is None, run["started_at"] or ""))
+    return {run["name"]: run for run in in_order}
 
 
 def other_red(runs: dict[str, CheckRun]) -> list[str]:
@@ -212,7 +212,7 @@ def cmd_grade_state(args: argparse.Namespace) -> tuple[int, JsonObject]:
     Raises:
         LoopError: Exit 3 when GitHub gives no head.
     """
-    repo = resolve_repo_params()
+    repo = github.current_repo()
     pull = github.gh_call(["api", f"repos/{repo.owner}/{repo.repo}/pulls/{args.pull_request}"])
     head = pull.get("head") if isinstance(pull, dict) else None
     if not isinstance(head, dict) or not isinstance(head.get("sha"), str):

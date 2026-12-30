@@ -73,7 +73,7 @@ def _state(
             return cast("Json", {"total_count": len(checks), "check_runs": checks})
         return {"head": {"sha": HEAD}}
 
-    monkeypatch.setattr(loop_grade, "resolve_repo_params", lambda: RepoInfo("o", "r"))
+    monkeypatch.setattr(github, "resolve_repo_params", lambda: RepoInfo("o", "r"))
     monkeypatch.setattr(github, "gh_call", reply)
     monkeypatch.setattr(github, "fetch_comments", lambda *_: rows)
     code = improvement_loop.main(["grade-state", "--pull-request", str(PULL)])
@@ -91,6 +91,12 @@ RED = _check(loop_grade.GRADE_JOB, "failure")
         pytest.param([_check(loop_grade.GRADE_JOB, "success")], [], "none", id="green"),
         pytest.param([_check(loop_grade.GRADE_JOB, "skipped")], [], "none", id="skipped"),
         pytest.param([_check(loop_grade.GRADE_JOB, None)], [], "running", id="running"),
+        pytest.param(
+            [{**RED, "status": "queued", "conclusion": None, "started_at": None}, RED],
+            [_dispute(), _ruling("accept")],
+            "running",
+            id="a queued run is newer than a red one",
+        ),
         pytest.param([RED], [], "undisputed", id="red with no dispute, also a real failure"),
         pytest.param([RED], [_dispute()], "waiting", id="the PR waits"),
         pytest.param([RED], [_dispute(), _ruling("accept")], "accepted", id="the ruling came"),
@@ -190,7 +196,7 @@ def test_an_incomplete_answer_is_an_error(monkeypatch: pytest.MonkeyPatch, page:
 def test_a_pull_request_with_no_head_is_an_error(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(loop_grade, "resolve_repo_params", lambda: RepoInfo("o", "r"))
+    monkeypatch.setattr(github, "resolve_repo_params", lambda: RepoInfo("o", "r"))
     monkeypatch.setattr(github, "gh_call", lambda _args: {})
     code = improvement_loop.main(["grade-state", "--pull-request", str(PULL)])
     check_equal(code, EXIT_EXTERNAL, "exit code")

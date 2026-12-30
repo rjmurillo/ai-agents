@@ -174,7 +174,10 @@ def test_an_append_counts_the_claims_the_new_record_did_not_answer(
     check_equal([after["streak_without_pr"], after["abort"]], [2, True], "streak and abort")
 
 
-@pytest.mark.parametrize("argv", [["queue"], ["ledger"], ["claim"], ["scoreboard"]])
+@pytest.mark.parametrize(
+    "argv",
+    [["queue"], ["ledger"], ["claim"], ["scoreboard"], ["grade-state", "--pull-request", "1"]],
+)
 def test_invalid_credentials_exit_four_before_any_github_call(
     argv: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
