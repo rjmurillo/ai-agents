@@ -26,9 +26,7 @@ user-invocable: true
 > none. No scored eval set means no gate, and no gate means no edit.
 
 You run rollouts and reflect on failures. The bundled scripts decide whether
-an edit may exist: the edit budget, the patch applier, the protected-section
-guard, the rejected-edit buffer, and the acceptance gate are deterministic.
-Route every edit through the scripts, never by hand.
+an edit may exist. Route every candidate edit through them, never by hand.
 
 ## Triggers
 
@@ -37,8 +35,9 @@ Route every edit through the scripts, never by hand.
 | `optimize this skill` | Run the Process below against a scored eval set |
 | `make this skill better` | Same, after the Preconditions pass |
 | `compress these skills safely` | Declare a resource task up front, then gate |
-| `tune this prompt against an eval` | Same loop with a prompt as the target |
+| `tune this prompt against an eval` | Same loop on a prompt |
 | A skill keeps failing the same way | Mine sessions, confirm the defect, then gate |
+| A ruling, failure, or audit changed a rule | Follow Instruction changes |
 
 ## Boundaries
 
@@ -86,7 +85,7 @@ library-wide passes.
 
 ## Scripts
 
-Every subcommand takes explicit file paths, so it runs from any directory.
+Every subcommand takes explicit file paths.
 
 ```bash
 ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/skillopt/scripts/skillopt.py --help; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
@@ -116,12 +115,13 @@ Below, `skillopt.py` means that resolved path. References use `$SKILLOPT_DIR`
 | `skillopt.py budget`, `apply`, `score`, `buffer-add` | 0 success, 2 usage or validation error |
 | `skillopt.py gate`, `pair-gate` | 0 accept, 1 reject, 2 usage or validation error |
 | `skillopt.py efficiency-gate` | 0 `ACCEPT_EFFICIENCY`, 1 reject, 2 usage or validation error |
-| `skillopt.py report` | 0 report printed, 2 usage or validation error. Never gates |
+| `skillopt.py report` | 0 report printed, 2 usage or validation error |
 | `skillopt.py run` | 0 results written, 1 results written with a task `UNVERIFIED`, 2 refused or invalid (no results written) |
 | `skillopt.py hash PATH...` | 0 digests printed; a directory hashes as one whole bundle |
 | `skillopt.py hash PATH --expect SHA` | 0 match, 1 `MISMATCH`, 2 usage or validation error |
 | `skillopt.py buffer-check` | 0 `KNOWN-BAD` (discard), 1 `NOVEL` (proceed), 2 usage or validation error |
 | `mine_sessions.py sources`, `rank`, `tasks`, `collect`, `merge` | 0 success, 2 usage or validation error |
+| `change_record.py check` | 0 `PROPAGATED`, 1 open items, 2 invalid record or git error |
 
 `buffer-check` is inverted on purpose: exit 0 means the edit was already
 rejected. Branch on the printed word or the exact code, never on `&&`.
@@ -134,9 +134,9 @@ One optimization step:
 
 1. **Baseline.** Read `references/rollout-validity.md` before the first
    rollout. Split the roles first. The candidate author sees only
-   `train` tasks and their results. A separate runner, such as a fresh
-   subagent or another session (Precondition 4), holds the `sel` prompts,
-   verifiers, and results in every step, and reports only the verdict back.
+   `train` tasks and their results. A separate runner (Precondition 4) holds
+   the `sel` prompts, verifiers, and results in every step, and reports only
+   the verdict back.
    Each runner preflights its own tasks: prompt, verifier, inputs, fixtures,
    and permitted scope, then rolls out under exactly that scope. The `sel`
    runner runs `pin` before any rollout.
@@ -153,9 +153,8 @@ One optimization step:
    Read the security note in `references/eval-set-format.md` first:
    `eval.json` commands run any binary on `PATH`.
    For a skill directory with scripts, pass the directory to `hash` and `apply`.
-   For `"scorer": "nondeterministic"` the `sel` runner also reruns the
-   byte-identical incumbent into `null_results.json` (see Before promotion,
-   step 2).
+   For `"scorer": "nondeterministic"` the `sel` runner also makes the null
+   run now (Before promotion, step 2).
 2. **Budget.** `skillopt.py budget --step T --total N` prints L_t, the
    cosine-decayed cap on atomic patches this step. T is 0-based, from 0 to
    N-1; `--step N` exits 2 with `out of range`.
@@ -163,17 +162,15 @@ One optimization step:
    `references/anti-patterns.md`. Failures become corrective rules; successes
    become behaviors to preserve. Write at most L_t patches to `patches.json`.
    Use only `train` evidence.
-   Read train traces and train-split reviewer notes, not only outputs. Propose
+   Read train traces and reviewer notes, not only outputs. Propose
    `delete` patches for instructions that cause wasted work or when the gate
-   plateaus. Helper code every rollout rewrites becomes a bundled script; hash
-   the final candidate directory.
+   plateaus. Helper code every rollout rewrites becomes a bundled script.
 4. **Buffer check.** `skillopt.py buffer-check --buffer rejected.jsonl
-   --patches patches.json`. Exit 0 prints `KNOWN-BAD`: discard and reflect
-   again. Exit 1 prints `NOVEL`: proceed.
+   --patches patches.json`. Exit 0, `KNOWN-BAD`: discard and reflect
+   again. Exit 1, `NOVEL`: proceed.
 5. **Apply to a candidate.** `skillopt.py apply --skill target.md --eval
-   eval.json --patches patches.json --budget L_t --out candidate.md`. The
-   incumbent is never written; an `--out` that resolves to the incumbent exits
-   2. Exit 2 is a usage or validation error, not a gate loss. Its causes:
+   eval.json --patches patches.json --budget L_t --out candidate.md`. An
+   `--out` that resolves to the incumbent exits 2. Exit 2 is a usage or validation error, not a gate loss. Its causes:
    `references/eval-set-format.md` (Patches).
 6. **Re-roll** every task on `candidate.md` into `candidate_results.json`.
    For a bundle, finish every script edit first, then run the command tasks,
@@ -184,8 +181,7 @@ One optimization step:
    --out-dir results/`, then grade tasks with no `command`.
    For an accuracy edit, run `manifesto-verify`.
 7. **Gate.** `skillopt.py pair-gate --eval eval.json --incumbent-results
-   incumbent_results.json --candidate-results candidate_results.json`. If you
-   used `run --out-dir results/`, pass the files under `results/`. For a
+   incumbent_results.json --candidate-results candidate_results.json`. For a
    nondeterministic scorer, add `--null-results null_results.json
    --incumbent-sha256 <sha> --null-sha256 <sha>`; without them the gate exits
    2.
@@ -199,9 +195,8 @@ One optimization step:
    - Exit 1, `REJECT`, `REJECT_UNVERIFIED`, or `REJECT_NULL_CONTROL`: record
      it with `skillopt.py buffer-add --buffer rejected.jsonl --patches
      patches.json --score <cand> --incumbent <best> --note "..." --step T`.
-   - Exit 1, `REJECT_CEILING`: the edit lost nothing and is not bad. Do not
-     buffer it. No candidate can pass a gate that has no headroom, so stop the
-     loop and read the `hint`: freeze a new `sel` set of harder tasks that
+   - Exit 1, `REJECT_CEILING`: the edit lost nothing. Do not buffer it.
+     Stop the loop and read the `hint`: freeze a new `sel` set of harder tasks that
      sample the failure mode, re-score the incumbent on it, then author a
      fresh candidate. Never re-gate this candidate on tasks written after it.
      For a first draft whose `sel` tasks came from its own requirements, hand
@@ -255,8 +250,7 @@ Plugin targets run through `claude plugin eval` (`run --plugin-root`, always
 2. Apply the accepted candidate to the canonical source, not to an eval copy
    or a generated mirror.
 3. Hash the canonical source after applying it
-   (`skillopt.py hash canonical.md --expect <candidate sha256>`). It must
-   equal the accepted candidate's hash before you check the live copy.
+   (`skillopt.py hash canonical.md --expect <candidate sha256>`).
 4. Regenerate mirrors, run the owner's tests, and load the skill once.
 5. Commit and push through the owner's repository workflow.
 6. Reload the live skill and confirm its hash matches the canonical file.
@@ -275,8 +269,18 @@ Contract: `references/slow-section-convention.md`.
 
 `mine_sessions.py` ranks skills by usage and a weak correction signal from
 local transcripts. Read `references/cross-machine-mining.md` before you run it.
-A correction nominates a candidate, not a gold label: confirm the defect in two
-distinct sessions first. Session data stays local; keep prompts out of git.
+A correction only nominates a candidate: confirm the defect in two distinct
+sessions first. Session data stays local; keep prompts out of git.
+
+## Instruction changes
+
+A ruling, failure, measured rate, or audit on record can settle that a rule
+changes. With no such record, do not edit. Read
+`references/instruction-changes.md`, pick the type (`ruling-reversal`,
+`superseded-route`, `escalation-path`, `failure-rule`, `schema-drift`, or
+`gate-threshold` for eval cases and limits), and change every carrier. Then
+run `change_record.py check --repo . --record change.json`. Until it exits 0,
+report `CHANGED_NOT_PROPAGATED`.
 
 ## Description changes
 
@@ -316,9 +320,9 @@ See `references/anti-patterns.md`.
 
 ## Close-out
 
-After each run, check this skill and its references for a reusable lesson
-from a user correction, failed verifier, or tool discovery. Patch the
-class-level guidance; do not add an incident-named reference.
+After each run, look for a reusable lesson in user corrections, failed
+verifiers, and tool discoveries. Patch the class-level guidance; add no
+incident-named reference.
 
 ## References
 
