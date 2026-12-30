@@ -133,6 +133,18 @@ RED = _check(loop_grade.GRADE_JOB, "failure")
         ),
         pytest.param(
             [RED],
+            [_dispute(), _row(2, loop_grade.RULING, {"dispute": 1, "verdict": ["accept"]})],
+            "waiting",
+            id="a list is no verdict",
+        ),
+        pytest.param(
+            [RED],
+            [_dispute(), _row(2, loop_grade.RULING, {"dispute": 1, "verdict": {}})],
+            "waiting",
+            id="an object is no verdict",
+        ),
+        pytest.param(
+            [RED],
             [_dispute(), _ruling("reject"), _dispute(3)],
             "waiting",
             id="a second dispute waits, and the old ruling is not for it",
