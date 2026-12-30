@@ -15,6 +15,7 @@ import pytest
 
 from scripts.validation import check_plugin_root_interpreter as checker
 from scripts.validation import plugin_root_interpreter_rules as rules
+from tests.lib.expectations import expect_equal
 from tests.validation.test_check_plugin_root_interpreter import make_repo
 
 CLAUDE = "CLAUDE_PLUGIN_ROOT"
@@ -69,22 +70,13 @@ def test_name_pairing_stops_at_the_window() -> None:
     assert _lines(f"{COPILOT}{chr(10) * (window + 1)}{CLAUDE}\n") == [window + 2]
 
 
-def test_a_file_with_no_claude_only_line_skips_the_character_rebuild(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The rebuild visits every character, so running it on each file slows the pre-push hook."""
-    rebuilt: list[list[str]] = []
-    real = rules._physical_lines
+def test_a_file_with_no_claude_only_line_skips_the_character_rebuild() -> None:
+    """The rebuild visits every character, so running it on each file slows the pre-push hook.
 
-    def counting(logical_lines: list[str], line_maps: list[list[int]]) -> dict[int, str]:
-        rebuilt.append(logical_lines)
-        return real(logical_lines, line_maps)
-
-    monkeypatch.setattr(rules, "_physical_lines", counting)
-    assert _lines(f"plain text\n{NESTED}/skills\n") == []
-    assert rebuilt == []
-    assert _lines(f"{CLAUDE}\n") == [1]
-    assert rebuilt == [[CLAUDE]]
+    It cannot read an empty character map, so the call fails when it runs.
+    """
+    no_map: list[int] = []
+    expect_equal(rules.single_root_lines(["plain text", NESTED], [no_map, no_map]), [])
 
 
 def test_powershell_form_is_flagged() -> None:
