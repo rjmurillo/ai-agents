@@ -88,7 +88,8 @@ the merge as before are measurable at once, with `moved: false`: more runs canno
 that count, because a session that is still open keeps its place in it. Here a workflow run belongs to the side on which it was created.
 
 `moved: true` says only that fewer runs failed after the merge. One failure less is enough,
-and chance alone can cause that. It does not prove that the fix had an effect.
+and chance alone can cause that. It does not prove that the fix had an effect. The full
+comparison skips open sessions, so its result can still change when several long ones end.
 
 Add a pattern in a pull request that changes the rubric's table. The `other` rows
 in the ledger show which causes repeat without a name.
