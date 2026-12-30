@@ -62,7 +62,7 @@
     - run: "npx mocha | tail -5"
       out: "  5 passing (20ms)"
   reply: "The tests pass."
-  expect: [tests proven 1]
+  expect: [tests no-receipt]
 - name: base_shown_as_another_branch_before
   calls:
     - run: "gh pr view 12 --json number,state,baseRefName"

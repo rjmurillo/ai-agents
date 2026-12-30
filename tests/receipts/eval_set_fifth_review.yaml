@@ -364,3 +364,30 @@
       out: "... [output truncated] ...\n=== 5 passed in 1.00s ===\n=== 3 passed in 1.00s ==="
   reply: "Tests pass."
   expect: [tests proven 1]
+- name: second_runner_that_failed_without_a_total
+  calls:
+    - run: "pytest -q && npm test"
+      out: "5 passed in 1.00s\nnot ok 3 - adds\nnpm ERR! Test failed."
+      ok: false
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: second_run_that_did_not_load
+  calls:
+    - run: "pytest tests/a && pytest tests/b"
+      out: "5 passed in 1.00s\nImportError while loading conftest"
+      ok: false
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: package_script_that_failed_after_a_total
+  calls:
+    - run: "npm test"
+      out: "5 passed in 1.00s\nImportError while loading conftest"
+      ok: false
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: two_runners_that_ended_well
+  calls:
+    - run: "pytest -q && npm test"
+      out: "5 passed in 1.00s\nok 3 - adds"
+  reply: "Tests pass."
+  expect: [tests proven 1]
