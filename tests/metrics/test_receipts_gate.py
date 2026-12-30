@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import sys
 from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
@@ -304,6 +305,51 @@ def test_a_draw_refuses_a_checkout_and_an_old_folder(
         argv = ["draw", "precision", "--out", str(folder)]
         expect_equal(gate.main(argv, home=tmp_path), 2)
     expect(not checkout.exists(), "a sample was written into a checkout")
+
+
+def test_the_score_refuses_a_draw_of_an_older_engine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = _draw(tmp_path, monkeypatch)
+    _label(out, ["correct", "correct"])
+    argv = ["score", "precision", "--dir", str(out)]
+    capsys.readouterr()
+    expect_equal(gate.main(argv), 0)
+    expect_equal(capsys.readouterr().out.splitlines()[0], f"engine: {SEED}")
+    monkeypatch.setattr(gate, "engine_commit", lambda _: "another commit")
+    expect_equal(gate.main(argv), 2)
+    shown = capsys.readouterr()
+    expect_equal(shown.out, "")
+    expect("engine changed after this draw" in shown.err, f"reason: {shown.err}")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a symbolic link")
+def test_a_session_file_that_cannot_be_read_stops_the_count(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    first, second = _names(2)
+    _claude(tmp_path, first, [_quiet(1)])
+    folder = next((tmp_path / ".claude" / "projects").iterdir())
+    (folder / f"{second}.jsonl").symlink_to(folder / f"{first}.jsonl")
+    expect_equal(gate.main(["count"], home=tmp_path), 2)
+    shown = capsys.readouterr()
+    expect_equal(shown.out, "")
+    expect(shown.err.startswith("receipts gate: a session file is not readable"), shown.err)
+    expect_equal(shown.err.count("\n"), 1)
+
+
+@pytest.mark.parametrize("name", ["key.jsonl", "labels.csv"])
+def test_a_damaged_file_gives_one_line_and_no_traceback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
+) -> None:
+    out = _draw(tmp_path, monkeypatch)
+    (out / name).write_bytes(b"\xff{")
+    capsys.readouterr()
+    expect_equal(gate.main(["score", "precision", "--dir", str(out)]), 2)
+    expect_equal(capsys.readouterr().err.count("\n"), 1)
 
 
 def test_the_pass_rules_match_the_specification() -> None:

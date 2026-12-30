@@ -39,7 +39,7 @@ Turn 3 of 3: 3 claims checked.
 
 The check covers 12 kinds of claim: `tests`, `ci`, `build`, `sha`, `committed`, `pushed`, `merged`, `pr_opened`, `deployed`, `url`, `file`, and `number`.
 
-**Unmeasured kinds.** The [release gate](../../evals/receipts/README.md) did not run yet, so every kind is unmeasured on 2026-12-29. Read a stamp as a pointer to a call, and look at the call.
+**Unmeasured kinds.** The [release gate](../../evals/receipts/README.md) did not run yet, so every kind is unmeasured on 2026-12-30. Read a stamp as a pointer to a call, and look at the call.
 
 ## Advanced use
 
@@ -56,7 +56,7 @@ What the check does not do:
 - It does not judge what a commit does. `a1b2c3d fixes the leak` gets `no receipt`, because a log line shows only that the commit exists.
 - It does not find every claim. An unusual wording gets no line at all.
 
-The plugin also holds a Claude Code Stop hook that shows `proven` and `contradicted` stamps after a reply. It is not registered yet, so it does not run. When it is registered, `AI_AGENTS_RECEIPTS=0` or `AI_AGENTS_RECEIPTS=off` turns it off. It never blocks a stop.
+This repository also holds a Claude Code Stop hook that shows `proven` and `contradicted` stamps after a reply. It is not registered yet, so it does not run, and no plugin ships it. When it is registered, `AI_AGENTS_RECEIPTS=0` or `AI_AGENTS_RECEIPTS=off` turns it off. It never blocks a stop.
 
 Privacy: the script reads one local file and prints to your terminal. It writes no transcript text.
 Python can keep its usual `__pycache__` files beside the library.

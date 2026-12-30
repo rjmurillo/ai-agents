@@ -12,7 +12,8 @@ Real sessions are private. ``draw`` refuses a folder inside a Git checkout, and
 EXIT CODES (ADR-035):
     0 - Counted, drawn, or scored as a pass
     1 - The pool is too small for the sample, or the score does not pass
-    2 - Bad arguments, a changed engine, a folder inside a checkout, or bad labels
+    2 - Bad arguments, a changed engine, a folder inside a checkout, bad labels, or a
+        session file that the engine cannot read
 """
 
 from __future__ import annotations
@@ -34,7 +35,14 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from scripts.metrics.friction_fit import wilson_bounds  # noqa: E402
-from scripts.receipts import KINDS, Verdict, judge_turn, read_session  # noqa: E402
+from scripts.receipts import (  # noqa: E402
+    KINDS,
+    BudgetExceededError,
+    TranscriptError,
+    Verdict,
+    judge_turn,
+    read_session,
+)
 from scripts.receipts.readers import open_transcript  # noqa: E402
 from scripts.recheck.tools import RecheckError, git  # noqa: E402
 
@@ -291,8 +299,10 @@ def order(runs: Sequence[Run], sample: str, seed: str) -> list[Item]:
     return drawn
 
 
-def write_sample(items: Sequence[Item], sample: str, out: Path) -> None:
-    """Write the sheet, the empty label file, and the key that a labeler must not open.
+def write_sample(items: Sequence[Item], sample: str, seed: str, out: Path) -> None:
+    """Write the sheet, the empty label file, the seed, and the key.
+
+    A labeler must not open the key.
 
     Raises:
         GateError: The folder exists, or it is inside a Git checkout.
@@ -315,6 +325,7 @@ def write_sample(items: Sequence[Item], sample: str, out: Path) -> None:
         "sheet.md": "\n\n".join(sheet),
         "key.jsonl": "\n".join(keys),
         "labels.csv": "\n".join(["id,label", *(f"{name}," for name in names)]),
+        "seed.txt": seed,
     }
     for name, text in texts.items():
         (out / name).touch(mode=0o600)
@@ -385,10 +396,19 @@ def _draw(runs: Sequence[Run], args: argparse.Namespace) -> int:
     if len(items) < SIZES[args.sample]:
         print("The pool is too small. Nothing was drawn.")
         return 1
-    write_sample(items, args.sample, args.out.expanduser())
+    write_sample(items, args.sample, args.seed, args.out.expanduser())
     drawn = len({item.run for item in items})
     print(f"Drew {len(items)} items from {drawn} runs with seed {args.seed}.")
     return 0
+
+
+# The seed of the draw. An engine that changed after the draw makes its labels void.
+def _seed_of(folder: Path) -> str:
+    seed = (folder / "seed.txt").read_text("utf-8").strip()
+    if seed != engine_commit(REPO):
+        message = "the engine changed after this draw. Its labels measure nothing"
+        raise GateError(message)
+    return seed
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -406,8 +426,10 @@ def _parser() -> argparse.ArgumentParser:
 
 def _run(args: argparse.Namespace, home: Path) -> int:
     if args.command == "score":
-        lines, passed = score(args.dir.expanduser(), args.sample)
-        print("\n".join(lines))
+        folder = args.dir.expanduser()
+        seed = _seed_of(folder)
+        lines, passed = score(folder, args.sample)
+        print("\n".join([f"engine: {seed}", *lines]))
         return 0 if passed else 1
     if args.command == "draw":
         args.seed = engine_commit(REPO)
@@ -426,7 +448,10 @@ def main(argv: Sequence[str] | None = None, *, home: Path | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         return _run(args, home or Path.home())
-    except (GateError, RecheckError, OSError) as error:
+    except (BudgetExceededError, TranscriptError) as error:
+        print(f"receipts gate: a session file is not readable: {error}", file=sys.stderr)
+        return 2
+    except (GateError, RecheckError, OSError, ValueError) as error:
         print(f"receipts gate: {error}", file=sys.stderr)
         return 2
 

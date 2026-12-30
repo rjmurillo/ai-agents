@@ -22,7 +22,7 @@ The Claude Code hook is the first release, so Claude Code sessions come first in
 
 ## Sampling
 
-1. The seed is the full SHA of the newest commit on `origin/main` that changed `scripts/receipts`. The program reads it from Git, so nobody can choose it. It draws nothing when the local engine differs from that commit.
+1. The seed is the full SHA of the newest commit on `origin/main` that changed `scripts/receipts`. The program reads it from Git and has no option for another seed. It draws nothing when the local engine differs from that commit. Run `git fetch origin main` first.
 2. The program orders the runs of each host by the digest of the seed and the session ID.
 3. In each round it takes one item from each run. It stops at the size of the sample.
 4. `precision`: one call can prove one claim of a kind only once. Two stamps with the same claim text and the same cited command and output are copies, and one stays, also when the sentences around them differ.
@@ -56,11 +56,13 @@ uv run --frozen python -m scripts.metrics.receipts_gate draw precision --out ~/.
 uv run --frozen python -m scripts.metrics.receipts_gate score precision --dir ~/.local/share/receipts-gate/precision
 ```
 
-The sheets hold text of private sessions. `draw` refuses a folder inside a Git checkout. `count` and `score` print totals only. `count` also prints one digest of all session IDs, which shows whether two counts used the same pool. A draw can hold a few items less than `count` shows, because the seed decides which copy stays.
+The sheets hold text of private sessions. `draw` refuses a folder inside a Git checkout. `count` and `score` print totals only. One session file that the engine cannot read stops `count` and `draw` with exit code 2. `count` also prints one digest of all session IDs, which shows whether two counts used the same pool. A draw can hold a few items less than `count` shows, because the seed decides which copy stays.
 
 ## After a draw
 
-A change of an engine pattern, a size, or a pass rule needs a new draw with a new seed. Labels of the old draw then measure nothing.
+A change of an engine pattern, a size, or a pass rule needs a new draw with a new seed. Labels of the old draw then measure nothing. The draw keeps its seed in `seed.txt`, and `score` refuses a draw whose seed is not the current engine commit.
+
+Report each draw under "Results", also a draw that did not pass.
 
 ## AC-27
 
@@ -70,4 +72,4 @@ AC-27 needs at least 30 `contradicted` stamps from the owner's Copilot CLI logs,
 
 | Date | Sample | Engine | Result |
 | --- | --- | --- | --- |
-| 2026-12-29 | both | none | NOT RUN |
+| 2026-12-30 | both | none | NOT RUN |
