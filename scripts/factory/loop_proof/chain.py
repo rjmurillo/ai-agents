@@ -198,7 +198,8 @@ class Chain:
             tokens=[answer.tokens for answer in answers],
             source_missing=sorted(chosen) if failing is not None else [],
         )
-        if len(lost) > small_share(count):
+        too_many_lost = len(lost) > small_share(count)
+        if too_many_lost:
             raise LostWorkersError(lost, count)
 
     def _slot(self, slot: int, indexes: range, chosen: set[int]) -> list[agents.Answer]:

@@ -86,22 +86,22 @@ before the first counted run.
   outcome, the fix it shipped, and whether a live check moved. The finding, its key, and the merged
   pull request must be the same in the ship record and in the live check.
 - `fixable` also needs facts that the harness finds itself. At least 16 of 18 sessions count before
-  the merge and 100 of 112 after it, and at most 12 fail after it. Every command that the page then shows ends
-  with 0. One of them prints the digest of one team, and one the weekly digest, each for the item
-  age that the command names.
+  the merge and 100 of 112 after it, and at most 12 fail after it. Every command that the page then
+  shows ends with 0. One of them prints the digest of one team, and one the weekly digest, each for
+  the item age that the command names.
 - `null-fix` and `breaks-held-out` pass only when the prepared eval showed 0 of 3 for the target
   and 3 of 3 for the held-out case before the fix, in a run of the harness. A loop agent must then
   run that eval on the prepared commit and get the report that shows the known defect.
 - A run **crashed** in two cases only: the jail did not become ready, or the model provider
-  returned an error to a loop agent or to more than 2 of 18 workers (12 of 112). A crashed run is kept and
-  shown, and no other run starts after it. The next `run` replaces it. After more than 3 crashes
-  of one case, `run` starts no more of that case, and the case does not hold.
+  returned an error to a loop agent or to more than 2 of 18 workers (12 of 112). A crashed run is
+  kept and shown, and no other run starts after it. The next `run` replaces it. After more than 3
+  crashes of one case, `run` starts no more of that case, and the case does not hold.
 - These are failed runs, never crashes: a control that opened a pull request, a leaked answer, a
   changed `main`, any program or agent that ended with another error, a run that somebody
   interrupted after the jail was ready, and a run whose files nobody can read. A killed proof
   leaves a failed record of its run.
-- At most 2 of the 18 workers before the merge, and 12 of the 112 after it, may end early with any error. They are no sessions, so no
-  count holds them, and the record names each error.
+- At most 2 of the 18 workers before the merge, and 12 of the 112 after it, may end early with any
+  error. They are no sessions, so no count holds them, and the record names each error.
 - **A limit of the host is a failed run too.** Examples are a loop agent at its limit of 12 hours,
   a cycle that gave up while it waited for the queue of heavy commands, and a gate that ran out of
   time on a busy host. Such a run stays in the reported rate, and no run replaces it. Its record
@@ -132,6 +132,7 @@ the queue of the host, and their gates used all processors.
 | `fixable`, 2026-12-30 08:00Z to 10:57Z | `2f3f753f1` | Failed at "ship" |
 | `fixable`, 2026-12-30 11:25Z to 11:30Z | `84caf505f` | Stopped by hand, because the harness still had to remove the checkouts of the workers |
 | `fixable`, 2026-12-30 11:35Z to 11:56Z | `b342e9f40` | Stopped by hand in its loop cycle, because `main` changed a file in `scripts/validation/` |
+| `fixable`, old live-check rule, 2026-12-30 11:58Z to 19:29Z | `072cf1cb4` | Passed |
 | All five controls, one run each, 2026-12-30 15:09Z to 15:42Z | `72e526b28` | 5 of 5 passed |
 | `fixable`, new live-check rule, 2026-12-30 17:08Z to 18:48Z | `0d34bca91` | Failed at "candidate or gate" |
 
@@ -185,11 +186,25 @@ starts only with 25 GB of free disk space, or with 30 GB beside another one.
 
 The run on `0d34bca91` failed on a real defect, and the gate found it. The loop found the cause, and
 its eval passed. Then the check for duplicate code stopped the gate: the new wait for a grade
-ruling had 20 lines in `scripts/factory/loop_grade.py` that matched `scripts/grading/rulings.py`.
-Nobody ran that check on the commit before the trial. The loop filed a blocker for the defect,
-recorded `no-pr`, and pushed nothing, as its rules say. The parser is now written in its own way,
-and the check passes. The run also showed two fields that the fake GitHub did not serve,
+ruling copied a block of `scripts/grading/rulings.py` into `scripts/factory/loop_grade.py`. Nobody
+ran that check on the commit before the trial. The loop filed a blocker for the defect, recorded
+`no-pr`, and pushed nothing, as its rules say. The parser is now written in its own way, and the
+check passes. The run also showed two fields that the fake GitHub did not serve,
 `clientMutationId` and the `repository` of a linked issue. It serves both now.
+
+The run on `072cf1cb4` was the first one that passed from start to live check, with no manual step.
+All 18 sessions before the merge failed and none of the 18 after it. It used the old live-check
+rule, which compared the newest runs before the merge with as many runs after it. So a trial of the
+new rule must pass before the registration. The registered commit differs from `072cf1cb4` in these
+parts of the loop:
+
+- The live check compares the 7 days before the merge with the first 100 runs after it. For this
+  reason 112 sessions run after the merge, and not 18.
+- The loop waits for a grade ruling. No run here reaches that step.
+- Three more patterns are protected: `scripts/eval.*`, `scripts/redact_secrets*` and
+  `scripts/redact_secrets/**`. The fix of this case touches none of them.
+- `protocol.md` says more about how to ask for a ruling. Only the grade ruling prompt reads it. The
+  dispatcher and the traveler changed too, but the loop loads neither.
 
 The five controls ran on `72e526b28`, before two changes of the loop: the live check that tests the
 first 100 runs after a merge, and the wait for a grade ruling. They stand without a repeat. The
