@@ -8,11 +8,13 @@ from pathlib import Path
 
 import pytest
 
+from tests.lib.expectations import expect_equal, expect_in
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SKILLOPT_SCRIPTS = REPO_ROOT / "src/claude/skills/skillopt/scripts"
 sys.path.insert(0, str(SKILLOPT_SCRIPTS))
 try:
-    import change_record
+    import change_schema
 finally:
     sys.path.remove(str(SKILLOPT_SCRIPTS))
 
@@ -44,25 +46,25 @@ def _reference() -> str:
 def test_the_skill_states_the_two_instance_bar_and_the_owner(root: str) -> None:
     text = (_skill(root) / "SKILL.md").read_text("utf-8")
     section = _section(text, "Repeated instruction changes")
-    assert f"({REFERENCE})" in section
-    assert "one merged instance `ONE_INSTANCE` and drop it" in section
-    assert "to `skillopt` (Instruction changes), not `skillforge`" in section
-    assert "For `mine our repeated instruction changes`" in section
-    assert (_skill(root) / REFERENCE).read_text("utf-8") == _reference()
+    expect_in(f"({REFERENCE})", section)
+    expect_in("one merged instance `ONE_INSTANCE` and drop it", section)
+    expect_in("to `skillopt` (Instruction changes), not `skillforge`", section)
+    expect_in("For `mine our repeated instruction changes`", section)
+    expect_equal((_skill(root) / REFERENCE).read_text("utf-8"), _reference())
 
 
 def test_the_mined_types_are_the_types_skillopt_accepts() -> None:
     rows = re.findall(r"^\| `([a-z-]+)` \|", _section(_reference(), "Classify"), re.MULTILINE)
-    assert rows == list(change_record.TYPES)
+    expect_equal(rows, list(change_schema.TYPES))
 
 
 def test_the_reference_drops_a_type_with_one_instance() -> None:
     count = " ".join(_section(_reference(), "Count instances").split())
-    assert "label the type `ONE_INSTANCE` and drop it" in count
-    assert "treat it as a guess until you find the instances yourself" in count
+    expect_in("label the type `ONE_INSTANCE` and drop it", count)
+    expect_in("treat it as a guess until you find the instances yourself", count)
 
 
 def test_the_reference_routes_an_existing_instruction_to_skillopt() -> None:
     route = " ".join(_section(_reference(), "Route").split())
-    assert "goes to `skillopt`, with the type as its input" in route
-    assert "`skillopt: UNAVAILABLE`" in route
+    expect_in("goes to `skillopt`, with the type as its input", route)
+    expect_in("`skillopt: UNAVAILABLE`", route)

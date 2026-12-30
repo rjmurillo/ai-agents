@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Check that an instruction change reached every file that states the rule.
 
 A change record is one JSON file: the change type, the evidence that settled
@@ -20,185 +19,26 @@ import argparse
 import io
 import json
 import os
-import re
 import stat
 import sys
 import unicodedata
-from datetime import date
 from pathlib import Path, PurePosixPath
-from typing import Any, TextIO
+from typing import TYPE_CHECKING, TextIO
 
-from _change_sweep import Files, Sweep, list_files, under
-from _change_text import Phrase, RecordError, has_link
+from change_git import list_files
+from change_schema import once, validate
+from change_sweep import Sweep
+from change_text import Phrase, RecordError, refuse
 
-SCHEMA = "instruction-change/1"
-# Each type names the evidence kinds that can settle it.
-TYPES: dict[str, frozenset[str]] = {
-    "ruling-reversal": frozenset({"ruling"}),
-    "superseded-route": frozenset({"ruling", "audit"}),
-    "escalation-path": frozenset({"ruling", "failure"}),
-    "failure-rule": frozenset({"failure"}),
-    "gate-threshold": frozenset({"measurement"}),
-    "schema-drift": frozenset({"audit", "failure"}),
-}
-KINDS = frozenset({"ruling", "failure", "measurement", "audit"})
-# These types replace text that exists, so the record must name the old text.
-NEEDS_RETIRED = frozenset({"ruling-reversal", "superseded-route"})
-KEYS = frozenset(
-    {
-        "schema",
-        "type",
-        "rule",
-        "evidence",
-        "carriers",
-        "retired",
-        "history",
-        "exclude",
-        "live_carriers",
-        "verification",
-    }
-)
-_DATE = re.compile(r"(?<!\d)[0-9]{4}-[0-9]{2}-[0-9]{2}(?!\d)")
-
-
-def _printable(char: str) -> bool:
-    """False for a control character and for half of a surrogate pair."""
-    return unicodedata.category(char) not in {"Cc", "Cs"}
-
-
-def _is_date(text: str) -> bool:
-    try:
-        date.fromisoformat(text)
-    except ValueError:
-        return False
-    return True
-
-
-def _text(value: Any, where: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise RecordError(f"{where} must be a nonblank string")
-    if any(char not in "\n\t" and not _printable(char) for char in value):
-        raise RecordError(f"{where} must not hold control characters: {value!r}")
-    return value
-
-
-def _items(value: Any, where: str) -> list[Any]:
-    if not isinstance(value, list):
-        raise RecordError(f"{where} must be a list")
-    return value
-
-
-def _fields(value: Any, where: str, names: tuple[str, ...]) -> dict[str, Any]:
-    if not isinstance(value, dict) or set(value) != set(names):
-        raise RecordError(f"{where} must hold exactly: {', '.join(names)}")
-    return value
-
-
-def _iso_date(value: Any, where: str) -> None:
-    text = _text(value, where)
-    if not _DATE.fullmatch(text) or not _is_date(text):
-        raise RecordError(f"{where} must be a YYYY-MM-DD date")
-
-
-def _rel(value: Any, where: str) -> str:
-    """A repository-relative POSIX path that stays inside the repository."""
-    text = _text(value, where)
-    path = PurePosixPath(text)
-    outside = path.is_absolute() or ".." in path.parts or not path.parts
-    if outside or any(char in text for char in "\\\n\t"):
-        raise RecordError(f"{where} must be a relative path inside the repository: {text!r}")
-    return path.as_posix()
-
-
-def _check_evidence(record: dict[str, Any]) -> None:
-    evidence = _items(record["evidence"], "evidence")
-    kinds = set()
-    for index, entry in enumerate(evidence):
-        where = f"evidence[{index}]"
-        fields = _fields(entry, where, ("kind", "ref", "date", "result"))
-        if _text(fields["kind"], f"{where}.kind") not in KINDS:
-            raise RecordError(f"{where}.kind must be one of: {', '.join(sorted(KINDS))}")
-        _text(fields["ref"], f"{where}.ref")
-        _text(fields["result"], f"{where}.result")
-        _iso_date(fields["date"], f"{where}.date")
-        kinds.add(fields["kind"])
-    allowed = TYPES[record["type"]]
-    if not kinds & allowed:
-        raise RecordError(f"{record['type']} needs evidence of kind: {', '.join(sorted(allowed))}")
-
-
-def _check_carriers(record: dict[str, Any]) -> None:
-    carriers = _items(record["carriers"], "carriers")
-    if not carriers:
-        raise RecordError("carriers must name at least one file")
-    for index, entry in enumerate(carriers):
-        where = f"carriers[{index}]"
-        fields = _fields(entry, where, ("path", "must_contain"))
-        fields["path"] = _rel(fields["path"], f"{where}.path")
-        Phrase(_text(fields["must_contain"], f"{where}.must_contain"), f"{where}.must_contain")
-
-
-def _check_retired(record: dict[str, Any]) -> None:
-    for index, phrase in enumerate(_items(record["retired"], "retired")):
-        Phrase(_text(phrase, f"retired[{index}]"), f"retired[{index}]")
-        if has_link(phrase):
-            # A copy can hold the same words with no link, or with another path.
-            raise RecordError(
-                f"retired[{index}] must hold the words or the link target, not a link: {phrase!r}"
-            )
-    if record["type"] in NEEDS_RETIRED and not record["retired"]:
-        raise RecordError(f"{record['type']} must name at least one retired phrase")
-
-
-def _check_history(record: dict[str, Any]) -> None:
-    for index, entry in enumerate(_items(record["history"], "history")):
-        where = f"history[{index}]"
-        fields = _fields(entry, where, ("path", "marker"))
-        fields["path"] = _rel(fields["path"], f"{where}.path")
-        dates = _DATE.findall(_text(fields["marker"], f"{where}.marker"))
-        if not any(_is_date(text) for text in dates):
-            raise RecordError(f"{where}.marker must hold a real YYYY-MM-DD date")
-
-
-def _check_exclude(record: dict[str, Any]) -> None:
-    prefixes = enumerate(_items(record["exclude"], "exclude"))
-    record["exclude"] = [_rel(prefix, f"exclude[{index}]") for index, prefix in prefixes]
-    for entry in record["carriers"]:
-        if under(entry["path"], record["exclude"]):
-            raise RecordError(f"exclude covers the carrier {entry['path']}")
-
-
-def _check_live_carriers(record: dict[str, Any]) -> None:
-    for index, entry in enumerate(_items(record["live_carriers"], "live_carriers")):
-        fields = _fields(entry, f"live_carriers[{index}]", ("name", "readback"))
-        _text(fields["name"], f"live_carriers[{index}].name")
-
-
-def validate(record: Any) -> dict[str, Any]:
-    """Return the record with clean paths, or raise RecordError."""
-    if not isinstance(record, dict) or set(record) != KEYS:
-        raise RecordError(f"the record must hold exactly: {', '.join(sorted(KEYS))}")
-    if record["schema"] != SCHEMA:
-        raise RecordError(f"schema must be {SCHEMA}")
-    if not isinstance(record["type"], str) or record["type"] not in TYPES:
-        raise RecordError(f"type must be one of: {', '.join(TYPES)}")
-    _text(record["rule"], "rule")
-    _check_evidence(record)
-    _check_carriers(record)
-    _check_retired(record)
-    _check_history(record)
-    _check_exclude(record)
-    _check_live_carriers(record)
-    _fields(record["verification"], "verification", ("command", "before", "after"))
-    return record
+if TYPE_CHECKING:
+    from change_git import Files
+    from change_schema import Carrier, Json, Record
 
 
 def _steps(repo: Path, name: str) -> list[Path]:
-    """Each link on the way to a readable file, and the file.
-
-    Git records each one on its own, and none outside the repository. The walk goes one part at a time, because
-    `..` after a link means the folder above its target.
-    """
+    # Each link on the way to a readable file, and the file. Git records each one
+    # on its own, and none outside the repository. The walk goes one part at a
+    # time, because `..` after a link means the folder above its target.
     steps = []
     path = repo
     rest = list(reversed(PurePosixPath(name).parts))
@@ -209,7 +49,7 @@ def _steps(repo: Path, name: str) -> list[Path]:
             path = step
             continue
         steps.append(step)
-        target = Path(os.readlink(step))
+        target = step.readlink()
         if target.is_absolute():
             path = Path(target.anchor)
             target = target.relative_to(path)
@@ -217,57 +57,61 @@ def _steps(repo: Path, name: str) -> list[Path]:
     return [*steps, path]
 
 
-def _carriers(repo: Path, files: Files, record: dict[str, Any]) -> list[str]:
+def _carrier_data(repo: Path, name: str) -> bytes | None:
+    # The bytes of a carrier, or None when no regular file has the name.
+    path = repo / name
+    data = None
+    try:
+        if not path.resolve().is_relative_to(repo):
+            refuse(f"carrier leaves the repository: {name}")
+        if stat.S_ISREG(path.stat().st_mode):
+            data = path.read_bytes()
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except (OSError, RuntimeError) as exc:
+        # An older Python reports a loop of links as a RuntimeError.
+        refuse(f"cannot read the carrier {name}: {exc}", exc)
+    return data
+
+
+def _carrier_item(repo: Path, committed: set[Path], entry: Carrier) -> str:
+    # The open item of one carrier, or nothing.
+    name = entry["path"]
+    data = _carrier_data(repo, name)
+    if data is None:
+        return f"carrier-missing {name}"
+    if not Phrase(entry["must_contain"], "must_contain").found_in(data):
+        return f"carrier-stale {name}: no text {entry['must_contain']!r}"
+    if not committed.issuperset(_steps(repo, name)):
+        return f"carrier-uncommitted {name}"
+    return ""
+
+
+def _carriers(repo: Path, files: Files, carriers: list[Carrier]) -> list[str]:
     committed = {repo / name for name in frozenset(files.names) - files.uncommitted}
-    found = []
-    for entry in record["carriers"]:
-        name = entry["path"]
-        try:
-            path = repo / name
-            if not path.resolve().is_relative_to(repo):
-                raise RecordError(f"carrier leaves the repository: {name}")
-            data = path.read_bytes() if stat.S_ISREG(path.stat().st_mode) else None
-        except (FileNotFoundError, NotADirectoryError):
-            data = None
-        except (OSError, RuntimeError) as exc:
-            # An older Python reports a loop of links as a RuntimeError.
-            raise RecordError(f"cannot read the carrier {name}: {exc}") from exc
-        if data is None:
-            found.append(f"carrier-missing {name}")
-            continue
-        if not Phrase(entry["must_contain"], "must_contain").found_in(data):
-            found.append(f"carrier-stale {name}: no text {entry['must_contain']!r}")
-        elif not committed.issuperset(_steps(repo, name)):
-            found.append(f"carrier-uncommitted {name}")
-    return found
+    items = [_carrier_item(repo, committed, entry) for entry in carriers]
+    return [item for item in items if item]
 
 
-def _unproved(record: dict[str, Any]) -> list[str]:
-    """Live copies with no read-back, and a verification that shows no change."""
+def _said(value: Json) -> str:
+    # The text of a proof field. A value that is not text proves nothing.
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _unproved(record: Record) -> list[str]:
+    # Live copies with no read-back, and a verification that shows no change.
     found = [
         f"live-carrier-unread {entry['name']}"
         for entry in record["live_carriers"]
-        if not isinstance(entry["readback"], str) or not entry["readback"].strip()
+        if not _said(entry["readback"])
     ]
-    proof = record["verification"]
-    blank = [
-        key
-        for key in ("command", "before", "after")
-        if not isinstance(proof[key], str) or not proof[key].strip()
-    ]
+    proof = {key: _said(record["verification"][key]) for key in ("command", "before", "after")}
+    blank = [key for key, text in proof.items() if not text]
     if blank:
         found.append(f"verification-missing {', '.join(blank)}")
-    elif proof["before"].strip() == proof["after"].strip():
+    elif proof["before"] == proof["after"]:
         found.append("verification-flat: before and after are the same")
     return found
-
-
-def _once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    """Refuse a repeated key. JSON keeps the last one and drops the rest in silence."""
-    names = [name for name, _ in pairs]
-    if len(set(names)) != len(names):
-        raise RecordError(f"a key stands twice in one object: {', '.join(names)}")
-    return dict(pairs)
 
 
 def _show(line: str, out: TextIO | None = None) -> None:
@@ -280,22 +124,15 @@ def _show(line: str, out: TextIO | None = None) -> None:
 def _cmd_check(args: argparse.Namespace) -> int:
     record_path = Path(args.record).resolve()
     try:
-        raw = json.loads(record_path.read_text(encoding="utf-8"), object_pairs_hook=_once)
+        raw = json.loads(record_path.read_text(encoding="utf-8"), object_pairs_hook=once)
     except (OSError, ValueError, RecursionError) as exc:
-        raise RecordError(f"cannot read the record {args.record}: {exc}") from exc
+        refuse(f"cannot read the record {args.record}: {exc}", exc)
     record = validate(raw)
     repo = Path(args.repo).resolve()
     files = list_files(repo)
-    sweep = Sweep(
-        repo=repo,
-        files=files,
-        phrases=[Phrase(text, "retired") for text in record["retired"]],
-        history=record["history"],
-        exclude=record["exclude"],
-        skip=record_path,
-    )
+    sweep = Sweep(repo, files, record, record_path)
     sweep.run()
-    found = _carriers(repo, files, record) + sweep.found + _unproved(record)
+    found = _carriers(repo, files, record["carriers"]) + sweep.found + _unproved(record)
     for item in sweep.excluded:
         _show(f"EXCLUDED {item}")
     for item in found:

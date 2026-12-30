@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.lib.expectations import expect_equal, expect_in
 from tests.skills.skillopt.change_record.conftest import (
     Check,
     commit,
@@ -16,11 +16,15 @@ from tests.skills.skillopt.change_record.conftest import (
     symlink,
 )
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
 
 def test_an_ignored_file_is_not_swept(repo: Path, check: Check) -> None:
     (repo / ".gitignore").write_text("scratch.md\n", encoding="utf-8")
     (repo / "scratch.md").write_text("hosted workers go first", encoding="utf-8")
-    assert check(make_record())[0] == 0
+    expect_equal(check(make_record())[0], 0)
 
 
 def test_a_link_to_a_swept_file_or_folder_is_read_once(repo: Path, check: Check) -> None:
@@ -29,15 +33,15 @@ def test_a_link_to_a_swept_file_or_folder_is_read_once(repo: Path, check: Check)
     symlink(repo / "link.md", "rule.md")
     symlink(repo / "folder", "docs")
     code, out, _ = check(make_record())
-    assert code == 0
-    assert ", 2 files swept" in out
+    expect_equal(code, 0)
+    expect_in(", 2 files swept", out)
 
 
 def test_a_link_to_an_ignored_file_is_read(repo: Path, check: Check) -> None:
     (repo / ".gitignore").write_text("scratch.md\n", encoding="utf-8")
     (repo / "scratch.md").write_text("hosted workers go first", encoding="utf-8")
     symlink(repo / "link.md", "scratch.md")
-    assert "OPEN retired-text link.md:1" in check(make_record())[1]
+    expect_in("OPEN retired-text link.md:1", check(make_record())[1])
 
 
 def test_a_link_to_an_excluded_file_is_read(repo: Path, check: Check) -> None:
@@ -45,10 +49,10 @@ def test_a_link_to_an_excluded_file_is_read(repo: Path, check: Check) -> None:
     (repo / "archive" / "previous.md").write_text("hosted workers go first", encoding="utf-8")
     symlink(repo / "live.md", "archive/previous.md")
     code, out, _ = check(make_record(exclude=["archive"]))
-    assert code == 1
-    assert "OPEN retired-text live.md:1" in out
-    assert "EXCLUDED retired-text archive/previous.md:1" in out
-    assert check(make_record(exclude=["archive", "live.md"]))[0] == 0
+    expect_equal(code, 1)
+    expect_in("OPEN retired-text live.md:1", out)
+    expect_in("EXCLUDED retired-text archive/previous.md:1", out)
+    expect_equal(check(make_record(exclude=["archive", "live.md"]))[0], 0)
 
 
 @pytest.mark.parametrize(
@@ -62,9 +66,9 @@ def test_a_link_to_a_folder_with_excluded_files_is_open(
     (repo / "archive" / "old" / "a.md").write_text("hosted workers go first", encoding="utf-8")
     symlink(repo / "live", "archive")
     code, out, _ = check(make_record(exclude=[exclude]))
-    assert code == 1
-    assert "OPEN unreadable live: the link leads to excluded files" in out
-    assert check(make_record(exclude=[exclude, "live"]))[0] == 0
+    expect_equal(code, 1)
+    expect_in("OPEN unreadable live: the link leads to excluded files", out)
+    expect_equal(check(make_record(exclude=[exclude, "live"]))[0], 0)
 
 
 def test_a_link_to_the_root_is_open_when_the_record_excludes_files(
@@ -73,9 +77,9 @@ def test_a_link_to_the_root_is_open_when_the_record_excludes_files(
     (repo / "archive").mkdir()
     (repo / "archive" / "a.md").write_text("hosted workers go first", encoding="utf-8")
     symlink(repo / "self", ".")
-    assert "OPEN unreadable self: the link leads" in check(make_record(exclude=["archive"]))[1]
+    expect_in("OPEN unreadable self: the link leads", check(make_record(exclude=["archive"]))[1])
     (repo / "archive" / "a.md").write_text("Nothing old.", encoding="utf-8")
-    assert check(make_record())[0] == 0
+    expect_equal(check(make_record())[0], 0)
 
 
 def _outside_link(repo: Path) -> str:
@@ -128,18 +132,18 @@ def test_what_the_sweep_cannot_read_is_open_unless_excluded(
 ) -> None:
     item = make(repo)
     code, out, _ = check(make_record())
-    assert code == 1
-    assert f"OPEN unreadable {item}" in out
+    expect_equal(code, 1)
+    expect_in(f"OPEN unreadable {item}", out)
     code, out, _ = check(make_record(exclude=[exclude]))
-    assert code == 0
-    assert f"EXCLUDED unreadable {item}" in out
+    expect_equal(code, 0)
+    expect_in(f"EXCLUDED unreadable {item}", out)
 
 
 def test_a_file_behind_a_linked_folder_is_open(repo: Path, check: Check) -> None:
     item = _linked_folder(repo)
     code, out, _ = check(make_record())
-    assert code == 1
-    assert f"OPEN unreadable {item}" in out
+    expect_equal(code, 1)
+    expect_in(f"OPEN unreadable {item}", out)
 
 
 @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs file modes that bind")
@@ -153,9 +157,9 @@ def test_a_folder_git_cannot_open_is_open(repo: Path, check: Check) -> None:
         allowed = check(make_record(exclude=["locked"]))
     finally:
         folder.chmod(0o700)
-    assert code == 1
-    assert "could not open directory 'locked/'" in out
-    assert allowed[0] == 0
+    expect_equal(code, 1)
+    expect_in("could not open directory 'locked/'", out)
+    expect_equal(allowed[0], 0)
 
 
 @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs file modes that bind")
@@ -163,8 +167,8 @@ def test_an_unreadable_file_is_open_not_clean(repo: Path, check: Check) -> None:
     (repo / "doc.md").write_text("hosted workers go first", encoding="utf-8")
     (repo / "doc.md").chmod(0)
     code, out, _ = check(make_record())
-    assert code == 1
-    assert "OPEN unreadable doc.md" in out
+    expect_equal(code, 1)
+    expect_in("OPEN unreadable doc.md", out)
 
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs a named pipe")
@@ -173,14 +177,14 @@ def test_a_pipe_is_open_and_does_not_stall_the_sweep(repo: Path, check: Check) -
     symlink(repo / "link.md", "pipe.md")
     git(repo, "add", "link.md")
     code, out, _ = check(make_record())
-    assert code == 1
-    assert "OPEN unreadable link.md: it is not a regular file" in out
+    expect_equal(code, 1)
+    expect_in("OPEN unreadable link.md: it is not a regular file", out)
 
 
 def test_a_loop_of_links_is_open(repo: Path, check: Check) -> None:
     symlink(repo / "one.md", "two.md")
     symlink(repo / "two.md", "one.md")
     code, out, _ = check(make_record())
-    assert code == 1
-    assert "OPEN unreadable one.md" in out
-    assert "OPEN unreadable two.md" in out
+    expect_equal(code, 1)
+    expect_in("OPEN unreadable one.md", out)
+    expect_in("OPEN unreadable two.md", out)

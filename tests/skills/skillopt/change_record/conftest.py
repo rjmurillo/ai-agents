@@ -3,30 +3,38 @@
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import pytest
+
+from tests.lib.expectations import expect
+from tests.skills.debug.support import Done
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 SCRIPT = REPO_ROOT / "src/claude/skills/skillopt/scripts/change_record.py"
 sys.path.insert(0, str(SCRIPT.parent))
 try:
-    import _change_sweep as change_sweep
+    import change_git
     import change_record
+    import change_schema
 finally:
     sys.path.remove(str(SCRIPT.parent))
 
-__all__ = ["change_record", "change_sweep"]
+__all__ = ["change_git", "change_record", "change_schema"]
 
 Check = Callable[..., tuple[int, str, str]]
 
 
-def git(repo: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+def git(repo: Path, *args: str) -> str:
+    done = Done(["git", *args], repo)
+    expect(done.returncode == 0, done.stdout + done.stderr)
+    return done.stdout.strip()
+
+
+def run_script(repo: Path, *args: str) -> Done:
+    return Done([sys.executable, str(SCRIPT), *args], repo)
 
 
 def symlink(path: Path, target: str | Path) -> None:
@@ -53,8 +61,8 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
-def make_record(**changes: Any) -> dict[str, Any]:
-    record: dict[str, Any] = {
+def make_record(**changes: change_schema.Json) -> dict[str, change_schema.Json]:
+    record: dict[str, change_schema.Json] = {
         "schema": "instruction-change/1",
         "type": "ruling-reversal",
         "rule": "Local workers go first.",
@@ -74,7 +82,7 @@ def make_record(**changes: Any) -> dict[str, Any]:
 
 @pytest.fixture
 def check(repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Check:
-    def run(record: Any, where: Path | None = None) -> tuple[int, str, str]:
+    def run(record: change_schema.Json, where: Path | None = None) -> tuple[int, str, str]:
         path = tmp_path / "change.json"
         path.write_text(json.dumps(record), encoding="utf-8")
         code = change_record.main(["check", "--repo", str(where or repo), "--record", str(path)])

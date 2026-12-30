@@ -2,22 +2,25 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
-from typing import Any
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal, expect_in, expect_not_in
+from tests.skills.debug.support import Done
 from tests.skills.skillopt.change_record.conftest import (
     SCRIPT,
     Check,
     change_record,
+    change_schema,
     commit,
     git,
     make_record,
+    run_script,
     symlink,
 )
 
@@ -34,10 +37,9 @@ EVIDENCE_KIND = {
 
 def test_a_change_that_reached_every_file_exits_zero(check: Check) -> None:
     code, out, _ = check(make_record())
-    assert code == 0
-    assert (
-        out
-        == "PROPAGATED: ruling-reversal, 1 carriers, 1 files swept, 0 with uncommitted changes\n"
+    expect_equal(code, 0)
+    expect_equal(
+        out, "PROPAGATED: ruling-reversal, 1 carriers, 1 files swept, 0 with uncommitted changes\n"
     )
 
 
@@ -48,9 +50,9 @@ def test_a_missing_or_stale_carrier_is_open(repo: Path, check: Check) -> None:
         {"path": "b.md", "must_contain": "Local workers go first"},
     ]
     code, out, _ = check(make_record(carriers=carriers))
-    assert code == 1
-    assert "OPEN carrier-missing gone.md" in out
-    assert "OPEN carrier-stale b.md" in out
+    expect_equal(code, 1)
+    expect_in("OPEN carrier-missing gone.md", out)
+    expect_in("OPEN carrier-stale b.md", out)
 
 
 def test_a_carrier_must_be_in_the_last_commit(repo: Path, check: Check) -> None:
@@ -61,15 +63,15 @@ def test_a_carrier_must_be_in_the_last_commit(repo: Path, check: Check) -> None:
     (repo / ".gitignore").write_text("ignored.md\n", encoding="utf-8")
     for name in ("ignored.md", "new.md"):
         (repo / name).write_text("Local workers go first", encoding="utf-8")
-        assert f"OPEN carrier-uncommitted {name}" in item(name)
+        expect_in(f"OPEN carrier-uncommitted {name}", item(name))
     symlink(repo / "link.md", "rule.md")
-    assert "OPEN carrier-uncommitted link.md" in item("link.md")
+    expect_in("OPEN carrier-uncommitted link.md", item("link.md"))
     commit(repo)
-    assert "OPEN" not in item("link.md")
+    expect_not_in("OPEN", item("link.md"))
     with (repo / "rule.md").open("a", encoding="utf-8") as handle:
         handle.write("One more line.\n")
-    assert "OPEN carrier-uncommitted rule.md" in item("rule.md")
-    assert "OPEN carrier-uncommitted link.md" in item("link.md")
+    expect_in("OPEN carrier-uncommitted rule.md", item("rule.md"))
+    expect_in("OPEN carrier-uncommitted link.md", item("link.md"))
 
 
 def _relink(link: Path, target: str) -> None:
@@ -90,14 +92,14 @@ def test_each_link_to_a_carrier_must_be_in_the_last_commit(repo: Path, check: Ch
     symlink(repo / "outer.md", "link.md")
     symlink(repo / "folder", "past")
     commit(repo)
-    assert "OPEN" not in item("folder/a.md")
+    expect_not_in("OPEN", item("folder/a.md"))
     _relink(repo / "link.md", "rule.md")
     _relink(repo / "folder", "docs")
     for name in ("link.md", "outer.md", "folder/a.md"):
-        assert f"OPEN carrier-uncommitted {name}" in item(name)
+        expect_in(f"OPEN carrier-uncommitted {name}", item(name))
     commit(repo)
     for name in ("link.md", "outer.md", "folder/a.md"):
-        assert "OPEN" not in item(name)
+        expect_not_in("OPEN", item(name))
 
 
 def test_a_parent_step_after_a_link_starts_at_its_target(repo: Path, check: Check) -> None:
@@ -115,8 +117,8 @@ def test_a_parent_step_after_a_link_starts_at_its_target(repo: Path, check: Chec
     # As plain text this target is the link itself.
     symlink(repo / "again.md", "sub/../again.md")
     commit(repo)
-    assert "OPEN carrier-uncommitted link.md" in item("link.md")
-    assert "OPEN" not in item("again.md")
+    expect_in("OPEN carrier-uncommitted link.md", item("link.md"))
+    expect_not_in("OPEN", item("again.md"))
 
 
 def test_a_carrier_that_no_reader_can_open_is_not_accepted(repo: Path, check: Check) -> None:
@@ -130,10 +132,10 @@ def test_a_carrier_that_no_reader_can_open_is_not_accepted(repo: Path, check: Ch
     symlink(repo / "loop", "loop")
     symlink(repo / "round.md", "loop/../rule.md")
     commit(repo)
-    assert "OPEN carrier-missing gone.md" in result("gone.md")[1]
+    expect_in("OPEN carrier-missing gone.md", result("gone.md")[1])
     code, _, err = result("round.md")
-    assert code == 2
-    assert "cannot read the carrier round.md" in err
+    expect_equal(code, 2)
+    expect_in("cannot read the carrier round.md", err)
 
 
 def test_a_carrier_link_through_a_place_outside_is_open(repo: Path, check: Check) -> None:
@@ -144,40 +146,35 @@ def test_a_carrier_link_through_a_place_outside_is_open(repo: Path, check: Check
     for name, found in (("outside.md", True), ("inside.md", False)):
         carriers = [{"path": name, "must_contain": "Local workers go first"}]
         item = f"OPEN carrier-uncommitted {name}"
-        assert (item in check(make_record(carriers=carriers))[1]) is found
+        out = check(make_record(carriers=carriers))[1]
+        expect((item in out) is found, out)
 
 
 def test_the_status_does_not_count_its_own_record(repo: Path) -> None:
     path = repo / "change.json"
     path.write_text(json.dumps(make_record()), encoding="utf-8")
-    done = subprocess.run(
-        [sys.executable, str(SCRIPT), "check", "--repo", str(repo), "--record", str(path)],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=False,
-    )
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert done.stdout.endswith("0 with uncommitted changes\n")
+    done = run_script(repo, "check", "--repo", str(repo), "--record", str(path))
+    expect(done.returncode == 0, done.stdout + done.stderr)
+    expect_in("0 with uncommitted changes\n", done.stdout)
 
 
 def test_the_status_counts_uncommitted_files(repo: Path, check: Check) -> None:
     (repo / "new.md").write_text("Nothing old.", encoding="utf-8")
-    assert check(make_record())[1].endswith("2 files swept, 1 with uncommitted changes\n")
+    expect_in("2 files swept, 1 with uncommitted changes\n", check(make_record())[1])
 
 
 def test_a_carrier_can_mark_its_text(repo: Path, check: Check) -> None:
     (repo / "rule.md").write_text("**Local workers**\ngo `first`.\n", encoding="utf-8")
     commit(repo)
-    assert check(make_record())[0] == 0
+    expect_equal(check(make_record())[0], 0)
 
 
 def test_a_live_carrier_needs_a_read_back(check: Check) -> None:
     code, out, _ = check(make_record(live_carriers=[{"name": "job body", "readback": " "}]))
-    assert code == 1
-    assert "OPEN live-carrier-unread job body" in out
+    expect_equal(code, 1)
+    expect_in("OPEN live-carrier-unread job body", out)
     read = [{"name": "job body", "readback": "2026-12-12: line 4 has the new rule"}]
-    assert check(make_record(live_carriers=read))[0] == 0
+    expect_equal(check(make_record(live_carriers=read))[0], 0)
 
 
 @pytest.mark.parametrize(
@@ -194,31 +191,31 @@ def test_a_check_that_shows_no_change_is_open(
 ) -> None:
     proof = {"command": "pytest", "before": before, "after": after}
     code, out, _ = check(make_record(verification=proof))
-    assert code == 1
-    assert f"OPEN {item}" in out
+    expect_equal(code, 1)
+    expect_in(f"OPEN {item}", out)
 
 
 def test_the_check_never_runs_the_recorded_command(repo: Path, check: Check) -> None:
     proof = {"command": f"touch {repo / 'ran'}", "before": "a", "after": "b"}
-    assert check(make_record(verification=proof))[0] == 0
-    assert not (repo / "ran").exists()
+    expect_equal(check(make_record(verification=proof))[0], 0)
+    expect(not (repo / "ran").exists(), "the check ran the recorded command")
 
 
-@pytest.mark.parametrize("kind", sorted(change_record.KINDS))
+@pytest.mark.parametrize("kind", sorted(change_schema.KINDS))
 @pytest.mark.parametrize("change_type", sorted(EVIDENCE_KIND))
 def test_each_type_takes_only_the_evidence_that_can_settle_it(
     check: Check, change_type: str, kind: str
 ) -> None:
     evidence = [{"kind": kind, "ref": "r", "date": "2026-12-12", "result": "x"}]
     code, _, err = check(make_record(type=change_type, evidence=evidence))
-    fits = kind in change_record.TYPES[change_type]
-    assert code == (0 if fits else 2), err
+    fits = kind in change_schema.TYPES[change_type]
+    expect(code == (0 if fits else 2), err)
 
 
 def test_the_type_table_matches_the_six_known_types() -> None:
-    assert set(change_record.TYPES) == set(EVIDENCE_KIND)
+    expect_equal(set(change_schema.TYPES), set(EVIDENCE_KIND))
     for change_type, kind in EVIDENCE_KIND.items():
-        assert kind in change_record.TYPES[change_type]
+        expect(kind in change_schema.TYPES[change_type], f"{change_type} refuses {kind}")
 
 
 @pytest.mark.parametrize("change_type", ["failure-rule", "gate-threshold"])
@@ -227,8 +224,8 @@ def test_a_new_rule_may_retire_no_text(check: Check, change_type: str) -> None:
         {"kind": EVIDENCE_KIND[change_type], "ref": "r", "date": "2026-12-12", "result": "x"}
     ]
     code, out, _ = check(make_record(type=change_type, evidence=evidence, retired=[]))
-    assert code == 0
-    assert "0 files swept" in out
+    expect_equal(code, 0)
+    expect_in("0 files swept", out)
 
 
 @pytest.mark.parametrize(
@@ -276,22 +273,22 @@ def test_a_new_rule_may_retire_no_text(check: Check, change_type: str) -> None:
         {"verification": {"command": "x"}},
     ],
 )
-def test_an_invalid_record_exits_two(check: Check, changes: dict[str, Any]) -> None:
+def test_an_invalid_record_exits_two(check: Check, changes: dict[str, change_schema.Json]) -> None:
     code, out, err = check(make_record(**changes))
-    assert code == 2
-    assert out == ""
-    assert err.startswith("change_record: ")
+    expect_equal(code, 2)
+    expect(not out, out)
+    expect(err.startswith("change_record: "), err)
 
 
 @pytest.mark.parametrize("record", [[], None, "x"])
-def test_a_record_that_is_not_an_object_exits_two(check: Check, record: Any) -> None:
-    assert check(record)[0] == 2
+def test_a_record_that_is_not_an_object_exits_two(check: Check, record: change_schema.Json) -> None:
+    expect_equal(check(record)[0], 2)
 
 
 def test_a_record_without_live_carriers_exits_two(check: Check) -> None:
     record = make_record()
     del record["live_carriers"]
-    assert check(record)[0] == 2
+    expect_equal(check(record)[0], 2)
 
 
 def test_a_carrier_link_that_leaves_the_repository_exits_two(repo: Path, check: Check) -> None:
@@ -300,73 +297,61 @@ def test_a_carrier_link_that_leaves_the_repository_exits_two(repo: Path, check: 
     code, _, err = check(
         make_record(carriers=[{"path": "out.md", "must_contain": "Local workers go first"}])
     )
-    assert code == 2
-    assert "leaves the repository" in err
+    expect_equal(code, 2)
+    expect_in("leaves the repository", err)
 
 
 @pytest.mark.skipif(os.name == "nt", reason="the file name is not valid there")
 def test_a_file_name_cannot_forge_a_line(repo: Path, check: Check) -> None:
     (repo / "a\nPROPAGATED: x\x1b[2K.md").write_text("hosted workers go first", encoding="utf-8")
     _, out, _ = check(make_record())
-    assert "OPEN retired-text a\\nPROPAGATED: x\\x1b[2K.md:1" in out
-    assert len(out.splitlines()) == 2
+    expect_in("OPEN retired-text a\\nPROPAGATED: x\\x1b[2K.md:1", out)
+    expect_equal(len(out.splitlines()), 2)
 
 
 def test_a_record_nested_too_deep_exits_two(repo: Path) -> None:
     path = repo.parent / "deep.json"
     path.write_text("[" * 200_000, encoding="utf-8")
-    assert change_record.main(["check", "--repo", str(repo), "--record", str(path)]) == 2
+    expect_equal(change_record.main(["check", "--repo", str(repo), "--record", str(path)]), 2)
 
 
-def test_a_narrow_console_does_not_stop_the_report(repo: Path) -> None:
+def test_a_narrow_console_does_not_stop_the_report(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
+    monkeypatch.setenv("PYTHONUTF8", "0")
     (repo / "doc.md").write_text("\u00dcber alles: \u4e2d\u6587", encoding="utf-8")
     path = repo.parent / "change.json"
     path.write_text(json.dumps(make_record(retired=["\u4e2d\u6587"])), encoding="utf-8")
-    done = subprocess.run(
-        [sys.executable, str(SCRIPT), "check", "--repo", str(repo), "--record", str(path)],
-        capture_output=True,
-        check=False,
-        env={**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"},
-    )
-    assert done.returncode == 1, done.stderr
-    assert rb"retired-text doc.md:1: \u4e2d\u6587" in done.stdout
+    done = run_script(repo, "check", "--repo", str(repo), "--record", str(path))
+    expect(done.returncode == 1, done.stderr)
+    expect_in(r"retired-text doc.md:1: \u4e2d\u6587", done.stdout)
 
 
-@pytest.mark.skipif(not os.path.exists("/dev/full"), reason="needs a full device")
+@pytest.mark.skipif(not Path("/dev/full").exists(), reason="needs a full device")
 def test_a_report_that_cannot_be_written_exits_2(repo: Path) -> None:
     path = repo.parent / "change.json"
     path.write_text(json.dumps(make_record()), encoding="utf-8")
-    with open("/dev/full", "w", encoding="utf-8") as full:
-        done = subprocess.run(
-            [sys.executable, str(SCRIPT), "check", "--repo", str(repo), "--record", str(path)],
-            stdout=full,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            check=False,
-        )
-    assert done.returncode == 2
-    assert "cannot write the report" in done.stderr
-    assert "Traceback" not in done.stderr
+    check = [sys.executable, str(SCRIPT), "check", "--repo", str(repo), "--record", str(path)]
+    done = Done(["sh", "-c", 'exec "$@" > /dev/full', "sh", *check], repo)
+    expect_equal(done.returncode, 2)
+    expect_in("cannot write the report", done.stderr)
+    expect_not_in("Traceback", done.stderr)
 
 
 def test_the_cli_reports_an_unreadable_record_and_missing_arguments(repo: Path) -> None:
-    def run(*args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            [sys.executable, str(SCRIPT), *args],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=False,
-        )
-
-    missing = run("check", "--repo", str(repo), "--record", str(repo / "none.json"))
-    assert missing.returncode == 2
-    assert "cannot read the record" in missing.stderr
+    missing = run_script(repo, "check", "--repo", str(repo), "--record", str(repo / "none.json"))
+    expect_equal(missing.returncode, 2)
+    expect_in("cannot read the record", missing.stderr)
     (repo / "bad.json").write_text("{", encoding="utf-8")
-    assert run("check", "--repo", str(repo), "--record", str(repo / "bad.json")).returncode == 2
-    assert run("check").returncode == 2
-    assert run("--help").returncode == 0
+    expect_equal(
+        run_script(
+            repo, "check", "--repo", str(repo), "--record", str(repo / "bad.json")
+        ).returncode,
+        2,
+    )
+    expect_equal(run_script(repo, "check").returncode, 2)
+    expect_equal(run_script(repo, "--help").returncode, 0)
 
 
 @pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
@@ -376,8 +361,8 @@ def test_a_change_that_an_index_flag_hides_is_uncommitted(
     git(repo, "update-index", flag, "rule.md")
     (repo / "rule.md").write_text("Local workers go first. New.\n", encoding="utf-8")
     code, out, _ = check(make_record())
-    assert code == 1
-    assert "OPEN carrier-uncommitted rule.md" in out
+    expect_equal(code, 1)
+    expect_in("OPEN carrier-uncommitted rule.md", out)
 
 
 def test_a_repeated_key_exits_two(
@@ -386,8 +371,8 @@ def test_a_repeated_key_exits_two(
     text = json.dumps(make_record())
     path = tmp_path / "change.json"
     path.write_text(text[:-1] + ', "retired": []}', encoding="utf-8")
-    assert change_record.main(["check", "--repo", str(repo), "--record", str(path)]) == 2
-    assert "a key stands twice" in capsys.readouterr().err
+    expect_equal(change_record.main(["check", "--repo", str(repo), "--record", str(path)]), 2)
+    expect_in("a key stands twice", capsys.readouterr().err)
 
 
 def test_only_a_type_that_replaces_text_must_name_the_old_text(check: Check) -> None:
@@ -395,43 +380,43 @@ def test_only_a_type_that_replaces_text_must_name_the_old_text(check: Check) -> 
     for change_type, kind in EVIDENCE_KIND.items():
         evidence = [{"kind": kind, "ref": "r", "date": "2026-12-12", "result": "x"}]
         code, _, _ = check(make_record(type=change_type, evidence=evidence, retired=[]))
-        if code == 2:
+        if code:
             needs.add(change_type)
-    assert needs == {"ruling-reversal", "superseded-route"}
+    expect_equal(needs, {"ruling-reversal", "superseded-route"})
 
 
 def test_a_blank_command_and_a_null_read_back_are_open(check: Check) -> None:
     proof = {"command": "", "before": "a", "after": "b"}
     live = [{"name": "job body", "readback": None}]
     code, out, _ = check(make_record(verification=proof, live_carriers=live))
-    assert code == 1
-    assert "OPEN verification-missing command" in out
-    assert "OPEN live-carrier-unread job body" in out
+    expect_equal(code, 1)
+    expect_in("OPEN verification-missing command", out)
+    expect_in("OPEN live-carrier-unread job body", out)
 
 
 @pytest.mark.parametrize("call", ["read_bytes", "stat"])
 def test_a_carrier_that_cannot_be_read_exits_two(
-    repo: Path, check: Check, monkeypatch: pytest.MonkeyPatch, call: str
+    check: Check, monkeypatch: pytest.MonkeyPatch, call: str
 ) -> None:
     real = getattr(Path, call)
 
-    def refuse(self: Path, *args: Any, **kwargs: Any) -> Any:
+    def refuse(self: Path, **options):
         if self.name == "rule.md":
-            raise PermissionError(13, "Permission denied")
-        return real(self, *args, **kwargs)
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES))
+        return real(self, **options)
 
     monkeypatch.setattr(Path, call, refuse)
     code, out, err = check(make_record(type="failure-rule", evidence=FAILURE, retired=[]))
-    assert code == 2
-    assert out == ""
-    assert "cannot read the carrier rule.md" in err
+    expect_equal(code, 2)
+    expect(not out, out)
+    expect_in("cannot read the carrier rule.md", err)
 
 
 def test_a_carrier_that_is_a_folder_is_missing(repo: Path, check: Check) -> None:
     (repo / "docs").mkdir()
     code, out, _ = check(make_record(carriers=[{"path": "docs", "must_contain": "x"}]))
-    assert code == 1
-    assert "OPEN carrier-missing docs" in out
+    expect_equal(code, 1)
+    expect_in("OPEN carrier-missing docs", out)
 
 
 def test_no_output_can_forge_a_line(
@@ -439,8 +424,8 @@ def test_no_output_can_forge_a_line(
 ) -> None:
     (repo / "a\u2028PROPAGATED\u202e.md").write_text("hosted workers go first", encoding="utf-8")
     out = check(make_record())[1]
-    assert "a\\u2028PROPAGATED\\u202e.md" in out
+    expect_in("a\\u2028PROPAGATED\\u202e.md", out)
     path = tmp_path / "twice.json"
     path.write_text('{"a\\n\\u001bPROPAGATED": 1, "a\\n\\u001bPROPAGATED": 2}', encoding="utf-8")
-    assert change_record.main(["check", "--repo", str(repo), "--record", str(path)]) == 2
-    assert len(capsys.readouterr().err.splitlines()) == 1
+    expect_equal(change_record.main(["check", "--repo", str(repo), "--record", str(path)]), 2)
+    expect_equal(len(capsys.readouterr().err.splitlines()), 1)
