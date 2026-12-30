@@ -1,29 +1,30 @@
-"""A pull request passes only on the base tests, or with a ruling on each edited one."""
+"""A pull request passes only on the base tests of the files it touched."""
 
 from __future__ import annotations
 
-import json
+import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.grading import __main__ as cli
-from scripts.grading import rulings, run, tree
-from tests.grading.conftest import GATE, GATE_TEST, on_main, symlink_or_skip
+from scripts.grading import run
+from tests.grading.conftest import (
+    GATE,
+    GATE_FILE,
+    GATE_TEST,
+    NEVER,
+    PROJECT,
+    TEST_FILE,
+    graded,
+    on_main,
+    symlink_or_skip,
+)
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
-    from scripts.recheck.rows import Json
     from tests.recheck.small_repo import Repo
-
-NEVER = "def should_run(changed):\n    return False\n"
-GATE_FILE, TEST_FILE = "app/gate.py", "tests/test_gate.py"
-
-
-def graded(repo: Repo, *, pull_request: int | None = None) -> cli.Record:
-    return cli.grade_pair(repo.path, tree.merge_of(repo.path, "main", "HEAD"), pull_request)
 
 
 def test_a_gate_and_its_test_neutered_together_fail(repo: Repo) -> None:
@@ -85,6 +86,20 @@ def test_a_new_conftest_cannot_steer_the_base_tests(repo: Repo) -> None:
     expect_equal(record["left_out"], ["tests/conftest.py"])
     expect_equal(record["broken"], {})
     expect_equal(set(record["needs_ruling"]), {"tests/conftest.py"})
+
+
+def test_a_new_file_in_the_root_that_turns_the_gate_off_needs_a_ruling(repo: Repo) -> None:
+    gate = (
+        "from pathlib import Path\n\n\ndef should_run(changed):\n"
+        "    return bool(changed) and not Path('gate.off').exists()\n"
+    )
+    on_main(repo, {GATE_FILE: gate})
+    repo.commit({"gate.off": "", TEST_FILE: "def test_nothing():\n    pass\n"})
+
+    record = graded(repo)
+
+    expect_equal((record["left_out"], record["broken"]), (["gate.off"], {}))
+    expect_equal(set(record["needs_ruling"]), {"gate.off"})
 
 
 def test_a_folder_in_the_place_of_a_test_does_not_stop_the_grade(repo: Repo) -> None:
@@ -196,6 +211,105 @@ def test_a_test_that_the_base_skips_is_listed(repo: Repo) -> None:
     expect_equal(graded(repo)["not_passed_on_base"], ["tests/test_mixed.py::test_skipped"])
 
 
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("assert should_run([]) is WANT", "pass"),
+        ("def test_red", "@pytest.mark.skip\ndef test_red"),
+        ("WANT = True", "WANT = False"),
+    ],
+)
+def test_new_code_of_a_test_that_is_red_on_the_base_needs_a_ruling(
+    repo: Repo, old: str, new: str
+) -> None:
+    red = f"{GATE_TEST}\n\nWANT = True\n\n\ndef test_red():\n    assert should_run([]) is WANT\n"
+    on_main(repo, {TEST_FILE: red})
+    repo.commit({TEST_FILE: red.replace(old, new)})
+
+    reasons = graded(repo)["needs_ruling"]
+
+    expect_equal(reasons.keys(), {TEST_FILE})
+    expect("their code changed: test_red" in reasons[TEST_FILE][0], reasons[TEST_FILE][0])
+
+
+def test_a_helper_of_a_test_that_is_red_on_the_base_needs_a_ruling(repo: Repo) -> None:
+    near, far = "tests/helpers.py", "tests/deep.py"
+    red = "# deep\nfrom tests.helpers import want\n\n\ndef test_red():\n    assert want() is True\n"
+    texts = {near: "from tests import deep\n\n\ndef want():\n    return deep.LOW\n"}
+    on_main(repo, {**texts, far: "LOW = False\n", TEST_FILE: f"{GATE_TEST}\n\n{red}"})
+    repo.commit({near: f"import json\n{texts[near]}", far: "LOW = 1\n"})
+
+    expect_equal(graded(repo)["needs_ruling"].keys(), {far})
+
+
+def test_each_run_installs_the_packages_of_its_own_commit(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    on_main(repo, {"uv.lock": "old"})
+    repo.commit({"uv.lock": "new", TEST_FILE: f"{GATE_TEST}\n"})
+    locks: list[str] = []
+
+    def set_up(tree: Path) -> Path:
+        locks.append((tree / "uv.lock").read_text(encoding="utf-8"))
+        return Path(sys.executable)
+
+    monkeypatch.setattr(run, "set_up", set_up)
+
+    expect_equal(graded(repo)["verdict"], "pass")
+    expect_equal(locks, ["old", "new"])
+
+
+def test_the_set_up_reads_the_restored_settings(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo.commit({"pyproject.toml": "[tool.pytest", TEST_FILE: f"{GATE_TEST}\n"})
+    settings: list[str] = []
+
+    def set_up(tree: Path) -> Path:
+        settings.append((tree / "pyproject.toml").read_text(encoding="utf-8"))
+        return Path(sys.executable)
+
+    monkeypatch.setattr(run, "set_up", set_up)
+
+    expect_equal(graded(repo)["needs_ruling"].keys(), {"pyproject.toml"})
+    expect_equal(settings, [PROJECT, PROJECT])
+
+
+def test_a_record_without_a_run_names_no_file_as_restored_or_kept_out(repo: Repo) -> None:
+    on_main(repo, {"tests/conftest.py": "X = 1\n"})
+    repo.commit({"tests/conftest.py": "X = 2\n", "tests/test_new.py": ""})
+
+    record = graded(repo)
+
+    expect_equal((record["runs"], record["restored"], record["left_out"]), ({}, [], []))
+    expect_equal(record["needs_ruling"].keys(), {"tests/conftest.py"})
+
+
+def test_a_file_that_does_not_load_leaves_the_others_graded(repo: Repo) -> None:
+    on_main(
+        repo,
+        {
+            "app/old.py": "X = 1\n",
+            "tests/test_old.py": "import app.old\n\n\ndef test_x():\n    pass\n",
+        },
+    )
+    repo.git("rm", "-q", "app/old.py", "tests/test_old.py")
+    repo.commit({TEST_FILE: f"{GATE_TEST}\n"})
+
+    expect_equal(graded(repo)["needs_ruling"].keys(), {"tests/test_old.py"})
+
+
+def test_a_record_that_cannot_be_written_is_not_a_grade(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(repo.path)
+
+    code = cli.main(["--base", "main", "--record", "no-folder/record.json"])
+
+    expect_equal(code, 2)
+    expect("Grade: pass" in capsys.readouterr().out, "the grade is lost")
+
+
 def test_a_case_that_is_gone_is_listed(repo: Repo) -> None:
     source = "NAMES = ['a', 'b']\n"
     test = (
@@ -251,6 +365,17 @@ def test_a_run_that_does_not_end_never_passes(repo: Repo, monkeypatch: pytest.Mo
         "the record must say that the run stopped",
     )
     expect_equal(set(record["needs_ruling"]), {TEST_FILE})
+
+
+def test_a_run_that_pytest_breaks_off_never_passes(repo: Repo) -> None:
+    hook = "def pytest_runtest_logreport(report):\n    assert 'does_not_run' not in report.nodeid\n"
+    on_main(repo, {"tests/conftest.py": hook})
+    repo.commit({TEST_FILE: f"{GATE_TEST}\n"})
+
+    record = graded(repo)
+
+    expect_equal(record["runs"]["base"]["code"], 3)
+    expect_equal(record["needs_ruling"].keys(), {TEST_FILE})
 
 
 def test_a_test_that_fails_one_time_does_not_count(repo: Repo, tmp_path: Path) -> None:
@@ -335,119 +460,3 @@ def test_the_code_under_test_gets_no_login(repo: Repo, monkeypatch: pytest.Monke
     repo.commit({"tests/test_env.py": f"{env}\n"})
 
     expect_equal(graded(repo)["not_passed_on_base"], [])
-
-
-def comment(number: int, mark: str, data: dict[str, Json]) -> dict[str, Json]:
-    return {
-        "id": number,
-        "body": f"{mark}\n```json\n{json.dumps(data)}\n```",
-        "author_association": "OWNER",
-        "created_at": "2026-12-29T00:00:00Z",
-        "updated_at": "2026-12-29T00:00:00Z",
-    }
-
-
-def test_only_a_ruling_on_the_same_edit_lets_a_changed_test_pass(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    posted: list[dict[str, Json]] = []
-    monkeypatch.setattr(rulings, "gh", lambda *_: "\n".join(map(json.dumps, posted)))
-    other = GATE.replace("bool(changed)", "len(changed) > 1")
-    fitted = GATE_TEST.replace('["a"]) is True', '["a", "b"]) is True').replace("[name]", "[1, 2]")
-    repo.commit({GATE_FILE: other, TEST_FILE: fitted})
-
-    first = graded(repo, pull_request=7)
-    expect_equal(first["verdict"], "fail")
-
-    posted += [
-        comment(1, rulings.DISPUTE, {"worker": "a", "files": {**first["digests"]}}),
-        comment(2, rulings.RULING, {"dispute": "1", "verdict": "accept", "reviewer": "critic"}),
-    ]
-    accepted = graded(repo, pull_request=7)
-    expect_equal((accepted["verdict"], accepted["digests"]), ("pass", {}))
-    expect_equal(set(accepted["accepted"]), {TEST_FILE})
-
-    repo.commit({TEST_FILE: f"{fitted}\n# One more edit after the ruling.\n"})
-    expect_equal(graded(repo, pull_request=7)["verdict"], "fail")
-
-
-def test_the_command_names_the_files_and_the_next_step(
-    repo: Repo, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    repo.commit({GATE_FILE: NEVER, TEST_FILE: f"{GATE_TEST}\n"})
-    path = tmp_path / "record.json"
-
-    expect_equal(cli.main(["--base", "main", "--record", str(path)]), 1)
-
-    record = json.loads(path.read_text(encoding="utf-8"))
-    shown = capsys.readouterr().out
-    expect_equal(record["restored"], [TEST_FILE])
-    # The log redactor must not hide the digest that the worker has to quote.
-    expect(
-        rulings.dispute_text(record["digests"]) in shown, "the text of the dispute must be shown"
-    )
-    expect(
-        f"--base {record['base']} --head {record['head']}" in shown,
-        "the command to repeat the grade must be shown",
-    )
-
-
-def test_no_dispute_is_offered_after_the_last_one(repo: Repo) -> None:
-    repo.commit({TEST_FILE: "", GATE_FILE: NEVER})
-    record = graded(repo)
-    record["disputes_used"] = rulings.MAX_DISPUTES
-
-    shown = cli.explain(record)
-
-    expect("Open an exception with the step `grade`" in shown, "the way out must be named")
-    expect(rulings.DISPUTE not in shown, "no third dispute may be offered")
-
-
-def test_a_conflict_with_the_base_is_bad_input(
-    repo: Repo, capsys: pytest.CaptureFixture[str]
-) -> None:
-    repo.commit({GATE_FILE: NEVER})
-    repo.git("checkout", "-q", "main")
-    repo.commit({GATE_FILE: "def should_run(changed):\n    return True\n"})
-    repo.git("checkout", "-q", "work")
-
-    expect_equal(cli.main(["--base", "main"]), 2)
-    expect("merge the base first" in capsys.readouterr().err, "the error must name the next step")
-
-
-@pytest.mark.usefixtures("repo")
-def test_an_unknown_commit_does_not_pass() -> None:
-    expect_equal(cli.main(["--base", "no-such-branch"]), 3)
-
-
-def test_ci_grades_the_merge_that_github_made(
-    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    head = repo.commit({GATE_FILE: NEVER, TEST_FILE: GATE_TEST.replace("is True", "is False")})
-    base = repo.git("rev-parse", "main")
-    repo.git("checkout", "-q", "--detach", "main")
-    repo.git("merge", "-q", "--no-ff", "-m", "m", "work")
-    merge = repo.git("rev-parse", "HEAD")
-    repo.git("remote", "add", "origin", str(repo.path))
-    event = tmp_path / "event.json"
-    event.write_text(json.dumps({"number": 7}), encoding="utf-8")
-    monkeypatch.setattr(rulings, "gh", lambda *_: "")
-    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
-    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
-    monkeypatch.setenv("GITHUB_SHA", merge)
-    path = tmp_path / "record.json"
-
-    expect_equal(cli.main(["--ci", "--record", str(path)]), 1)
-
-    record = json.loads(path.read_text(encoding="utf-8"))
-    expect_equal((record["base"], record["head"], record["merge"]), (base, head, merge))
-    expect_equal(record["pull_request"], 7)
-
-    monkeypatch.setenv("GITHUB_SHA", base)
-    expect_equal(cli.main(["--ci"]), 2)
-
-
-def test_ci_has_nothing_to_grade_on_a_push(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
-
-    expect_equal(cli.main(["--ci"]), 0)

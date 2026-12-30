@@ -72,8 +72,8 @@ def grade_pair(repo: Path, pair: Pair, pull_request: int | None) -> Record:
         merge=pair.merge,
         pull_request=pull_request,
         verdict="fail" if waiting else "pass",
-        restored=plan.restore,
-        left_out=plan.left_out,
+        restored=plan.restore if results["runs"] else [],
+        left_out=plan.left_out if results["runs"] else [],
         needs_ruling={path: plan.reasons[path] for path in waiting},
         accepted={path: plan.reasons[path] for path in digests if path not in waiting},
         digests=waiting,
@@ -171,9 +171,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("Nothing to grade: this event is not a pull request.")
         return 0
     text = json.dumps(record, indent=2)
-    if args.record:
-        args.record.write_text(f"{text}\n", encoding="utf-8")
     print(no_orders(redacted(f"Run record:\n{text}\n\n{explain(record)}")))
+    if args.record:
+        try:
+            args.record.write_text(f"{text}\n", encoding="utf-8")
+        except OSError as exc:
+            print(f"The run record is not written: {exc}", file=sys.stderr)
+            return 2
     return 1 if record["needs_ruling"] else 0
 
 

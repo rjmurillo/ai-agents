@@ -32,12 +32,31 @@ MAX_READERS = 40
 TEST_FOLDERS = ("tests/*", "packages/*/tests/*")
 #: The tests that the settings of the root are for.
 ROOT_TESTS = "tests/"
+#: Folders that hold the parts of one eval, at any depth.
+COLLECTIONS = frozenset({"cases", "corpus", "fixtures", "graders", "scenarios"})
 #: No test run shows whether a change to one of these is right.
 FROZEN = (
-    "evals/*/graders/*",
-    "evals/post-merge-recheck/*definitions.json",
-    ".project-toolkit/factory/cradle/scenarios/*",
+    *(f"evals/*/{name}/*" for name in sorted(COLLECTIONS)),
+    "evals/*baseline*.json",
     ".project-toolkit/factory/cradle/fixtures/*",
+    ".project-toolkit/factory/cradle/scenarios/*",
+)
+#: Guides for a reader, logs of the runs, and code that has tests of its own. All else that
+#: exists under ``evals/`` is frozen, so a new kind of input needs no entry here.
+NOT_FROZEN = (
+    "*.py",
+    "*/README.md",
+    "*/REPORT.md",
+    "*/report.md",
+    "evals/*ledger.jsonl",
+)
+#: Where evals write. A new file there is a new result. An old one can be the input of a test.
+RESULTS = (
+    "evals/_archive/*",
+    "evals/reports/*",
+    "evals/*/reports/*",
+    "evals/*/results/*",
+    "evals/*/runs/*",
 )
 #: The parts of a pyproject.toml that steer pytest.
 STEERING = ("pytest", "coverage")
@@ -102,6 +121,15 @@ def is_in(path: str, patterns: Collection[str]) -> bool:
     return any(fnmatchcase(path, pattern) for pattern in patterns)
 
 
+def is_frozen(path: str) -> bool:
+    """
+    Returns:
+        Whether a change to the file can change how an eval grades an agent.
+    """
+    an_input = path.startswith("evals/") and not is_in(path, NOT_FROZEN)
+    return an_input or is_in(path, FROZEN)
+
+
 def in_tests(path: str) -> bool:
     """
     Returns:
@@ -144,7 +172,7 @@ def steering_changed(repo: Path, pair: Pair, path: str) -> bool:
 
     try:
         return tables(pair.base) != tables(pair.merge)
-    except tomllib.TOMLDecodeError:
+    except (tomllib.TOMLDecodeError, AttributeError):
         return True
 
 
@@ -164,6 +192,15 @@ def matches(repo: Path, commit: str, pattern: str) -> list[str]:
     return [item.partition(":")[2] for item in done.stdout.split("\0") if item]
 
 
+def module_name(path: str) -> str:
+    """
+    Returns:
+        The name by which an import finds a Python file. A package has the name of its folder.
+    """
+    file = PurePosixPath(path)
+    return file.parent.name if file.name == "__init__.py" else file.stem
+
+
 def readers(repo: Path, commit: str, path: str) -> set[str]:
     """Find the test files that use a file, also through other helpers.
 
@@ -173,11 +210,12 @@ def readers(repo: Path, commit: str, path: str) -> set[str]:
     found: set[str] = set()
     seen, waiting = {path}, [path]
     while waiting:
-        current = PurePosixPath(waiting.pop())
-        name = current.parent.name if current.name == "__init__.py" else current.stem
-        word = rf"\b{re.escape(name)}\b"
+        current = waiting.pop()
+        word = rf"\b{re.escape(module_name(current))}\b"
         # The name of a test file stands in lists and comments. Only an import uses its code.
-        pattern = rf"(from|import) .*{word}" if is_test(current.as_posix()) else word
+        # In an import of many lines, the name stands in a line of names.
+        listed = rf"^\s+([A-Za-z0-9_ ]+,)* *{word}( as \w+)?\s*([,#)].*)?$"
+        pattern = rf"(from|import) .*{word}|{listed}" if is_test(current) else word
         for hit in matches(repo, commit, pattern):
             if hit in seen:
                 continue
@@ -232,16 +270,38 @@ def plan_restored(repo: Path, pair: Pair, path: str, plan: Plan) -> None:
         plan.run[user] |= {path}
 
 
+def collection(path: str) -> str:
+    """
+    Returns:
+        The folder that holds the parts of the eval of a file, or else its own folder.
+    """
+    parts = PurePosixPath(path).parts[:-1]
+    ends = [end for end, name in enumerate(parts, 1) if name in COLLECTIONS]
+    return "".join(f"{part}/" for part in parts[: min(ends, default=len(parts))])
+
+
 def plan_added(path: str, base: Collection[str], tops: Collection[str], plan: Plan) -> None:
     """Keep out a new file that the base tests cannot need, whatever Python would do with it.
 
-    A new entry in the root can stand in for pytest, and one in a test folder for a helper.
+    A new entry in the root can stand in for pytest, and one in a test folder for a helper. The
+    code can need the new root entry, so the run without it does not show what the merge does. A
+    new frozen asset in the folder of old ones changes an eval that exists. So does a whole new
+    case in a shared folder such as ``cases/``, because a run reads all of that folder. A new
+    result does not, and neither does a new skill or agent case in a folder of its own.
     """
     folder = path[: path.rfind("/") + 1]
+    evals = collection(path)
+    adds = is_in(path, RESULTS) and not is_in(path, FROZEN)
+    joins = is_frozen(path) and not adds and any(name.startswith(evals) for name in base)
     steering = steers(path) and any(is_test(name) and name.startswith(folder) for name in base)
     if steering:
         plan.reasons[path].append("it is new and steers existing tests")
-    if steering or path.partition("/")[0] not in tops or is_in(path, TEST_FOLDERS):
+    if joins:
+        plan.reasons[path].append("it is new and changes an eval that exists")
+    in_root = path.partition("/")[0] not in tops
+    if in_root:
+        plan.reasons[path].append("it is new in the root, so the run is without it")
+    if steering or joins or in_root or is_in(path, TEST_FOLDERS):
         plan.left_out.append(path)
 
 
@@ -255,7 +315,7 @@ def make_plan(repo: Path, pair: Pair, edits: Collection[Change]) -> Plan:
         path = change.path
         if change.status == "A":
             continue
-        frozen = is_in(path, FROZEN)
+        frozen = is_frozen(path)
         steering = steers(path)
         if steering and path.endswith(SETTINGS):
             steering = steering_changed(repo, pair, path)

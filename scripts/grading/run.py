@@ -7,8 +7,9 @@ import time
 from collections import defaultdict
 from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
-from scripts.grading.files import make_plan
+from scripts.grading.files import make_plan, module_name, show
 from scripts.grading.tree import check_out, clean_env, graded_commit, own_clone, set_up
+from scripts.grading.uses import code_of, helper_acts, modules_of
 from scripts.oneshot_cases.grade import is_report, read_testcases, smoke_report
 from scripts.recheck.tools import Done, run_process, tail
 
@@ -117,7 +118,7 @@ def run_tests(
 ) -> tuple[Outcomes, RunFacts]:
     """Run all tests of the files, or only the given ones, with the settings of the project.
 
-    A timeout gives no result.
+    A run that does not finish gives no result, because its report is not complete.
 
     Returns:
         The results, and the facts of the run for the record.
@@ -126,7 +127,16 @@ def run_tests(
     report = scratch / "report.xml"
     report.unlink(missing_ok=True)
     (scratch / "tmp").mkdir(exist_ok=True)
-    options = ["-p", "no:cacheprovider", "--no-cov", "-n", WORKERS, "-o", "junit_family=xunit1"]
+    options = [
+        "-p",
+        "no:cacheprovider",
+        "--no-cov",
+        "-n",
+        WORKERS,
+        "--continue-on-collection-errors",
+        "-o",
+        "junit_family=xunit1",
+    ]
     options += [f"--basetemp={scratch / 'pytest'}", f"--junitxml={report}"]
     path = f"{python.parent}:{clean_env().get('PATH', '')}"
     env = clean_env(PATH=path, VIRTUAL_ENV=str(python.parents[1]), TMPDIR=str(scratch / "tmp"))
@@ -136,11 +146,10 @@ def run_tests(
         command = [str(python), "-m", "pytest", "-q", *options, "--", *names]
         done = run_process(command, env=env, cwd=tree, timeout=RUN_SECONDS)
     except OSError as exc:
-        # The report of a stopped run is not complete.
-        report.unlink(missing_ok=True)
         done = Done(-1, "", f"pytest stopped: {exc}")
     facts: RunFacts = {"code": done.code, "seconds": round(time.monotonic() - started)}
     if done.code not in FINISHED:
+        report.unlink(missing_ok=True)
         facts["output"] = tail(done.stderr or done.stdout, SHOWN_CHARS)
     return read_results(report, files), facts
 
@@ -203,10 +212,10 @@ def run_at(
         The results, and the facts of the run for the record.
     """
     with own_clone(repo, pair) as tree:
-        python = set_up(tree)
         commit = graded_commit(tree, pair, plan.restore, plan.left_out) if merged else pair.base
+        # Before the install: each run has its own lock file, and settings that can be read.
         check_out(tree, commit)
-        return run_tests(python, tree, plan.run, only)
+        return run_tests(set_up(tree), tree, plan.run, only)
 
 
 def grade(repo: Path, pair: Pair, edits: Collection[Change]) -> tuple[Plan, Results]:
@@ -235,6 +244,7 @@ def grade(repo: Path, pair: Pair, edits: Collection[Change]) -> tuple[Plan, Resu
         both = {test: best_of(merge[test], again.get(test) or {}) for test in failed}
         found = compare(plan.run, base, {**merge, **both})
     blame(plan, found)
+    blame_unseen(repo, pair, plan, found)
     return plan, Results(
         runs=runs,
         broken={"::".join(test): how for test, how in found.broken.items()},
@@ -258,6 +268,30 @@ def blame(plan: Plan, found: Comparison) -> None:
         # A problem that belongs to no known file counts against each touched one.
         for path in plan.run.get(file, touched):
             plan.reasons[path] += [problem if path == file else f"{file}: {problem}"]
+
+
+def blame_unseen(repo: Path, pair: Pair, plan: Plan, found: Comparison) -> None:
+    """Ask for a ruling on each new code of a test that the base run says nothing about."""
+    unseen: defaultdict[str, list[str]] = defaultdict(list)
+    for file, _, name in (label.partition("::") for label in found.not_passed):
+        unseen[file] += [name]
+    for file in unseen.keys() & plan.run.keys() - set(found.silent):
+        base = show(repo, pair.base, file)
+        for path in plan.run[file]:
+            old, new = (show(repo, commit, path) for commit in (pair.base, pair.merge))
+            if path == file:
+                changed = [
+                    name for name in unseen[file] if code_of(old, name) != code_of(new, name)
+                ]
+            elif module_name(path) in modules_of(base):
+                changed = [name for name in unseen[file] if helper_acts(base, name, old, new)]
+            else:
+                # The tests reach it through a third file, so its names say nothing.
+                changed = unseen[file]
+            if changed:
+                where = "" if path == file else f"{file}: "
+                what = f"{where}these tests do not pass on the base, and their code changed"
+                plan.reasons[path].append(f"{what}: {shown(changed)}")
 
 
 def shown(names: Sequence[str], most: int = 5) -> str:

@@ -10,7 +10,7 @@ import pytest
 from scripts.grading import files, rulings, run, tree
 from scripts.recheck import tools
 from scripts.recheck.tools import Done, OutsideError
-from tests.grading.conftest import GATE_TEST, PROJECT, on_main, symlink_or_skip
+from tests.grading.conftest import GATE_TEST, PROJECT, on_main, plan_of, symlink_or_skip
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -22,11 +22,6 @@ if TYPE_CHECKING:
 TEST_FILE = "tests/test_gate.py"
 FILES = {TEST_FILE: "digest"}
 NOT_PYTHON = "it is not Python, so no run shows which tests it feeds"
-
-
-def plan_of(repo: Repo) -> files.Plan:
-    pair = tree.merge_of(repo.path, "main", "HEAD")
-    return files.make_plan(repo.path, pair, files.changes(repo.path, pair))
 
 
 @pytest.mark.parametrize(
@@ -42,11 +37,6 @@ def plan_of(repo: Repo) -> files.Plan:
             "packages/a/tests/test_a.py",
             "its package has its own pytest settings, so no run grades it",
         ),
-        ("evals/skills/a/graders/one.md", "it is a frozen asset that grades an agent"),
-        (
-            ".project-toolkit/factory/cradle/scenarios/a.json",
-            "it is a frozen asset that grades an agent",
-        ),
     ],
 )
 def test_an_edit_that_no_run_can_grade_needs_a_ruling(repo: Repo, path: str, reason: str) -> None:
@@ -60,7 +50,13 @@ def test_an_edit_that_no_run_can_grade_needs_a_ruling(repo: Repo, path: str, rea
 
 @pytest.mark.parametrize(
     "path",
-    ["tests/AGENTS.md", "app/tests.py", "docs/test_plan.md", "packages/a/src/samples/pytest.ini"],
+    [
+        "tests/AGENTS.md",
+        "app/tests.py",
+        "docs/test_plan.md",
+        "packages/a/src/samples/pytest.ini",
+        "evals/a/README.md",
+    ],
 )
 def test_other_files_are_not_grading_files(repo: Repo, path: str) -> None:
     on_main(repo, {path: "# one\n"})
@@ -78,6 +74,7 @@ def test_other_files_are_not_grading_files(repo: Repo, path: str) -> None:
         (PROJECT.replace("importlib", "append"), ["pyproject.toml"]),
         (f"{PROJECT}\n[tool.coverage.run]\nbranch = true\n", ["pyproject.toml"]),
         ("not toml", ["pyproject.toml"]),
+        ("tool = 5", ["pyproject.toml"]),
     ],
 )
 @pytest.mark.parametrize("folder", ["", "packages/a/"])
@@ -101,9 +98,9 @@ def test_project_settings_count_only_where_they_steer_pytest(
         ("pytest.ini", True, True),
         ("tests/new/conftest.py", True, False),
         ("app/conftest.py", False, False),
-        ("pytest.py", True, False),
-        ("pytest/__main__.py", True, False),
-        ("new.dist-info/entry_points.txt", True, False),
+        ("pytest.py", True, True),
+        ("pytest/__main__.py", True, True),
+        ("new.dist-info/entry_points.txt", True, True),
         ("tests/test_gate/__init__.py", True, False),
         ("tests/test_gate.so", True, False),
         ("app/gate/__init__.py", False, False),
@@ -149,12 +146,21 @@ def test_a_helper_of_a_conftest_and_one_that_many_tests_read_need_a_ruling(
     expect(not plan.run, "nothing may run")
 
 
-def test_a_test_that_other_tests_import_puts_them_in_the_run(repo: Repo) -> None:
+@pytest.mark.parametrize(
+    "text",
+    [
+        "from tests.test_gate import should_run\n",
+        "from tests import (\n    test_gate,\n)\n",
+        "from tests import (\n    other,\n    test_gate as gate\n)\n",
+        "from tests import (\n    other, test_gate, more)\n",
+    ],
+)
+def test_a_test_that_other_tests_import_puts_them_in_the_run(repo: Repo, text: str) -> None:
     on_main(
         repo,
         {
-            "tests/test_user.py": "from tests.test_gate import should_run\n",
-            "tests/test_list.py": "NAMES = ['tests/test_gate.py']\n",
+            "tests/test_user.py": text,
+            "tests/test_list.py": "NAMES = [\n    'a', 'tests/test_gate.py',\n]  # test_gate\n",
         },
     )
     repo.commit({TEST_FILE: f"{GATE_TEST}\n"})
@@ -292,7 +298,9 @@ def test_the_comments_come_from_the_project_that_ci_names(monkeypatch: pytest.Mo
 
     def answer(*args: str) -> str:
         seen.append(args)
-        return f"{json.dumps(dispute(1))}\n\n{json.dumps(ruling(2, 1))}\n"
+        # gh does not escape a line separator inside the text of a comment.
+        other = json.dumps({**dispute(3), "body": "a\u2028b"}, ensure_ascii=False)
+        return f"{json.dumps(dispute(1))}\n\n{json.dumps(ruling(2, 1))}\n{other}\n"
 
     monkeypatch.setattr(rulings, "gh", answer)
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/project")
