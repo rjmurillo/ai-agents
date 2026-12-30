@@ -50,6 +50,9 @@ PACKAGES = (
     ("uv", "run", "--isolated", "--frozen", "--all-extras", "python", "-c", "pass"),
     ("uv", "run", "--isolated", "--frozen", "--project", "scripts/ci/anti_slop_rules", "true"),
 )
+# The scheduled checkout has no installed npm packages, so the loop must install them. Only the
+# download cache stays.
+NOT_INSTALLED = ("node_modules", "scripts/ci/anti_slop_ts/node_modules")
 # A real host has the Git hooks. Without them, ``pre_pr.py`` fails for a reason outside the loop.
 HOOKS = (
     ("uv", "run", "--frozen", "lefthook", "install", "--reset-hooks-path"),
@@ -144,6 +147,7 @@ class Chain:
             self.box.check([*PYTHON, "-c", "pass"], folder)
         for command in PACKAGES:
             self.box.fetch(command, CHECKOUT)
+        self.box.check(["git", "clean", "-fdxq", "--", *NOT_INSTALLED], CHECKOUT)
         self.box.seal()
         for program in HOOKS:
             self.box.check(program, CHECKOUT)

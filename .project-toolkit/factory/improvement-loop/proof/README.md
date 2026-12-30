@@ -27,7 +27,8 @@ at a time. The gates have time limits, and a late cycle is a failed run, so star
 quiet host. Each record holds the processor pressure of the host at its start and its end.
 
 You need Linux with `bwrap`, `git`, `jq`, `node`, and `claude`, plus an http model gateway on the
-same machine in `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`. One run needs about 4 GB of disk.
+same machine in `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`. `yamllint` must come from `pipx`.
+One run needs about 4 GB of disk.
 
 ## The cases
 
@@ -53,7 +54,8 @@ gate and the stages after it. They do not prove how the loop writes an eval.
 1. The harness makes a bare origin from the current commit plus the seeded files. It leaves out
    its own code, this folder, and the logs of the reviews of the proof. The build stops when any
    other file names the proof.
-2. It installs the packages. Then it removes the network from the jail and installs the Git
+2. It fills the package caches, and removes the installed npm packages again, because the
+   scheduled checkout has none. Then it removes the network from the jail and installs the Git
    hooks, as on a real host.
 3. 18 workers do the task, 4 at a time.
 4. The judge programs run in the order of their runbook: `scan`, `ingest`, `file`, `record`.
@@ -106,15 +108,17 @@ before the first counted run.
 
 ## Trial runs before the registration
 
-A trial run (`run --pilot`) never counts. These two are recorded in `pilots/`. They used the queue
-of the host, and the gates used all processors.
+A trial run (`run --pilot`) never counts. Each one is recorded in `pilots/`. The first three used
+the queue of the host, and their gates used all processors.
 
 | Trial run | Commit | Result |
 |---|---|---|
 | `fixable`, 2026-12-29 23:30Z to 2026-12-30 05:42Z | `a9d6b61d8` | Failed at "candidate or gate" |
 | `rare-noise`, 2026-12-30 | `e77183e24` | Passed |
+| `fixable`, 2026-12-30 06:01Z to 07:52Z | `e77183e24` | Stopped by hand in its loop cycle |
+| `fixable`, 2026-12-30 06:23Z to 07:35Z | `d12623896` | Failed at "candidate or gate" |
 
-The failed run had two causes, and both were faults of the harness:
+The first failed run had two causes, and both were faults of the harness:
 
 1. The sealed jail could not reach the rules of the security scan, so the push hook refused the
    push. The loop agent did not bypass the hook. It recorded the outcome `error`. The jail now has
@@ -124,6 +128,28 @@ The failed run had two causes, and both were faults of the harness:
 
 That run took 6 hours and 12 minutes. The loop agent waited for the queue and the gates in four
 parts of 59, 101, 95, and 93 minutes. For this reason the sandboxes now have a queue of their own.
+
+The third run was stopped by hand after 1 hour and 45 minutes in its loop cycle, because its code
+was out of date. It waited in the queue of the host.
+
+The last run used the queue of the sandboxes and one processor for the gates. The loop found the
+cause, and its eval passed. Then `Count Ratchets`, one check of `pre_pr.py`, stopped the gate:
+
+| Gate | All checks | `Count Ratchets`, limit 600 s | Result |
+|---|---|---|---|
+| 1 | 19 min | 546 s | Real findings in the eval script of the loop, which it fixed |
+| 2 | 19 min | 602 s | Stopped at the limit |
+| 3, a repeat of 2 | 20 min | 603 s | Stopped at the limit |
+
+The loop had a rule for this limit, but the rule did not apply, because two other checks read
+`BLOCKED` without blocking the gate. The loop recorded the outcome `error` and pushed nothing. Three
+things changed after this run:
+
+1. The limit is 1800 s. `job-wait` now reads which checks blocked the gate.
+2. The sandbox hid a gap of the real host. It installed the npm packages itself, but the scheduled
+   checkout has none, and the check for duplicate code then blocks the gate. The gate stage now
+   installs them, and the sandbox starts without them.
+3. The jail did not mount `yamllint`, so one check read `BLOCKED` there and not on the host.
 
 ## What the jail allows
 

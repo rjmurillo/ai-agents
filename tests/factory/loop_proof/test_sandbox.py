@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from itertools import count, pairwise
 from threading import Event
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -36,6 +36,7 @@ from scripts.factory.loop_proof.sandbox import (
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from contextlib import AbstractContextManager
     from pathlib import Path
 
@@ -420,3 +421,33 @@ def test_an_agent_that_did_not_end_well_has_an_error(
     monkeypatch.setattr(agents, "gateway", dict)
     answer = agents.ask(Answers(done), agents.WORKER, ("task", JAIL_HOME), {})  # type: ignore[arg-type]
     check_equal(answer.error, error)
+
+
+class Recorder:
+    """Stands for the sandbox and keeps the commands of the installation in order."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.ran: list[str] = []
+
+    def clone(self) -> None:
+        self.ran.append("clone")
+
+    def worktree(self, name: str) -> None:
+        self.ran.append(f"worktree {name}")
+
+    def seal(self) -> None:
+        self.ran.append("seal")
+
+    def check(self, command: Sequence[str], _: Path) -> None:
+        self.ran.append(" ".join(command))
+
+    fetch = check
+
+
+def test_the_loop_starts_without_the_npm_packages_as_on_the_host(tmp_path: Path) -> None:
+    box = Recorder(tmp_path)
+    Chain(cast("Sandbox", box), scenarios.SCENARIOS["fixable"], "x").install()
+    removed = box.ran.index("git clean -fdxq -- node_modules scripts/ci/anti_slop_ts/node_modules")
+    last_npm = max(place for place, command in enumerate(box.ran) if command.startswith("npm ci"))
+    check_flag(last_npm < removed < box.ran.index("seal"), "npm, remove, seal", expected=True)

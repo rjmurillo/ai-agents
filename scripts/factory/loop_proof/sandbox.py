@@ -36,7 +36,8 @@ WORKTREES = JAIL_HOME / "src/worktrees/ai-agents"
 CHECKOUT = WORKTREES / "improvement-loop"
 CONFIG_DIR = JAIL_HOME / ".claude-hub"
 REMOTE = f"https://github.com/{SLUG}.git"
-TOOLS = (".local/bin", ".local/share/claude", ".local/share/uv", ".nvm")
+YAMLLINT = ".local/share/pipx/venvs/yamllint"
+TOOLS = (".local/bin", ".local/share/claude", ".local/share/uv", ".nvm", YAMLLINT)
 TURN_LOCK = ".cache/ai-agents/factory-heavy-turn.lock"
 # An agent sees the path of each mount, so this path must not name the proof or the case.
 SCRATCH = HOST_HOME / ".cache/ai-agents/boxes"
