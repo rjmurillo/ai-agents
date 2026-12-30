@@ -32,7 +32,7 @@ The state record holds five things:
 
 1. Active workers: issue number, thread id, launch time, and PR number when
    known. A pinned worker also records `launch_base_sha`, carried forward from
-   the reservation only after verifying its checkout. A worker launched on a quota policy route records that
+   the reservation only after verifying its checkout, and each new worker records the `config_version` of its reservation. A worker launched on a quota policy route records that
    provider instance, model and effort in `quota_route`. Any worker that takes the [OpenAI fallback](dispatcher.md#openai-fallback) records the switch in `fallback_route`. A worker entry keeps the last stall-nudge request and its T3 run ID
    in `stall_nudge`. `nudged_at` records a stall nudge that spent the worker's allowance and
    requires the matching `stall_nudge.run_id`. A send acknowledgement alone does not spend it. `attempts` lists the launch, relaunch and nudge runs that started, never a merge train grant, as [attempts per merged PR](dispatcher.md#attempts-per-merged-pr) defines.
@@ -44,7 +44,7 @@ The state record holds five things:
    null `lastEditedAt` means the body was never edited. An abandoned entry
    with no `abandoned_at` stays skipped, with the reason "abandon time
    unknown", because the runner cannot prove the body changed. A `stalled`
-   entry frees the slot; the body does not skip a stalled issue. Every new entry also stores `finished_at` (UTC), the worker's `attempts` list, and, for a merge, the PR number in `pr` ([example](dispatcher.md#attempts-per-merged-pr)). Older entries omit these fields and stay valid.
+   entry frees the slot; the body does not skip a stalled issue. Every new entry also stores `finished_at` (UTC), the worker's `attempts` list, and, for a merge, the PR number in `pr` ([example](dispatcher.md#attempts-per-merged-pr)). It also keeps the worker's `thread_id`, `launch_base_sha` and `config_version`. Older entries omit these fields and stay valid.
 3. Skipped issues, each with its reason. The T3 ledger groups the issue numbers
    by reason to fit one cycle's results in the state comment.
 4. Failures: the source (`gh`, `t3`, or the tool that failed), the time, and the error line. A spent [retry budget](dispatcher.md#retry-budget) adds the call, the step, the count, and the routes tried.
@@ -146,10 +146,11 @@ How the ledger meets the contract:
   state with an empty record. The issue is locked, so only collaborators can
   comment or edit.
 - **Write launch intent first.** In live mode, reserve one pick at a time.
-  Persist `pending_launch` with the issue number, reservation time and exact
+  Persist `pending_launch` with the issue number, reservation time, the cycle's
+  [`config_version`](state-record.md#config-version) and exact
   T3 launch arguments, including a new `clientRequestId`. Confirm this write
   before launching. After T3 returns, move the reservation into `active_workers`
-  with the returned thread ID and any `quota_route` in one state write, even if the thread's run
+  with the returned thread ID, its `config_version` and any `quota_route` in one state write, even if the thread's run
   failed. If state cannot be written,
   stop launching and leave the last persisted reservation for recovery.
 - **Recover an interrupted launch.** Evaluate the quota outage gate before

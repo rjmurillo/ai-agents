@@ -73,11 +73,12 @@ not a rule. A change on `main` takes effect at the next cycle, never inside a
 running one.
 
 Pin the version in the working copy of the state, before the write that claims
-the cycle, so one write stores both. Run it from a checkout of the fetched
-`origin/main`. If the script is missing, update the checkout first:
+the cycle, so one write stores both. Run it from a checkout that holds no other
+work, because the second command moves that checkout to the fetched `main`:
 
 ```bash
 git fetch origin main
+git switch --detach origin/main
 uv run python scripts/factory/dispatcher_state.py pin --state-file "$STATE_FILE" --cycle "$CYCLE_ID"
 git show "<commit from the output>:.project-toolkit/factory/dispatcher/dispatcher.md"
 ```
