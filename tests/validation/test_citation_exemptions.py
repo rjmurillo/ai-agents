@@ -21,6 +21,10 @@ POLICED = (1, "not tracked at HEAD")
 @pytest.mark.parametrize(
     ("path", "outcome"),
     [
+        # A Cradle scenario quotes an issue with the lines of its own old base commit.
+        (".project-toolkit/factory/cradle/scenarios/issue-7037-example.json", EXEMPT),
+        (".project-toolkit/factory/cradle/scenarios/nested/issue.json", POLICED),
+        (".project-toolkit/factory/cradle/registrations/run.json", POLICED),
         # Issue #5768: raw replies in a live run report quote invented paths.
         ("evals/durable-outcome-live/run-1/cont-a/report.json", EXEMPT),
         # Issue #8325: a scored row copies the model's finding text, which can
