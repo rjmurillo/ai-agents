@@ -173,7 +173,8 @@ def _safe_event(kind: str, fields: JsonObject) -> tuple[JsonObject, list[str]]:
     if fields.get("at") is not None and utc_time(fields["at"]) is None:
         lost.append("at")
     fields.update(dict.fromkeys(lost))
-    return make_event(kind, fields.pop("key"), fields.pop("lane"), **fields), lost  # type: ignore[arg-type]
+    key, lane, now = (fields.pop(name) for name in ("key", "lane", "now"))
+    return make_event(kind, key, lane, cast("str", now), **fields), lost
 
 
 def _current(state: JsonObject, since: str) -> tuple[JsonObject, int, list[str]]:
