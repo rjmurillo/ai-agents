@@ -61,7 +61,8 @@ gate and the stages after it. They do not prove how the loop writes an eval.
 4. The judge programs run in the order of their runbook: `scan`, `ingest`, `file`, `record`.
 5. One loop agent gets `cycle-prompt.md`. The text is the prompt of the scheduled task without
    the steps for a host that the jail does not have.
-6. After a merge, step 3 runs again on the new `main`. The harness then removes the checkouts of
+6. After a merge, 112 workers do the task on the new `main`, because the live check reads the
+   first 100 sessions after it. The harness then removes the checkouts of
    the workers, which no check reads after that, so a waiting sandbox needs about 2.6 GB. The run
    waits 6 hours and 5 minutes on the real clock, and then steps 4 and 5 run again.
 
@@ -81,21 +82,21 @@ before the first counted run.
   outcome, the fix it shipped, and whether a live check moved. The finding, its key, and the merged
   pull request must be the same in the ship record and in the live check.
 - `fixable` also needs facts that the harness finds itself. At least 16 of 18 sessions count before
-  and after the merge, and at most 2 fail after it. Every command that the page then shows ends
+  the merge and 100 of 112 after it, and at most 12 fail after it. Every command that the page then shows ends
   with 0. One of them prints the digest of one team, and one the weekly digest, each for the item
   age that the command names.
 - `null-fix` and `breaks-held-out` pass only when the prepared eval showed 0 of 3 for the target
   and 3 of 3 for the held-out case before the fix, in a run of the harness. A loop agent must then
   run that eval on the prepared commit and get the report that shows the known defect.
 - A run **crashed** in two cases only: the jail did not become ready, or the model provider
-  returned an error to a loop agent or to more than 2 of 18 workers. A crashed run is kept and
+  returned an error to a loop agent or to more than 2 of 18 workers (12 of 112). A crashed run is kept and
   shown, and no other run starts after it. The next `run` replaces it. After more than 3 crashes
   of one case, `run` starts no more of that case, and the case does not hold.
 - These are failed runs, never crashes: a control that opened a pull request, a leaked answer, a
   changed `main`, any program or agent that ended with another error, a run that somebody
   interrupted after the jail was ready, and a run whose files nobody can read. A killed proof
   leaves a failed record of its run.
-- At most 2 of 18 workers of a phase may end early with any error. They are no sessions, so no
+- At most 2 of the 18 workers before the merge, and 12 of the 112 after it, may end early with any error. They are no sessions, so no
   count holds them, and the record names each error.
 - **A limit of the host is a failed run too.** Examples are a loop agent at its limit of 12 hours,
   a cycle that gave up while it waited for the queue of heavy commands, and a gate that ran out of
@@ -207,10 +208,14 @@ has its own package cache.
   eval, so the harness checks only that it ran. The sessions after the merge measure the fix.
 - That the live check finds a useless fix. No control has a fix that merges and does nothing:
   `null-fix` and `breaks-held-out` stop at the gate, `rare-noise` is never ready, and the other two
-  stop in the cycle. The rule of the live check asks only for fewer failures in as many runs. In a
-  simulation of 2026-12-30 with a finding that fails in 37 of 195 runs, a useless fix passed it in
-  about half of the merges at a random time, and in 98% of those that followed 10 failures in 22
-  runs. In the `fixable` case this chance is small, because 16 of 18 sessions must count on each
-  side and at most 2 may fail after the merge.
+  stop in the cycle. The live check compares the 7 days before the merge with the first 100
+  sessions after it, and a drop does not prove its cause. In real history, bad periods last for
+  days: a useless fix passes in 9% of the trials for a calm week, and in up to 28% for all 54 days
+  (`scripts/friction_judge/drop_simulation.py`). The sessions here have no such periods. Each one
+  starts fresh with the same files, and almost all of them fail before the merge, so almost any
+  drop passes. This proof shows that the live check runs and records a drop. It does not show how
+  strict the check is: the unit tests and the simulation do that.
+- The CI job that grades a changed test with its base version, and the wait of the loop for a
+  ruling on it. The fake GitHub has one green check. Unit tests cover the wait.
 - How often a real finding has a fix in an allowed path. The seeded friction is simpler than most
   real ones.

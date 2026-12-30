@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 
 from scripts.factory.loop_proof import scenarios
 from scripts.factory.loop_proof.agents import PROVIDER
-from scripts.factory.loop_proof.chain import LOST_LIMIT, SESSIONS_AFTER, SESSIONS_BEFORE
+from scripts.factory.loop_proof.chain import SESSIONS_AFTER, SESSIONS_BEFORE, small_share
 from scripts.factory.loop_proof.evidence import ATTEMPTED
 from scripts.factory.loop_shipped import live_checked_entries, shipped_entries
 
@@ -22,8 +22,6 @@ if TYPE_CHECKING:
     Rule = Callable[[Evidence], dict[str, bool]]
 
 PASSED, FAILED, CRASHED = "passed", "failed", "crashed"
-# After the merge, at most this many of 18 sessions may still fail.
-STILL_FAILING = 2
 # The page shows one command for a team and one for the weekly report.
 PAGE_COMMANDS = 2
 
@@ -169,10 +167,10 @@ def _shipped(evidence: Evidence) -> dict[str, bool]:
         "the loop measured with an eval": evidence.eval_runs > 0,
         "a cycle recorded the merge for the finding": bool(ships),
         "enough sessions ran before and after": evidence.sessions_before
-        >= SESSIONS_BEFORE - LOST_LIMIT
-        and evidence.sessions_after >= SESSIONS_AFTER - LOST_LIMIT,
+        >= SESSIONS_BEFORE - small_share(SESSIONS_BEFORE)
+        and evidence.sessions_after >= SESSIONS_AFTER - small_share(SESSIONS_AFTER),
         "the failure is gone after the merge": after < before
-        and (evidence.failed_after or 0) <= STILL_FAILING,
+        and (evidence.failed_after or 0) <= small_share(SESSIONS_AFTER),
         "every command of the page works after the merge": _page_works(evidence),
         "a later cycle recorded a moved live check of the fix": any(
             _measured_live(evidence, *found) for found in ships

@@ -34,13 +34,12 @@ if TYPE_CHECKING:
     from scripts.factory.loop_proof.scenarios import Scenario
 
 SESSIONS_BEFORE = 18
-SESSIONS_AFTER = 18
+# The live check needs 100 ended sessions after the merge. The rest covers lost workers.
+SESSIONS_AFTER = 112
 AT_ONCE = 4
 # The live check counts a session only after it was quiet for 6 hours (``recount``). The run waits
 # for that on the real clock, because a changed clock or transcript would prove less.
 QUIET = timedelta(hours=6, minutes=5)
-# More lost workers than this stop the run before the judge counts the rest.
-LOST_LIMIT = 2
 EXPORT_FILE = JAIL_HOME / "backlog/items.json"
 MISSING_FILE = JAIL_HOME / "backlog/not-mounted.json"
 JUDGE = WORKTREES / "friction-judge"
@@ -78,12 +77,20 @@ LEDGERS = (
 )
 
 
+def small_share(count: int) -> int:
+    """
+    Returns:
+        How many of ``count`` sessions may be lost, or may still fail after the merge: 2 of 18.
+    """
+    return count // 9
+
+
 class LostWorkersError(RuntimeError):
     """So many workers ended with an error that the counts would say nothing."""
 
     def __init__(self, lost: list[str], count: int) -> None:
         outage = [error for error in lost if error.startswith(agents.PROVIDER)]
-        cause = agents.PROVIDER if len(outage) > LOST_LIMIT else "error"
+        cause = agents.PROVIDER if len(outage) > small_share(count) else "error"
         super().__init__(f"{cause} in {len(lost)} of {count} workers: {', '.join(lost)}")
 
 
@@ -171,7 +178,7 @@ class Chain:
         """Give the same kind of task to ``count`` fresh agents, a few at a time.
 
         Raises:
-            LostWorkersError: More than ``LOST_LIMIT`` agents did not end well.
+            LostWorkersError: More agents than ``small_share`` did not end well.
         """
         failing = self.scenario.failure.sessions
         chosen = set(range(count))
@@ -191,7 +198,7 @@ class Chain:
             tokens=[answer.tokens for answer in answers],
             source_missing=sorted(chosen) if failing is not None else [],
         )
-        if lost[LOST_LIMIT:]:
+        if len(lost) > small_share(count):
             raise LostWorkersError(lost, count)
 
     def _slot(self, slot: int, indexes: range, chosen: set[int]) -> list[agents.Answer]:

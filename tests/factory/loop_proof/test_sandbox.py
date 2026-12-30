@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from scripts.factory.loop_proof import agents, process, sandbox, scenarios
-from scripts.factory.loop_proof.chain import LOST_LIMIT, Chain, LostWorkersError
+from scripts.factory.loop_proof.chain import SESSIONS_AFTER, Chain, LostWorkersError, small_share
 from scripts.factory.loop_proof.evidence import Reader
 from scripts.factory.loop_proof.fake_github.store import ServiceError
 from scripts.factory.loop_proof.sandbox import (
@@ -36,6 +36,7 @@ from scripts.factory.loop_proof.sandbox import (
     LeakError,
     Sandbox,
 )
+from scripts.friction_judge import merge_verdict
 from tests.build_scripts.orphan_test_helpers import symlink_or_skip
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
 
@@ -220,12 +221,26 @@ def test_the_recorded_merges_leave_main_intact(box: Sandbox) -> None:
     check_flag(reader.main_intact(), "main", expected=True)
 
 
+def test_enough_sessions_stay_for_the_live_check_after_the_most_losses() -> None:
+    kept = SESSIONS_AFTER - small_share(SESSIONS_AFTER)
+    check_flag(kept >= merge_verdict.AFTER_RUNS, "100 sessions stay", expected=True)
+
+
 @pytest.mark.parametrize(
-    ("bad", "end"),
-    [(LOST_LIMIT, nullcontext()), (LOST_LIMIT + 1, pytest.raises(LostWorkersError))],
+    ("total", "bad", "end"),
+    [
+        (18, 2, nullcontext()),
+        (18, 3, pytest.raises(LostWorkersError)),
+        (SESSIONS_AFTER, 12, nullcontext()),
+        (SESSIONS_AFTER, 13, pytest.raises(LostWorkersError)),
+    ],
 )
 def test_a_worker_with_an_error_is_no_session(
-    bad: int, end: AbstractContextManager[Value], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    total: int,
+    bad: int,
+    end: AbstractContextManager[Value],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     calls = count()
 
@@ -236,8 +251,8 @@ def test_a_worker_with_an_error_is_no_session(
     monkeypatch.setattr(Sandbox, "worktree", lambda _, name: JAIL_HOME / name)
     chain = Chain(Sandbox(tmp_path), scenarios.SCENARIOS["fixable"], "x")
     with end:
-        chain.work(18, "before")
-    check_equal(len(chain.log[0]["sessions"]), 18 - bad)
+        chain.work(total, "before")
+    check_equal(len(chain.log[0]["sessions"]), total - bad)
 
 
 @pytest.mark.parametrize(
