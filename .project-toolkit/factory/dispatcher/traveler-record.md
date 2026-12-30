@@ -112,4 +112,6 @@ An `outcome` also needs `--result` and its finish time as `--at`. Give a
 `nudge`: put an explanation on the page that the pointer names. The same event
 twice posts once.
 
-Both commands need `uv` and a `gh` sign-in as `rjmurillo`.
+All three commands need `uv` and a `gh` sign-in. `sync` and `record` post only as
+`rjmurillo`, because a reader rejects a comment from any other account. A
+`--dry-run` posts nothing and skips that check.
