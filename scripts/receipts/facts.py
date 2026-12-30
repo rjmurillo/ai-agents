@@ -40,8 +40,22 @@ class Evidence(CallFacts):
     @cached_property
     def totals(self) -> list[outputs.RunTotal]:
         """Every test-run total in the output, when only a test command can have made it."""
-        whole = not any(map(commands.drops_last_rows, self.segments))
-        return outputs.run_totals(self.rows, whole=whole) if self.one_source else []
+        return self.totals_of(self)
+
+    def totals_of(self, ran: CallFacts) -> list[outputs.RunTotal]:
+        """Read the totals that ``ran`` wrote, to this output or to the log that it shows.
+
+        Returns:
+            Every total in output order, or none when a filter can have changed them.
+        """
+        if not self.one_source or any(map(commands.changes_rows, ran.segments)):
+            return []
+        filters = [*self.segments, *ran.segments]
+        return self._totals[not any(map(commands.drops_last_rows, filters))]
+
+    @cached_property
+    def _totals(self) -> dict[bool, list[outputs.RunTotal]]:
+        return {whole: outputs.run_totals(self.rows, whole=whole) for whole in (True, False)}
 
     @cached_property
     def shows_failed_tests(self) -> bool:
@@ -104,10 +118,10 @@ class Evidence(CallFacts):
         found = [outputs.PullState(item.number or named, item.state, item.shas) for item in found]
         return [item for item in [*found, *self.logged_merges] if item.number]
 
-    @property
+    @cached_property
     def logged_merges(self) -> list[outputs.PullState]:
         """The pull requests that a log of the remote default branch names."""
-        return outputs.logged_merges(self.rows) if self._logs_default_branch else []
+        return outputs.logged_merges(self.rows) if self.logged_branch else []
 
     # Whether an output that proves no state still speaks against "``ref`` is ``state``".
     def doubts(self, ref: int, state: str) -> bool:
@@ -162,6 +176,8 @@ class Evidence(CallFacts):
         return not cut and not any(row.name for row in self.checks)
 
     @cached_property
-    def _logs_default_branch(self) -> bool:
-        listed = [segment for segment in self.segments if commands.lists_subjects(segment)]
-        return bool(listed) and all(map(commands.logs_default_branch, listed))
+    def logged_branch(self) -> str:
+        """The remote default branch, such as ``origin/main``, when every log is one of it."""
+        listed = filter(commands.lists_subjects, self.segments)
+        names = {commands.logged_branch(segment) for segment in listed}
+        return names.pop() if len(names) == 1 else ""

@@ -156,14 +156,16 @@ _FIX_FLAGS = {"--fix", "--fix-only", "--unsafe-fixes", "--write"}
 _ONLY_CHECKS = {"--check", "--check-only", "--diff", "--verify-no-changes"}
 
 _IN_PLACE = re.compile(r"-[A-Za-z0-9]{0,6}i\S{0,200}|--in-place\S{0,200}")
+_ATTACHED_SCRIPT = re.compile(r"-[ef].+|--(?:expression|file)=.*", re.DOTALL)
 _ROW = r"(?:\d{1,9}|\$|/[^/]{1,200}/)"
 _PRINTS_ROWS = re.compile(rf"(?:{_ROW}(?:,{_ROW})?p;? ?){{1,20}}")
 # ``cut -c1-80``: wide enough for each count of a summary line.
 _FROM_FIRST_COLUMN = re.compile(r"-[bc] ?1?-(?:[6-9]\d|\d{3,9})")
 # The ``grep`` and ``rg`` flags that print each chosen row as it is. ``rg -r`` changes it.
 _WHOLE_ROWS = re.compile(
-    r"-[EFGPaehinsvwx]{1,9}|-[ABCm]?\d{0,9}|--(?:colou?r|line-buffered|ignore-case|invert-match"
-    r"|extended-regexp|fixed-strings|perl-regexp|no-filename|no-line-number|no-messages|text)"
+    r"-[EFGNPaehinsvwx]{1,9}|-[ABCm]?\d{0,9}|--(?:|colou?r|line-buffered|ignore-case|text"
+    r"|invert-match|extended-regexp|fixed-strings|perl-regexp|max-count|no-filename|no-heading"
+    r"|no-line-number|no-messages)"
 )
 TAKES_PATTERN = {"grep", "rg", "sed", "awk", "jq"}
 SHOWS_FILES = TAKES_PATTERN | {
@@ -365,17 +367,19 @@ def lists_subjects(segment: Segment) -> bool:
     return git_verb(segment) in _PRINTS_SUBJECTS
 
 
-# Whether the segment is a ``git log`` of the remote default branch and of nothing else.
-def logs_default_branch(segment: Segment) -> bool:
+# The remote default branch when the segment is a ``git log`` of it and of nothing else.
+def logged_branch(segment: Segment) -> str:
     if git_verb(segment) != "log":
-        return False
+        return ""
     words = segment.argv[segment.argv.index("log") + 1 :]
     words = words[: words.index("--")] if "--" in words else words
     options = [word for word in words if word.startswith("-")]
     pairs = zip(["", *words], words, strict=False)
     refs = [word for before, word in pairs if not word.startswith("-") and before != "-n"]
     known = all(map(_ONE_REF_FLAG.fullmatch, options))
-    return known and len(refs) == 1 and refs[0].rsplit("..", 1)[-1] in _DEFAULT_BRANCH
+    name = refs[0].rsplit("..", 1)[-1] if known and len(refs) == 1 else ""
+    # "a...b" also lists the commits that only ``a`` has.
+    return name if name in _DEFAULT_BRANCH and "..." not in refs[0] else ""
 
 
 # Whether a flag gives the pattern, so that the first plain word is a file.
@@ -456,7 +460,8 @@ def drops_last_rows(segment: Segment) -> bool:
 def edited_in_place(segment: Segment) -> list[str]:
     if segment.program not in {"sed", "perl"} or not any(map(_IN_PLACE.fullmatch, segment.argv)):
         return []
-    return [word for word in segment.argv[1:] if not word.startswith("-")][1:]
+    words = [word for word in segment.argv[1:] if not word.startswith("-")]
+    return words if any(map(_ATTACHED_SCRIPT.fullmatch, segment.argv)) else words[1:]
 
 
 # Whether the segment can print rows that differ from its input: "1 failed, 35 passed" without

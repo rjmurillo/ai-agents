@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import posixpath
+import re
 from functools import cached_property
 from itertools import pairwise
 
@@ -15,6 +16,8 @@ READ_TOOLS = {"Read", "view", "Grep", "Glob", "grep", "glob", "WebSearch", "WebF
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit", "create", "edit", "str_replace"}
 WHOLE_FILE_TOOLS = {"Write", "create"}  # The call does not show the older text.
 _ROW_COUNT_FLAGS = {"-A", "-B", "-C", "-m"}
+_PATTERN_NEXT = re.compile(r"-[A-Za-z]{0,6}[ef]|--(?:regexp|file|expression)")
+_FOLDER_FLAG = re.compile(r"(?:-[A-Za-z]{0,8}t|--target-directory)(?:=(.{1,400}))?")
 _PULL_DIGITS = 7
 AGENT_TOOLS = {"Agent", "Task", "task", "Workflow", "SendMessage"}
 
@@ -105,8 +108,7 @@ class CallFacts:
         """The files that this shell call sent output to."""
         found = {self.call.log_path} if self.call.log_path else set()
         for segment in self.segments:
-            named = [*_targets(segment), *commands.edited_in_place(segment)]
-            found.update(shell.resolve(target, segment.cwd) for target in named)
+            found.update(shell.resolve(target, segment.cwd) for target in _targets(segment))
         return found - {"", "/dev/null"}
 
     @cached_property
@@ -125,12 +127,16 @@ class CallFacts:
 
     @cached_property
     def copied_files(self) -> set[str]:
-        """The files that ``cp`` or ``mv`` put in place. Nothing shows who wrote their text.
+        """The files that ``cp``, ``mv`` or ``sed -i`` gave text. Nothing shows who wrote it.
 
         ``folder/*`` stands for everything below a folder.
         """
         copies = [s for s in self.segments if s.program in {"cp", "mv"}]
-        return {path for segment in copies for path in _placed(segment)} - {""}
+        found = {path for segment in copies for path in _placed(segment)}
+        for segment in self.segments:
+            edited = commands.edited_in_place(segment)
+            found.update(shell.resolve(word, segment.cwd) for word in edited)
+        return found - {""}
 
     @cached_property
     def _shown_files(self) -> set[str]:
@@ -194,21 +200,38 @@ def _targets(segment: shell.Segment) -> list[str]:
     return [*segment.targets, *(word for word in tee if not word.startswith("-"))]
 
 
+# Whether the word after ``flag`` is a number of rows or a pattern, and not a file.
+def _takes_value(segment: shell.Segment, flag: str) -> bool:
+    return flag in _ROW_COUNT_FLAGS or (
+        segment.program != "jq" and _PATTERN_NEXT.fullmatch(flag) is not None
+    )
+
+
 # The files whose text the segment prints. An unknown path stays as written.
 def shown_by(segment: shell.Segment) -> set[str]:
     words = _operands(segment) if segment.program in commands.SHOWS_FILES else []
     if segment.program in commands.TAKES_PATTERN:
         pairs = pairwise(segment.argv)
-        words = [w for flag, w in pairs if w[:1] != "-" and flag not in _ROW_COUNT_FLAGS]
+        words = [w for flag, w in pairs if w[:1] != "-" and not _takes_value(segment, flag)]
         words = words if commands.has_pattern_flag(segment) else words[1:]
     if segment.program != "wc":
         words += [word for word in segment.sources if word != "/dev/null"]
     return {shell.resolve(word, segment.cwd) or word for word in words}
 
 
+# The sources and the target of ``cp a b`` and of ``cp -t b a``.
+def copy_sides(segment: shell.Segment) -> tuple[list[str], str]:
+    words = _operands(segment) or [""]
+    for flag, following in pairwise([*segment.argv, ""]):
+        if named := _FOLDER_FLAG.fullmatch(flag):
+            target = named.group(1) or following
+            return [word for word in words if word != target], target
+    return words[:-1], words[-1]
+
+
 # Where a copy can put its files. A glob or a folder copy can fill the whole target.
 def _placed(segment: shell.Segment) -> set[str]:
-    *sources, target = _operands(segment) or [""]
+    sources, target = copy_sides(segment)
     folder = segment.program == "mv" or any(set(f) & set("rRa") for f in commands.flags(segment))
     names = {"*"} if folder else {basename(source) or "*" for source in sources}
     names = {"*" if set(name) & set("*?[{$") else name for name in names}

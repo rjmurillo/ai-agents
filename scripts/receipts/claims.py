@@ -36,12 +36,15 @@ _HEDGE = re.compile(
     r"|n't\b|n\u2019t\b|\bNOT RUN\b",
     re.IGNORECASE,
 )
-# "All but one of the tests pass", "every PR but #13 is merged".
+# "All but one of the tests pass", "every PR but #13 is merged", "all tests pass except test_a".
 _EXCEPTION = re.compile(
     r"\b(?:all|any|each|every|none|\w{2,5}(?:body|one|thing))"
     r"(?: (?:builds?|checks?|commits?|files?|jobs?|of|our|PRs?|pull|requests?|suites?|tests?|the"
-    r"|them|these|those)){0,4} (?:but|except)\b"
-    r"|(?<!,) but (?:the )?(?:[\w-]{1,40} )?(?:PRs? )?[(\[*`]{0,4}#\d{1,9}\b[^;]{0,200}?\bmerged\b",
+    r"|them|these|those)){0,4} (?:but|except|excluding|other than|apart from|aside from)\b"
+    r"|(?<!,) but (?:the )?(?:[\w-]{1,40} )?(?:PRs? )?[(\[*`]{0,4}#\d{1,9}\b[^;]{0,200}?\bmerged\b"
+    r"|\b(?:pass(?:es|ed|ing)?|green|merged|succeed(?:s|ed)?)\b[^;`]{0,60}?"
+    r" (?:except(?:ing)?|excluding|apart from|aside from|other than|with the exception of)\b"
+    r"|\bbut (?:[`*]{0,3}test_|(?:one|two|three|\d{1,4})(?: of (?:them|the)\b|[\s.!*_)]{0,6}$))",
     re.IGNORECASE,
 )
 _CONDITION = re.compile(
@@ -305,14 +308,19 @@ def _action_claims(clause: Clause) -> Iterator[Claim]:
 
 
 def _merge_claims(clause: Clause) -> Iterator[Claim]:
-    match = _MERGED.search(clause.text)
-    if match is None or _MERGE_OTHER.search(clause.text):
+    if _MERGE_OTHER.search(clause.text):
         return
-    if _is_adjective(clause.text, match.start()):
-        return
-    part = own_part(clause.text, match)
     numbers = list(PULL.finditer(clause.text))
-    refs = merged_pulls(clause.text, match, numbers)
+    for place, match in enumerate(islice(_MERGED.finditer(clause.text), _MAX_MERGE_VERBS)):
+        refs = merged_pulls(clause.text, match, numbers)
+        # "Merged #12 (merged at 12:14)": a later verb without its own number says nothing new.
+        if (refs or not place) and not _is_adjective(clause.text, match.start()):
+            yield from _merged_by(clause, match, refs)
+
+
+# The claims of one "merged" about the pull requests ``refs``.
+def _merged_by(clause: Clause, match: re.Match[str], refs: tuple[int, ...]) -> Iterator[Claim]:
+    part = own_part(clause.text, match)
     shas = (shas_in(part) or shas_in(clause.text)) if len(refs) <= 1 else ()
     if not refs:
         yield _claim(clause, "merged", match.start(), match.end(), Values(shas=shas))
@@ -366,6 +374,7 @@ def _number_claims(clause: Clause) -> Iterator[Claim]:
         yield _claim(clause, "number", match.start(), match.end(), Values(counts=counts))
 
 
+_MAX_MERGE_VERBS = 10
 _FINDERS: tuple[_Finder, ...] = (
     _count_claims,
     _plain_test_claims,

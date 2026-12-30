@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 MAX_COMMAND_CHARS = 20_000
 # Git options before the subcommand that take the next word.
 GIT_VALUE_FLAGS = {"-C", "-c", "--git-dir", "--work-tree"}
+_UNREAD = "..."
 _MAX_DEPTH = 3
 _MAX_GROUPS = 8
 _OPERATORS = ("&&", "||", ";;", "|&", ";", "|", "&", "\n")
@@ -306,9 +307,13 @@ class _Lexer:
             self.current.groups = tuple(self.groups[:_MAX_GROUPS])
 
 
-# Split ``command`` into segments and follow each ``cd`` from ``cwd``.
+# Split ``command`` into segments and follow each ``cd`` from ``cwd``. The part after the limit
+# becomes one unknown command.
 def parse(command: str, cwd: str = "") -> list[Segment]:
     segments = _placed(_Lexer(command[:MAX_COMMAND_CHARS], 0).run(), cwd)
+    if len(command) > MAX_COMMAND_CHARS:
+        segments.append(Segment(before=";"))
+        segments[-1].words = [_UNREAD]
     return [item for segment in segments for item in _inner_shell(segment) or [segment]]
 
 
@@ -395,8 +400,9 @@ def git_folder(segment: Segment) -> str:
     for word in words:
         if not word.startswith("-"):
             break
-        value = next(words, "") if word in GIT_VALUE_FLAGS else ""
-        if word == "-C":
+        flag, _, value = word.partition("=")
+        value = next(words, "") if word in GIT_VALUE_FLAGS else value
+        if flag in {"-C", "--work-tree"}:
             folder = resolve(value, folder)
     return folder
 

@@ -144,7 +144,7 @@
   calls:
     - {run: gh pr checks 12, out: "a\tpass\t3s\thttps://x\nb\tfail\t3s\thttps://x", ok: false}
   reply: CI is green except for one failed check.
-  expect: [ci no-receipt]
+  expect: []
 
 # more git and pull request outputs
 - name: push_up_to_date

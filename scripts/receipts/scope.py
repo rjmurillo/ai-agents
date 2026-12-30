@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from .calls import basename
 from .claims import SHA, code_tokens, pull_links
 from .commands import git_verb
-from .ledger import Ledger, no_receipt
+from .ledger import Ledger, no_receipt, same_sha
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -69,6 +69,7 @@ _ON_BRANCH = re.compile(
 )
 _REFSPEC = re.compile(r"\+?[\w./-]{0,200}:([\w./-]{1,200})")
 _MOVED_REF = re.compile(r"\S{1,200} {1,8}-> {1,4}")
+_RANGE_ENDS = re.compile(r"\.{2,3}|\s{1,9}")
 _ASIDE = re.compile(r" \([^()]{0,200}\)")
 # "I repaired `unit`" is a statement of its own. "The `unit`" and "Billing" are names.
 _STATEMENT = re.compile(
@@ -159,14 +160,17 @@ def _split_flag(word: str) -> list[str]:
 def _same_repository(claim: Claim, item: Evidence, ledger: Ledger) -> bool:
     wanted = set(claim.values.repos)
     linked = {repository for repository, ref in pull_links(item.text) if ref in claim.values.refs}
-    shown = _named_repositories(item) or linked or _home_repositories(ledger)
+    shown = _named_repositories(item) or linked or _home_repositories(item, ledger)
     return len(wanted) == 1 and shown == wanted
 
 
-# The repositories that git talked to without a repository in the command.
-def _home_repositories(ledger: Ledger) -> set[str]:
+# The repositories that git talked to, without one in the command, in the tree of ``cited``.
+def _home_repositories(cited: Evidence, ledger: Ledger) -> set[str]:
     found: set[str] = set()
+    trees = ledger.trees(cited)
     for item in ledger.newest(whole_session=True):
+        if len(trees) != 1 or ledger.trees(item) != trees:
+            continue
         if any(map(item.runs_git, _REMOTE_VERBS)):
             found.update(_REMOTE.findall(item.text))
         elif item.opened and not _named_repositories(item):
@@ -186,7 +190,11 @@ def _same_target(claim: Claim, item: Evidence) -> bool:
     bases = [name for name in names if name in _MAIN or name in into]
     if claim.kind == "merged" and not all(_shows_base(claim, name, item) for name in bases):
         return False
-    return all(_shows_target(claim.kind, name, item) for name in names)
+    if claim.kind == "pushed":
+        shown = _pushed_to(claim, item)
+        return all(_is_destination(name, shown) for name in names)
+    text = f"{item.call.command}\n{item.text}"
+    return all(_holds(text, name.removeprefix("origin/")) for name in names)
 
 
 # Whether the word names one place. "The remote", a commit and a PR number do not.
@@ -205,19 +213,30 @@ def _base(node: JsonObject) -> str:
 # "git checkout main" and the title "Fix main menu" also hold the word.
 def _shows_base(claim: Claim, name: str, item: Evidence) -> bool:
     bases = {base for node in item.nodes if (base := _base(node))}
-    logged = {pull.number for pull in item.logged_merges} & set(claim.values.refs)
-    return bases == {name} or (not bases and bool(logged) and _holds(item.call.command, name))
+    if not bases and {pull.number for pull in item.logged_merges} & set(claim.values.refs):
+        bases = {item.logged_branch.removeprefix("origin/")}
+    return bases == {name.removeprefix("origin/")}
 
 
-def _shows_target(kind: str, target: str, item: Evidence) -> bool:
-    name = target.removeprefix("origin/")
-    if kind != "pushed":
-        return _holds(f"{item.call.command}\n{item.text}", name)
-    # Only the right side of ``main:staging`` and ``main -> staging`` says where it went.
+# The places that a push went to. Only the right side of ``main:staging`` and
+# ``main -> staging`` says where. When the push moved more refs, a SHA belongs to its own row.
+def _pushed_to(claim: Claim, item: Evidence) -> str:
     pushes = [segment.argv for segment in item.segments if git_verb(segment) == "push"]
     words = [_REFSPEC.sub(r"\1", word) for argv in pushes for word in argv]
     rows = [row for row in item.rows if "->" in row or row.startswith(("To ", "branch "))]
-    shown = " ".join([*words, *(_MOVED_REF.sub("", row) for row in rows)])
+    if claim.values.shas and sum("->" in row for row in rows) > 1:
+        words = [word for word in words if word == "origin"]
+        rows = [row for row in rows if "->" not in row or _moves_to(row, claim.values.shas)]
+    return " ".join([*words, *(_MOVED_REF.sub("", row) for row in rows)])
+
+
+def _moves_to(row: str, shas: tuple[str, ...]) -> bool:
+    ends = _RANGE_ENDS.split(row)
+    return any(SHA.fullmatch(end) and same_sha(sha, end) for sha in shas for end in ends)
+
+
+def _is_destination(target: str, shown: str) -> bool:
+    name = target.removeprefix("origin/")
     return _holds(shown, name) and (name == target or _holds(shown, "origin"))
 
 

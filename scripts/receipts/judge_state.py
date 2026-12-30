@@ -126,7 +126,9 @@ def judge_pushed(claim: Claim, ledger: Ledger) -> Stamp:
 
 
 def _judge_push(claim: Claim, ledger: Ledger, item: Evidence, push: Push) -> Stamp:
-    if push.refused and ledger.is_current(item) and not claim.values.shas:
+    # A refused ref beside a moved one can be a retry or another branch.
+    refused = push.refused and not (push.refs or push.current)
+    if refused and ledger.is_current(item) and not claim.values.shas:
         return ledger.against(claim, item, "the remote refused the last push")
     if push.refused or push.current or not push.refs:
         return no_receipt(claim, "the last push moved no ref")

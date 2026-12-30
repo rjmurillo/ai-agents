@@ -9,7 +9,7 @@ from itertools import pairwise
 from typing import TYPE_CHECKING
 
 from . import shell
-from .calls import WHOLE_FILE_TOOLS, WRITE_TOOLS
+from .calls import WHOLE_FILE_TOOLS, WRITE_TOOLS, copy_sides
 from .commands import edited_in_place, git_verb, rewrites_tree
 
 if TYPE_CHECKING:
@@ -126,8 +126,10 @@ def _left_behind(segment: shell.Segment) -> list[str]:
     names = {segment.program, git_verb(segment)}
     if not names & (_REMOVES | _COPIES):
         return []
-    paths = [shell.resolve(path, segment.cwd) for path in _segment_paths(segment)]
-    return paths if names & _REMOVES else paths[:-1]
+    paths = _segment_paths(segment)
+    if not names & _REMOVES:
+        paths = copy_sides(segment)[0] if segment.program in _COPIES else paths[:-1]
+    return [shell.resolve(path, segment.cwd) for path in paths]
 
 
 def _shell_paths(segments: list[shell.Segment]) -> set[str]:

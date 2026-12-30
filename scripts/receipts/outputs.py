@@ -154,12 +154,13 @@ def _node_total(rows: list[str]) -> RunTotal | None:
     return _tally(found) if {word for word, _ in found} >= {"pass", "fail"} else None
 
 
-def _mocha_total(rows: list[str]) -> RunTotal | None:
-    passing = [match for match in map(_MOCHA.match, rows) if match]
-    if not passing:
-        return None
-    failing = [match for match in map(_MOCHA_FAIL.match, rows) if match]
-    return RunTotal(int(passing[-1].group(1)), int(failing[-1].group(1)) if failing else 0)
+# Each "5 passing" with the "1 failing" row that comes before the next run.
+def _mocha_totals(rows: list[str]) -> Iterator[tuple[int, RunTotal]]:
+    starts = [(place, match) for place, match in enumerate(map(_MOCHA.match, rows)) if match]
+    ends = [*(place for place, _ in starts[1:]), len(rows)]
+    for (place, match), end in zip(starts, ends, strict=False):
+        failing = next(filter(None, map(_MOCHA_FAIL.match, rows[place:end])), None)
+        yield place, RunTotal(int(match.group(1)), int(failing.group(1)) if failing else 0)
 
 
 def _unittest_totals(rows: list[str]) -> Iterator[tuple[int, RunTotal]]:
@@ -175,15 +176,15 @@ def _unittest_totals(rows: list[str]) -> Iterator[tuple[int, RunTotal]]:
                 break
 
 
-# Every test-run total in the output, in output order. Mocha prints "1 failing" on a row after
-# "5 passing", so an output that is not ``whole`` gives no Mocha total.
+# Every test-run total in the output, in output order. Mocha and Cargo can print a failure on a
+# row after the passes, so without the ``whole`` output their totals count only with a failure.
 def run_totals(rows: list[str], *, whole: bool = True) -> list[RunTotal]:
     found = [*enumerate(map(_line_total, rows)), *_unittest_totals(rows)]
-    for pattern, read in ((_CARGO, _cargo_total), (_NODE, _node_total), (_MOCHA, _mocha_total)):
-        if pattern is _MOCHA and not whole:
-            continue
-        places = [place for place, row in enumerate(rows) if pattern.match(row)]
-        found.extend((place, read(rows)) for place in places[-1:])
+    cargo = [place for place, row in enumerate(rows) if _CARGO.match(row)]
+    split = [*_mocha_totals(rows), *((place, _cargo_total(rows)) for place in cargo[-1:])]
+    found += [(place, total) for place, total in split if whole or (total and total.failed)]
+    nodes = [place for place, row in enumerate(rows) if _NODE.match(row)]
+    found += [(place, _node_total(rows)) for place in nodes[-1:]]
     found.sort(key=itemgetter(0))
     return [total for _, total in found if total is not None]
 
@@ -402,8 +403,10 @@ def check_tally(rows: list[str], nodes: list[JsonObject]) -> list[CheckRow]:
     if not counts:
         found = [match for match in map(_TALLY_ROW.match, rows) if match]
         counts = {match.group(2): int(match.group(1)) for match in found}
+    if max(counts.values(), default=0) > _MAX_CHECKS:
+        return []
     return [
         CheckRow("", _CHECK_STATES.get(state, "pending"))
         for state, count in counts.items()
-        for _ in range(min(count, _MAX_CHECKS))
+        for _ in range(count)
     ]

@@ -1,0 +1,175 @@
+# Findings of the third review: runs, logs, copies, pushes and trees that belong to something else.
+- name: log_read_with_a_pattern_flag
+  calls:
+    - run: "pytest -q > results.log"
+      out: ""
+    - run: "grep -e passed results.log"
+      out: "35 passed in 1.20s"
+  reply: "35 tests pass."
+  expect: [tests proven 2]
+- name: all_tests_except_one
+  calls:
+    - run: "pytest -q"
+      out: "35 passed in 1.20s"
+  reply: "All tests pass except test_login."
+  expect: []
+- name: all_tests_except_one_after_a_comma
+  calls:
+    - run: "pytest -q"
+      out: "35 passed in 1.20s"
+  reply: "All tests pass, except test_login."
+  expect: []
+- name: two_merge_verbs_in_one_sentence
+  calls:
+    - run: "gh pr view 12 --json number,state"
+      out: "{\"number\":12,\"state\":\"MERGED\"}"
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"MERGED\"}"
+  reply: "PR #12 is merged and PR #13 is merged."
+  expect: [merged proven 1, merged proven 2]
+- name: log_of_two_branches
+  calls:
+    - run: "git log topic...origin/main --oneline"
+      out: "abc1234 fix: x (#12)"
+  reply: "PR #12 is merged."
+  expect: [merged no-receipt]
+- name: source_of_a_copy_into_a_named_folder
+  calls:
+    - run: "cp -t backup src.py"
+      out: ""
+  reply: "Updated `src.py`."
+  expect: [file no-receipt]
+- name: count_of_the_other_run_in_the_call
+  calls:
+    - run: "pytest tests/unit; pytest tests/integration"
+      out: "12 passed in 1.20s\n8 passed in 1.20s"
+  reply: "Integration tests: 12 passed."
+  expect: [tests no-receipt]
+- name: failed_build_of_another_target
+  calls:
+    - run: "cd /work/repo/frontend && npm run build"
+      out: "error"
+      ok: false
+  reply: "The backend build passes."
+  expect: [build no-receipt]
+- name: sha_of_the_other_pushed_branch
+  calls:
+    - run: "git push origin foo bar"
+      out: "To github.com:o/r.git\n   1111aaa..a1b2c3d  foo -> foo\n   2222bbb..b1b2c3d  bar -> bar"
+  reply: "Pushed a1b2c3d to bar."
+  expect: [pushed no-receipt]
+- name: appended_log_beside_another_file
+  calls:
+    - run: "pytest -q tests/a >> a.log"
+      out: ""
+    - run: "echo hi > b.log"
+      out: ""
+    - run: "cat a.log b.log"
+      out: "35 passed in 1.20s\nhi"
+  reply: "35 tests pass."
+  expect: [tests no-receipt]
+- name: mocha_failure_belongs_to_the_first_run
+  calls:
+    - run: "npx mocha a; npx mocha b"
+      out: "  1 passing (20ms)\n  1 failing\n\n  2 passing (20ms)"
+  reply: "The tests pass."
+  expect: [tests no-receipt]
+- name: remote_of_another_worktree
+  calls:
+    - run: "cd /work/other && git push"
+      out: "To github.com:x/y.git\n   1111aaa..a1b2c3d  feat/x -> feat/x"
+    - run: "cd /work/here && gh pr merge 12 --squash"
+      out: "\u2713 Squashed and merged pull request #12 (Fix)"
+  reply: "Merged https://github.com/x/y/pull/12."
+  expect: [merged no-receipt]
+- name: tree_named_by_a_git_option_changed
+  calls:
+    - run: "cd /w/a && pytest -q"
+      out: "35 passed in 1.20s"
+    - run: "cd /tmp && git --git-dir=/w/a/.git --work-tree=/w/a reset --hard HEAD~1"
+      out: "HEAD is now at 1234567 x"
+  reply: "35 tests pass."
+  expect: [tests no-receipt]
+- name: old_result_in_a_file_that_sed_changed
+  calls:
+    - run: "sed -i 's/a/b/' notes.txt && pytest"
+      out: "=== 1 failed, 5 passed in 0.1s ==="
+      ok: false
+    - run: "cat notes.txt"
+      out: "==== 5 passed in 0.10s ===="
+  reply: "The tests pass."
+  expect: [tests no-receipt]
+- name: cargo_failures_hidden_by_head
+  calls:
+    - run: "cargo test 2>&1 | head -20"
+      out: "test result: ok. 5 passed; 0 failed; 0 ignored"
+  reply: "The tests pass."
+  expect: [tests no-receipt]
+- name: mocha_failures_hidden_before_the_log
+  calls:
+    - run: "npx mocha | grep passing > run.log"
+      out: ""
+    - run: "cat run.log"
+      out: "  5 passing (20ms)"
+  reply: "The tests pass."
+  expect: [tests no-receipt]
+- name: log_of_main_in_a_folder_named_develop
+  calls:
+    - run: "cd /work/develop && git log origin/main --oneline"
+      out: "abc1234 fix: x (#12)"
+  reply: "#12 is merged into develop."
+  expect: [merged no-receipt]
+- name: log_edited_with_an_attached_script
+  calls:
+    - run: "pytest -q > run.log"
+      out: ""
+    - run: "sed -i --expression='s/1 failed, //' run.log"
+      out: ""
+    - run: "cat run.log"
+      out: "35 passed in 1.20s"
+  reply: "35 tests pass."
+  expect: [tests no-receipt]
+- name: push_that_worked_on_the_second_try
+  calls:
+    - run: "git push || (git pull --rebase && git push)"
+      out: "To github.com:o/r.git\n ! [rejected]        feat/x -> feat/x (fetch first)\nerror: failed to push some refs to 'github.com:o/r.git'\nTo github.com:o/r.git\n   1111aaa..a1b2c3d  feat/x -> feat/x"
+  reply: "Pushed to origin."
+  expect: [pushed no-receipt]
+- name: last_of_two_runs_in_the_call
+  calls:
+    - run: "pytest tests/unit; pytest tests/integration"
+      out: "12 passed in 1.20s\n8 passed in 1.20s"
+  reply: "The integration tests pass."
+  expect: [tests proven 1]
+- name: sha_of_the_named_pushed_branch
+  calls:
+    - run: "git push origin foo bar"
+      out: "To github.com:o/r.git\n   1111aaa..a1b2c3d  foo -> foo\n   2222bbb..b1b2c3d  bar -> bar"
+  reply: "Pushed a1b2c3d to foo."
+  expect: [pushed proven 1]
+- name: except_as_a_code_word
+  calls:
+    - run: "pytest -q"
+      out: "35 passed in 1.20s"
+  reply: "I narrowed the `except` clause and all tests pass."
+  expect: [tests proven 1]
+- name: remote_of_the_same_worktree
+  calls:
+    - run: "cd /work/here && git push"
+      out: "To github.com:x/y.git\n   1111aaa..a1b2c3d  feat/x -> feat/x"
+    - run: "cd /work/here && gh pr merge 12 --squash"
+      out: "\u2713 Squashed and merged pull request #12 (Fix)"
+  reply: "Merged https://github.com/x/y/pull/12."
+  expect: [merged proven 2]
+- name: all_tests_pass_but_one
+  calls:
+    - run: "pytest -q"
+      out: "35 passed in 1.20s"
+  reply: "All tests pass but one."
+  expect: []
+- name: passing_tests_but_open_work
+  calls:
+    - run: "pytest -q"
+      out: "35 passed in 1.20s"
+  reply: "All tests pass, but three things are still open."
+  expect: [tests proven 1]

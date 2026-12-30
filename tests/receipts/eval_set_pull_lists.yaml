@@ -284,7 +284,7 @@
     - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
     - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
   reply: "I have merged all PRs other than #13."
-  expect: [merged no-receipt]
+  expect: []
 - name: merged_blocker_of
   calls:
     - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}

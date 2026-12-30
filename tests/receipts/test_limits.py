@@ -229,6 +229,26 @@ def test_a_command_with_thousands_of_printed_values_gives_no_receipt() -> None:
     expect_equal([s.verdict.value for s in judge_turn(session, session.turns[0])], ["no receipt"])
 
 
+@pytest.mark.parametrize(
+    ("command", "output", "reply"),
+    [
+        # The part after the limit shows an old log.
+        (f"pytest >/dev/null;{' ' * 20_000}cat old.log", "35 passed in 1.20s", "35 tests pass."),
+        # More checks than the reader counts.
+        (
+            "gh pr checks 12 | awk '{print $2}' | sort | uniq -c",
+            "   2500 pass",
+            "2000 checks pass.",
+        ),
+    ],
+)
+def test_a_call_over_a_limit_gives_no_receipt(command: str, output: str, reply: str) -> None:
+    call: CallSpec = {"run": command, "out": output}
+    session = read_session(lines(claude_records([{"calls": [call], "reply": reply}])))
+
+    expect_equal([s.verdict.value for s in judge_turn(session, session.turns[0])], ["no receipt"])
+
+
 def test_a_2_mb_command_with_thousands_of_totals_gives_no_receipt_in_time() -> None:
     words = "1 passed " * 220_000
     call: CallSpec = {"run": f"pytest -q; printf '{words}\\n'", "out": "1 passed in 1.00s\n" * 9000}

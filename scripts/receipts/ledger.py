@@ -10,10 +10,11 @@ from typing import TYPE_CHECKING
 
 from . import speech
 from .calls import WRITE_TOOLS, shown_by
+from .commands import git_verb
 from .edits import edits_tree, edits_tree_after, tree_root
 from .facts import Evidence
 from .model import Claim, Session, Stamp, Turn, Verdict
-from .shell import resolve
+from .shell import git_folder, resolve
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -39,6 +40,12 @@ class Ledger:
         self.all = [Evidence(call) for item in session.turns[: turn.number] for call in item.calls]
         self.current = [item for item in self.all if item.call.turn == turn.number]
 
+    # The known trees that the git and ``gh`` commands of the call ran in.
+    def trees(self, item: Evidence) -> set[str]:
+        ran = [s for s in item.segments if git_verb(s) or s.program == "gh"]
+        folders = [git_folder(segment) for segment in ran] or [item.call.cwd]
+        return {tree_root(folder, self._directories) for folder in folders} - {""}
+
     # Evidence from newest to oldest, with a budget check for each call.
     def newest(self, *, whole_session: bool = False) -> Iterator[Evidence]:
         for item in reversed(self.all if whole_session else self.current):
@@ -56,22 +63,27 @@ class Ledger:
     # The call whose output ``item`` shows: itself, or the one that wrote the log. A file with
     # no known writer beside the log makes the source unknown.
     def origin(self, item: Evidence) -> Evidence:
-        paths = {path for segment in item.segments for path in shown_by(segment)}
-        value = item.call.args.get("file_path", item.call.args.get("path"))
-        if isinstance(value, str):
-            paths.add(resolve(value, item.call.cwd) or value)
-        found = [self._writer(path, item.index) for path in paths]
+        found = self._writers(item)
         if item.reads_text and None in found:
             return item
         sources = [source for source in found if source and source.index != item.index]
         return max(sources, key=lambda source: source.index) if sources else item
+
+    # The last writer of each file that ``item`` shows.
+    def _writers(self, item: Evidence) -> list[Evidence | None]:
+        paths = {path for segment in item.segments for path in shown_by(segment)}
+        value = item.call.args.get("file_path", item.call.args.get("path"))
+        if isinstance(value, str):
+            paths.add(resolve(value, item.call.cwd) or value)
+        return [self._writer(path, item.index) for path in paths]
 
     # The stamp, or no receipt when its call reads a log that a command appended to. Such a
     # log can show an older result.
     def without_old_text(self, stamp: Stamp) -> Stamp:
         number = stamp.receipt.number if stamp.receipt else 0
         cited = next((item for item in self.all if item.receipt.number == number), None)
-        if cited and (cited.shows_appended or (cited.reads_text and self.origin(cited).appends)):
+        writers = self._writers(cited) if cited and cited.reads_text else []
+        if cited and (cited.shows_appended or any(w.appends for w in writers if w)):
             return no_receipt(stamp.claim, "the log can hold an older result")
         return stamp
 

@@ -116,7 +116,7 @@ def _runs(ledger: Ledger) -> list[_Run]:
             continue
         ran = item if item.test_segments else ledger.origin(item)
         if ran.test_segments:
-            found.extend(_Run(item, ran, total) for total in reversed(item.totals))
+            found.extend(_Run(item, ran, total) for total in reversed(item.totals_of(ran)))
     return sorted(found, key=lambda run: run.ran.index, reverse=True)
 
 
@@ -131,7 +131,7 @@ def judge_tests(claim: Claim, ledger: Ledger) -> Stamp:
         mixed = any(item.test_segments and not item.one_source for item in ledger.current)
         why = "the output can hold an older result" if mixed else "no test run printed this result"
         return no_receipt(claim, why)
-    if not scope.covers_tests(claim, run.ran.test_segments, whole=run.whole):
+    if not _covers(claim, run):
         return no_receipt(claim, "the run does not name the tests in this sentence")
     ran = {r.ran.index for r in runs}
     unread = [i for i in ledger.current if i.test_segments and i.index not in ran]
@@ -140,6 +140,16 @@ def judge_tests(claim: Claim, ledger: Ledger) -> Stamp:
     if run.total.failed and not claim.values.counted("failed"):
         return _failing(claim, ledger, run)
     return _passing(claim, ledger, run, runs)
+
+
+# Whether the run covers the tests that the claim names. Two runs in one call print totals that
+# do not say whose they are, so a count, or a missing total, must fit each run.
+def _covers(claim: Claim, run: _Run) -> bool:
+    segments = run.ran.test_segments
+    counted = claim.values.counted("passed") is not None
+    if counted or len(run.shown.totals_of(run.ran)) < len(segments):
+        return all(scope.covers_tests(claim, [s], whole=_whole_suite(s)) for s in segments)
+    return scope.covers_tests(claim, segments, whole=run.whole)
 
 
 def _count_fits(claim: Claim, total: outputs.RunTotal) -> bool:
@@ -368,22 +378,22 @@ def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
     item = next((item for item in ledger.newest() if item.build_segments), None)
     if item is None:
         return no_receipt(claim, "no build ran in this turn")
+    if not scope.covers_build(claim, item.build_segments):
+        return no_receipt(claim, "the last build does not name the target in this sentence")
     if not item.call.success:
         if _failed(item, item.build_segments[-1]):
             return ledger.against(claim, item, "the last build failed")
         return no_receipt(claim, "the last build shows no success")
-    doubt = _build_doubt(claim, ledger, item)
+    doubt = _build_doubt(ledger, item)
     return no_receipt(claim, doubt) if doubt else proven(claim, item, "the last build succeeded")
 
 
 # Why a build without an error does not settle the claim, or an empty string.
-def _build_doubt(claim: Claim, ledger: Ledger, item: Evidence) -> str:
+def _build_doubt(ledger: Ledger, item: Evidence) -> str:
     if not all(_succeeded(item, build) for build in item.build_segments):
         return "the last build shows no result"
-    if any(ledger.edited_after(item, build) for build in item.build_segments):
-        return "files changed after the build"
-    named = scope.covers_build(claim, item.build_segments)
-    return "" if named else "the build does not name the target in this sentence"
+    edited = any(ledger.edited_after(item, build) for build in item.build_segments)
+    return "files changed after the build" if edited else ""
 
 
 # A deploy claim against the exit status and the success line of the last deploy command.
