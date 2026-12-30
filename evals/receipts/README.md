@@ -60,7 +60,9 @@ The sheets hold text of private sessions. `draw` refuses a folder inside a Git c
 
 ## After a draw
 
-A change of an engine pattern, a size, or a pass rule needs a new draw with a new seed. Labels of the old draw then measure nothing. The draw keeps its seed in `seed.txt`, and `score` refuses a draw whose seed is not the current engine commit.
+A change of an engine pattern, a size, a completion word, or a pass rule needs a new draw. Labels of the old draw then measure nothing.
+
+The seed follows only `scripts/receipts`. The draw keeps it in `seed.txt`, and `score` refuses a draw whose seed is not the current engine commit. `score` does not see a change of a size, a completion word, or a pass rule in `receipts_gate.py`. Discard the old draw by hand after such a change, and say so under "Results".
 
 Report each draw under "Results", also a draw that did not pass.
 
