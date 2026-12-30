@@ -29,6 +29,14 @@ def git(repo: Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
 
 
+def symlink(path: Path, target: str | Path) -> None:
+    """Create a link, or skip the test on a host that refuses links."""
+    try:
+        path.symlink_to(target)
+    except OSError as exc:
+        pytest.skip(f"this host cannot create a link: {exc}")
+
+
 def commit(repo: Path) -> None:
     who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
     git(repo, "add", "-A")

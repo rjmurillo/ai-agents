@@ -18,6 +18,7 @@ from tests.skills.skillopt.change_record.conftest import (
     commit,
     git,
     make_record,
+    symlink,
 )
 
 FAILURE = [{"kind": "failure", "ref": "r", "date": "2026-12-12", "result": "3 of 9"}]
@@ -61,7 +62,7 @@ def test_a_carrier_must_be_in_the_last_commit(repo: Path, check: Check) -> None:
     for name in ("ignored.md", "new.md"):
         (repo / name).write_text("Local workers go first", encoding="utf-8")
         assert f"OPEN carrier-uncommitted {name}" in item(name)
-    (repo / "link.md").symlink_to("rule.md")
+    symlink(repo / "link.md", "rule.md")
     assert "OPEN carrier-uncommitted link.md" in item("link.md")
     commit(repo)
     assert "OPEN" not in item("link.md")
@@ -73,7 +74,7 @@ def test_a_carrier_must_be_in_the_last_commit(repo: Path, check: Check) -> None:
 
 def _relink(link: Path, target: str) -> None:
     link.unlink()
-    link.symlink_to(target)
+    symlink(link, target)
 
 
 def test_each_link_to_a_carrier_must_be_in_the_last_commit(repo: Path, check: Check) -> None:
@@ -85,9 +86,9 @@ def test_each_link_to_a_carrier_must_be_in_the_last_commit(repo: Path, check: Ch
     for folder in ("docs", "past"):
         (repo / folder).mkdir()
         (repo / folder / "a.md").write_text("Local workers go first", encoding="utf-8")
-    (repo / "link.md").symlink_to("old.md")
-    (repo / "outer.md").symlink_to("link.md")
-    (repo / "folder").symlink_to("past")
+    symlink(repo / "link.md", "old.md")
+    symlink(repo / "outer.md", "link.md")
+    symlink(repo / "folder", "past")
     commit(repo)
     assert "OPEN" not in item("folder/a.md")
     _relink(repo / "link.md", "rule.md")
@@ -108,11 +109,11 @@ def test_a_parent_step_after_a_link_starts_at_its_target(repo: Path, check: Chec
     (repo / "docs" / "deep").mkdir(parents=True)
     for name in ("rule.md", "again.md", "deep/a.md"):
         (repo / "docs" / name).write_text("Local workers go first", encoding="utf-8")
-    (repo / "sub").symlink_to("docs/deep")
+    symlink(repo / "sub", "docs/deep")
     # `rule.md` in the root is in the commit, and `docs/rule.md` is ignored.
-    (repo / "link.md").symlink_to("sub/../rule.md")
+    symlink(repo / "link.md", "sub/../rule.md")
     # As plain text this target is the link itself.
-    (repo / "again.md").symlink_to("sub/../again.md")
+    symlink(repo / "again.md", "sub/../again.md")
     commit(repo)
     assert "OPEN carrier-uncommitted link.md" in item("link.md")
     assert "OPEN" not in item("again.md")
@@ -125,9 +126,9 @@ def test_a_carrier_that_no_reader_can_open_is_not_accepted(repo: Path, check: Ch
         record = make_record(type="failure-rule", evidence=evidence, carriers=carriers, retired=[])
         return check(record)
 
-    (repo / "gone.md").symlink_to("missing/../rule.md")
-    (repo / "loop").symlink_to("loop")
-    (repo / "round.md").symlink_to("loop/../rule.md")
+    symlink(repo / "gone.md", "missing/../rule.md")
+    symlink(repo / "loop", "loop")
+    symlink(repo / "round.md", "loop/../rule.md")
     commit(repo)
     assert "OPEN carrier-missing gone.md" in result("gone.md")[1]
     code, _, err = result("round.md")
@@ -136,9 +137,9 @@ def test_a_carrier_that_no_reader_can_open_is_not_accepted(repo: Path, check: Ch
 
 
 def test_a_carrier_link_through_a_place_outside_is_open(repo: Path, check: Check) -> None:
-    (repo.parent / "alias").symlink_to(repo)
-    (repo / "outside.md").symlink_to(repo.parent / "alias" / "rule.md")
-    (repo / "inside.md").symlink_to(repo.resolve() / "rule.md")
+    symlink(repo.parent / "alias", repo)
+    symlink(repo / "outside.md", repo.parent / "alias" / "rule.md")
+    symlink(repo / "inside.md", repo.resolve() / "rule.md")
     commit(repo)
     for name, found in (("outside.md", True), ("inside.md", False)):
         carriers = [{"path": name, "must_contain": "Local workers go first"}]
@@ -153,6 +154,7 @@ def test_the_status_does_not_count_its_own_record(repo: Path) -> None:
         [sys.executable, str(SCRIPT), "check", "--repo", str(repo), "--record", str(path)],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     )
     assert done.returncode == 0, done.stdout + done.stderr
@@ -294,7 +296,7 @@ def test_a_record_without_live_carriers_exits_two(check: Check) -> None:
 
 def test_a_carrier_link_that_leaves_the_repository_exits_two(repo: Path, check: Check) -> None:
     (repo.parent / "out.md").write_text("Local workers go first", encoding="utf-8")
-    (repo / "out.md").symlink_to(repo.parent / "out.md")
+    symlink(repo / "out.md", repo.parent / "out.md")
     code, _, err = check(
         make_record(carriers=[{"path": "out.md", "must_contain": "Local workers go first"}])
     )
@@ -340,6 +342,7 @@ def test_a_report_that_cannot_be_written_exits_2(repo: Path) -> None:
             stdout=full,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
             check=False,
         )
     assert done.returncode == 2
@@ -350,7 +353,11 @@ def test_a_report_that_cannot_be_written_exits_2(repo: Path) -> None:
 def test_the_cli_reports_an_unreadable_record_and_missing_arguments(repo: Path) -> None:
     def run(*args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [sys.executable, str(SCRIPT), *args], capture_output=True, text=True, check=False
+            [sys.executable, str(SCRIPT), *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
         )
 
     missing = run("check", "--repo", str(repo), "--record", str(repo / "none.json"))

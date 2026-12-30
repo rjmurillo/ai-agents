@@ -101,6 +101,7 @@ def test_a_missing_object_starts_no_program_that_the_repository_names(
         check=True,
         capture_output=True,
         text=True,
+        encoding="utf-8",
     ).stdout.strip()
     (repo / ".git" / "objects" / tree[:2] / tree[2:]).unlink()
     git(repo, "config", "core.repositoryformatversion", "1")

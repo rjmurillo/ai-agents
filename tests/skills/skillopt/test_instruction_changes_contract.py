@@ -118,6 +118,7 @@ def test_the_shipped_copy_runs_from_another_folder(tmp_path: Path) -> None:
         cwd=tmp_path,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     )
     assert done.returncode == 0

@@ -13,6 +13,7 @@ from tests.skills.skillopt.change_record.conftest import (
     commit,
     git,
     make_record,
+    symlink,
 )
 
 
@@ -25,8 +26,8 @@ def test_an_ignored_file_is_not_swept(repo: Path, check: Check) -> None:
 def test_a_link_to_a_swept_file_or_folder_is_read_once(repo: Path, check: Check) -> None:
     (repo / "docs").mkdir()
     (repo / "docs" / "a.md").write_text("Nothing old.", encoding="utf-8")
-    (repo / "link.md").symlink_to("rule.md")
-    (repo / "folder").symlink_to("docs")
+    symlink(repo / "link.md", "rule.md")
+    symlink(repo / "folder", "docs")
     code, out, _ = check(make_record())
     assert code == 0
     assert ", 2 files swept" in out
@@ -35,14 +36,14 @@ def test_a_link_to_a_swept_file_or_folder_is_read_once(repo: Path, check: Check)
 def test_a_link_to_an_ignored_file_is_read(repo: Path, check: Check) -> None:
     (repo / ".gitignore").write_text("scratch.md\n", encoding="utf-8")
     (repo / "scratch.md").write_text("hosted workers go first", encoding="utf-8")
-    (repo / "link.md").symlink_to("scratch.md")
+    symlink(repo / "link.md", "scratch.md")
     assert "OPEN retired-text link.md:1" in check(make_record())[1]
 
 
 def test_a_link_to_an_excluded_file_is_read(repo: Path, check: Check) -> None:
     (repo / "archive").mkdir()
     (repo / "archive" / "previous.md").write_text("hosted workers go first", encoding="utf-8")
-    (repo / "live.md").symlink_to("archive/previous.md")
+    symlink(repo / "live.md", "archive/previous.md")
     code, out, _ = check(make_record(exclude=["archive"]))
     assert code == 1
     assert "OPEN retired-text live.md:1" in out
@@ -59,7 +60,7 @@ def test_a_link_to_a_folder_with_excluded_files_is_open(
 ) -> None:
     (repo / "archive" / "old").mkdir(parents=True)
     (repo / "archive" / "old" / "a.md").write_text("hosted workers go first", encoding="utf-8")
-    (repo / "live").symlink_to("archive")
+    symlink(repo / "live", "archive")
     code, out, _ = check(make_record(exclude=[exclude]))
     assert code == 1
     assert "OPEN unreadable live: the link leads to excluded files" in out
@@ -71,7 +72,7 @@ def test_a_link_to_the_root_is_open_when_the_record_excludes_files(
 ) -> None:
     (repo / "archive").mkdir()
     (repo / "archive" / "a.md").write_text("hosted workers go first", encoding="utf-8")
-    (repo / "self").symlink_to(".")
+    symlink(repo / "self", ".")
     assert "OPEN unreadable self: the link leads" in check(make_record(exclude=["archive"]))[1]
     (repo / "archive" / "a.md").write_text("Nothing old.", encoding="utf-8")
     assert check(make_record())[0] == 0
@@ -79,12 +80,12 @@ def test_a_link_to_the_root_is_open_when_the_record_excludes_files(
 
 def _outside_link(repo: Path) -> str:
     (repo.parent / "outside.md").write_text("hosted workers go first", encoding="utf-8")
-    (repo / "link.md").symlink_to(repo.parent / "outside.md")
+    symlink(repo / "link.md", repo.parent / "outside.md")
     return "link.md: the link leaves the repository"
 
 
 def _broken_link(repo: Path) -> str:
-    (repo / "link.md").symlink_to("gone.md")
+    symlink(repo / "link.md", "gone.md")
     return "link.md: No such file"
 
 
@@ -109,7 +110,7 @@ def _linked_folder(repo: Path) -> str:
     commit(repo)
     (repo / "docs").rename(repo.parent / "docs")
     (repo.parent / "docs" / "a.md").write_text("clean", encoding="utf-8")
-    (repo / "docs").symlink_to(repo.parent / "docs")
+    symlink(repo / "docs", repo.parent / "docs")
     return "docs/a.md: its folder is a link"
 
 
@@ -169,7 +170,7 @@ def test_an_unreadable_file_is_open_not_clean(repo: Path, check: Check) -> None:
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs a named pipe")
 def test_a_pipe_is_open_and_does_not_stall_the_sweep(repo: Path, check: Check) -> None:
     os.mkfifo(repo / "pipe.md")
-    (repo / "link.md").symlink_to("pipe.md")
+    symlink(repo / "link.md", "pipe.md")
     git(repo, "add", "link.md")
     code, out, _ = check(make_record())
     assert code == 1
@@ -177,8 +178,8 @@ def test_a_pipe_is_open_and_does_not_stall_the_sweep(repo: Path, check: Check) -
 
 
 def test_a_loop_of_links_is_open(repo: Path, check: Check) -> None:
-    (repo / "one.md").symlink_to("two.md")
-    (repo / "two.md").symlink_to("one.md")
+    symlink(repo / "one.md", "two.md")
+    symlink(repo / "two.md", "one.md")
     code, out, _ = check(make_record())
     assert code == 1
     assert "OPEN unreadable one.md" in out
