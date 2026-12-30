@@ -1,0 +1,22 @@
+{
+  "id": "issue-7513-doc-accuracy-r2-treats",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7513
+  },
+  "base_sha": "32845f35726d55a05278e3b5e4c90123b2932d0b",
+  "issue": {
+    "title": "doc-accuracy R2 treats a single language mention as a closed enumeration",
+    "body": "## Reproduction\n\nRun the same-PR doc-accuracy gate on the branch for #7493.\n\n```text\nuv run --frozen python .claude/skills/doc-accuracy/scripts/doc_accuracy.py --target . --diff-base origin/main --same-pr --format gate\n```\n\nThe gate reports seven high R2 findings. All point to the code quality scanner function `_dependency_nodes`. The generated hook command mentions Python 3.10. R2 then reports three missing languages.\n\n## Expected behavior\n\nAn isolated language mention should pass R2. Keep blocking incomplete closed lists that refer to the relevant code.\n\n## Source\n\n`src/claude/skills/doc-accuracy/scripts/same_pr.py:507-545` documents a two-member minimum. The implementation accepts a single named member.\n\nGrounded SHA and live SHA: `6a2c6787f11d396c73ae25cbca90929f9b1e0ec6`. Finding status: CURRENT. The cited lines match the branch head and live main.\n\nRelated: #7484 and #7486 cover the separate named literal collection check.\n\n## Step 0\n\n### Q3\n\nThe Claude consumer recall change for issue #7493 cannot pass the local review gate.\n\n### Q5\n\nSame-PR doc-accuracy reports seven high R2 findings on branch head 70d6075ee261e62013c9981c623545097a885400. Each finding names one member.\n"
+  },
+  "accept": {
+    "fix_sha": "8ce4ed37a5a101693d68458ae0faee938021f40e",
+    "test_files": [
+      "tests/skills/doc-accuracy/test_same_pr_enumeration.py"
+    ],
+    "tests": [
+      "tests.skills.doc-accuracy.test_same_pr_enumeration::test_r2_checks_only_incomplete_lists_of_distinct_members[Python or Python-expected_missing1]",
+      "tests.skills.doc-accuracy.test_same_pr_enumeration::test_r2_checks_only_incomplete_lists_of_distinct_members[Python-expected_missing0]"
+    ]
+  }
+}

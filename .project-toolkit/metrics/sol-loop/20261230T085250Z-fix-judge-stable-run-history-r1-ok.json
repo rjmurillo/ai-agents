@@ -1,0 +1,63 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/judge-stable-run-history",
+  "completes": "20261230T085049Z-fix-judge-stable-run-history-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 3,
+    "overlap": 1,
+    "raw": 3,
+    "sol_only": 2
+  },
+  "critic_sha256": "b6e69394b2d6f0daf5e865912ba3ca57dd5a53fb8254a0a325278d43a33267bc",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "A nonempty page after a short page stops the scan before it reaches an allowed stopping point",
+      "evidence": "fetch_runs_since keeps the mark of a gap and pages on to the horizon; test_a_read_with_a_gap_goes_on_to_the_horizon fails on 673888f9e and passes now",
+      "file": "scripts/friction_judge/actions.py",
+      "fix": "Mark the read as having a gap and continue paging to the normal stopping point. Include all observed IDs when comparing reads.",
+      "id": "S1",
+      "line": 74,
+      "outcome": "fixed",
+      "repro": "In read 1, return 99 rows on page 1, 100 on page 2, and a unique in-window failure on page 3. In reads 2 and 3, return 100 rows on each of the first two pages and an empty page 3. The reader accepts the history without the failure because it never requests page 3 of read 1. I reproduced this with a fake page source",
+      "severity": "blocker",
+      "sol_only": false
+    },
+    {
+      "claim": "The comparison drops runs created before the paging horizon even when they completed inside the count window and affect the failure rate",
+      "evidence": "steady_history compares every run that ended since the window start; test_a_run_from_before_the_window_that_ended_inside_it_is_compared fails on 673888f9e and passes now",
+      "file": "scripts/friction_judge/actions.py",
+      "fix": "Compare observed pre-horizon rows that can enter the count as well as rows created within the horizon.",
+      "id": "S2",
+      "line": 102,
+      "outcome": "fixed",
+      "repro": "Return an extra failed second attempt in read 1 with `created_at = start - 2 days` and `updated_at = start + 1 hour`. Omit it in reads 2 and 3. The reader accepts those two reads, and the later slack check cannot catch the omission",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "One capped read aborts the workflow history before the three-read minimum, even if the next two reads could establish a complete history",
+      "evidence": "A capped read without a gap holds ten pages inside the window. Repeating it costs up to 60 page calls per workflow and cycle, and only a workflow with about 901 to 1000 runs in 15 days can gain. It gives no wrong count: the workflow is not rated, the state says page cap, and the next cycle reads again. A capped read with a gap no longer ends the reads.",
+      "file": "scripts/friction_judge/actions.py",
+      "fix": "Keep the capped read's observed IDs and exclude that read from the two qualifying reads. Keep the page-cap diagnostic if the reads never settle.",
+      "id": "S3",
+      "line": 101,
+      "outcome": "declined",
+      "repro": "`test_a_capped_read_is_not_repeated` passes by asserting exactly one read. A capped first read followed by two uncapped reads containing every observed run should settle on read 3",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "673888f9eeeebb3aa69de8272f6c49942dbcb2b6",
+  "key": "fix/judge-stable-run-history",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-30T08:52:50Z",
+  "verdict": "CHANGES"
+}

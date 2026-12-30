@@ -25,17 +25,10 @@ The filer cites the violation ID when the current key matches `friction_key`.
 Historical entries supply no observations or counts for the current scan.
 
 Four rules keep the window honest:
-- The Actions collector reads run history newest first, 100 runs a page, and
-  stops once a page reaches back more than one day before the window start or
-  after 10 pages. A run belongs to the window by its completion time
-  (`updated_at`), so a run that finishes after the window end counts in the
-  next cycle, once. Failing workflows are found from `failure` and `timed_out`
-  runs together. A run created more than one day before the window start (for
-  example, one that waits days for an environment approval) is not read. A
-  missed failure lowers a failure rate, and a missed success raises it. So the
-  collector does not rate a workflow whose history is incomplete: the 10-page
-  cap stopped the read, or a read run stayed open more than one day. The
-  source state then reads `ok (incomplete history: ...)` and names each one.
+- The Actions collector counts a run by its completion time. It does not rate a
+  workflow whose history is incomplete. The source state then reads
+  `ok (incomplete history: ...)` and names each one. See
+  [run history](run-history.md).
 - The transcript collector pairs each tool call with its result over the whole
   file, then windows by the result record. A call made before the window start
   still counts when its failing result lands inside the window.

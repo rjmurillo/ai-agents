@@ -1,0 +1,35 @@
+{
+  "id": "issue-7398-dispatch-closure-check-fails",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7398
+  },
+  "base_sha": "b564300e4afc5a8bd69fd50d556eca8f4b5e42ab",
+  "issue": {
+    "title": "fix(ci): dispatch-closure check fails every new-skill PR on its ADR-119 symlinks",
+    "body": "## Problem\n\n`Verify dispatch closure against base` fails on every pull request that adds a skill. The failure is expected and harmless, but the merge-ready gate treats it as blocking. Each new skill adds two ADR-119 symlinks, and the check reports any new symlink anywhere in the head tree.\n\nSeen on 2026-11-16:\n\n- PR #7396 (`pr-babysit`), run 43814280645: `SYMLINK .agents/skills/pr-babysit` and `SYMLINK .claude/skills/pr-babysit`.\n- PR #7392 (`takeover`), run 43794823569: same failure.\n\n`test_pr_merge_ready.py` then reports \"1 non-required check(s) failed without disposition\". The disposition registry is trusted only from the base ref, so a skill PR cannot excuse its own failure, by design. Each skill PR ends with a manual override.\n\n## Cause\n\nThe CI check is stricter than the local gate it mirrors.\n\n- Local gate: `src/claude/skills/github/scripts/pr/run_completion_gate.py`, `_first_symlinked_component`. It halts only when a symlink is a path component of a file the closure actually reads (CWE-59 link following).\n- CI mirror: `scripts/ci/verify_dispatch_closure.py`, `_new_symlinks`. It takes `_symlinks_in_tree(head_root)` minus the base's links, so it reports every new symlink in the repository.\n\nThe CI docstring says \"the local gate fails closed on any symlink\". The local gate's own docstring says it checks only components of closure paths.\n\n## Proposed fix (revised 2026-11-16)\n\nThe first version of this issue proposed reporting only links on closure paths. That is wrong. The gate refuses an unpinned link while it builds the closure, so a file behind a new link can drop out of the closure unseen. The tree-wide scan is what catches it. The earlier claim that a link outside the closure cannot change what the gate runs was also wrong: a new `lib` link can shadow an import.\n\nThe revised fix keeps the tree-wide scan and exempts one shape. A new link is EXEMPT only when every condition holds:\n\n- It sits one level under an install tree of a `link: true` row in the BASE ref's `binplace.yaml`, and that tree is in an allowlist with no `lib` or `hooks`.\n- Its link text is exactly what binplace writes, and its target is a real in-tree entry with no link component.\n- The base ref has nothing at its path, and no root or closure path sits at or under the link or its target.\n- It is not, does not contain, and does not sit directly in any closure script's import root.\n\n## Acceptance criteria\n\n- [ ] A head that adds `.claude/skills/<new>` and `.agents/skills/<new>` links outside the closure exits 0.\n- [ ] Each condition above has its own failing negative case, including a skill named `lib`, a `.claude/lib` link, and a replaced real directory.\n- [ ] A head that retargets a pinned link inside the closure still exits 1.\n- [ ] The docstring claim about the local gate matches its code.\n- [ ] ADR-101 records the narrowed scope. `ci-scripts.md` MUST NOT 2 requires an ADR for a validator behavior change.\n- [ ] Tests cover all three cases, with a negative control.\n\n## Scope\n\nThis is security-relevant gate code (ADR-101, CWE-59). It needs an architect and security review before merge.\n\n## Names and texts that the tests read\n\n- The verification report object lists exempted links, as repository relative paths, in a field named exempt.\n- The JSON report lists exempted links under the key exempt_links.\n"
+  },
+  "accept": {
+    "fix_sha": "2e98e526a186fb9f7b03445a392615e1bcfc8c12",
+    "test_files": [
+      "tests/ci/test_verify_dispatch_closure_exempt_links.py"
+    ],
+    "tests": [
+      "tests.ci.test_verify_dispatch_closure_exempt_links.TestCiPath::test_main_with_a_head_sha_exempts_a_new_skill",
+      "tests.ci.test_verify_dispatch_closure_exempt_links.TestExemptInstallLinks::test_a_committed_new_skill_is_exempt_with_a_head_sha",
+      "tests.ci.test_verify_dispatch_closure_exempt_links.TestLinksThatStillFail::test_a_dangling_target_with_the_right_link_text",
+      "tests.ci.test_verify_dispatch_closure_exempt_links.TestLinksThatStillFail::test_a_link_the_base_config_names_a_path_under",
+      "tests.ci.test_verify_dispatch_closure_exempt_links.TestLinksThatStillFail::test_a_link_two_levels_under_the_install_tree",
+      "tests.ci.test_verify_dispatch_closure_exempt_links.TestLinksThatStillFail::test_a_link_under_a_lib_install_tree",
+      "tests.ci.test_verify_dispatch_closure_exempt_links.TestLinksThatStillFail::test_a_link_under_a_non_exempt_install_tree",
+      "tests.ci.test_verify_dispatch_closure_exempt_links.TestLinksThatStillFail::test_a_real_base_directory_replaced_by_a_link",
+      "tests.ci.test_verify_dispatch_closure_exempt_links.TestLinksThatStillFail::test_a_row_that_is_not_a_link_row",
+      "tests.ci.test_verify_dispatch_closure_exempt_links.TestLinksThatStillFail::test_a_row_the_head_adds_to_binplace_is_not_trusted",
+      "tests.ci.test_verify_dispatch_closure_exempt_links.TestLinksThatStillFail::test_a_skill_named_lib_is_an_import_root",
+      "tests.ci.test_verify_dispatch_closure_exempt_links.TestLinksThatStillFail::test_a_target_outside_the_tree",
+      "tests.ci.test_verify_dispatch_closure_exempt_links.TestLinksThatStillFail::test_a_target_that_is_itself_a_link",
+      "tests.ci.test_verify_dispatch_closure_exempt_links.TestLinksThatStillFail::test_an_exempt_link_beside_a_failing_link_still_exits_one",
+      "tests.ci.test_verify_dispatch_closure_exempt_links.TestLinksThatStillFail::test_wrong_link_text"
+    ]
+  }
+}

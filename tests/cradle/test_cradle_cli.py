@@ -14,7 +14,8 @@ import pytest
 
 from scripts.cradle import __main__ as cli
 from scripts.cradle.grade import Grade
-from scripts.cradle.record import dump, load
+from scripts.cradle.record import STORE, dump, load
+from scripts.cradle.run import MAX_BUDGET_USD, MAX_REQUESTS, TIMEOUT_SECONDS
 from scripts.cradle.sandbox import CradleError
 from scripts.cradle.scenario import find_scenario
 from tests.cradle.cradle_helpers import make_record
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
     from threading import Event
 
     from scripts.cradle.record import Record
+    from scripts.cradle.run import Subject
 
 KNOWN = "issue-7820-non-utf8-skill"
 
@@ -215,6 +217,9 @@ def test_an_out_path_that_is_a_dead_link_is_refused_before_the_run(
         ("--budget", "nan"),
         ("--budget", "inf"),
         ("--budget", "much"),
+        ("--timeout", "0"),
+        ("--max-requests", "0"),
+        ("--max-requests", "1.5"),
     ],
 )
 def test_a_wrong_argument_is_refused_before_the_run(
@@ -224,6 +229,23 @@ def test_a_wrong_argument_is_refused_before_the_run(
     with pytest.raises(SystemExit) as stop:
         cli.main(["run", KNOWN, *words])
     expect_equal(stop.value.code, 2)
+
+
+def test_the_limits_of_a_run_reach_the_runner(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    seen = []
+
+    def note(*args: Subject) -> Record:
+        seen.append(args[1])
+        return make_record()
+
+    monkeypatch.setattr(cli, "run_scenario", note)
+    limits = ("--budget", "40", "--timeout", "7200", "--max-requests", "900")
+    for number, words in enumerate(((), limits)):
+        cli.main(["run", KNOWN, *words, "--out", str(tmp_path / f"{number}.json")])
+    found = [(one.max_budget_usd, one.timeout, one.max_requests) for one in seen]
+    expect_equal(found, [(MAX_BUDGET_USD, TIMEOUT_SECONDS, MAX_REQUESTS), (40.0, 7200.0, 900)])
 
 
 def test_a_relative_venv_becomes_absolute(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -286,6 +308,16 @@ def test_grade_prints_a_verdict_and_fails_unless_accepted(
     expect_equal(capsys.readouterr().out, f"{word}: {path}: why\n")
 
 
+def test_grade_names_each_issue_of_a_queue(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    grade = Grade(accepted=False, reason="why", outcomes={}, issues={7: True, 8: False})
+    monkeypatch.setattr(cli, "grade_record", lambda *_: grade)
+    record = STORE / "fixtures" / f"{KNOWN}.json"
+    expect_equal(cli.main(["grade", str(record)]), 1)
+    expect_equal(capsys.readouterr().out.splitlines()[1:], ["  #7: accepted", "  #8: rejected"])
+
+
 def test_grade_exits_with_2_when_the_record_does_not_open(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -298,7 +330,8 @@ def test_check_scenario_fails_on_a_test_that_the_fix_does_not_turn_green(
     monkeypatch: pytest.MonkeyPatch, extra: tuple[str, ...], code: int
 ) -> None:
     scenario = find_scenario(KNOWN)
-    listed = scenario._replace(tests=scenario.tests + extra)
+    part = scenario.parts[0]
+    listed = scenario._replace(parts=(part._replace(tests=part.tests + extra),))
     monkeypatch.setattr(cli, "find_scenario", lambda _, draft: listed if draft else None)
     monkeypatch.setattr(
         cli, "scenario_tests", lambda *_: {name: f"{name} failed" for name in scenario.tests}

@@ -23,7 +23,9 @@ The charter and runner bindings govern which actions a cycle may take.
    under the lights-out test, record the thread as held and include the thread,
    item, and evidence in June's report. End this thread's settlement review
    here. A successor link cannot clear the hold. Resume settlement review only
-   after evidence shows the Richard gate has cleared.
+   after evidence shows the Richard gate has cleared. Then run the held step
+   again, and take the inventory in step 2 again from the start. The old
+   inventory and the cleared gate are not proof.
 4. For each live item on a thread that passed step 3, verify an existing
    successor or file a GitHub issue when the current mode permits it. Launch
    successor threads through ordinary dispatch, with the same queue, routing,
@@ -55,6 +57,44 @@ The director rules on merge approvals, including green PRs and PRs held only
 by a stale bot review. Keep required checks, current review, and exact-head
 verification in force. If the forge or harness enforces a human approval,
 route it to June for disposition. Keep merge-approval requests away from Richard.
+A merge ruling names the step that held the PR. It is not a pass of that step. Run
+the step again on the exact head, and merge only when it passes. When the held step
+is the ruling itself, the ruling on that head is the pass.
+
+When a merge ruling goes to June, send it through Beads, the agent issue tracker
+on the MCP gateway. June is the agent Muse, and the Beads assignee is `muse`.
+Pass your agent name as `actor` on every Beads write below, and leave `repo`
+unset. If you lose a call's result, read the item before you repeat the call: use
+`beads_show` with its ID, or `beads_list` with `sort: created` after a lost create.
+
+1. Call `beads_create` with `issue_type: task` and the title
+   `Merge ruling needed: <repo> PR <number>`. In the description, give the PR
+   URL, the full head SHA, the check state (required checks passed, pending, and
+   failed, open review threads, and the time you read them), your
+   recommendation, and your thread link. Ask June to answer in a comment that
+   starts with `June ruling: MERGE <head SHA>` or `June ruling: HOLD <head SHA>`.
+2. `beads_create` takes no assignee, so the new item is in nobody's queue. Call
+   `beads_reassign` on it with `expected_assignee: ""` and `assignee: muse`.
+3. Read the item back with `beads_show` and check that the assignee is `muse`.
+   The assignment sends June no wake, so do not report the request as seen
+   until June answers.
+4. Read the answer with `beads_show` and `include_comments: true`. Only a comment
+   in the form from step 1 is a ruling, and it covers only the head SHA it names.
+   The comment's author can be a service account, so it does not prove who wrote
+   it. Never post a ruling comment yourself, through any client, and cite the
+   comment ID when you act on a ruling. If HOLD and MERGE both name the head SHA,
+   HOLD wins. With no ruling, report the request as pending and put the item ID in
+   your handoff, so whoever resumes the PR reads it again. After a new push, close
+   the item as in step 5 and send a new request.
+5. Close the item when the PR merges or closes, if June has not. Only the
+   assignee can close it, so first call `beads_reassign` with
+   `expected_assignee: muse` and your agent name as `assignee`. Then call
+   `beads_close` with the outcome in a `reason` of at most 255 characters.
+
+If the Beads tools are missing, or a call in steps 1 to 3 fails or shows another
+assignee, report the ruling as not routed, with the error and any item ID. Reuse
+that item when you try again. If step 4 or 5 fails, report the item ID and the
+error. Do not ask Richard instead.
 
 ## Hard block proof
 
@@ -88,6 +128,16 @@ label: very few things hard block, and a real hard block reaches him promptly.
    issue, the named step or decision, and the proof to June in the same cycle. June
    surfaces it to Richard promptly. The dispatcher reports each labeled issue it
    skips to June when it first sees it and daily until the label clears.
+5. Only June or Richard releases a valid label, with a comment that says what Richard
+   did or decided. A label that is gone with no such comment, and with no comment from
+   rule 3, is still in force: the dispatcher restores it and skips the issue. No agent
+   does an irreversible step or a step that only Richard can do, whatever the label says.
+6. A removed label is not a pass. After the release, the next worker first runs the
+   check that the block held, and posts the evidence on the issue. After the removal of an
+   invalid label, that is the check or the step that the label skipped. If it fails,
+   the worker says so on the issue, and the dispatcher gives it to the guard as a
+   `failure`. If that step is one that rule 5 reserves, or a valid block still holds, the
+   worker stops and tells June.
 
 ## Exception state
 
@@ -109,16 +159,21 @@ can still merge, an `unguarded_launch` of the only worker of its issue, and an
    earlier thread or launch can still act.
 3. June picks one disposition in the same day:
    - `relaunch`: the cause is gone. The issue goes back to the queue with a new
-     budget.
+     budget. If its work already merged, June also opens the issue again.
    - `rewrite`: the issue text is wrong or too large. June edits the body or splits
      the issue. A body edit after an abandon records this disposition on its own, but gives
      no new budget.
    - `close`: the work is done, a duplicate, or not worth its cost. June closes the
-     issue with the evidence.
+     issue with the evidence. Work that is done still needs its recheck.
    - `blocked_human`: the next step meets the
      [blocked:human rule](#the-blockedhuman-label). June applies that rule first.
 4. June posts the [exception clear](dispatcher/dispatch-guard.md#exception-clears) with the
    disposition and a link to the evidence. A clear with no evidence is refused.
+5. Each step that failed runs again. The exception is closed only when the
+   [recheck](dispatcher/dispatch-guard.md#rechecks) of each one passes. A check passes on
+   a named head, and after a merge on the merged head. A failed recheck gives the exception back to June. A clear, a removed
+   label, a closed issue, or a settled thread is never the pass. A merge approval is
+   the pass only when that approval is the step that failed.
 
 A `cycle_failed` exception has no issue. One whole cycle in which nothing failed
 closes it, and the report still goes to June. The same source opens the same row

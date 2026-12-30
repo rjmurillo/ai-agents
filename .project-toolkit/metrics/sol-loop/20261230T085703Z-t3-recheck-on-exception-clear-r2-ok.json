@@ -1,0 +1,87 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/recheck-on-exception-clear",
+  "completes": "20261230T085154Z-t3-recheck-on-exception-clear-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 5,
+    "overlap": 0,
+    "raw": 5,
+    "sol_only": 5
+  },
+  "critic_sha256": "350481d3c5417f21a47be6c5685c972d20cb2475e5de14c5b07a6e941c9d10dd",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "accepts a merge observed after the failure as proof of a launch",
+      "evidence": "The step that failed is the launch of that work, and the work merged. A merged issue gets no new launch, so none can exist to prove. June must still clear the row, and a reopened issue goes through the merge cap. The fresh critic did not uphold it.",
+      "file": "scripts/factory/dispatch_recheck.py",
+      "fix": "none given in round 2 (still open from round 1).",
+      "id": "S3",
+      "line": 222,
+      "outcome": "disagree",
+      "repro": "`test_an_unguarded_launch_passes_with_a_merge_that_came_before_its_exception` still passes using the original worker's merge from before the exception",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "accepts a relaunch clear for any `attempt_cap`",
+      "evidence": "The merge cap has its own step. test_a_clear_of_the_worker_cap_does_not_pass_the_limit_of_merges",
+      "file": "scripts/factory/dispatch_recheck.py",
+      "fix": "Give the merge cap its own identity and require a clear for that cap.",
+      "id": "S7",
+      "line": 309,
+      "outcome": "fixed",
+      "repro": "Open the worker-attempt cap, clear it, then pick with `merges: 3` and `merged_at < clear_at < reopened_at`. The guard returns `launch`",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "A merge recorded while an exception is open can lose its missing-proof disposition",
+      "evidence": "test_the_close_after_a_merge_with_no_pass_leaves_the_row_with_june",
+      "file": "scripts/factory/dispatch_recheck.py",
+      "fix": "Evaluate the stored merge for missing proof when the issue close moves the row to pending.",
+      "id": "S10",
+      "line": 167,
+      "outcome": "fixed",
+      "repro": "Start with an uncleared check exception, record a merge without a pass, then send `issue_closed` in the next cycle. The row becomes `pending` and a reopened pick returns `launch`",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "One failed check run can return only the first of two pending exceptions to June",
+      "evidence": "test_one_red_run_fails_each_cleared_row_of_its_check",
+      "file": "scripts/factory/dispatch_recheck.py",
+      "fix": "Apply the failed run once to each eligible row, with replay protection per row.",
+      "id": "S11",
+      "line": 126,
+      "outcome": "fixed",
+      "repro": "Clear `unknown` and `repeat_failure` rows that owe the same check, then send a failed receipt with the same run ID for each row. The first row fails and the second stays pending",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "The failed-recheck cap only blocks a pick when the row was `waived`",
+      "evidence": "test_a_plain_close_of_a_spent_row_starts_no_worker",
+      "file": "scripts/factory/dispatch_recheck.py",
+      "fix": "Enforce the cap for pending rows before authorizing a launch.",
+      "id": "S12",
+      "line": 249,
+      "outcome": "fixed",
+      "repro": "Fail a check recheck three times, clear it with `disposition: close` and no drop reason, then pick the issue. The guard returns `launch` with the failed count still at three",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "c8deb01e82d0e826278e6866234d478009f6cea5",
+  "key": "t3/recheck-on-exception-clear",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-30T08:57:03Z",
+  "verdict": "CHANGES"
+}

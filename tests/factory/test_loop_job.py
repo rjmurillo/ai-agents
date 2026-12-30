@@ -21,7 +21,12 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="loop jobs need POSIX")
 
 QUICK = "0.2"
-UNTIL = "import pathlib, time\nwhile not pathlib.Path({!r}).exists(): time.sleep(0.02)"
+# Waits for the file, but not after its folder is gone: pytest removes the folder
+# right after a test, and a process that misses the file must not wait forever.
+UNTIL = (
+    "import pathlib, time\ngo = pathlib.Path({!r})\n"
+    "while go.parent.exists() and not go.exists(): time.sleep(0.02)"
+)
 
 
 @pytest.fixture(autouse=True)
@@ -61,6 +66,21 @@ def test_a_finished_job_reports_the_exit_code_and_the_output(
     check_equal(code, expected, "exit code")
     check_equal((report["state"], report["exit_code"]), ("finished", exit_code))
     check_contains(str(report["tail"]), "all gates ran")
+    check_equal(report.get("only_ratchets_at_limit"), False if exit_code else None)
+
+
+def test_a_failed_gate_says_when_only_the_limit_of_the_ratchets_stopped_it(cli: Cli) -> None:
+    lines = (
+        "=== Count Ratchets ===",
+        "[ERROR] count ratchet(s) did not finish inside the 1800s deadline: merge-tree-ratchet.",
+        "=== Validation Summary ===",
+        "RESULT: 1 validation(s) blocked the gate",
+        "  [FAIL] Count Ratchets reason=legacy.boolean_contract",
+        "Fix suggestions:",
+    )
+    cli.start(f"print({chr(10).join(lines)!r}); raise SystemExit(1)")
+    report = cli.wait()[1]
+    check_flag(report["only_ratchets_at_limit"], "only the limit", expected=True)
 
 
 def test_a_wait_that_ends_first_leaves_the_job_and_its_result(cli: Cli, tmp_path: Path) -> None:
@@ -165,8 +185,18 @@ def test_a_process_that_the_command_leaves_does_not_hold_the_job(cli: Cli, tmp_p
     cli.start(f"import os, sys\nos.posix_spawn(sys.executable, {left}, os.environ)")
     report = cli.wait()[1]
     again = cli.start("pass")[0]
+    cli.wait()
     go.touch()
     check_equal((report["state"], again), ("finished", 0))
+
+
+def test_a_process_that_misses_the_file_ends_with_the_folder(cli: Cli, tmp_path: Path) -> None:
+    folder = tmp_path / "removed"
+    folder.mkdir()
+    cli.start(UNTIL.format(str(folder / "go")))
+    check_equal(cli.wait("0")[1]["state"], "running")
+    folder.rmdir()
+    check_equal(cli.wait()[1]["exit_code"], 0)
 
 
 def test_a_command_that_cannot_start_fails(cli: Cli) -> None:

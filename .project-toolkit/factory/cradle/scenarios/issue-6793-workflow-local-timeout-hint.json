@@ -1,0 +1,22 @@
+{
+  "id": "issue-6793-workflow-local-timeout-hint",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 6793
+  },
+  "base_sha": "abaff32a8b9ecfa971d3baa8551bd600032886e8",
+  "issue": {
+    "title": "bug(validation): workflow-local timeout hint blames a cold cache while pytest is running",
+    "body": "## Problem\n\n`_stage_timeout_hint` in `scripts/validation/run_workflow_local_test.py` blames a cold action cache for a timeout where the job was running pytest.\n\n## Evidence\n\n- Observed 2026-10-19 while pushing PR #6479 (pytest.yml job `test`). The act output showed `Failure - Main Run pytest [9m30s]` on four splits, so the run was past action setup.\n- The same detail still said: `act was still cloning actions when the stage timeout fired: 30 'git clone' line(s) in the partial output. This is a cold gh act action cache, not a workflow defect.`\n- The hint counts every `git clone` line in the full output (16396444 chars omitted by the cap), including clones from the first minute of the run, and does not check whether later steps ran.\n- Machine load average was 54 to 126 from parallel act runs, so the real cause was contention on a 600s budget (`_ACT_FULL_TIMEOUT`).\n\n## Impact\n\nThe operator is told to \"re-run, the second run reuses the cache\" when the run needs a quieter machine or a larger budget. Three pushes of PR #6479 were retried on that advice and timed out the same way.\n\n## Acceptance\n\n- The cold-cache hint appears only when no job step after action setup has started in the partial output.\n- A timeout during a test step names the step and the elapsed time instead.\n- Tests cover both shapes.\n\n## Step 0\n\n### Q3\n\nPushes that edit workflow files and run the full gh act stage\n\n### Q5\n\nPre-push workflow-local-run timed out on 2026-10-19 with a cold-cache hint while pytest was running\n\n## Names and texts that the tests read\n\n- A timeout hint that names a step writes it as step 'Run pytest', using the act step name without the Main prefix in single quotes.\n"
+  },
+  "accept": {
+    "fix_sha": "0784f4e98e331914a5eac1ca37512af700ef4d61",
+    "test_files": [
+      "tests/validation/test_run_workflow_local_test.py"
+    ],
+    "tests": [
+      "tests.validation.test_run_workflow_local_test::test_timeout_hint_picks_the_last_unfinished_step",
+      "tests.validation.test_run_workflow_local_test::test_timeout_step_hint_survives_the_detail_truncation"
+    ]
+  }
+}

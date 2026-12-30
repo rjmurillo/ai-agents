@@ -107,6 +107,11 @@
             "minLength": 1,
             "description": "main, or the id of the action that started the subagent."
           },
+          "model": {
+            "type": ["string", "null"],
+            "minLength": 1,
+            "description": "The model that made the call. Older records do not have it."
+          },
           "tool": {"type": "string", "minLength": 1},
           "input": {"type": "object"},
           "exit_code": {"type": ["integer", "null"]},

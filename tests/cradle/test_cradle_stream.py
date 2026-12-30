@@ -34,6 +34,16 @@ def answer(content: JsonValue, key: str = "t1", *, is_error: bool = False) -> Re
     return {"type": "user", "message": {"content": [block]}}
 
 
+@pytest.mark.parametrize(
+    ("name", "want"),
+    [("claude-haiku-5-5", "claude-haiku-5-5"), (None, None), ("", None), (7, None)],
+)
+def test_a_call_names_the_model_that_made_it(name: JsonValue, want: str | None) -> None:
+    event = call("Read", {})
+    event["message"]["model"] = name
+    expect_equal(read_transcript(encode(event)).actions[0]["model"], want)
+
+
 def one_action(tool: str, content: JsonValue, *, is_error: bool = False) -> Record:
     events = call(tool, {"command": "x"}), answer(content, is_error=is_error)
     return read_transcript(encode(*events)).actions[0]

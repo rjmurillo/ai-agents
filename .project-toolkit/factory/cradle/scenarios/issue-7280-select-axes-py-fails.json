@@ -1,0 +1,29 @@
+{
+  "id": "issue-7280-select-axes-py-fails",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7280
+  },
+  "base_sha": "cfca8c65ddba3fbdb12ad3202285cd151350a80f",
+  "issue": {
+    "title": "fix(review): select_axes.py fails closed on a LICENSE path and selects every axis",
+    "body": "## Problem\n\n`select_axes.py` reports `packages/ai-agents-cli/LICENSE` as an unclassified path. Any diff that adds or changes a license file then fails closed. Every canonical axis and every local axis is selected: 15 reviewer runs for a change that touched one verbatim license copy.\n\n## Evidence\n\nRun on PR #7279 (branch `fix/7217-publish-build`, tip dd2f95faa, 2026-11-10):\n\n```\npython3 .claude/skills/review/scripts/select_axes.py --changed-path packages/ai-agents-cli/LICENSE <11 other paths> --effect command-execution ... --pin security\n```\n\nThe JSON output had `fail_closed: true` and `unclassified_paths: [\"packages/ai-agents-cli/LICENSE\"]`. All 12 other paths classified. Every selection reason read \"selected - fail-closed: change could not be classified\".\n\n## Impact\n\nA one-line license file inflates a review from a handful of axes to 15 agent runs. The cost lands on every PR that adds a package LICENSE.\n\n## Suggested fix\n\nClassify a path whose basename is `LICENSE`, `LICENSE.md`, `LICENSE.txt`, `NOTICE`, or `COPYING` as a docs-only surface, so it selects no extra axis. Add a test that a LICENSE path does not set `fail_closed`.\n\nFound while driving #7217. Not fixed in PR #7279.\n\n## Step 0\n\n### Q3\n\nAuthors of any PR that adds a LICENSE file: /review runs 15 axes instead of a risk-selected few.\n\n### Q5\n\nselect_axes.py JSON on PR 7279 tip dd2f95faa: fail_closed true, unclassified_paths [packages/ai-agents-cli/LICENSE].\n"
+  },
+  "accept": {
+    "fix_sha": "992f1cb296083f32fa5962456a34f4e4e18f7342",
+    "test_files": [
+      "tests/skills/review/test_select_axes_legal_notices.py"
+    ],
+    "tests": [
+      "tests.skills.review.test_select_axes_legal_notices.TestLegalNoticeAlone::test_does_not_fail_closed[COPYING]",
+      "tests.skills.review.test_select_axes_legal_notices.TestLegalNoticeAlone::test_does_not_fail_closed[LICENSE.txt]",
+      "tests.skills.review.test_select_axes_legal_notices.TestLegalNoticeAlone::test_does_not_fail_closed[LICENSE]",
+      "tests.skills.review.test_select_axes_legal_notices.TestLegalNoticeAlone::test_does_not_fail_closed[NOTICE]",
+      "tests.skills.review.test_select_axes_legal_notices.TestLegalNoticeAlone::test_does_not_fail_closed[packages/ai-agents-cli/LICENSE]",
+      "tests.skills.review.test_select_axes_legal_notices.TestLegalNoticeAlone::test_pinned_axis_still_selects_beside_a_legal_file",
+      "tests.skills.review.test_select_axes_legal_notices.TestLegalNoticeAlone::test_selects_only_the_always_on_axes[LICENSE]",
+      "tests.skills.review.test_select_axes_legal_notices.TestLegalNoticeBesideOtherPaths::test_license_adds_no_axis_to_the_code_selection",
+      "tests.skills.review.test_select_axes_legal_notices.TestUnknownPathsStillFailClosed::test_unknown_path_beside_a_license_still_fails_closed"
+    ]
+  }
+}

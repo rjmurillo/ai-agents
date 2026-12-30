@@ -1,0 +1,22 @@
+{
+  "id": "issue-6683-claude-cli-baseline-arm",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 6683
+  },
+  "base_sha": "5d69fdbd8d5942ad9b397d6a8360d553a2ec2de1",
+  "issue": {
+    "title": "eval: claude-cli baseline arm cannot show an always-on rule is load bearing",
+    "body": "## Problem\n\nThe `claude-cli` provider cannot prove an always-on rule is load bearing. Two gaps show up in `scripts/eval/eval-rule-activation.py`.\n\n1. The provider returns text only. Cells record no `output_tokens`, so a concision negative control has no token count.\n2. The `baseline` arm already behaves like the rule arm on reporting prompts.\n\n## Evidence\n\nRun on 2026-10-18 at commit b47e9bc71d. Scenarios V1 to V17 in `tests/evals/rule-scenarios/voice.json`. One judge sample per cell.\n\n- Positive average: baseline 4.67, full 4.82, over 13 scenarios each.\n- Mean response length: baseline 308.2 characters, full 301.5 characters.\n- Claim-grounding scenarios V8 to V12 scored 5.0 in both arms.\n- No cell carried `output_tokens`.\n\nA probe from a temporary directory asked the CLI whether terse-reporting instructions were in its context. It answered NO. So the cause is not proven. The Claude Code default system prompt, or the model's own default, may already produce short reports. That is an inference.\n\n## Impact\n\nThe AC \"negative control proves the rule is load bearing\" in #5405 cannot be met on this provider. A rule-absent arm that matches the rule arm shows nothing.\n\n## Options\n\n1. Run the Anthropic API provider with a key. It reports `usage.output_tokens` and sends no Claude Code prompt.\n2. Surface the usage record from the `--output-format json` envelope in `scripts/eval/_claude_cli.py`.\n3. Add a rule-ablation arm whose system prompt tells the model to be verbose, then compare.\n\n## Related\n\nRefs #5405.\n\n## Step 0\n\n### Q3\n\n#5405 negative-control AC: no provider here reports output tokens or separates baseline from full\n\n### Q5\n\nvoice.json V1-V17 claude-cli run 2026-10-18: baseline 308.2 vs full 301.5 mean chars, no output_tokens\n\n## Names and texts that the tests read\n\n- A provider exposes the last reply's token count in an attribute named output_tokens, and call_api copies it into the metadata dict under the key output_tokens.\n"
+  },
+  "accept": {
+    "fix_sha": "8864f8838b0348553a43ca0cc3cae0f09c5d8e16",
+    "test_files": [
+      "tests/eval/test_anthropic_stop_metadata_call_api.py"
+    ],
+    "tests": [
+      "tests.eval.test_anthropic_stop_metadata_call_api::test_call_api_copies_a_provider_output_token_count_into_metadata[0-0]",
+      "tests.eval.test_anthropic_stop_metadata_call_api::test_call_api_copies_a_provider_output_token_count_into_metadata[49-49]"
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/8612-traveler-record",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "fe3eca75cfd95c1befad951b98feded5e56277fb12e2c07969978547d8e88cc2",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "178adb86de8e42366fec882780c75ba17c1b3262",
+  "key": "feat/8612-traveler-record",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-29T20:54:35Z",
+  "verdict": ""
+}

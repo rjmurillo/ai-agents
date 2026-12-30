@@ -61,9 +61,11 @@ It exits with 2 in these cases:
 - The list has one run twice.
 - The records differ in model, effort, arm, or settings.
 
-A run in which a second model answered, such as a cheaper subagent, does not count. A
-record does not say which model made a tool call. `not_counted` names each such run and
-the reason. A run with an infrastructure error does not count either, and neither does a
+When a worker starts a subagent on another model, only the replies and the tool calls of the
+subject's model count, as in the Forge. A record made before 2026-12-30 does not say which
+model made a tool call, so such a run with two models does not count. `not_counted` names it
+and the reason. A run also does not count when a tool call names a model that the gateway
+never saw. A run with an infrastructure error does not count either, and neither does a
 run that no model answered. A record holds no effort per request, so a helper of the same
 model at another effort counts as the subject.
 
@@ -132,8 +134,9 @@ prints one JSON report. It names the run that it grades on stderr.
   tokens read from the cache, and the seconds. Do not add cache reads to fresh tokens:
   they have a different price. The cost is the number that Claude Code reports. The
   tokens come from the log on the host, with the calls for a compaction included.
-- `per_accepted` is the spend of all runs of the arm for each accepted result. The report
-  never accepts a run that did not complete, and it counts the spend of that run. The
+- `per_accepted` is the spend of all runs of the arm for each accepted result. A result is
+  one issue, so a run of a queue can have more than one, and `issues` has the grade of
+  each. The report never accepts a run that did not complete, and it counts the spend of that run. The
   value is null when the arm has no accepted result, or when a run did not measure the
   spend. `at_least` is the known part of the total, not of the value for each result.
 - `incomplete` lists what the comparison lacks: a second arm, three runs of each
@@ -159,9 +162,12 @@ The command exits with 2 in these cases:
 - The runs of one scenario differ in base or brief.
 
 A record does not hold the dollar limit, the time limit, or the call limit of its run.
-Use the same `--budget` in all arms. The two scenarios are short: a default run made 16
-and 24 requests and never compacted. They show that a setting works and what it costs
-on a small task. They cannot show which setting is better for a long session.
+Use the same `--budget`, `--timeout`, and `--max-requests` in all arms. A scenario with
+one issue is short: a default run of the first two made 16 and 24 requests and never
+compacted (2026-12-28). It shows that a setting works and what it costs on a small task.
+To compare settings for a long session, use a queue: `queue-8209-eight-fixes` gives one
+session eight issues. It needs higher limits than the defaults of 10 USD, 3600 seconds, and
+400 calls. A run that reaches a limit does not count as complete, so none of its issues does.
 
 ## What a worker copy can reach
 
@@ -180,6 +186,12 @@ A socket filter closes the ways that a network namespace leaves open, such as
 `tests/cradle/test_cradle_isolation.py` attacks this wall from inside, and the
 `Cradle Sandbox` workflow runs those attacks where a skip is a failure.
 
+## Register a measurement
+
+Write the question, the runs, the limits, and the pass rule in
+[`registrations/`](registrations/) and push that commit before the first counted run. A
+result then cannot shape its own rule. Do not change a registration after a counted run.
+
 ## Add a scenario
 
 Add one JSON file to [`scenarios/`](scenarios/). The runner needs no change.
@@ -193,6 +205,21 @@ Add one JSON file to [`scenarios/`](scenarios/). The runner needs no change.
    passes with the fix and not at the launch base. List those in `accept.tests`. When a
    test has no result at the launch base, find out why first: its file may import code
    that only the fix adds, or the tests may have run out of time.
+
+The `issue-*` scenarios are one task each: a closed issue at the parent of its fix. They
+list only tests that a reader of the issue text and the old code can meet. When a test
+wants a name or an exact text that the issue does not give, the body states it in a last
+section, `Names and texts that the tests read`.
+
+Leave out a test that replaces a private function to count its calls. A correct fix can
+move or rename that function, and the test then rejects it.
+
+A queue gives one session more than one issue. Its `accept` is a list with one object
+for each issue: the `issue` number beside the same three fields. All fixes must come
+after the one `base_sha`, and two issues cannot share a test file. Put each issue text
+in the body. `check-scenario` applies the fixes to the base, and a listed test must pass
+with the fix of its own issue alone and with all of them. `grade` prints a line for each
+issue, and it accepts the run when it accepts them all.
 
 ## What a run does not show
 
@@ -253,6 +280,8 @@ right.
 **Actions.** `actions` holds each tool call in order, with its full input.
 
 - `actor` is `main`, or the id of the earlier action that started the subagent.
+- `model` is the model that made the call, as the worker's stream names it. Records made
+  before 2026-12-30 do not have the field, and it is null when the stream names none.
 - `exit_code_source` says how the exit code is known. Claude Code reports the
   code of a failed command only. So a command with no error has the code 0 and
   the source `inferred`. A tool that is not a command has `not_applicable`. A
@@ -284,13 +313,14 @@ name of the setting.
 
 **Null is not zero.** A value that nobody measured is null, and `unmeasured`
 gives the reason by field path. All rows of a list share one path, such as
-`requests[].output_tokens`. A null exit code is the exception: its reason is in
-`exit_code_source`. A record with an unexplained null is invalid. An empty list
+`requests[].output_tokens`. There are two exceptions. The reason of a null exit code is in
+`exit_code_source`, and an action has a null `model` when the stream names none. A record with an unexplained null is invalid. An empty list
 is a measured value: nothing was there.
 
 ## Change the format
 
-The schema refuses unknown fields, so each change to the fields is a new version.
+The schema refuses unknown fields, so each change to the fields is a new version. A new
+optional field is the exception: older records stay valid, so the version stays.
 Change `schema_version` in the schema, `SCHEMA_VERSION` in
 `scripts/cradle/record.py`, the records in `fixtures/`, and this page together, and tell the
 owners of the graders. `load` reads the current version only.
