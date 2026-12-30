@@ -31,7 +31,7 @@ import re
 import sys
 from pathlib import Path
 
-from scripts.utils.path_validation import is_binary_file
+from scripts.utils.binary_detection import is_binary_file
 
 SCANNED_TREES = (Path("templates/skills"), Path("templates/agents"))
 

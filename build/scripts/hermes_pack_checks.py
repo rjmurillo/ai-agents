@@ -42,7 +42,7 @@ from hermes_pack_config import (
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
-from scripts.utils.path_validation import is_binary_file  # noqa: E402
+from scripts.utils.binary_detection import is_binary_file  # noqa: E402
 
 _SUBDIRS = r"(?:scripts|references|lib|templates|assets|resources)"
 _NAME = r"([a-z0-9][a-z0-9-]*)"
