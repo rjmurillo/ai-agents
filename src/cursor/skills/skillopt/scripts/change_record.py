@@ -194,15 +194,27 @@ def validate(record: Any) -> dict[str, Any]:
 
 
 def _steps(repo: Path, name: str) -> list[Path]:
-    """Each link on the way to a file, and the file. Git records each one on its own."""
-    path = repo / name
+    """Each link in the repository on the way to a readable file, and the file.
+
+    Git records each one on its own. The walk goes one part at a time, because
+    `..` after a link means the folder above its target.
+    """
     steps = []
-    while links := [
-        step for step in (path, *path.parents) if repo in step.parents and step.is_symlink()
-    ]:
-        link = links[-1]
-        steps.append(link)
-        path = Path(os.path.normpath(link.parent / os.readlink(link) / path.relative_to(link)))
+    path = repo
+    rest = list(reversed(PurePosixPath(name).parts))
+    while rest:
+        part = rest.pop()
+        step = path.parent if part == ".." else path / part
+        if not step.is_symlink():
+            path = step
+            continue
+        if repo in step.parents:
+            steps.append(step)
+        target = Path(os.readlink(step))
+        if target.is_absolute():
+            path = Path(target.anchor)
+            target = target.relative_to(path)
+        rest += reversed(target.parts)
     return [*steps, path]
 
 

@@ -99,6 +99,33 @@ def test_each_link_to_a_carrier_must_be_in_the_last_commit(repo: Path, check: Ch
         assert "OPEN" not in item(name)
 
 
+def test_a_parent_step_after_a_link_starts_at_its_target(repo: Path, check: Check) -> None:
+    def item(name: str) -> str:
+        carriers = [{"path": name, "must_contain": "Local workers go first"}]
+        return check(make_record(carriers=carriers))[1]
+
+    (repo / ".gitignore").write_text("docs/rule.md\n", encoding="utf-8")
+    (repo / "docs" / "deep").mkdir(parents=True)
+    for name in ("rule.md", "again.md", "deep/a.md"):
+        (repo / "docs" / name).write_text("Local workers go first", encoding="utf-8")
+    (repo / "sub").symlink_to("docs/deep")
+    # `rule.md` in the root is in the commit, and `docs/rule.md` is ignored.
+    (repo / "link.md").symlink_to("sub/../rule.md")
+    # As plain text this target is the link itself.
+    (repo / "again.md").symlink_to("sub/../again.md")
+    commit(repo)
+    assert "OPEN carrier-uncommitted link.md" in item("link.md")
+    assert "OPEN" not in item("again.md")
+
+
+def test_a_carrier_link_can_pass_through_another_folder(repo: Path, check: Check) -> None:
+    (repo.parent / "alias").symlink_to(repo)
+    (repo / "link.md").symlink_to(repo.parent / "alias" / "rule.md")
+    commit(repo)
+    carriers = [{"path": "link.md", "must_contain": "Local workers go first"}]
+    assert "OPEN" not in check(make_record(carriers=carriers))[1]
+
+
 def test_the_status_does_not_count_its_own_record(repo: Path) -> None:
     path = repo / "change.json"
     path.write_text(json.dumps(make_record()), encoding="utf-8")
@@ -207,6 +234,8 @@ def test_a_new_rule_may_retire_no_text(check: Check, change_type: str) -> None:
         {"retired": [" "]},
         {"retired": ["Open [the guide](docs/old.md) first"]},
         {"retired": ["Open [the guide][old] first"]},
+        {"retired": ["See __[the guide](docs/old.md)__ first"]},
+        {"retired": ["See [`rules[0]`](docs/old.md) first"]},
         {"retired": ["** ... **"]},
         {"retired": ["hosted\0workers"]},
         {"retired": ["hosted \ud800"]},

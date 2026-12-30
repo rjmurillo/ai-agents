@@ -193,14 +193,20 @@ def test_a_link_to_an_excluded_file_is_read(repo: Path, check: Check) -> None:
     assert check(make_record(exclude=["archive", "live.md"]))[0] == 0
 
 
-def test_a_link_to_an_excluded_folder_is_open(repo: Path, check: Check) -> None:
-    (repo / "archive").mkdir()
-    (repo / "archive" / "previous.md").write_text("hosted workers go first", encoding="utf-8")
+@pytest.mark.parametrize(
+    "exclude",
+    ["archive", "archive/old", "archive/old/a.md"],
+)
+def test_a_link_to_a_folder_with_excluded_files_is_open(
+    repo: Path, check: Check, exclude: str
+) -> None:
+    (repo / "archive" / "old").mkdir(parents=True)
+    (repo / "archive" / "old" / "a.md").write_text("hosted workers go first", encoding="utf-8")
     (repo / "live").symlink_to("archive")
-    code, out, _ = check(make_record(exclude=["archive"]))
+    code, out, _ = check(make_record(exclude=[exclude]))
     assert code == 1
-    assert "OPEN unreadable live: the link leads to an excluded folder" in out
-    assert check(make_record(exclude=["archive", "live"]))[0] == 0
+    assert "OPEN unreadable live: the link leads to excluded files" in out
+    assert check(make_record(exclude=[exclude, "live"]))[0] == 0
 
 
 def _outside_link(repo: Path) -> str:

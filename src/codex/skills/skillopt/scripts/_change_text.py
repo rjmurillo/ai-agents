@@ -36,7 +36,7 @@ _AUTOLINK = re.compile(r"<((?:https?|mailto):[^<>\s]*)>")
 _STYLE_TAG = re.compile(r"</?(?:b|code|em|i|kbd|strong|u)>")
 _LINK_TARGET = re.compile(r"\]\((?:[^()\n]|\([^()\n]*\))*\)|\]\[[^\]\n]*\]")
 # The bracket of `a[i][j]` follows a word, so it is code and not a link.
-_LINK = re.compile(r"(?<![\w\])])\[[^\[\]]*\][(\[]")
+_LINK = re.compile(r"(?<![^\W_])(?<![\])])\[(?:[^\[\]]|\[[^\[\]]*\])*\][(\[]")
 _LINK_EDGE = re.compile(r"\](?=[(\[])")
 _BRACKETS = dict.fromkeys(map(ord, "[]"))
 _UNDERSCORES = re.compile("_+")
