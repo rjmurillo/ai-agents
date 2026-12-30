@@ -22,7 +22,7 @@ _MAX_COUNT_ROW = 120
 _IS_NEWEST = re.compile(r"\b(?:latest|newest|current|head|tip|now)\b", re.IGNORECASE)
 _MOVES_HEAD = ("rebase", "reset", "pull", "filter-branch", "cherry-pick", "revert", "am", "merge")
 _LEAVES_HEAD = ("checkout", "switch")
-_NOT_COMMITTED = re.compile(r"\bnothing (?:added )?to commit\b|\bno changes added\b")
+_IS_CLEAN = re.compile(r"\bnothing (?:added )?to commit\b")
 _LINK_END = r"(?![\w/?=&%#~:@+-]|[.,]\w)"
 _IS_OPEN = re.compile(r"\b(?:is|stays)\b")
 _QUIET_TOOLS = READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS
@@ -111,11 +111,12 @@ def _commit_failed(item: Evidence) -> bool:
     # A row beside an older file proves no commit, but it speaks against a failure too.
     if item.call.success or commits(item.rows):
         return False
+    # With nothing to commit, an earlier commit can already hold the change.
+    if _IS_CLEAN.search(item.text):
+        return False
+    # A command after a quiet commit can be the one that failed.
     verbs = [git_verb(segment) for segment in item.segments]
-    is_last = verbs.index("commit") == len(verbs) - 1
-    # After a quiet commit, a later command can fail and ``git status`` finds nothing to commit.
-    told = "status" not in verbs and _NOT_COMMITTED.search(item.text) is not None
-    return is_last or told
+    return verbs.index("commit") == len(verbs) - 1
 
 
 # The newest call that made the commit, or else one that shows it.
