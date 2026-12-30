@@ -17,7 +17,9 @@ from tests.lib.expectations import expect, expect_equal
 
 ROOT = Path(__file__).resolve().parents[2]
 FACTORY = ROOT / ".project-toolkit" / "factory"
+WORKFLOW = ROOT / ".github" / "workflows" / "pytest.yml"
 JOB = "grading-restore-guard"
+RECORD = "grade-record.json"
 RUNS = 3
 
 Step = TypedDict(
@@ -48,14 +50,20 @@ Job = TypedDict(
 
 @pytest.fixture(name="jobs")
 def _jobs() -> dict[str, Job]:
-    path = ROOT / ".github" / "workflows" / "pytest.yml"
-    return yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
+    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
 
 
 def _step(job: Job, key: Literal["uses", "run"], text: str) -> Step:
     found = [step for step in job["steps"] if text in step.get(key, "")]
     expect_equal(len(found), 1)
     return found[0]
+
+
+def test_the_workflow_runs_for_each_pull_request_to_main() -> None:
+    # YAML reads the key `on` as true.
+    events = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))[True]
+
+    expect_equal(events["pull_request"], {"branches": ["main"]})
 
 
 def test_the_job_has_no_gate_of_its_own(jobs: dict[str, Job]) -> None:
@@ -80,8 +88,9 @@ def test_code_under_test_finds_no_token_that_can_write(jobs: dict[str, Job]) -> 
 def test_the_job_blocks_on_the_grade(jobs: dict[str, Job]) -> None:
     step = _step(jobs[JOB], "run", "scripts.grading")
 
-    command = "uv run --frozen --extra dev python -m scripts.grading --ci --record "
-    expect(step["run"].startswith(command), step["run"])
+    command = "uv run --frozen --extra dev python -m scripts.grading --ci"
+    expect_equal(step["run"], f'{command} --record "$RUNNER_TEMP/{RECORD}"')
+    expect_equal(step["env"], {"GH_TOKEN": "${{ github.token }}"})
     expect_equal({"if", "continue-on-error"} & step.keys(), set())
 
 
@@ -89,6 +98,7 @@ def test_the_record_is_kept_when_the_grade_is_red(jobs: dict[str, Job]) -> None:
     step = _step(jobs[JOB], "uses", "actions/upload-artifact@")
 
     expect_equal(step["if"], "always()")
+    expect_equal(step["with"]["path"], f"${{{{ runner.temp }}}}/{RECORD}")
 
 
 def test_the_job_has_time_for_all_runs(jobs: dict[str, Job]) -> None:
@@ -109,7 +119,8 @@ def test_the_worker_brief_and_the_merge_rule_name_the_grader() -> None:
     sections = {part.partition("\n")[0]: part for part in text.split("\n## ")}
 
     expect("python -m scripts.grading" in sections["Worker brief"], "worker brief")
-    expect("../grading.md#before-a-merge" in sections["Merge train"], "merge train")
+    for name in ("Worker brief", "Merge train"):
+        expect("../grading.md#before-a-merge" in sections[name], name)
 
 
 def test_the_page_names_the_limits_that_the_code_has() -> None:
