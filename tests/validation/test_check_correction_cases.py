@@ -103,7 +103,7 @@ def test_a_git_failure_is_a_config_error(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def fail(*_: Path | str) -> list[str]:
-        raise gate.GitCommandError(128, "git", stderr="fatal: bad object")
+        raise gate.GitCommandError(128, "ls-tree", "fatal: bad object")
 
     monkeypatch.setattr(gate, "_listed", fail)
     expect_equal(gate.main(["--base-ref", "main", "--repo", str(repo)]), CONFIG_ERROR)

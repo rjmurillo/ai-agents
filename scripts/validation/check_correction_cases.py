@@ -31,7 +31,6 @@ import contextlib
 import hashlib
 import json
 import re
-import subprocess
 import sys
 from itertools import starmap
 from pathlib import Path
@@ -39,7 +38,6 @@ from typing import TYPE_CHECKING, TypeAlias, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from scripts.cli_exec import resolve_executable
 from scripts.eval.skill_cases import load_case, parse_frontmatter
 from scripts.validation.correction_case_files import (
     FROZEN_FILE,
@@ -51,6 +49,7 @@ from scripts.validation.correction_case_files import (
 )
 from scripts.validation.correction_case_types import ARMS
 from scripts.validation.correction_cases_held_out import CORPUS_TAG, ROOT, held_out
+from scripts.validation.subprocess_runner import run_subprocess
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -105,8 +104,6 @@ def digest(prompt: str, graders: Sequence[HostGrader]) -> str:
     return hashlib.sha256(json.dumps([prompt.strip(), rows]).encode()).hexdigest()
 
 
-# What a failed git command raises here, so a caller can name it.
-GitCommandError = subprocess.CalledProcessError
 _UNREADABLE = (OSError, ValueError, KeyError, TypeError, AttributeError, ZeroDivisionError)
 
 
@@ -331,17 +328,19 @@ def check_case(case_dir: Path) -> list[str]:
     return _each(case_dir, *_SAFE, *rules)
 
 
+class GitCommandError(Exception):
+    """A git command failed, timed out, or did not start. ``stderr`` says why."""
+
+    def __init__(self, code: int, command: str, stderr: str) -> None:
+        super().__init__(f"git {command} exited {code}")
+        self.stderr = stderr
+
+
 def _git(repo: Path, *args: str) -> str:
-    return subprocess.run(
-        [resolve_executable("git"), *args],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=60,
-    ).stdout
+    code, stdout, stderr = run_subprocess(["git", *args], timeout=60, cwd=repo)
+    if code:
+        raise GitCommandError(code, args[0], stderr)
+    return stdout
 
 
 def _listed(repo: Path, base: str) -> list[str]:
@@ -458,7 +457,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         count, problems = check(args.repo, args.base_ref)
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, GitCommandError) as exc:
         print(f"config error: {getattr(exc, 'stderr', None) or exc}", file=sys.stderr)
         return 2
     for problem in problems:
