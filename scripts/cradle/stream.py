@@ -130,7 +130,15 @@ def _shorten(text: str) -> str:
     return text if len(text) <= OUTPUT_CHARS else f"{text[:half]}\n[...]\n{text[-half:]}"
 
 
-def _action(index: int, call: Event, actor: str, answer: Event | None) -> Event:
+def _model(event: Event) -> str | None:
+    message = event.get("message")
+    name = message.get("model") if isinstance(message, dict) else None
+    return name if isinstance(name, str) and name else None
+
+
+def _action(
+    index: int, call: Event, made_by: tuple[str, str | None], answer: Event | None
+) -> Event:
     tool = str(call.get("name"))
     held = call.get("input")
     given: Event = held if isinstance(held, dict) else {}
@@ -144,7 +152,8 @@ def _action(index: int, call: Event, actor: str, answer: Event | None) -> Event:
     return {
         "index": index,
         "id": str(call.get("id")),
-        "actor": actor,
+        "actor": made_by[0],
+        "model": made_by[1],
         "tool": tool,
         "input": given,
         "exit_code": code,
@@ -202,10 +211,11 @@ def read_transcript(raw: bytes) -> Transcript:
             result = event
         elif kind[0] == "assistant":
             actor = str(event.get("parent_tool_use_id") or "main")
+            made_by = actor, _model(event)
             for block in _blocks(event):
                 if block.get("type") == "tool_use":
                     answer = answers.get(str(block.get("id")))
-                    actions.append(_action(len(actions), block, actor, answer))
+                    actions.append(_action(len(actions), block, made_by, answer))
                 elif block.get("type") == "text" and actor == "main":
                     last_text = str(block.get("text"))
     return Transcript(start, actions, compactions, result, last_text)

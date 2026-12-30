@@ -1,0 +1,26 @@
+{
+  "id": "issue-8324-pilot-mode-that-runs",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 8324
+  },
+  "base_sha": "2903fc3fb1d081ffd9f5af47bdb798738092fdc1",
+  "issue": {
+    "title": "feat(eval): pilot mode that runs a few fixtures live without entering the record",
+    "body": "## What Optima has\n\n`optima dry-run <benchmark> --model <model>` runs 1 to 4 tasks of a draft or saved benchmark with a real model, so the operator reads the actual answers before a full launch. `optima results <id> --responses` prints those answers, and a dry run never counts toward the benchmark's results. Source: https://github.com/ArtificialAnalysis/optima (README, Build a benchmark step by step).\n\n## What ai-agents has today\n\nHere `--dry-run` means no model calls at all. In `scripts/eval/eval-agent-vs-baseline.py` the dry-run path prints the plan and exits, and in the benchmark-models skill `--dry-run` only checks which providers are ready. An operator who wants to see real answers on a few fixtures before a full paid run must hand-build a subset fixtures folder and run it as a real run of record.\n\n## The gap\n\nThere is no first-class pilot mode: run a few fixtures live, read the answers and grades, and keep the run out of the eval system of record in `evals/`.\n\nAcceptance: the agent-vs-baseline runner gains a pilot mode that runs the first N fixtures live (N from 1 to 4), prints each response with its grade, and writes nothing under the corpus's `runs/` or `reports/` folders.\n\n## Names and texts that the tests read\n\n- The pilot mode flag is named --pilot and takes the fixture count N.\n- A pilot makes one run per fixture and variant unless --n-runs is given.\n"
+  },
+  "accept": {
+    "fix_sha": "233e520a0f95d331f24f9e22c814afcb62499fef",
+    "test_files": [
+      "tests/evals/test_eval_agent_vs_baseline_pilot.py"
+    ],
+    "tests": [
+      "tests.evals.test_eval_agent_vs_baseline_pilot::test_pilot_honors_an_explicit_n_runs",
+      "tests.evals.test_eval_agent_vs_baseline_pilot::test_pilot_larger_than_corpus_runs_every_fixture",
+      "tests.evals.test_eval_agent_vs_baseline_pilot::test_pilot_missing_agent_prompt_is_a_config_error",
+      "tests.evals.test_eval_agent_vs_baseline_pilot::test_pilot_runs_first_n_fixtures_once_per_variant",
+      "tests.evals.test_eval_agent_vs_baseline_pilot::test_pilot_with_skill_runs_the_skill_variant",
+      "tests.evals.test_eval_agent_vs_baseline_pilot::test_pilot_writes_nothing_to_the_record"
+    ]
+  }
+}

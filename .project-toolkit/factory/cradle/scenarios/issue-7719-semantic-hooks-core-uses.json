@@ -1,0 +1,21 @@
+{
+  "id": "issue-7719-semantic-hooks-core-uses",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7719
+  },
+  "base_sha": "f17aaa35b84223e45bb822fe7563da398126c83b",
+  "issue": {
+    "title": "semantic_hooks.core uses unquoted forward references that raise NameError on Python 3.11 to 3.13",
+    "body": "## What the measurement showed\n\nA lint pass (UP037) removed quotes from two return annotations in semantic_hooks.core. Importing it on 3.12 and 3.13 raised NameError; on 3.14 PEP 649 defers annotations and it imported fine. The package declares requires-python >=3.11 and all CI jobs pin 3.14. The syntax gate parses at the floor but does not resolve names.\n\nLimits: Measured 2026-08-04 on 3.12 and 3.13 interpreters; 3.11 asserted from the same semantics, not run. Only semantic_hooks.core was shown to break.\n\n## Current wrong state (main at 1be533c496, 2026-11-26)\n\n- packages/semantic-hooks/src/semantic_hooks/core.py:124 (`def from_dict(...) -> SemanticNode:` inside class SemanticNode)\n- packages/semantic-hooks/src/semantic_hooks/core.py:156 (`-> HookContext:` inside class HookContext)\n- packages/semantic-hooks/pyproject.toml:11 (`requires-python = \">=3.11\"`); core.py has no `from __future__ import annotations`\n\n## Expected fix\n\nAdd `from __future__ import annotations` or quote the two annotations. Add a CI job or matrix entry that imports the package on 3.11 to 3.13, because the workflows pin 3.14 where deferred annotations hide the error.\n\n## Reference\n\nDecision memory: `decision-ci-pinned-to-python-3-14-hides-import-errors-at-the-declared-3-11-floor` (added by the eureka backfill pull request).\nSweep id: E103.\n\n## Step 0\n\n### Q3\n\nConsumers on the declared 3.11 floor get a NameError at import.\n\n### Q5\n\nSweep transcript: a RUF100 pass broke semantic_hooks on 3.11 to 3.13 while CI stayed green on 3.14.\n\n## Names and texts that the tests read\n\n- The CI job that imports the package on Python 3.11 to 3.13 is named semantic-hooks-import and is listed in the needs of the test-result job in .github/workflows/pytest.yml.\n"
+  },
+  "accept": {
+    "fix_sha": "8787cc03dca9929b62209b2b9482adf7babe97ee",
+    "test_files": [
+      "tests/workflows/test_pytest_xdist_parallelism.py"
+    ],
+    "tests": [
+      "tests.workflows.test_pytest_xdist_parallelism.TestAggregateJob::test_aggregate_needs"
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "issue-7031-fail-closed-runs-keep",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7031
+  },
+  "base_sha": "8f5760d078764dc3a444950c5b781ebf7ce3370c",
+  "issue": {
+    "title": "fix(review): fail-closed runs keep golden-principles with zero applicable files and can never pass",
+    "body": "## Problem\n\nA fail-closed `/review` run can never write a PASS marker when the diff has no golden-principles file.\n`select_axes.py` keeps all four local axes on a fail-closed run.\nGolden-principles then scans zero applicable files and reports UNKNOWN.\nThe marker validator rejects UNKNOWN, so no fix round can clear the row.\n\n## Where\n\n`src/claude/skills/review/scripts/select_axes.py:761-777` on `origin/main` at `ad80ff710` (2026-11-01).\nThe comment there says fail-closed \"keeps all four, because it has no path list to trust\".\nThat holds when the path list is empty.\nIt does not hold when the run failed closed on an unclassified path.\nIn that case the path list is known and verified.\n\n#7022 fixed the same deadlock for `--deep` runs (issue #7004).\nThe fail-closed branch was left as is.\n\n## Reproduction\n\nTwo branches for #6506 hit this on 2026-11-01.\n\n| Branch | Unclassified path | GP applicable files |\n|---|---|---|\n| `fix/6506-batch7-fail-open-2a` at `681f40e20` | `src/cursor/rules/python.mdc` | 0 of 19 |\n| `fix/6506-batch7-detection-gaps-1` at `ffb59433e` | `.agents/governance/agent-source-divergence.json` | 0 |\n\n`select_axes.py` returned `fail_closed: true` with all four local axes selected.\n`scan_principles.py` exited 0 with `applicable_files: 0`.\n`adapt_local_axis_verdict` mapped that to UNKNOWN, by design.\n\n## Options\n\n1. On a fail-closed run with a non-empty usable path list, narrow local axes with `readable_local_axes`, as deep does.\n2. Classify `src/cursor/**` and `.agents/governance/*.json` in the risk table.\n3. Both. Option 2 alone leaves the next unclassified path with the same deadlock.\n\nOption 1 changes a review gate, so it needs an owner decision.\n\n## Acceptance\n\n- A fail-closed run on an unclassified path skips a local axis whose scanner reads no changed file, with a reason.\n- A fail-closed run with no usable paths still selects all four local axes.\n- Tests cover both cases.\n\n## Step 0\n\n### Q3\n\nTwo #6506 branches (fail-open-2a, detection-gaps-1) cannot get a /review PASS marker, so /ship refuses them.\n\n### Q5\n\nselect_axes.py fail_closed=true with local_selected including golden-principles; scan_principles.py applicable_files 0; validator rejects UNKNOWN (review-681f40e20 evidence, 2026-11-01).\n"
+  },
+  "accept": {
+    "fix_sha": "95a764b76adf8cf87061f896807d419e3f7f9b0a",
+    "test_files": [
+      "tests/skills/review/test_select_axes.py",
+      "tests/skills/review/test_select_axes_fail_closed.py",
+      "tests/skills/review/test_select_axes_scanner_capability.py"
+    ],
+    "tests": [
+      "tests.skills.review.test_select_axes.TestFailClosed::test_unclassified_path_selects_every_candidate_axis",
+      "tests.skills.review.test_select_axes.TestLocalAxisSelection::test_plain_text_change_fails_closed_rather_than_faking_a_docs_review",
+      "tests.skills.review.test_select_axes_fail_closed.TestFailClosedNarrowsLocalAxes::test_stranded_doc_skips_doc_accuracy_and_keeps_every_canonical_axis[.doc-accuracy/notes.md]",
+      "tests.skills.review.test_select_axes_fail_closed.TestFailClosedNarrowsLocalAxes::test_stranded_doc_skips_doc_accuracy_and_keeps_every_canonical_axis[README.MD]",
+      "tests.skills.review.test_select_axes_scanner_capability.TestOverrideModesAndLocalAxes::test_deep_and_fail_closed_skips_scanners_that_read_no_changed_file",
+      "tests.skills.review.test_select_axes_scanner_capability.TestOverrideModesAndLocalAxes::test_deep_fail_closed_reason_says_why_category_routing_did_not_run[paths1-expected_local1]"
+    ]
+  }
+}

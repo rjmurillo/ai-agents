@@ -1,0 +1,24 @@
+{
+  "id": "issue-6987-report-only-review-coverage",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 6987
+  },
+  "base_sha": "8377aed3898b27ed7b38cd2aa511e9103375a9c9",
+  "issue": {
+    "title": "fix(ship): report only the review coverage proved by a risk-selected marker",
+    "body": "## Outcome\n\nA shipping caller can identify exactly which review obligations have supporting evidence.\nRisk-selected review remains valid without being described as a full review.\n\n## Current evidence\n\nGrounded SHA and live SHA: `6f0490caea3e9f4fc57651e4e766d2fcfc0a42bb` (verified 2026-10-30 Pacific). Finding status: `CURRENT`.\n\n- [ship, line 135](https://github.com/rjmurillo/ai-agents/blob/6f0490caea3e9f4fc57651e4e766d2fcfc0a42bb/templates/skills/ship.SKILL.md.tmpl#L135) says a passing marker covers golden-principles, taste-lints, and code-quality.\n- [review, lines 40-42](https://github.com/rjmurillo/ai-agents/blob/6f0490caea3e9f4fc57651e4e766d2fcfc0a42bb/templates/skills/review.SKILL.md.tmpl#L40-L42) limits full coverage to deep-review mode.\n- [The marker validator](https://github.com/rjmurillo/ai-agents/blob/6f0490caea3e9f4fc57651e4e766d2fcfc0a42bb/scripts/validation/validate_review_marker.py#L233-L246) explicitly permits subsets.\n\nThe validator binds the report to declared axes and reviewed code.\nThat is useful evidence, but it does not prove omitted axes ran.\nThis is a contract mismatch, not a demonstrated whole-pipeline bypass.\n\n## Prior work and remaining gap\n\n#4981 intentionally introduced risk-based selection.\n#5113 previously addressed marker-axis validation.\nDo not reopen their original scopes or require every axis by default.\nThe remaining gap is the shipping consumer's unconditional coverage claim.\n\n## Reproduce\n\n1. Read the pinned ship and review passages together.\n2. Inspect `check_axes` in `scripts/validation/validate_review_marker.py`.\n3. Inspect the existing subset cases in `tests/validation/test_validate_review_marker_axes.py`.\n4. Compare the guaranteed evidence with the standards claim in `/ship`.\n\nNo live merge or external action is needed.\n\n## Requested change\n\nAlign `/ship` with the risk-selected review contract.\nConsume declared coverage and selection reasons rather than assuming deep review.\nIf shipping requires additional evidence, name that requirement explicitly.\nReuse existing review ownership instead of adding another policy registry.\n\nEdit `templates/skills/ship.SKILL.md.tmpl` and directly dependent references.\nThe canonical validator lives under `scripts/validation`, not its plugin mirrors.\nOnly change validator behavior if the accepted contract requires it.\nRegenerate affected distributions with `uv run python build/scripts/build_all.py`.\n\n## Acceptance criteria\n\n- [ ] A valid subset marker never produces a full-coverage claim.\n- [ ] An explicitly required but absent axis cannot be reported as verified.\n- [ ] A justified risk-selected review remains usable without blanket deep review.\n- [ ] Skipped axes remain distinct from passing axes.\n- [ ] Existing SHA, digest, unknown-axis, and duplicate-axis protections remain intact.\n- [ ] Focused cases cover subset, deep, missing-required, and stale-marker behavior.\n- [ ] Canonical guidance and generated copies describe the same guarantee.\n\n## Non-goals\n\nDo not remove review axes, weaken CI, or invalidate historical merged changes.\nDo not add another review solely to compensate for inaccurate documentation.\n\n## Step 0\n\n### Q3\n\nThe /ship workflow cannot substantiate its full-coverage claim from a valid risk-selected marker.\n\n### Q5\n\ntemplates/skills/ship.SKILL.md.tmpl:135 conflicts with review.SKILL.md.tmpl:42; scripts/validation/validate_review_marker.py:233-246 permits subsets at the pinned live revision.\n\n## Names and texts that the tests read\n\n- `validate_ref` in `scripts/validation/validate_review_marker.py` takes a tuple keyword argument `required_axes`.\n- When the marker lacks a required axis, the failure message contains `required axis not declared` and the missing axis names.\n"
+  },
+  "accept": {
+    "fix_sha": "7c510abdae59af18558234fe9e61232d5418c8b9",
+    "test_files": [
+      "tests/validation/test_validate_review_marker_axes.py"
+    ],
+    "tests": [
+      "tests.validation.test_validate_review_marker_axes::test_validate_ref_deep_marker_declares_every_axis",
+      "tests.validation.test_validate_review_marker_axes::test_validate_ref_missing_required_axis_is_not_verified",
+      "tests.validation.test_validate_review_marker_axes::test_validate_ref_required_axis_present_in_subset_passes",
+      "tests.validation.test_validate_review_marker_axes::test_validate_ref_stale_marker_fails_even_when_axis_required"
+    ]
+  }
+}

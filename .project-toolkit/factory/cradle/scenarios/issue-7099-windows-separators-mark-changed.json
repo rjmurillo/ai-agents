@@ -1,0 +1,24 @@
+{
+  "id": "issue-7099-windows-separators-mark-changed",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7099
+  },
+  "base_sha": "e361bcdef94c4c6fed9f4c9963cf981c5348053f",
+  "issue": {
+    "title": "bug(review): Windows separators mark changed files out of scope",
+    "body": "Review scope checking rejects Windows separators for files changed in the diff.\n\nObserved on November 5, 2026, in a vendored plugin.\nThe installed script SHA256 is:\n`7a59de7c8f3e0dbd8b9573c36560f7177489f52568615f565d7d79ad494c8034`.\nThe main-branch copy matches the installed script byte-for-byte.\nVerified upstream path: `src/muse/skills/review/scripts/validate_findings_scope.py`.\nVerified upstream blob: `a41d17ca7698a5edd5f185d940a1088b45b876b5`.\n\n## Reproduction\n\nCall `validate_scope` from `validate_findings_scope.py`:\n\n```python\nvalidate_scope(\"Location: `src/sample.go:10`\", [\"src/sample.go\"])\n# Actual: ([\"src/sample.go\"], [])\n\nvalidate_scope(r\"Location: `src\\sample.go:10`\", [\"src/sample.go\"])\n# Actual: ([], [\"src\\\\sample.go\"])\n```\n\nBoth locations refer to the same changed file on Windows.\nThe second result incorrectly labels the location outside the PR.\nConsumers using adjusted text may incorrectly label an introduced finding pre-existing.\n\n## Expected behavior\n\nNormalize separators before comparing paths.\nPreserve the original location text in displayed findings.\nTest forward separators, backslashes, line suffixes, and genuinely unchanged files.\nBoth synthetic calls above must report the changed file in scope.\n\nNo private source or repository identifiers appear in this report.\n"
+  },
+  "accept": {
+    "fix_sha": "a92bec587968101102bbda3d0b67060e3bef997a",
+    "test_files": [
+      "tests/skills/review/test_validate_findings_scope.py"
+    ],
+    "tests": [
+      "tests.skills.review.test_validate_findings_scope.TestWindowsSeparators::test_backslash_diff_entry_matches_forward_slash_location",
+      "tests.skills.review.test_validate_findings_scope.TestWindowsSeparators::test_backslash_location_is_in_scope_with_original_text",
+      "tests.skills.review.test_validate_findings_scope.TestWindowsSeparators::test_in_scope_backslash_keeps_blocking_verdict_and_text",
+      "tests.skills.review.test_validate_findings_scope.TestWindowsSeparators::test_main_exits_zero_for_changed_backslash_location"
+    ]
+  }
+}

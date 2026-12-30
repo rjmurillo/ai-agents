@@ -1,0 +1,22 @@
+{
+  "id": "issue-6758-workflow-local-act-run",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 6758
+  },
+  "base_sha": "889781f307aeacdf011a537050d222e5498ec518",
+  "issue": {
+    "title": "fix(validation): workflow-local act run fails mutation-harness-guard with dubious ownership in linked worktrees",
+    "body": "## Problem\n\nThe pre-push `workflow-local-run` gate fails on any push from a linked worktree that changes `.github/workflows/pytest.yml`. The full `gh act` stage fails in the job `Run mutation harnesses (blocking)` (`mutation-harness-guard`, added by #6534).\n\nAll 9 harnesses report ERROR in about 0.1s each. The cause is in the job output:\n\n```text\nscripts.testing.mutation_workspace_git.MutationWorkspaceError: cannot find git worktree root from <worktree path>: fatal: detected dubious ownership in repository at '<worktree path>'\n```\n\nThe act container user differs from the host owner of the bind-mounted worktree. Git refuses the repository because no `safe.directory` entry exists in the container. `scripts/validation/run_workflow_local_test.py` mounts a world-writable copy of the git dir (#6070) but sets no `safe.directory`.\n\n## Evidence\n\n- Branch `cursor/nightly-cleanup-aa2-ed35` (PR #6479), pushed from `~/worktrees/ai-agents/cursor-nightly-cleanup-aa2-ed35`.\n- Run on 2026-10-19: the other pytest.yml jobs pass (14282 passed in one act run), and only `mutation-harness-guard` fails.\n- `uv run --frozen --extra dev python scripts/ci/run_mutation_harnesses.py` run directly on the same tree: 9/9 pass.\n- The gate output truncates the cause (`449631 earlier chars omitted`), so the push log shows only `0/9 mutation harnesses passed`.\n\n## Impact\n\nEvery PR that edits `pytest.yml` is blocked at push from a linked worktree. The only exits are the logged `SKIP_WORKFLOW_LOCAL_TEST` bypass or leaving the edit out.\n\n## Acceptance\n\n- The act run of `mutation-harness-guard` passes from a linked worktree, for example by setting `safe.directory` for the workspace in the act environment.\n- The gate surfaces the first traceback line, not only the `0/9` summary.\n\n## Step 0\n\n### Q3\n\nPushes that edit pytest.yml from a linked worktree (PR 6479)\n\n### Q5\n\nPre-push workflow-local-run failed on 2026-10-19 with 0/9 mutation harnesses passed\n\n## Names and texts that the tests read\n\n- When output is truncated, the failure detail shows the first exception line of the omitted part as `[first exception in the omitted output] <line>`, where a bare line such as `ValueError: message` counts even without a Traceback header.\n"
+  },
+  "accept": {
+    "fix_sha": "aa4138fba7f198ff1508103c5b7984ed595a36fb",
+    "test_files": [
+      "tests/validation/test_run_workflow_local_test.py"
+    ],
+    "tests": [
+      "tests.validation.test_run_workflow_local_test::test_failure_detail_reports_only_the_first_omitted_exception",
+      "tests.validation.test_run_workflow_local_test::test_failure_detail_surfaces_the_first_exception_from_the_omitted_head"
+    ]
+  }
+}

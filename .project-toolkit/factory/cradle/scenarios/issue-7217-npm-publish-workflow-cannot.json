@@ -1,0 +1,22 @@
+{
+  "id": "issue-7217-npm-publish-workflow-cannot",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7217
+  },
+  "base_sha": "d82875e0cad26be4af0154c70bb42d6619162865",
+  "issue": {
+    "title": "fix(publish): npm publish workflow cannot build or publish the CLI package",
+    "body": "## Problem\n\n`RELEASING.md` says a release is an npm publish through `.github/workflows/publish.yml`. That workflow cannot succeed today. Five separate defects stand between `main` and a usable tarball. No `workflow_dispatch` run of `publish.yml` exists, so nothing has exercised this path. `npm view` on the scoped package returns E404 as of 2026-11-10, so it was never published.\n\n## Defects\n\n1. **Metadata check fails on the real package (REPRODUCED).** `publish.yml:128` runs `scripts/ci/verify_npm_package_metadata.py`. The script requires `publishConfig.access` and `publishConfig.provenance`. `packages/ai-agents-cli/package.json` has no `publishConfig` key. The command exits 1. The test in `tests/ci/test_publish_scripts.py` uses a synthetic package, so CI stays green.\n2. **`npm ci` has no lockfile (REPRODUCED).** `publish.yml:139` runs `npm ci`. The package holds `bun.lock` only. `npm ci` aborts with `EUSAGE`.\n3. **The build needs Bun, and the workflow never installs it (CODE-READ).** `package.json:16` sets `build` to `bun build ...`. `publish.yml` only sets up Node. `cli-smoke.yml` installs Bun, so the smoke test passes while publish cannot.\n4. **The tarball would hold no assets (CODE-READ).** `package.json` `files` lists `bundle/assets/`. That directory is gitignored and built only by `scripts/build-bundle.ts`. `publish.yml` never runs that script, and `package.json` has no `prepack` hook. A published CLI would fail every `init` with `ENOENT scandir bundle/assets`. `files` also lists `README.md` and `LICENSE`, and neither file exists in the package directory.\n5. **The version is wrong and unchecked (CODE-READ).** `package.json:3` and `src/cli.ts:17` both say `0.1.0`. `scripts/ci/resolve_publish_route.py:182-185` returns OK when `release-tag` is empty, and `RELEASING.md` calls the tag optional. A dispatch without a tag would publish `0.1.0` as the v0.7.0 release.\n\n## Impact\n\nThe owner cannot ship v0.7.0 to npm. If steps 1 to 3 were patched alone, users would get a CLI that vendors nothing.\n\n## Suggested fix\n\n- Reuse the `cli-smoke.yml` build steps in `publish.yml`: setup Bun, frozen install, `build-bundle.ts`, then build. The smoke-tested tarball then equals the published one.\n- Add `publishConfig`, a package `README.md`, and a `LICENSE` copy.\n- Bump the version, read it from `package.json` in `cli.ts`, and require `release-tag` for a real publish.\n- Add a test that runs the metadata verifier on the real `package.json`.\n- Run one `dry-run: true` dispatch before the release.\n\nIf v0.7.0 will not publish to npm, move this out of the milestone and fix `RELEASING.md` and `docs/installation.md` to say so.\n\n## Provenance\n\nFound by a read-only audit of `main` at 5ac208bb7 (2026-11-10). Each item marked REPRODUCED was run during the audit. Items marked CODE-READ come from reading the source only.\n\n## Step 0\n\n### Q3\n\nThe owner is blocked: a v0.7.0 npm publish fails at the first Validate Package step.\n\n### Q5\n\n`python3 scripts/ci/verify_npm_package_metadata.py --package-dir packages/ai-agents-cli` exits 1 at 5ac208bb7 (2026-11-10).\n"
+  },
+  "accept": {
+    "fix_sha": "ea8a78b47c3a9b51dd24057fc08d1300573355a4",
+    "test_files": [
+      "tests/ci/test_publish_scripts.py"
+    ],
+    "tests": [
+      "tests.ci.test_publish_scripts.TestRealCliPackage::test_every_literal_files_entry_exists_or_is_built",
+      "tests.ci.test_publish_scripts.TestRealCliPackage::test_the_metadata_verifier_passes_on_the_real_package"
+    ]
+  }
+}

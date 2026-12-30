@@ -1,0 +1,25 @@
+{
+  "id": "issue-6767-resolved-thread-sha-check",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 6767
+  },
+  "base_sha": "4f3c34e1abf26fd17d4dfac3c32fe0cf056d9a2a",
+  "issue": {
+    "title": "fix(github): resolved-thread SHA check treats Actions run IDs as commit SHAs",
+    "body": "## Problem\n\n`check_review_thread_resolution_shas.py` reads any 7 to 40 character hex token in a resolved thread as a commit SHA. `_SHA_RE` is `\\b([0-9a-f]{7,40})\\b` at line 60. An all-digit GitHub Actions run ID such as `39223031239` matches.\n\n## Impact\n\nThe `Resolved thread commit references are reachable` criterion in `run_completion_gate.py` fails with `invalid_count: 2` on PR #6759. The thread reply cited two run IDs as evidence. The thread reply tools cannot edit a posted comment, so the PR cannot pass that criterion.\n\n## Evidence\n\n- PR #6759, head c9d3b8c81c, checked 2026-10-19.\n- The output lists `sha: \"39223031239\"` with `reachable: false` and `invalid_count: 2`.\n\n## Proposed change\n\nSkip tokens that are all digits, or tokens that follow `run`, `runs/`, or `actions/runs/`. Add a test with a run ID in a resolved thread.\n\n## Step 0\n\n### Q3\n\nAny PR whose resolved review thread cites a Actions run ID: the completion gate cannot pass.\n\n### Q5\n\nRun `run_completion_gate.py --pull-request 6759 --json`: criterion `Resolved thread commit references are reachable` is false with `invalid_count: 2`.\n"
+  },
+  "accept": {
+    "fix_sha": "da85da7ff2bb5acf5b4ba60aefa69521dbd9cf3f",
+    "test_files": [
+      "tests/test_check_review_thread_resolution_shas_run_ids.py"
+    ],
+    "tests": [
+      "tests.test_check_review_thread_resolution_shas_run_ids::test_actions_run_id_is_not_a_sha",
+      "tests.test_check_review_thread_resolution_shas_run_ids::test_actions_run_url_ids_are_not_shas",
+      "tests.test_check_review_thread_resolution_shas_run_ids::test_bare_run_id_without_keyword_is_not_a_sha",
+      "tests.test_check_review_thread_resolution_shas_run_ids::test_resolved_thread_citing_run_ids_passes_report",
+      "tests.test_check_review_thread_resolution_shas_run_ids::test_run_id_does_not_hide_adjacent_sha"
+    ]
+  }
+}
