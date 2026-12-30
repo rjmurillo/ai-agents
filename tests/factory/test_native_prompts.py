@@ -348,7 +348,32 @@ def test_a_gate_command_runs_as_a_job_that_outlives_the_harness_limit() -> None:
         "`t3_background_wait` before you end the turn",
         "never mark a finding attempted for a busy host",
     )
-    check_contains(_next("gate"), "stopped twice only at its time limit", "mark nothing")
+
+
+def test_a_check_that_stops_at_its_time_limit_ships_only_behind_its_required_check() -> None:
+    check_contains(
+        _prompt("long-job"),
+        "Run the job again, once",
+        "put `env PYTHON_CPU_COUNT=1` directly before `git push`",
+        "Only `Count Ratchets` in `pre_pr.py` can go on, and only when the summary "
+        "shows each other check as `PASS`, `ADVISORY` or `SKIP` and gate conditions 1 to 3 hold",
+        "`Check whole-tree count ratchets (blocking)`, `Run Python Tests` and `Validate PR`",
+        "For each other stopped check, take the host exit",
+    )
+    check_contains(
+        _prompt("ship"),
+        "the PR body names it as `NOT RUN`",
+        "Merge only after each of the three required checks that `prompts/long-job.md` names "
+        "passed at the merged head",
+        "to the new numbers. On a fail, take the gate exit below and open no PR",
+    )
+    check_contains(_prompt("gate"), "It never replaces conditions 1 to 3")
+    check_contains(
+        _next("gate"),
+        "If gate conditions 1 to 3 hold and a repository check stopped twice only at its time "
+        "limit, go to ship when prompts/long-job.md lets the run go on",
+        "else go to record with outcome error and mark nothing",
+    )
 
 
 def test_the_next_cycle_takes_over_an_open_loop_pr_and_starts_no_finding() -> None:

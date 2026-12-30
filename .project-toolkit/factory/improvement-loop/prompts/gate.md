@@ -12,7 +12,7 @@ The fix passes only when all of these hold:
    `lower_cost_ratio_max`. Parity at about twice the cost fails.
 4. The repository checks pass: `uv run python scripts/validation/pre_pr.py`, run as a
    job (`prompts/long-job.md`). A check that stopped only at its time limit is not a
-   fail: that prompt says what to do.
+   fail: that prompt says what to do. It never replaces conditions 1 to 3.
 
 On a fail: mark the finding attempted as below. Its one comment, posted only after the
 claim check passes, carries the eval name, the before and after numbers, the run counts,
