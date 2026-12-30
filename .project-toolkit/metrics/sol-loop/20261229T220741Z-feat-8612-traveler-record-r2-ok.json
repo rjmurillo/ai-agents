@@ -1,0 +1,100 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/8612-traveler-record",
+  "completes": "20261229T214151Z-feat-8612-traveler-record-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 6,
+    "overlap": 0,
+    "raw": 6,
+    "sol_only": 6
+  },
+  "critic_sha256": "439d9a14ea286660591a9798d7e671e883588bf3b7f15589105fa20348593aa5",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The public writer accepts encoded credentials and provider-native session IDs as event keys",
+      "evidence": "3e5c27a75 and 6f66b5a2d: each kind has its own ID form, decoded values are checked for credentials, and import: is refused or hashed; test_a_key_outside_the_form_of_its_kind_is_refused holds both repros",
+      "file": "scripts/factory/traveler_events.py",
+      "fix": "check decoded values for credentials and reject or hash imported IDs wherever they can enter a public event.",
+      "id": "S1",
+      "line": 119,
+      "outcome": "fixed",
+      "repro": "stub GitHub and record an `exception_enter` with `--key import:codex:private-native-id` or with `--key` set to `ghp%5F` followed by 36 alphanumeric characters. Both reach the POST body",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "Private absolute paths can still reach public comments and ledger failure rows",
+      "evidence": "3e5c27a75 removes free text: detail is one name, a slash is refused outside a page of this repository, and a failures row holds fixed words",
+      "file": "scripts/factory/traveler_events.py",
+      "fix": "restrict keys to the documented forms, use fixed messages for persisted GitHub failures, and remove free-form public detail if it cannot be validated.",
+      "id": "S2",
+      "line": 155,
+      "outcome": "fixed",
+      "repro": "`record` accepts `--detail 'open /@private/client'` and `--key '/.config/private'` in separate calls. A `gh` error containing `open /@private/client` also survives `_public_error`",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The comment reader accepts unsafe values that `sync` republishes",
+      "evidence": "3e5c27a75: read_comment and make_event share bad_fields; test_an_untrusted_comment_is_listed_and_not_used holds both repros",
+      "file": "scripts/factory/traveler_events.py",
+      "fix": "share public-value and kind-specific ID validation between the reader and writer.",
+      "id": "S3",
+      "line": 273,
+      "outcome": "fixed",
+      "repro": "seed an unedited owner comment with a matching dispatch ID, `at: null`, and `detail: \"/home/example/private\"`. Sync the dispatch with a valid `launched_at`. The new comment repeats the private path. A schema-valid `exception_exit` with `id: \"exit\"` also makes `show` raise `IndexError`",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "Extra runs on an earlier dispatch hide a later dispatch with no run start",
+      "evidence": "3e5c27a75: a run start names its thread, and find_gaps checks each dispatch; test_gaps_look_at_each_attempt",
+      "file": "scripts/factory/traveler_events.py",
+      "fix": "associate starts with their dispatch and check each dispatch independently.",
+      "id": "S4",
+      "line": 373,
+      "outcome": "fixed",
+      "repro": "give dispatch A a launch and a nudge, then add dispatch B with no runs. `find_gaps` returns `[]`",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "The current fallback route retroactively changes the lane of earlier nudges",
+      "evidence": "3e5c27a75: each attempt row keeps its lane; test_each_run_keeps_the_lane_that_it_started_on",
+      "file": "scripts/factory/traveler_state.py",
+      "fix": "save the lane when each run starts and project it from the attempt row.",
+      "id": "S5",
+      "line": 61,
+      "outcome": "fixed",
+      "repro": "project attempts containing a launch, an ordinary nudge, and a fallback nudge, with `fallback_route` naming the third run. Both nudges get `worker_fallback`",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "The dispatcher\u2019s attempt-write instruction omits the run start time",
+      "evidence": "3e5c27a75: dispatcher.md writes at from startedAt, and show lists a run start with no time",
+      "file": ".project-toolkit/factory/dispatcher/dispatcher.md",
+      "fix": "persist T3\u2019s `startedAt` as `attempts[].at` when available and report untimed starts in `show`.",
+      "id": "S6",
+      "line": 375,
+      "outcome": "fixed",
+      "repro": "write an attempt using the documented `{\"run\": \"...\", \"kind\": \"launch\"}` shape. Sync publishes `run_start` with `at: null` even when T3 supplied `startedAt`",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_at_record": "6f66b5a2d88781f491133776b94310647eb8d5a1",
+  "head_sha": "547082b047f861e5adf64aa61b2ed83c38370eeb",
+  "key": "feat/8612-traveler-record",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T22:07:41Z",
+  "verdict": "CHANGES"
+}
