@@ -429,6 +429,17 @@ def test_the_set_up_installs_the_lock_files(
     expect_equal([command[0] for command in seen], ["uv", "npm"] if npm else ["uv"])
 
 
+def test_the_set_up_finds_the_python_of_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    python = tmp_path / ".venv/Scripts/python.exe"
+    python.parent.mkdir(parents=True)
+    python.touch()
+    monkeypatch.setattr(tree, "run_process", lambda *_, **__: Done(0, "", ""))
+
+    expect_equal(tree.set_up(tmp_path), python)
+
+
 @pytest.mark.parametrize("failure", [Done(1, "", "no network"), FileNotFoundError("no network")])
 def test_a_failed_set_up_is_not_a_grade(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Done | OSError

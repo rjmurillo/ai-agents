@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import os
 import re
 import time
 from collections import defaultdict
 from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from scripts.grading.files import make_plan, module_name, show
-from scripts.grading.tree import check_out, clean_env, graded_commit, own_clone, set_up
+from scripts.grading.tree import check_out, graded_commit, own_clone, set_up
 from scripts.grading.uses import code_of, helper_acts, modules_of
 from scripts.oneshot_cases.grade import is_report, read_testcases, smoke_report
+from scripts.recheck.steps import step_environment
 from scripts.recheck.tools import Done, run_process, tail
 
 if TYPE_CHECKING:
@@ -117,7 +119,9 @@ def run_tests(
 ) -> tuple[Outcomes, RunFacts]:
     """Run all tests of the files, or only the given ones, with the settings of the project.
 
-    A run that does not finish gives no result, because its report is not complete.
+    A run that does not finish gives no result, because its report is not complete. The tests
+    get an empty home folder and no variable that can hold a login. This is not a sandbox: code
+    of the same user can still read a file by its full path.
 
     Returns:
         The results, and the facts of the run for the record.
@@ -125,7 +129,9 @@ def run_tests(
     scratch = tree.parent
     report = scratch / "report.xml"
     report.unlink(missing_ok=True)
-    (scratch / "tmp").mkdir(exist_ok=True)
+    home = scratch / "home"
+    for folder in (home, scratch / "tmp"):
+        folder.mkdir(exist_ok=True)
     options = [
         "-p",
         "no:cacheprovider",
@@ -137,8 +143,9 @@ def run_tests(
         "junit_family=xunit1",
     ]
     options += [f"--basetemp={scratch / 'pytest'}", f"--junitxml={report}"]
-    path = f"{python.parent}:{clean_env().get('PATH', '')}"
-    env = clean_env(PATH=path, VIRTUAL_ENV=str(python.parents[1]), TMPDIR=str(scratch / "tmp"))
+    env = step_environment(home)
+    env |= {"VIRTUAL_ENV": str(python.parents[1]), "TMPDIR": str(scratch / "tmp")}
+    env["PATH"] = os.pathsep.join([str(python.parent), env.get("PATH", "")])
     started = time.monotonic()
     try:
         names = sorted(map("::".join, only)) or sorted(files)

@@ -9,6 +9,7 @@ import pytest
 
 from scripts.grading import __main__ as cli
 from scripts.grading import rulings
+from scripts.grading.tree import Pair, merge_from_ci
 from tests.grading.conftest import (
     GATE,
     GATE_FILE,
@@ -81,6 +82,18 @@ def test_the_command_names_the_files_and_the_next_step(
     )
 
 
+@pytest.mark.parametrize("number", [None, 7])
+def test_the_retry_reads_the_ruling(repo: Repo, number: int | None) -> None:
+    repo.commit({TEST_FILE: "", GATE_FILE: NEVER})
+    record = graded(repo)
+    record["pull_request"] = number
+
+    shown = cli.explain(record)
+
+    expect_equal("again with `--pull-request <number>`" in shown, number is None)
+    expect_equal(shown.endswith(" --pull-request 7"), number is not None)
+
+
 def test_no_dispute_is_offered_after_the_last_one(repo: Repo) -> None:
     repo.commit({TEST_FILE: "", GATE_FILE: NEVER})
     record = graded(repo)
@@ -134,6 +147,18 @@ def test_ci_grades_the_merge_that_github_made(
 
     monkeypatch.setenv("GITHUB_SHA", base)
     expect_equal(cli.main(["--ci"]), 2)
+
+
+def test_ci_finds_the_parents_in_a_checkout_of_one_commit(repo: Repo, tmp_path: Path) -> None:
+    head = repo.commit({GATE_FILE: NEVER})
+    base = repo.git("rev-parse", "main")
+    repo.git("checkout", "-q", "--detach", "main")
+    repo.git("merge", "-q", "--no-ff", "-m", "m", "work")
+    merge = repo.git("rev-parse", "HEAD")
+    shallow = tmp_path / "shallow"
+    repo.git("clone", "-q", "--depth", "1", repo.path.as_uri(), str(shallow))
+
+    expect_equal(merge_from_ci(shallow, merge), Pair(base, head, merge))
 
 
 def test_ci_has_nothing_to_grade_on_a_push(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -65,12 +65,15 @@ def merge_from_ci(repo: Path, merge: str) -> Pair:
     """GitHub made this merge commit. Its first parent is the base that the checks run on.
 
     Returns:
-        The commits, fetched when they are not here.
+        The commits, fetched when they are not here. A checkout of one commit, which is the
+        default of a CI job, gets its history too: without it, git shows no parents.
 
     Raises:
         RecheckError: The commit is not a merge of two commits.
     """
-    git(repo, "fetch", "--no-tags", "origin", merge)
+    shallow = git(repo, "rev-parse", "--is-shallow-repository").strip() == "true"
+    history = ["--unshallow"] if shallow else []
+    git(repo, "fetch", "--no-tags", *history, "origin", merge)
     ids = git(repo, "rev-list", "--parents", "-n", "1", merge).split()
     if len(ids) != len(Pair._fields):
         message = f"{merge} is not the merge commit of a pull request"
@@ -153,7 +156,8 @@ def set_up(tree: Path) -> Path:
         if done.code:
             message = f"{' '.join(command[:3])} failed: {tail(done.stderr)}"
             raise OutsideError(message)
-    return tree / ".venv/bin/python"
+    windows = tree / ".venv/Scripts/python.exe"
+    return windows if windows.is_file() else tree / ".venv/bin/python"
 
 
 def check_out(tree: Path, commit: str) -> None:

@@ -451,11 +451,20 @@ def test_the_clone_goes_away_and_the_checkout_stays(repo: Repo, tmp_path: Path) 
     expect_equal((repo.git("rev-parse", "HEAD"), repo.git("status", "--short")), (head, ""))
 
 
-def test_the_code_under_test_gets_no_login(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    names = ["GH_TOKEN", "GITHUB_TOKEN", "GITHUB_ENV", "ACTIONS_RUNTIME_TOKEN"]
+def test_the_code_under_test_gets_no_login(
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    names = ["GH_TOKEN", "GITHUB_TOKEN", "GITHUB_ENV", "ACTIONS_RUNTIME_TOKEN", "SOME_API_KEY"]
     for name in names:
         monkeypatch.setenv(name, "planted")
-    env = "import os\n\n\ndef test_env():\n    assert 'planted' not in os.environ.values()\n"
+    # gh and git read their login from the home folder.
+    (tmp_path / "login").touch()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    env = (
+        "import os\nimport pathlib\n\n\ndef test_env():\n"
+        "    assert 'planted' not in os.environ.values()\n"
+        "    assert not (pathlib.Path.home() / 'login').exists()\n"
+    )
     on_main(repo, {"tests/test_env.py": env})
     repo.commit({"tests/test_env.py": f"{env}\n"})
 
