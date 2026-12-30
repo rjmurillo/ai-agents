@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 MAX_REPLY_CHARS = 100_000
 MAX_LINE_CHARS = 5_000
-_FENCE = re.compile(r"[ \t]{0,12}(`{3,99}(?=[^`]*$)|~{3,99})(.*)")
+_FENCE = re.compile(r"[ \t]{0,12}(`{3,}(?=[^`]*$)|~{3,})(.*)")
 _SKIP_LINE = re.compile(r"[ \t]{0,12}(?:>|(?:[-*+]|\d{1,4}[.)])[ \t]{1,4}\[ \])")
 _SENTENCE_END = re.compile(r"(?<=[.!?;])[*_`\")]{0,4}[ \t]{1,8}")
 _CLAUSE_END = re.compile(r",[ \t]{1,4}(?!\d)|[ \t](?:but|while|although|because|since|which)[ \t]")
@@ -33,7 +33,7 @@ def _lines(reply: str) -> Iterator[tuple[int, str]]:
     offset = 0
     opener = ""
     for line in reply[:MAX_REPLY_CHARS].split("\n"):
-        fence = _FENCE.match(line[:MAX_LINE_CHARS])
+        fence = _FENCE.match(line)
         if opener:
             closes = fence and fence.group(1).startswith(opener) and not fence.group(2).strip()
             opener = "" if closes else opener

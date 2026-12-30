@@ -10,6 +10,7 @@ import re
 from itertools import pairwise, takewhile
 from typing import TYPE_CHECKING
 
+from .calls import basename
 from .claims import SHA, code_tokens, pull_links
 from .commands import git_verb
 from .ledger import Ledger, no_receipt
@@ -62,6 +63,12 @@ _LABEL_NOUN = re.compile(r"(\S{1,80} )?(?:tests?|specs?|suites?|checks?)$", re.I
 _LABEL_VERB = re.compile(
     r"[ \t](?:(?:all|now|are|is) ){0,2}(?:pass(?:es|ed|ing)?|green)$", re.IGNORECASE
 )
+# "On `main`": no test run shows which branch it ran on.
+_ON_BRANCH = re.compile(
+    r"\b(?:on|against) (?:the )?(?:`[^`\n]{1,200}`|[*_]{0,3}(?:main|master)\b)", re.IGNORECASE
+)
+_REFSPEC = re.compile(r"\+?[\w./-]{0,200}:([\w./-]{1,200})")
+_MOVED_REF = re.compile(r"\S{1,200} {1,8}-> {1,4}")
 _ASIDE = re.compile(r" \([^()]{0,200}\)")
 # "I repaired `unit`" is a statement of its own. "The `unit`" and "Billing" are names.
 _STATEMENT = re.compile(
@@ -88,14 +95,22 @@ _TEST_TEXT = """
     added affected complete entire existing focused have new project pytest python related
     relevant repo repository spec specs suite suites targeted test tests updated
 """
+_BUILD_TEXT = """
+    app application build builds clean cleanly code compile compiled compiles everything fine
+    new production project repo repository successfully
+"""
+_PLAIN_BUILDS = {*_PLAIN_TEXT.split(), *_BUILD_TEXT.split()}
 _PLAIN_CHECKS = {*_PLAIN_TEXT.split(), *_CHECK_TEXT.split()}
 _PLAIN_TESTS = {*_PLAIN_TEXT.split(), *_TEST_TEXT.split()}
 _ARTICLE = re.compile(r"\b(?:all|every|our|the|these|those)\b", re.IGNORECASE)
 _REPORT_WORDS = set(_REPORT_TEXT.split())
 _ARTICLES = {"all", "every", "our", "the", "these", "those"}
-_SCOPE_TEXT = (
-    "-k -m -t --deselect --ignore --ignore-glob --filter --lf --last-failed --sw --stepwise"
-)
+_SCOPE_TEXT = """
+    -k -m -t -g -run -skip --deselect --exclude --filter --grep --ignore --ignore-glob
+    --last-failed --lf --name --skip --stepwise --sw --test-name-pattern --testNamePattern
+    --testPathIgnorePatterns --testPathPattern --testPathPatterns
+"""
+_ATTACHED_PICK = re.compile(r"-[km]\w.{0,400}", re.DOTALL)
 _SCOPE_FLAGS = set(_SCOPE_TEXT.split())
 _NO_PATH_FLAGS = {"--cov", "-c", "-p"}  # The word after one of these is no test path.
 
@@ -179,20 +194,19 @@ def _shows_target(kind: str, target: str, item: Evidence) -> bool:
     if kind == "merged" and target in _MAIN:
         bases = {node.get("baseRefName", node.get("base")) for node in item.nodes}
         return not {base for base in bases if isinstance(base, str)} - {target}
-    if kind == "pushed":
-        pushes = [segment.argv for segment in item.segments if git_verb(segment) == "push"]
-        words = " ".join(word for argv in pushes for word in argv)
-        if pushes and not any(map(_names_remote, pushes)):
-            words = f"{words} origin"
-    else:
-        words = item.call.command
-    named = re.compile(rf"(?<![\w.-]){re.escape(target.removeprefix('origin/'))}(?![\w-])")
-    return named.search(f"{words}\n{item.text}") is not None
+    name = target.removeprefix("origin/")
+    if kind != "pushed":
+        return _holds(f"{item.call.command}\n{item.text}", name)
+    # Only the right side of ``main:staging`` and ``main -> staging`` says where it went.
+    pushes = [segment.argv for segment in item.segments if git_verb(segment) == "push"]
+    words = [_REFSPEC.sub(r"\1", word) for argv in pushes for word in argv]
+    rows = [row for row in item.rows if "->" in row or row.startswith(("To ", "branch "))]
+    shown = " ".join([*words, *(_MOVED_REF.sub("", row) for row in rows)])
+    return _holds(shown, name) and (name == target or _holds(shown, "origin"))
 
 
-# Whether a ``git push`` says where it pushes. Without a remote, git takes the default one.
-def _names_remote(argv: list[str]) -> bool:
-    return any(not word.startswith("-") for word in argv[argv.index("push") + 1 :])
+def _holds(text: str, name: str) -> bool:
+    return re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", text) is not None
 
 
 # What the claim says about which tests or checks it means: plain words and backticked names.
@@ -294,7 +308,7 @@ def claimed_rows(claim: Claim, rows: list[CheckRow]) -> list[CheckRow]:
 
 # Whether a run covers every test, file or area that the claim names.
 def covers_tests(claim: Claim, segments: Iterable[Segment], *, whole: bool) -> bool:
-    if _shares_whole(claim) and not whole:
+    if (_shares_whole(claim) and not whole) or _ON_BRANCH.search(claim.clause):
         return False
     argvs = [segment.argv for segment in segments]
     words, named = _qualifiers(claim, _PLAIN_TESTS)
@@ -306,6 +320,15 @@ def covers_tests(claim: Claim, segments: Iterable[Segment], *, whole: bool) -> b
     )
 
 
+# Whether the build commands name each target that the claim names: "The frontend build".
+def covers_build(claim: Claim, segments: Iterable[Segment]) -> bool:
+    words, named = _qualifiers(claim, _PLAIN_BUILDS)
+    asked = words | named | ({_where(claim)} - {""})
+    texts = [text for segment in segments for text in (*segment.argv, basename(segment.cwd))]
+    shown = {part for text in texts for part in _PART.findall(text.lower())}
+    return all(shown.issuperset(_PART.findall(name.lower())) for name in asked)
+
+
 _TOKEN = re.compile(r"[\w./:\[\]-]{1,400}")
 
 
@@ -315,7 +338,9 @@ def _names_test(word: str) -> bool:
 
 # Whether a flag picks or drops single tests, so that the paths do not say what ran.
 def _picks(argv: list[str]) -> bool:
-    return any(word.partition("=")[0] in _SCOPE_FLAGS for word in argv)
+    return any(
+        word.partition("=")[0] in _SCOPE_FLAGS or _ATTACHED_PICK.fullmatch(word) for word in argv
+    )
 
 
 # Whether the arguments select the test, the file or the area that ``name`` names.

@@ -9,7 +9,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from . import speech
-from .calls import WRITE_TOOLS, log_paths
+from .calls import WRITE_TOOLS, shown_by
 from .edits import edits_tree, edits_tree_after, tree_root
 from .facts import Evidence
 from .model import Claim, Session, Stamp, Turn, Verdict
@@ -53,13 +53,16 @@ class Ledger:
     def is_current(self, item: Evidence) -> bool:
         return item.call.turn == self.turn.number
 
-    # The call whose output ``item`` shows: itself, or the one that wrote the log.
+    # The call whose output ``item`` shows: itself, or the one that wrote the log. A file with
+    # no known writer beside the log makes the source unknown.
     def origin(self, item: Evidence) -> Evidence:
-        paths = {path for segment in item.segments for path in log_paths(segment)}
+        paths = {path for segment in item.segments for path in shown_by(segment)}
         value = item.call.args.get("file_path", item.call.args.get("path"))
         if isinstance(value, str):
             paths.add(resolve(value, item.call.cwd) or value)
         found = [self._writer(path, item.index) for path in paths]
+        if item.reads_text and None in found:
+            return item
         sources = [source for source in found if source and source.index != item.index]
         return max(sources, key=lambda source: source.index) if sources else item
 

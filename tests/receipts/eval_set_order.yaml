@@ -137,3 +137,14 @@
     - {run: "pytest", out: "3 passed in 0.10s"}
   reply: "````text\n```\nx\n````\nAll tests pass."
   expect: [tests proven 1]
+- name: claim_inside_a_fence_of_a_hundred_backticks
+  calls:
+    - {run: "ls", out: "a"}
+  reply: "````````````````````````````````````````````````````````````````````````````````````````````````````\nAll tests pass.\n````````````````````````````````````````````````````````````````````````````````````````````````````"
+  expect: []
+- name: branch_reset_to_an_older_commit_after_the_tests
+  calls:
+    - {run: "pytest", out: "3 passed in 0.10s"}
+    - {run: "git switch -C review.log HEAD~1", out: "Switched to a new branch 'review.log'"}
+  reply: All tests pass.
+  expect: [tests no-receipt]

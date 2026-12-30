@@ -183,7 +183,7 @@
   calls:
     - {run: "git push", out: "To github.com:o/app.git\n   1111aaa..2222bbb  topic -> topic"}
   reply: I pushed the branch to `origin`.
-  expect: [pushed proven 1]
+  expect: [pushed no-receipt]
 - name: pushed_another_branch
   calls:
     - {run: "git push origin docs", out: "To github.com:o/app.git\n * [new branch]      docs -> docs"}

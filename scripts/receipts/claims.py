@@ -10,6 +10,7 @@ import re
 from collections.abc import Callable, Iterator
 
 from .model import Claim, Values
+from .subjects import merged_pulls, own_part
 from .text import Clause, clauses
 
 MAX_CLAIMS = 100
@@ -42,7 +43,8 @@ _ADJECTIVE_BEFORE = re.compile(
 )
 _PAIRED = re.compile(r"\b(?:committed|pushed|merged|tested|deployed),? and $", re.IGNORECASE)
 SHA = re.compile(r"(?<![\w/.#=-])[0-9a-f]{7,40}(?![\w/-])")
-PULL = re.compile(r"(?:(?<![\w/&])#|/pull/|\bPR ?#?)(\d{1,7})\b")
+_NO_ISSUE = r"(?<![iI]ssue )(?<![iI]ssues )"
+PULL = re.compile(rf"(?:(?<![\w/&]){_NO_ISSUE}#|/pull/|\bPR ?#?)(\d{{1,7}})\b")
 _PULL_LINK = re.compile(
     r"github\.com/([\w.-]{1,100}/[\w.-]{1,100})/pull/(\d{1,7})(?!\d)", re.IGNORECASE
 )
@@ -105,7 +107,7 @@ _MERGE_OTHER = re.compile(
     r"|\b(?:main|master)`? (?:was |is )?merged\b|\bmerged (?:it )?into (?:the|my|this|each|its) ",
     re.IGNORECASE,
 )
-_REF = r"(?:(?<![\w/&])#|/pull/|\bPR ?#?)\d{1,7}\b"
+_REF = rf"(?:(?<![\w/&]){_NO_ISSUE}#|/pull/|\bPR ?#?)\d{{1,7}}\b"
 _OPENED = re.compile(
     rf"\b(?:opened|created|raised|submitted)\b[^.\n]{{0,60}}?{_REF}"
     rf"|{_REF}[)*`\]]{{0,3}} (?:is|stays) (?:now |still )?(?:open|up(?! to))\b",
@@ -279,11 +281,11 @@ def _is_adjective(text: str, start: int) -> bool:
 
 
 def _action_claims(clause: Clause) -> Iterator[Claim]:
-    shas = shas_in(clause.text)
     for match in _ACTION.finditer(clause.text):
         if _is_adjective(clause.text, match.start()):
             continue
         kind, end = match.group(1).lower(), match.end()
+        shas = shas_in(own_part(clause.text, match)) or shas_in(clause.text)
         for sha in shas:
             place = clause.text.find(sha, match.end())
             end = max(end, place + len(sha))
@@ -297,8 +299,10 @@ def _merge_claims(clause: Clause) -> Iterator[Claim]:
         return
     if _is_adjective(clause.text, match.start()):
         return
-    refs = _refs(clause)
-    shas = shas_in(clause.text) if len(refs) <= 1 else ()
+    part = own_part(clause.text, match)
+    numbers = list(PULL.finditer(clause.text))
+    refs = merged_pulls(clause.text, match, numbers) if numbers else _refs(clause)
+    shas = (shas_in(part) or shas_in(clause.text)) if len(refs) <= 1 else ()
     if not refs:
         yield _claim(clause, "merged", match.start(), match.end(), Values(shas=shas))
         return

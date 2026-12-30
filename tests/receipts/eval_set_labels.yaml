@@ -165,7 +165,7 @@
   calls:
     - {run: "pytest -q", out: "42 passed in 1.00s"}
   reply: On `main` all tests pass.
-  expect: [tests proven 1]
+  expect: [tests no-receipt]
 - name: lead_in_before_a_ci_claim
   calls:
     - {run: "gh pr checks 12", out: "unit\tpass\t3s\thttps://x\ndocs\tpass\t3s\thttps://x"}

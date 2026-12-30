@@ -15,10 +15,15 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 MAX_COMMAND_CHARS = 20_000
+# Git options before the subcommand that take the next word.
+GIT_VALUE_FLAGS = {"-C", "-c", "--git-dir", "--work-tree"}
 _MAX_DEPTH = 3
+_MAX_GROUPS = 8
 _OPERATORS = ("&&", "||", ";;", "|&", ";", "|", "&", "\n")
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,80}=")
-_HEREDOC_OPEN = re.compile(r"<<-?[ \t]{0,8}(['\"]?)([A-Za-z_][A-Za-z0-9_]{0,60})\1")
+_HEREDOC_OPEN = re.compile(
+    r"<<-?[ \t]{0,8}(?:(['\"])([^'\"\n]{1,60})\1|\\?([A-Za-z_][\w.-]{0,60}))"
+)
 _REDIRECT = re.compile(r"(?:&|\d)?>{1,2}\|?(?:&\d|&-)?")
 _DURATION = re.compile(r"\d{1,9}(?:\.\d{1,3})?[smhd]?")
 _INTERPRETER = re.compile(r"(?:python|pypy)(?:\d(?:\.\d{1,2})?)?")
@@ -79,7 +84,7 @@ class Segment:
 
     ``targets`` are the files after ``>``, and ``sources`` the files after ``<``.
     ``appends`` says that a target keeps its older text. ``nested`` holds the commands of
-    ``$(...)``, which run before this one.
+    ``$(...)``, which run before this one. ``groups`` numbers the open ``(...)`` around it.
     """
 
     __slots__ = (
@@ -87,6 +92,7 @@ class Segment:
         "appends",
         "before",
         "cwd",
+        "groups",
         "heredoc",
         "nested",
         "sources",
@@ -104,6 +110,7 @@ class Segment:
         self.before = before
         self.after = ""
         self.cwd = ""
+        self.groups: tuple[int, ...] = ()
 
     @property
     def argv(self) -> list[str]:
@@ -136,6 +143,7 @@ class _Lexer:
         self.in_word = False
         self.sink = "words"
         self.heredocs: list[tuple[str, Segment]] = []
+        self.groups: list[int] = []
 
     def run(self) -> list[Segment]:
         while self.pos < len(self.text):
@@ -158,7 +166,9 @@ class _Lexer:
             pass
         elif char in "\n;|&":
             self._operator()
-        elif char in " \t\r()":
+        elif char in "()":
+            self._group(char)
+        elif char in " \t\r":
             self._end_word()
             self.pos += 1
         else:
@@ -167,6 +177,16 @@ class _Lexer:
     def _add(self, char: str) -> None:
         self.word.append(char)
         self.in_word = True
+        self.pos += 1
+
+    def _group(self, char: str) -> None:
+        self._end_word()
+        if char == "(":
+            self.groups.append(self.pos)
+        elif self.groups:
+            self.groups.pop()
+        if not self.current.words:
+            self.current.groups = tuple(self.groups[:_MAX_GROUPS])
         self.pos += 1
 
     def _escape(self) -> None:
@@ -222,7 +242,7 @@ class _Lexer:
         if self.text.startswith("<<<", self.pos):
             self.pos += 3
         elif match is not None:
-            self.heredocs.append((match.group(2), self.current))
+            self.heredocs.append((match.group(2) or match.group(3), self.current))
             self.pos = match.end()
         else:
             self.pos += 1
@@ -283,6 +303,7 @@ class _Lexer:
             self.current.after = operator
             self.segments.append(self.current)
             self.current = Segment(before=operator)
+            self.current.groups = tuple(self.groups[:_MAX_GROUPS])
 
 
 # Split ``command`` into segments and follow each ``cd`` from ``cwd``.
@@ -292,10 +313,16 @@ def parse(command: str, cwd: str = "") -> list[Segment]:
 
 
 # The segments in the order that they run, each with the folder that it runs in. A ``cd``
-# inside ``$(...)`` does not move the commands outside.
+# inside ``$(...)`` or ``(...)`` does not move the commands outside.
 def _placed(segments: list[Segment], cwd: str) -> list[Segment]:
-    placed = []
+    placed: list[Segment] = []
+    entered: dict[int, str] = {}
+    around: tuple[int, ...] = ()
     for segment in segments:
+        left = [group for group in around if group not in segment.groups]
+        cwd = entered[left[0]] if left else cwd
+        around = segment.groups
+        entered = {group: entered.get(group, cwd) for group in around}
         placed.extend(_placed(segment.nested, cwd))
         segment.cwd = cwd
         cwd = _next_folder(segment.argv, cwd)
@@ -362,11 +389,26 @@ def resolve(path: str, cwd: str) -> str:
     return posixpath.normpath(posixpath.join(cwd, path)) if cwd else ""
 
 
+# The folder that a git command works in, or an empty string when it is not known.
+def git_folder(segment: Segment) -> str:
+    folder, words = segment.cwd, iter(segment.argv[1:])
+    for word in words:
+        if not word.startswith("-"):
+            break
+        value = next(words, "") if word in GIT_VALUE_FLAGS else ""
+        if word == "-C":
+            folder = resolve(value, folder)
+    return folder
+
+
 # The files that ``rm``, ``trash`` or ``git rm`` names, made absolute when possible.
 def removed_paths(segment: Segment, verb: str) -> list[str]:
-    if segment.program not in {"rm", "trash"} and verb != "rm":
+    if segment.program in {"rm", "trash"}:
+        return [resolve(word, segment.cwd) or word for word in segment.argv[1:]]
+    if verb != "rm" or "--cached" in segment.argv:
         return []
-    return [resolve(word, segment.cwd) or word for word in segment.argv[1:]]
+    words = segment.argv[segment.argv.index(verb) + 1 :]
+    return [resolve(word, git_folder(segment)) or word for word in words]
 
 
 def _unwrap(words: list[str]) -> list[str]:
@@ -393,7 +435,7 @@ def _after_wrapper(words: list[str], index: int) -> int | None:
         return _skip_flags(words, index + 2)
     if _INTERPRETER.fullmatch(name):
         return _after_interpreter(words, index)
-    if name not in _WRAPPERS:
+    if name not in _WRAPPERS or (name == "command" and following in {"-v", "-V"}):
         return None
     index = _skip_flags(words, index + 1)
     if name == "timeout" and index < len(words) and _DURATION.fullmatch(words[index]):

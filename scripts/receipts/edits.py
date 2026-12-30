@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import posixpath
 import re
+from fnmatch import fnmatchcase
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
 from . import shell
-from .calls import WRITE_TOOLS
-from .commands import git_verb
+from .calls import WHOLE_FILE_TOOLS, WRITE_TOOLS
+from .commands import git_verb, rewrites_tree
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -32,6 +33,9 @@ _TREE_VERBS = {
     "clean",
 }
 _COPY_PROGRAMS = {"mv", "cp", "rm", "trash", "install", "truncate", "touch", "tee"}
+_REMOVES = {"rm", "trash"}
+_COPIES = {"cp", "install", "mv"}
+_IN_PLACE = re.compile(r"-[A-Za-z0-9]{0,6}i\S{0,200}|--in-place\S{0,200}")
 _SCRATCH = re.compile(
     r"/(?:\.git|node_modules|__pycache__|\.[a-z]{1,20}_cache|\.cache|\.venv)(?:/|$)"
     r"|^(?:/\.[\w.-]{1,40})?/(?:scratch|coverage)/"
@@ -43,6 +47,16 @@ _SKIP_MARK = re.compile(
     r"mark\.(?:skip|skipif|xfail)\b|pytest\.(?:skip|xfail)\(|@unittest\.skip|\b(?:it|test|describe)\.skip\("
     r"|\bx(?:it|describe)\(|\bt\.Skip\(|#\[ignore|\bSkip ?= ?\"|collect_ignore"
 )
+_LEAVE_OUT_TEXT = (
+    "--deselect --ignore --ignore-glob --skip -skip --exclude --testPathIgnorePatterns"
+)
+_LEAVE_OUT_FLAGS = set(_LEAVE_OUT_TEXT.split())
+_ATTACHED = re.compile(r"(-[km])([^=].*)", re.DOTALL)
+_BRACES = re.compile(r"\{[^{}]{0,200}\}")
+_PATTERN_CHARS = set("*?[")
+_MAX_PAIRS = 2_000
+_LEFT_OUT_NAMES = re.compile(r"\bnot {1,5}(\w{1,200}|\([^()]{0,2000}\))")
+_WORD = re.compile(r"\w{1,200}")
 _TEST_DEF = re.compile(r"\bdef (test_\w{1,200})|\b(?:it|test)\(['\"]([^'\"\n]{1,200})")
 
 
@@ -58,16 +72,27 @@ def _tool_paths(evidence: Evidence) -> list[str]:
 def _segment_paths(segment: shell.Segment) -> list[str]:
     argv, verb = segment.argv, git_verb(segment)
     if verb in _TREE_VERBS or (verb in {"checkout", "switch"} and not _names_branch(argv, verb)):
-        return [_git_root(segment)]
-    words = [word for word in argv[1:] if not word.startswith("-")]
-    if segment.program in _COPY_PROGRAMS or verb in {"mv", "rm"}:
-        return words[1:] if verb else words
-    if segment.program in {"sed", "perl"} and any(w.startswith(("-i", "-pi")) for w in argv):
-        return words[1:]
+        return [shell.git_folder(segment) or EVERYTHING]
+    if verb in {"mv", "rm"}:
+        folder = shell.git_folder(segment)
+        return [shell.resolve(w, folder) or EVERYTHING for w in _plain(argv[argv.index(verb) :])]
+    if segment.program in _COPY_PROGRAMS:
+        return _plain(argv)
+    if segment.program in {"sed", "perl"} and any(map(_IN_PLACE.fullmatch, argv)):
+        return _plain(argv)[1:]
+    return [segment.cwd or EVERYTHING] if _writes_somewhere(segment) else []
+
+
+# The words after the first one that are no options.
+def _plain(argv: list[str]) -> list[str]:
+    return [word for word in argv[1:] if not word.startswith("-")]
+
+
+# Whether the command can change files that it does not name.
+def _writes_somewhere(segment: shell.Segment) -> bool:
     interpreter = segment.program.startswith(("python", "node"))
-    if interpreter and _SCRIPT_WRITE.search(segment.script):
-        return [segment.cwd or EVERYTHING]
-    return []
+    writes = interpreter and _SCRIPT_WRITE.search(segment.script) is not None
+    return writes or rewrites_tree(segment)
 
 
 # Whether the command makes a branch where the tree is. A start point can change the tree.
@@ -77,13 +102,6 @@ def _names_branch(argv: list[str], verb: str) -> bool:
     return len(names) == 1 and bool({"-b", "-B", "-c", "-C", "--create"} & set(words))
 
 
-def _git_root(segment: shell.Segment) -> str:
-    for flag, value in pairwise(segment.argv):
-        if flag == "-C":
-            return shell.resolve(value, segment.cwd) or EVERYTHING
-    return segment.cwd or EVERYTHING
-
-
 # Absolute paths this call may have changed. ``EVERYTHING`` means unknown.
 def changed_paths(evidence: Evidence) -> set[str]:
     call = evidence.call
@@ -91,6 +109,22 @@ def changed_paths(evidence: Evidence) -> set[str]:
     if call.name in WRITE_TOOLS and call.success:
         found.update(_tool_paths(evidence))
     return (found | _shell_paths(evidence.segments)) - {"/dev/null"}
+
+
+# The paths that this call names and can have given new text. A removed file and the source of
+# a copy got none, and the folder of a command that names no file says nothing about it.
+def updated_paths(evidence: Evidence) -> set[str]:
+    old = {path for segment in evidence.segments for path in _left_behind(segment)}
+    folders = {path for s in evidence.segments for path in (s.cwd, shell.git_folder(s))}
+    return changed_paths(evidence) - old - folders
+
+
+def _left_behind(segment: shell.Segment) -> list[str]:
+    names = {segment.program, git_verb(segment)}
+    if not names & (_REMOVES | _COPIES):
+        return []
+    paths = [shell.resolve(path, segment.cwd) for path in _segment_paths(segment)]
+    return paths if names & _REMOVES else paths[:-1]
 
 
 def _shell_paths(segments: list[shell.Segment]) -> set[str]:
@@ -178,8 +212,16 @@ def hides_failure(evidence: Evidence, failed: list[str], files: set[str]) -> boo
     if evidence.call.name in WRITE_TOOLS:
         if not evidence.call.success or not _names_one_of(_tool_paths(evidence), files):
             return False
+        if replaces_file(evidence):
+            text = str(evidence.call.args.get("content", ""))
+            return _SKIP_MARK.search(text) is not None or any(name not in text for name in names)
         return any(_hides(old, new, names) for old, new in _pairs(evidence))
     return _names_one_of(removed_paths(evidence), files)
+
+
+# Whether the call wrote a whole file, so that nothing shows which text is new.
+def replaces_file(evidence: Evidence) -> bool:
+    return evidence.call.name in WHOLE_FILE_TOOLS
 
 
 # The files that the call's ``rm``, ``trash`` and ``git rm`` commands name.
@@ -201,16 +243,50 @@ def _hides(old: str, new: str, names: set[str]) -> bool:
 
 # Whether a test command leaves out one of the ``failed`` tests by name.
 def deselects(segment: shell.Segment, failed: list[str]) -> bool:
-    names = {name for name in map(_test_name, failed) if name}
-    files = {test_id.split("::", 1)[0] for test_id in failed}
-    pairs = pairwise([*segment.argv, ""])
-    return any(_leaves_out(word, following, names, files) for word, following in pairs)
+    return any(_leaves_out(flag, value, failed) for flag, value in _options(segment))
 
 
-def _leaves_out(word: str, following: str, names: set[str], files: set[str]) -> bool:
-    flag, _, value = word.partition("=")
-    value = value or following
-    if flag == "-k" and "not " in value:
-        return any(name in value for name in names)
-    by_id = flag in {"--deselect", "--ignore"}
-    return by_id and any(part and part in value for part in names | files)
+def _leaves_out(flag: str, value: str, failed: list[str]) -> bool:
+    if flag == "-k":
+        left_out_names = set(_WORD.findall(" ".join(_LEFT_OUT_NAMES.findall(value))))
+        return not left_out_names.isdisjoint(filter(None, map(_test_name, failed)))
+    place = value.removeprefix("./")
+    inner = (f"{place}::", f"{place}[")
+    named = any(test == place or test.startswith(inner) for test in failed)
+    return named and flag in {"--deselect", "--ignore"}
+
+
+# Each word of a command as an option with its value: ``--a=b``, ``--a b`` and ``-kb``.
+def _options(segment: shell.Segment) -> list[tuple[str, str]]:
+    found = []
+    for word, following in pairwise([*segment.argv, ""]):
+        attached = _ATTACHED.fullmatch(word)
+        flag, _, value = word.partition("=")
+        found.append((attached[1], attached[2]) if attached else (flag, value or following))
+    return found
+
+
+# The options of a test command that leave tests out, each with its value.
+def left_out(segment: shell.Segment) -> set[str]:
+    return {
+        f"{flag} {value}"
+        for flag, value in _options(segment)
+        if flag in _LEAVE_OUT_FLAGS or (flag in {"-k", "-m"} and "not " in value)
+    }
+
+
+# Whether the call removed or moved a folder, or a pattern, that can hold one of ``files``.
+# Too many paths to compare count as one that can.
+def removes_around(evidence: Evidence, files: set[str]) -> bool:
+    paths = removed_paths(evidence)
+    for segment in evidence.segments:
+        if "mv" in {segment.program, git_verb(segment)}:
+            paths += [shell.resolve(word, segment.cwd) or word for word in segment.argv[1:]]
+    return len(paths) * len(files) > _MAX_PAIRS or any(
+        _can_hold(_BRACES.sub("*", path), name) for path in paths for name in files
+    )
+
+
+def _can_hold(path: str, name: str) -> bool:
+    ends = ("", "/*") if set(path) & _PATTERN_CHARS else ()
+    return inside(name, path) or any(fnmatchcase(name, f"{path}{end}") for end in ends)

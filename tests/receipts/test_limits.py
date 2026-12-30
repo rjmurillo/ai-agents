@@ -272,3 +272,9 @@ def test_the_package_imports_only_the_standard_library_and_itself() -> None:
                 outside.add((node.module or "").split(".")[0])
 
     expect(outside <= sys.stdlib_module_names, f"imports outside: {outside}")
+
+
+def test_text_far_behind_a_fence_mark_keeps_the_fence_open() -> None:
+    no_end = "`" * 6_000 + " x"
+    reply = f"```\n{no_end}\nAll tests pass.\n```"
+    expect_equal(find_claims(reply), [])

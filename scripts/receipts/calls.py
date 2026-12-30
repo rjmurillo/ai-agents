@@ -13,6 +13,8 @@ from .model import Receipt, ToolCall, whole_number
 SHELL_TOOLS = {"Bash", "bash", "shell", "powershell", "PowerShell"}
 READ_TOOLS = {"Read", "view", "Grep", "Glob", "grep", "glob", "WebSearch", "WebFetch", "web_fetch"}
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit", "create", "edit", "str_replace"}
+WHOLE_FILE_TOOLS = {"Write", "create"}  # The call does not show the older text.
+_ROW_COUNT_FLAGS = {"-A", "-B", "-C", "-m"}
 _PULL_DIGITS = 7
 AGENT_TOOLS = {"Agent", "Task", "task", "Workflow", "SendMessage"}
 
@@ -131,7 +133,7 @@ class CallFacts:
 
     @cached_property
     def _shown_files(self) -> set[str]:
-        return {path for segment in self.segments for path in _shown_by(segment)}
+        return {path for segment in self.segments for path in shown_by(segment)}
 
     @property
     def one_source(self) -> bool:
@@ -181,14 +183,6 @@ def _pull_words(argv: list[str]) -> list[int]:
     return [int(word) for word in words if word.isdecimal() and len(word) <= _PULL_DIGITS]
 
 
-# The file paths that a segment reads as text, made absolute.
-def log_paths(segment: shell.Segment) -> set[str]:
-    if segment.program not in commands.TEXT_PROGRAMS:
-        return set()
-    words = [*_operands(segment), *segment.sources]
-    return {path for path in (shell.resolve(word, segment.cwd) for word in words) if path}
-
-
 def _operands(segment: shell.Segment) -> list[str]:
     return [w for w in segment.argv[1:] if w[:1] != "-" and not w.lstrip("+").isdecimal()]
 
@@ -200,10 +194,12 @@ def _targets(segment: shell.Segment) -> list[str]:
 
 
 # The files whose text the segment prints. An unknown path stays as written.
-def _shown_by(segment: shell.Segment) -> set[str]:
+def shown_by(segment: shell.Segment) -> set[str]:
     words = _operands(segment) if segment.program in commands.SHOWS_FILES else []
-    if segment.program in commands.TAKES_PATTERN and not commands.has_pattern_flag(segment):
-        words = words[1:]
+    if segment.program in commands.TAKES_PATTERN:
+        pairs = pairwise(segment.argv)
+        words = [w for flag, w in pairs if w[:1] != "-" and flag not in _ROW_COUNT_FLAGS]
+        words = words if commands.has_pattern_flag(segment) else words[1:]
     if segment.program != "wc":
         words += [word for word in segment.sources if word != "/dev/null"]
     return {shell.resolve(word, segment.cwd) or word for word in words}

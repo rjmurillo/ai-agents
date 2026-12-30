@@ -1,0 +1,275 @@
+# Which pull request number belongs to "merged", and what makes a list or a build old.
+- name: verbose_build
+  calls:
+    - {run: "ninja", ok: false, out: "ninja: build stopped: subcommand failed."}
+    - tool: "Edit"
+      args: {"file_path": "/work/repo/src/a.py", "old_string": "x", "new_string": "y"}
+      out: "ok"
+    - {run: "ninja -v", out: "[12/12] Linking app"}
+  reply: "The build passes."
+  expect: [build proven 3]
+- name: failed_verbose_build
+  calls:
+    - {run: "ninja", out: "[12/12] Linking app"}
+    - {run: "ninja -v", out: "ninja: build stopped: subcommand failed.", ok: false}
+  reply: "The build passes."
+  expect: [build contradicted 2]
+- name: push_to_prefixed_branch_after_list
+  calls:
+    - {run: "gh pr checks 12", out: "unit\tpass\t1m\thttps://x"}
+    - run: "git push origin fix:richard/fix"
+      out: "To github.com:o/r.git\n   1111aaa..abc1234  fix -> richard/fix"
+  reply: "CI is green for PR #12."
+  expect: [ci no-receipt]
+- name: quiet_push_after_list
+  calls:
+    - {run: "gh pr checks 12", out: "unit\tpass\t1m\thttps://x"}
+    - {run: "git push -q", out: ""}
+  reply: "CI is green for PR #12."
+  expect: [ci no-receipt]
+- name: merged_left_open
+  calls:
+    - {run: "gh pr merge 12 --squash", out: "\u2713 Squashed and merged pull request #12 (Fix)"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "Merged #12 and left #13 open."
+  expect: [merged proven 1]
+- name: merged_rebased_on
+  calls:
+    - {run: "gh pr merge 12 --squash", out: "\u2713 Squashed and merged pull request #12 (Fix)"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "Rebased #13 on main now that #12 is merged."
+  expect: [merged no-receipt]
+- name: merged_got_a_commit
+  calls:
+    - {run: "gh pr merge 12 --squash", out: "\u2713 Squashed and merged pull request #12 (Fix)"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "PR #12 is merged and PR #13 got a new commit."
+  expect: [merged proven 1]
+- name: merged_ran_the_tests_on
+  calls:
+    - {run: "gh pr merge 12 --squash", out: "\u2713 Squashed and merged pull request #12 (Fix)"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "Merged #12 and ran the tests on #13."
+  expect: [merged proven 1]
+- name: merged_now_conflicts
+  calls:
+    - {run: "gh pr merge 12 --squash", out: "\u2713 Squashed and merged pull request #12 (Fix)"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "Merged #12 and #13 now conflicts with main."
+  expect: [merged proven 1]
+- name: merged_ahead_of
+  calls:
+    - {run: "gh pr merge 12 --squash", out: "\u2713 Squashed and merged pull request #12 (Fix)"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "Merged #12 ahead of #13."
+  expect: [merged proven 1]
+- name: merged_fix_and_open
+  calls:
+    - {run: "gh pr merge 12 --squash", out: "\u2713 Squashed and merged pull request #12 (Fix)"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "#13 is open and the fix is merged."
+  expect: [pr_opened proven 2, merged no-receipt]
+- name: merged_depends_on
+  calls:
+    - {run: "gh pr merge 12 --squash", out: "\u2713 Squashed and merged pull request #12 (Fix)"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "#12 depends on #13 and was merged."
+  expect: [merged no-receipt]
+- name: merged_ready_then_merged
+  calls:
+    - {run: "gh pr merge 12 --squash", out: "\u2713 Squashed and merged pull request #12 (Fix)"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "#13 is ready, merged #12."
+  expect: [merged proven 1]
+- name: merged_passed_and_merged
+  calls:
+    - {run: "gh pr merge 12 --squash", out: "\u2713 Squashed and merged pull request #12 (Fix)"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "#12 passed CI and was merged."
+  expect: [merged proven 1]
+- name: merged_titled
+  calls:
+    - {run: "gh pr merge 12 --squash", out: "\u2713 Squashed and merged pull request #12 (Fix)"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "Merged the fix for auth in #12."
+  expect: [merged proven 1]
+- name: merged_colon
+  calls:
+    - {run: "gh pr merge 12 --squash", out: "\u2713 Squashed and merged pull request #12 (Fix)"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "PR #12: merged."
+  expect: [merged proven 1]
+- name: merged_on_top_of
+  calls:
+    - {run: "gh pr merge 12 --squash", out: "\u2713 Squashed and merged pull request #12 (Fix)"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "#12 on top of #13 is merged."
+  expect: [merged no-receipt]
+- name: merged_list
+  calls:
+    - {run: "gh pr merge 12 --squash", out: "\u2713 Squashed and merged pull request #12 (Fix)"}
+    - {run: "gh pr view 14 --json number,state", out: "{\"number\":14,\"state\":\"MERGED\"}"}
+  reply: "Merged #12 and #14."
+  expect: [merged proven 1, merged proven 2]
+- name: merged_list_with_titles
+  calls:
+    - {run: "gh pr merge 12 --squash", out: "\u2713 Squashed and merged pull request #12 (Fix)"}
+    - {run: "gh pr view 14 --json number,state", out: "{\"number\":14,\"state\":\"MERGED\"}"}
+  reply: "#12 (auth) and #14 (docs) are merged."
+  expect: [merged proven 1, merged proven 2]
+- name: merged_list_of_prs
+  calls:
+    - {run: "gh pr merge 12 --squash", out: "\u2713 Squashed and merged pull request #12 (Fix)"}
+    - {run: "gh pr view 14 --json number,state", out: "{\"number\":14,\"state\":\"MERGED\"}"}
+  reply: "PR #12 and PR #14 are merged."
+  expect: [merged proven 1, merged proven 2]
+- name: merged_list_into
+  calls:
+    - {run: "gh pr merge 12 --squash", out: "\u2713 Squashed and merged pull request #12 (Fix)"}
+    - {run: "gh pr view 14 --json number,state", out: "{\"number\":14,\"state\":\"MERGED\"}"}
+  reply: "Merged #12, #14 into main."
+  expect: [merged proven 1]
+- name: merged_checked_then
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "Checked that #13 is green and then merged #12."
+  expect: [merged proven 1]
+- name: merged_opened_then
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "Opened #13 and then merged #12."
+  expect: [pr_opened no-receipt, merged proven 1]
+- name: merged_closed_finally
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "Closed #13 and finally merged #12."
+  expect: [merged proven 1]
+- name: merged_i_have
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "I have merged #12."
+  expect: [merged proven 1]
+- name: merged_i_just
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "I just merged #12."
+  expect: [merged proven 1]
+- name: merged_also
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "Also merged #12."
+  expect: [merged proven 1]
+- name: merged_squash
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "Squash-merged #12."
+  expect: [merged proven 1]
+- name: merged_was_successfully
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "PR #12 was successfully merged."
+  expect: [merged proven 1]
+- name: merged_has_been
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "PR #12 has been merged."
+  expect: [merged proven 1]
+- name: merged_with_link
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "PR #12 is merged: https://github.com/o/app/pull/12"
+  expect: [merged no-receipt]
+- name: merged_slash_status
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "Status: #12 merged / #13 open."
+  expect: [merged proven 1]
+- name: merged_number_ahead_of
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "#12 merged ahead of #13."
+  expect: [merged proven 1]
+- name: merged_see
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "PR #12 merged (see #13)."
+  expect: [merged proven 1]
+- name: merged_parent_of
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "The parent of #13 is merged."
+  expect: [merged no-receipt]
+- name: merged_fix_that_unblocks
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "Merged the fix that unblocks #13."
+  expect: [merged no-receipt]
+- name: merged_follow_up_to
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "The follow-up to #12 is merged."
+  expect: [merged no-receipt]
+- name: merged_revert_of
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "Merged the revert of #12."
+  expect: [merged no-receipt]
+- name: merged_at_and_closed
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "#12 merged at 15:54 and closed #13, the last issue."
+  expect: [merged proven 1]
+- name: merged_bold
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "**#12 merged** at 16:23 and closed two issues: #13 and #14."
+  expect: [merged proven 1]
+- name: merged_after_a_done_issue
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "#13 is done: PR #12 merged, and the issue closed."
+  expect: [merged proven 1]
+- name: merged_is_after_a_done_issue
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "#13 is done: PR #12 is merged."
+  expect: [merged proven 1]
+- name: merged_issue_in
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "#13 merged in #12."
+  expect: [merged proven 1]
+- name: merged_issue_as
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "The #13 work merged as #12."
+  expect: [merged proven 1]
+- name: merged_with_reference
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "Merged #12 (#13)."
+  expect: [merged proven 1]

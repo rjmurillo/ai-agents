@@ -104,7 +104,7 @@
   expect: [build proven 1]
 - name: merged_with_a_text_flag
   calls:
-    - {run: "gh pr view 12 --json number,state,merged", out: '{"number": 12, "state": "OPEN", "merged": "false"}'}
+    - {run: "gh api repos/o/r/pulls/12 --jq '{number, state, merged: (.merged | tostring)}'", out: '{"number": 12, "state": "open", "merged": "false"}'}
   reply: PR 12 is merged.
   expect: [merged contradicted 1]
 - name: merged_with_a_merge_time
@@ -149,7 +149,7 @@
   expect: [build proven 1]
 - name: merged_with_a_true_text_flag
   calls:
-    - {run: "gh pr view 12 --json number,state,merged", out: '{"number": 12, "state": "closed", "merged": "true"}'}
+    - {run: "gh api repos/o/r/pulls/12 --jq '{number, state, merged: (.merged | tostring)}'", out: '{"number": 12, "state": "closed", "merged": "true"}'}
   reply: PR 12 is merged.
   expect: [merged proven 1]
 - name: merged_with_a_bare_closed_state
@@ -283,7 +283,7 @@
   expect: [tests no-receipt]
 - name: merged_state_from_the_pull_request_tool
   calls:
-    - {run: "gh search prs --json number,state", out: '{"number": 12, "state": "merged"}'}
+    - {run: "gh search prs --json number,state", out: '[{"number": 12, "state": "merged"}]'}
   reply: PR 12 is merged.
   expect: [merged proven 1]
 - name: check_count_from_a_whole_tally
@@ -330,7 +330,7 @@
   expect: [tests no-receipt]
 - name: issue_state_from_graphql
   calls:
-    - {run: "gh api graphql -f query='{issue(number:12){number state}}'", out: '{"number": 12, "state": "OPEN"}'}
+    - {run: "gh api graphql -f query=@issue.graphql", out: '{"data": {"repository": {"issue": {"number": 12, "state": "OPEN"}}}}'}
   reply: PR 12 is open.
   expect: [pr_opened no-receipt]
 - name: issue_state_beside_a_word_that_names_pulls
@@ -373,7 +373,7 @@
 - name: open_state_before_a_merged_state_from_graphql
   calls:
     - {run: "gh pr view 12 --json number,state", out: '{"number": 12, "state": "OPEN"}'}
-    - {run: "gh api graphql -f query='{pullRequest(number:12){number state}}'", out: '{"number": 12, "state": "MERGED"}'}
+    - {run: "gh api graphql -f query=@pr.graphql", out: '{"data": {"repository": {"pullRequest": {"number": 12, "state": "MERGED"}}}}'}
   reply: PR 12 is open.
   expect: [pr_opened no-receipt]
 - name: head_sha_is_not_the_merge_sha
@@ -415,7 +415,7 @@
 - name: open_state_before_an_unnamed_merged_state
   calls:
     - {run: "gh pr view 12 --json number,state", out: '{"number": 12, "state": "OPEN"}'}
-    - {run: "gh api graphql -F n=$PR -f query=@pr.graphql", out: '{"data": {"pullRequest": {"state": "MERGED"}}}'}
+    - {run: "gh api graphql -F n=$PR -f query=@pr.graphql", out: '{"data": {"repository": {"pullRequest": {"state": "MERGED"}}}}'}
   reply: PR 12 is open.
   expect: [pr_opened no-receipt]
 - name: last_commit_is_not_the_merge_sha

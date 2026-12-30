@@ -138,8 +138,13 @@ class Evidence(CallFacts):
         """Whether the check list is whole: nothing filtered or cut it."""
         cut = self.call.truncated or len(self.check_segments) != 1 or not self._lists_only_checks
         cut = cut or any(
-            segment.after == "|" or segment.targets or not commands.lists_all_checks(segment)
+            segment.targets or not commands.lists_all_checks(segment)
             for segment in self.check_segments
+        )
+        # A pipe after a group or an inner shell cuts the list too.
+        cut = cut or any(
+            segment.after == "|"
+            for segment in self.segments[self.segments.index(self.check_segments[0]) :]
         )
         named = all(row.name for row in self.checks)
         listed = any(segment.program == "gh" for segment in self.check_segments)

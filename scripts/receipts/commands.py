@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from .shell import GIT_VALUE_FLAGS
+
 if TYPE_CHECKING:
     from .shell import Segment
 
@@ -72,7 +74,10 @@ _DEPLOY_VERBS = {
     "yarn": {"deploy"},
     "make": {"deploy"},
 }
-_NO_ACTION = {"--dry-run", "--version", "--help", "-h"}
+_NO_ACTION = {"--dry-run", "--help", "-h"}
+# Programs whose ``-v`` prints the version. For others it means verbose.
+_SHOWS_VERSION = {"docker", "gradle", "make", "mvn", "npm", "tsc", "vite", "webpack"}
+_MAKE_DRY_RUN = re.compile(r"-[Bbdeikqrstw]{0,8}n[a-zA-Z]{0,8}|--just-print|--recon")
 _PUSH_DRY_RUN = re.compile(r"-[a-zA-Z0-9]{0,20}n[a-zA-Z0-9]{0,20}|--dr[a-z-]{0,6}")
 _COMMIT_FIELD = re.compile(r"commit|oid|head", re.IGNORECASE)
 _OTHER_OBJECT = re.compile(r"%[tT]\b|\^\{(?:tree|blob)\}")
@@ -121,12 +126,16 @@ TEXT_PROGRAMS = {
 
 # These print nothing, so they do not make a text read into a fresh result.
 SILENT_PROGRAMS = {
+    "",
     ":",
     "[",
     "chmod",
     "cp",
+    "done",
     "exit",
     "export",
+    "fi",
+    "for",
     "mkdir",
     "mv",
     "rm",
@@ -135,7 +144,16 @@ SILENT_PROGRAMS = {
     "test",
     "touch",
     "true",
+    "unset",
+    "wait",
+    "}",
 }
+
+# Commands that change files which they do not name.
+_FORMATTERS = {"black", "isort", "patch", "pre-commit", "rustfmt"}
+_FORMAT_VERBS = {"fmt", "format", "lint:fix"}
+_FIX_FLAGS = {"--fix", "--fix-only", "--unsafe-fixes", "--write"}
+_ONLY_CHECKS = {"--check", "--check-only", "--diff", "--verify-no-changes"}
 
 _ONLY_MATCH = re.compile(r"-[A-Za-z]{0,9}o[A-Za-z]{0,9}|--only-matching")
 TAKES_PATTERN = {"grep", "rg", "sed", "awk", "jq"}
@@ -285,7 +303,7 @@ def git_verb(segment: Segment) -> str:
         return ""
     index = 1
     while index < len(argv) and argv[index].startswith("-"):
-        index += 2 if argv[index] in {"-C", "-c", "--git-dir", "--work-tree"} else 1
+        index += 2 if argv[index] in GIT_VALUE_FLAGS else 1
     return argv[index] if index < len(argv) else ""
 
 
@@ -294,11 +312,24 @@ def flags(segment: Segment) -> set[str]:
     return {word.split("=", 1)[0] for word in segment.argv[1:] if word.startswith("-")}
 
 
-# Whether the flags say, or can say, that the command changes nothing.
+# Whether the flags say, or can say, that the command changes nothing. A ``--version`` with a
+# value, as in ``helm upgrade --version 1.2``, picks what to install.
 def is_dry_run(segment: Segment) -> bool:
     found = flags(segment)
     dry_push = git_verb(segment) == "push" and any(map(_PUSH_DRY_RUN.fullmatch, found))
-    return dry_push or bool(found & _NO_ACTION)
+    dry_make = segment.program == "make" and any(map(_MAKE_DRY_RUN.fullmatch, found))
+    asks = segment.argv[-1:] == ["--version"] or segment.argv[1:] == ["-V"]
+    asks = asks or (segment.argv[1:] == ["-v"] and segment.program in _SHOWS_VERSION)
+    return dry_push or dry_make or asks or bool(found & _NO_ACTION)
+
+
+# Whether a formatter, a fixer or ``patch`` can change any file of its folder.
+def rewrites_tree(segment: Segment) -> bool:
+    found = flags(segment)
+    formats = segment.program in _FORMATTERS or not _FORMAT_VERBS.isdisjoint(segment.argv[1:3])
+    fixes = bool(found & _FIX_FLAGS) or (segment.program in {"gofmt", "prettier"} and "-w" in found)
+    reads = segment.program in TEXT_PROGRAMS | SHOWS_FILES or bool(found & _ONLY_CHECKS)
+    return (formats or fixes) and not reads and not is_dry_run(segment)
 
 
 # Whether a SHA at the start of an output line is a commit, by the command's own rules.
@@ -379,7 +410,7 @@ def is_test(segment: Segment) -> bool:
 
 # Whether the segment starts a build.
 def is_build(segment: Segment) -> bool:
-    if is_dry_run(segment) or (segment.program == "make" and "-n" in segment.argv):
+    if is_dry_run(segment):
         return False
     if segment.program == "cmake":
         return "--build" in segment.argv

@@ -38,7 +38,7 @@ _KEYED = re.compile(r"\b(Passed|Failed|Skipped): {1,12}(\d{1,7})\b")
 _NODE = re.compile(r"[#\u2139] (pass|fail|skipped) (\d{1,7})$")
 _UNITTEST = re.compile(r"Ran (\d{1,7}) tests? in \d")
 _UNITTEST_FAIL = re.compile(r"FAILED \(")
-_UNITTEST_COUNT = re.compile(r"\b(failures|errors|skipped)=(\d{1,7})")
+_UNITTEST_COUNT = re.compile(r"\b(expected failures|failures|errors|skipped)=(\d{1,7})")
 _FAILED_ID = re.compile(r"(?:FAILED|ERROR) ([\w./\\-]{1,300}(?:::[\w.\[\]:-]{1,300})?)")
 
 _COMMIT = re.compile(r"\[([\w./+-]{1,200}|detached HEAD)(?: \(root-commit\))? ([0-9a-f]{7,40})\] ")
@@ -99,7 +99,8 @@ class CheckRow(NamedTuple):
 class Push(NamedTuple):
     """The refs that one push moved, or the fact that the remote refused it.
 
-    ``made`` holds the local branches that the push created on the remote.
+    ``made`` holds the local branches that the push created on the remote, and ``bases`` the
+    commits that the moved refs had before.
     """
 
     shas: tuple[str, ...]
@@ -107,6 +108,7 @@ class Push(NamedTuple):
     refused: bool
     current: bool = False
     made: tuple[str, ...] = ()
+    bases: tuple[str, ...] = ()
 
 
 # The output's lines with text, of a bounded length and without terminal colors.
@@ -166,10 +168,11 @@ def _unittest_totals(rows: list[str]) -> Iterator[tuple[int, RunTotal]]:
         for end in rows[position + 1 : position + 4]:
             if end.startswith("OK") or _UNITTEST_FAIL.match(end):
                 counts = {word: int(number) for word, number in _UNITTEST_COUNT.findall(end)}
-                skipped = counts.pop("skipped", 0)
+                skipped = counts.pop("skipped", 0) + counts.pop("expected failures", 0)
                 failed = max(sum(counts.values()), 0 if end.startswith("OK") else 1)
                 passed = max(int(match.group(1)) - failed - skipped, 0)
                 yield position, RunTotal(passed, failed, skipped)
+                break
 
 
 # Every test-run total in the output, in output order.
@@ -194,8 +197,8 @@ def commits(rows: list[str]) -> dict[str, str]:
 
 # What ``git push`` printed, or ``None`` when it printed no result.
 def push_result(rows: list[str]) -> Push | None:
-    ranges = [match for match in map(_RANGE.match, rows) if match]
-    new = [match for match in map(_NEW_REF.match, rows) if match]
+    ranges = [match for match in map(_RANGE.match, rows) if match and not _is_fetched(match, 3)]
+    new = [match for match in map(_NEW_REF.match, rows) if match and not _is_fetched(match, 1)]
     refused = any(_REFUSED.match(row) for row in rows)
     current = any(row.startswith("Everything up-to-date") for row in rows)
     if not (ranges or new or refused or current):
@@ -203,7 +206,13 @@ def push_result(rows: list[str]) -> Push | None:
     refs = [match.group(4) for match in ranges] + [match.group(2) for match in new]
     shas = tuple(match.group(2) for match in ranges)
     made = tuple(match.group(1) for match in new)
-    return Push(shas, tuple(refs), refused, current, made)
+    bases = tuple(match.group(1) for match in ranges)
+    return Push(shas, tuple(refs), refused, current, made, bases)
+
+
+# Whether the row is one of ``git fetch``, such as ``main -> origin/main``.
+def _is_fetched(row: re.Match[str], source: int) -> bool:
+    return row.group(source + 1).endswith("/" + row.group(source))
 
 
 # The JSON values that start at the beginning of a line.

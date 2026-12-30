@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from itertools import takewhile
+from itertools import starmap, takewhile
 from typing import TYPE_CHECKING, NamedTuple
 
 from . import commands, edits, outputs, scope, shell
@@ -56,7 +56,6 @@ _WIDE_FLAGS = {
     "--tb",
     "--timeout",
     "--verbose",
-    "--workspace",
     "-cover",
     "-race",
 }
@@ -83,12 +82,18 @@ class _Run(NamedTuple):
     def whole(self) -> bool:
         return all(_whole_suite(segment) for segment in self.ran.test_segments)
 
+    @property
+    def folder(self) -> str:
+        return self.ran.test_segments[-1].cwd
+
 
 def _whole_suite(segment: shell.Segment) -> bool:
     words = iter(segment.argv[1:])
     for word in words:
         if word == "-p" and segment.program == "cargo":
             return False  # It selects a package. For pytest it names a plugin.
+        if word == "--workspace" and segment.program == "cargo":
+            continue  # Every package. For npm it selects one.
         if word in _VALUE_FLAGS:
             next(words, None)
         elif _narrows(word):
@@ -180,9 +185,39 @@ def _doubt(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> str:
         return "a later output shows failed tests"
     if _claims_whole_suite(claim) and not run.whole:
         return "the last run covered part of the suite"
+    if _may_hide(ledger, run, runs):
+        return "the run can leave out a test that failed before"
     if any(ledger.edited_after(run.ran, segment) for segment in run.ran.test_segments):
         return "files changed after the run"
     return ""
+
+
+# Whether a test that failed since the last whole green run can be missing from ``run``. An
+# option that every failing run had can hide none of their failures.
+def _may_hide(ledger: Ledger, run: _Run, runs: list[_Run]) -> bool:
+    earlier = [r for r in runs if r.ran.index < run.ran.index and r.whole and r.total.passed]
+    green = [r for r in earlier if r.folder == run.folder and not r.total.failed]
+    repaired = max((r.ran.index for r in green), default=-1)
+    recent = [i for i in ledger.all if repaired < i.index <= run.ran.index]
+    failing = [i for i in recent if i.index < run.ran.index and i.shows_failed_tests]
+    known = [{option for s in i.test_segments for option in edits.left_out(s)} for i in failing]
+    options = {option for s in run.ran.test_segments for option in edits.left_out(s)}
+    added = bool(known) and not options <= set.intersection(*known)
+    return added or any(starmap(edits.removes_around, _failed_before(ledger, recent, run)))
+
+
+# Each call with the files that held a failing test before it, from the first failure on.
+def _failed_before(
+    ledger: Ledger, calls: list[Evidence], run: _Run
+) -> Iterator[tuple[Evidence, set[str]]]:
+    files: set[str] = set()
+    for item in calls:
+        ledger.budget.check()
+        if files:
+            yield item, files
+        if item.shows_failed_tests and item.index < run.ran.index:
+            cwd = item.test_segments[-1].cwd if item.test_segments else item.call.cwd
+            files |= edits.test_files(outputs.failed_tests(item.rows), cwd)
 
 
 def _claims_whole_suite(claim: Claim) -> bool:
@@ -224,9 +259,11 @@ def _tampers(ledger: Ledger, run: _Run, runs: list[_Run]) -> Iterator[_Hidden]:
             earlier = [i for i in between if i.test_segments and i.index < act.index]
             repaired = any(not any(t.failed for t in i.totals) for i in earlier)
             old = before.shown in mixed or before.ran.appends
-            unsure = other_place or refused or repaired or old
+            unsure = other_place or refused or repaired or old or edits.replaces_file(act)
             unsure = unsure or _changed_between(ledger, act, run, files)
-            unsure = unsure or any(index < other < act.index for other in partly)
+            unsure = unsure or any(
+                index < other < act.index or other > run.ran.index for other in partly
+            )
             if not any(index < other < act.index for other in green):
                 yield _Hidden(act, unsure)
 
@@ -247,7 +284,8 @@ def judge_ci(claim: Claim, ledger: Ledger) -> Stamp:
     listing = _listing(claim, ledger)
     if listing is None:
         return no_receipt(claim, "no check list for this pull request in this turn")
-    if any(item.push for item in ledger.current if item.index > listing.index):
+    later = (item for item in ledger.current if item.index > listing.index)
+    if any(item.push or item.runs_git("push") for item in later):
         return no_receipt(claim, "a push came after the check list")
     rows = listing.checks
     only = any(commands.lists_required_checks(s) for s in listing.check_segments)
@@ -330,16 +368,22 @@ def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
     item = next((item for item in ledger.newest() if item.build_segments), None)
     if item is None:
         return no_receipt(claim, "no build ran in this turn")
-    segment = item.build_segments[-1]
     if not item.call.success:
-        if _failed(item, segment):
+        if _failed(item, item.build_segments[-1]):
             return ledger.against(claim, item, "the last build failed")
         return no_receipt(claim, "the last build shows no success")
+    doubt = _build_doubt(claim, ledger, item)
+    return no_receipt(claim, doubt) if doubt else proven(claim, item, "the last build succeeded")
+
+
+# Why a build without an error does not settle the claim, or an empty string.
+def _build_doubt(claim: Claim, ledger: Ledger, item: Evidence) -> str:
     if not all(_succeeded(item, build) for build in item.build_segments):
-        return no_receipt(claim, "the last build shows no result")
+        return "the last build shows no result"
     if any(ledger.edited_after(item, build) for build in item.build_segments):
-        return no_receipt(claim, "files changed after the build")
-    return proven(claim, item, "the last build succeeded")
+        return "files changed after the build"
+    named = scope.covers_build(claim, item.build_segments)
+    return "" if named else "the build does not name the target in this sentence"
 
 
 # A deploy claim against the exit status and the success line of the last deploy command.
