@@ -79,6 +79,7 @@
 /scripts/workflows/                       @rjmurillo
 /scripts/testing/                         @rjmurillo
 /scripts/recheck/                         @rjmurillo
+/scripts/grading/                         @rjmurillo
 /scripts/__init__.py                      @rjmurillo
 /scripts/cli_exec.py                      @rjmurillo
 /scripts/redact_secrets.py                @rjmurillo
