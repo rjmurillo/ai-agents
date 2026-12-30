@@ -61,21 +61,22 @@ def fetch_runs_since(fetch_page: Callable[[int], list[RunRow]], start: datetime)
     Returns:
         Every run on the pages read, once each, and ``capped`` when the page cap stopped
         the read before it reached the horizon, so the history is incomplete. ``steady`` is
-        false when runs followed a short page: that page lacked runs.
+        false when runs followed a short page: that page lacked runs. Such a read still
+        goes on to the horizon, so that its runs can show what another read lacks.
     """
     horizon = start - RUN_COMPLETION_SLACK
     # A run that ends during the read moves the rows, so one run can be on two pages.
     runs: dict[int | str, RunRow] = {}
-    short = False
+    short = gap = False
     for page in range(1, MAX_RUN_PAGES + 1):
         rows = fetch_page(page)
         runs.update((r["id"], r) for r in rows)
-        if short and rows:
-            return RunHistory(list(runs.values()), capped=False, steady=False)
+        gap = gap or (short and bool(rows))
         short = len(rows) < RUN_PAGE_SIZE
-        if not rows or (not short and min(_created(r) for r in rows) < horizon):
-            return RunHistory(list(runs.values()), capped=False)
-    return RunHistory(list(runs.values()), capped=True)
+        may_end = gap or not short
+        if not rows or (may_end and min(_created(r) for r in rows) < horizon):
+            return RunHistory(list(runs.values()), capped=False, steady=not gap)
+    return RunHistory(list(runs.values()), capped=True, steady=not gap)
 
 
 def steady_history(read: Callable[[], RunHistory], start: datetime) -> RunHistory:
@@ -84,22 +85,22 @@ def steady_history(read: Callable[[], RunHistory], start: datetime) -> RunHistor
     GitHub can leave runs out of a list and still report success. On 2026-12-30, 7 reads
     of one workflow within 5 minutes gave 309 runs 4 times, 293 once, and 32 twice. Every
     returned run was real, so a read that lacks a run of another read does not count. The
-    same short answer came twice, so two equal reads alone are not enough. Runs created
-    before the paging horizon are not compared: a new run moves them off the last page.
+    same short answer came twice, so two equal reads alone are not enough. Only runs that
+    ended since ``start`` are compared: no other run enters the count, and a new run can
+    move an older one off the last page.
     A run that starts again during the reads leaves the list of completed runs. Then the
     reads do not settle, and the next cycle reads the history again.
 
     Returns:
-        A read that holds every run seen, a capped read at once, or no runs with ``steady``
-        false when ``MAX_HISTORY_READS`` reads did not settle.
+        A read that holds every run seen, a capped read without a gap at once, or no runs
+        with ``steady`` false when ``MAX_HISTORY_READS`` reads did not settle.
     """
-    horizon = start - RUN_COMPLETION_SLACK
     reads: list[tuple[RunHistory, set[int | str]]] = []
     for _ in range(MAX_HISTORY_READS):
         history = read()
-        if history.capped:
+        if history.capped and history.steady:
             return history
-        reads.append((history, {r["id"] for r in history.runs if _created(r) >= horizon}))
+        reads.append((history, {r["id"] for r in history.runs if completed_at(r) >= start}))
         every = set().union(*(ids for _, ids in reads))
         whole = [found for found, ids in reads if found.steady and ids == every]
         if len(reads) >= MIN_HISTORY_READS and len(whole) >= WHOLE_READS:

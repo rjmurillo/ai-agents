@@ -172,6 +172,22 @@ def test_runs_after_a_short_page_show_that_the_page_lacked_runs() -> None:
     expect(not history.steady, "a read with a gap is not complete")
 
 
+def test_a_read_with_a_gap_goes_on_to_the_horizon() -> None:
+    size = actions.RUN_PAGE_SIZE
+    full = _hourly({})
+    # Page 1 lacks a run and page 2 ends inside the window, so page 3 has runs that count.
+    pages = {1: full[: size - 1], 2: full[size : size + 50], 3: full[size + 50 : 2 * size + 50]}
+    history = actions.fetch_runs_since(lambda page: pages[page], START)
+    expect_equal(len(history.runs), 2 * size + 49)
+    expect(not history.steady, "the read keeps the mark of its gap")
+
+
+def test_a_read_with_a_gap_at_the_page_cap_is_capped_and_not_steady() -> None:
+    recent = _hourly({})[:7]
+    history = actions.fetch_runs_since(lambda _page: recent, START)
+    expect(history.capped and not history.steady, "both facts are in the answer")
+
+
 def test_a_short_page_past_the_horizon_does_not_end_the_read() -> None:
     size = actions.RUN_PAGE_SIZE
     full = _hourly({})

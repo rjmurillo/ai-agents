@@ -39,8 +39,9 @@ Four rules keep the window honest:
   `ok (incomplete history: ...)` and names each one.
 - GitHub can leave runs out of a list and still report success. The judge
   reads the history of a workflow 3 to 6 times. It takes a read only when two
-  reads hold every run that any read returned. An open issue keeps its count
-  when the reads do not agree. The search for failing workflows is read once.
+  reads hold every run since the window start that any read returned. An open
+  issue keeps its count when the reads do not agree. The search for failing
+  workflows is read once.
 - The transcript collector pairs each tool call with its result over the whole
   file, then windows by the result record. A call made before the window start
   still counts when its failing result lands inside the window.

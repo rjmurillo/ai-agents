@@ -78,9 +78,9 @@ def test_a_run_before_the_horizon_that_leaves_the_last_page_does_not_matter() ->
     expect_equal(reads.count, actions.MIN_HISTORY_READS)
 
 
-def test_a_run_inside_the_slack_before_the_window_is_compared() -> None:
-    # It can end inside the window, so a read without it is incomplete.
-    late = _run(98, -12)
+def test_a_run_from_before_the_window_that_ended_inside_it_is_compared() -> None:
+    # A re-run keeps its first creation time, here before the paging horizon.
+    late: RunRow = {**_run(98, -48), "updated_at": (START + timedelta(hours=1)).isoformat()}
     reads = Reads([*ALL, late], ALL, ALL, [*ALL, late])
     expect_equal(_ids(actions.steady_history(reads, START)), [0, 1, 2, 3, 4, 98])
     expect_equal(reads.count, 4)
@@ -104,6 +104,16 @@ def test_reads_that_never_agree_give_no_runs() -> None:
     expect_equal(history.runs, [])
     expect(not history.steady, "a history that did not settle is not steady")
     expect_equal(reads.count, actions.MAX_HISTORY_READS)
+
+
+def test_a_capped_read_with_a_gap_does_not_end_the_reads() -> None:
+    answers = [
+        actions.RunHistory(ALL, capped=True, steady=False),
+        actions.RunHistory(ALL, capped=False),
+        actions.RunHistory(ALL, capped=False),
+    ]
+    history = actions.steady_history(lambda: answers.pop(0), START)
+    expect_equal((len(history.runs), history.capped, len(answers)), (5, False, 0))
 
 
 def test_a_capped_read_is_not_repeated() -> None:
