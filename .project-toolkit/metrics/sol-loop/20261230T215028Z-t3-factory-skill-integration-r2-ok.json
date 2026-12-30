@@ -40,11 +40,12 @@
   "findings": [
     {
       "claim": "skips links outside the repo when checking whether the carrier chain is committed",
+      "evidence": "1aef463ea: _steps records links outside the repository too, so such a carrier is carrier-uncommitted; test_a_carrier_link_through_a_place_outside_is_open. S8 and S9 are nits: both are a visible refusal or open item, never a silent pass. The S2 line was restated in the finding format so that record could parse it.",
       "file": "src/claude/skills/skillopt/scripts/change_record.py",
       "fix": "reject carrier chains that depend on an external symlink.",
       "id": "S2",
       "line": 211,
-      "outcome": "open",
+      "outcome": "fixed",
       "repro": "commit `current.md` pointing through `../alias/rule.md`. Retarget only `../alias` from the repo's `a/` directory to its `b/` directory, where `rule.md` contains the required text. The check flips from exit 1 to `PROPAGATED` with zero uncommitted changes",
       "severity": "should",
       "sol_only": true
