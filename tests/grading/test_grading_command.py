@@ -101,7 +101,7 @@ def test_no_dispute_is_offered_after_the_last_one(repo: Repo) -> None:
 
     shown = cli.explain(record)
 
-    expect("Open an exception with the step `grade`" in shown, "the way out must be named")
+    expect("Stop, and abandon the step `grade`" in shown, "the way out must be named")
     expect(rulings.DISPUTE not in shown, "no third dispute may be offered")
 
 

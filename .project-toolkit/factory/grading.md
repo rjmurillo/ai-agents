@@ -49,10 +49,10 @@ ledgers, and Python code. In a folder of eval inputs, such as
 - An issue has two disputes without an acceptance. The grader counts them on one
   pull request. For a new pull request for the same issue, the worker adds the
   disputes of the old one and names the total in the new dispute.
-- After the second one, stop. The pull request is an exception with the step
-  `grade`: take the `Abandon` exit in the
-  [worker brief](dispatcher/dispatcher.md#worker-brief) and record the restored
-  files and the dispute links.
+- After the second one, stop. Take the `Abandon` exit in the
+  [worker brief](dispatcher/dispatcher.md#worker-brief) for the step `grade`, and
+  record the restored files and the dispute links. The dispatcher then opens the
+  [exception](protocol.md#exception-state), and June decides.
 - Take the after number of an eval with the graders, fixtures, and baselines of
   the launch base. A change to one of them is its own pull request.
 

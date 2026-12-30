@@ -111,7 +111,8 @@ def explain(record: Record) -> str:
     if record["disputes_used"] >= rulings.MAX_DISPUTES:
         lines.append(
             f"{rulings.MAX_DISPUTES} disputes have no acceptance, so this pull request can"
-            " have no more. Open an exception with the step `grade`."
+            " have no more. Stop, and abandon the step `grade` as"
+            " .project-toolkit/factory/grading.md says."
         )
     else:
         option = "" if record["pull_request"] else " with `--pull-request <number>`"
