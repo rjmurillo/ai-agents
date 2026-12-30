@@ -369,6 +369,9 @@ def test_a_check_that_stops_at_its_time_limit_ships_only_behind_its_required_che
         "`Check whole-tree count ratchets (blocking)`, `Run Python Tests` and `Validate PR`",
         "With `false`, never go on",
         "or `count ratchet(s) failed` in the log, is a result about the fix",
+        "After a correction that changes behavior or a file that the eval reads, rerun the "
+        "same eval on the new commit. Then apply all four conditions of `prompts/gate.md` to "
+        "that commit",
         "When each blocking check only stopped at a time limit, missed a tool, or could not "
         "reach a remote, take the host exit",
     )
