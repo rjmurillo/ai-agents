@@ -7,7 +7,7 @@ import os
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
@@ -36,13 +36,13 @@ def _host_run(folder: Path) -> Path:
     return trace
 
 
-def _only_run(result: Any) -> Any:
-    """Read the one run of the one case.
+def _only_run(result: Path) -> dict[str, str]:
+    """Read the one run of the one case from the file *result*.
 
     Returns:
         The run record.
     """
-    [case] = result["cases"]
+    [case] = json.loads(result.read_text(encoding="utf-8"))["cases"]
     [record] = case["arms"]["with"]
     return record
 
@@ -74,14 +74,13 @@ def _pass(
             (out / "result.json").rename(out / "result.timeout.json")
         return SimpleNamespace(returncode=0, stdout="", stderr=""), timed_out
 
-    def store(*_args: Any, **_kwargs: Any) -> int:
-        result = json.loads((tmp_path / "work" / "result.json").read_text(encoding="utf-8"))
-        seen.at_aggregate = Path(_only_run(result)["tracePath"])
+    def store() -> int:
+        seen.at_aggregate = Path(_only_run(tmp_path / "work" / "result.json")["tracePath"])
         return 0
 
     monkeypatch.setattr(runner, "_run_host", fake_host)
     monkeypatch.setattr(run, "_skills_run", lambda: runner)
-    monkeypatch.setattr(run, "store_aggregate", store)
+    monkeypatch.setattr(run, "store_aggregate", lambda *_args, **_kwargs: store())
     argv = [a for a in _argv(tmp_path, "--agent", "qa", tail=tail) if a != "--dry-run"]
     seen.code = run.main(argv)
     return seen
@@ -114,8 +113,7 @@ def test_the_real_aggregate_classifies_a_run_after_the_folder_is_gone(
         _host_result(out, str(trace))
     verify_equal(list(system.iterdir()), [])
     verify_equal(_write(out), 0)
-    stored = json.loads((out / run.aggregate.AGGREGATE_FILE).read_text(encoding="utf-8"))
-    record = _only_run(stored)
+    record = _only_run(out / run.aggregate.AGGREGATE_FILE)
     verify_equal(record["skilloptClass"], "genuine")
     verify_equal(record["tracePath"], f"traces/{RUN_FOLDER}.jsonl")
 
@@ -142,10 +140,7 @@ def test_the_folder_stays_when_the_traces_cannot_be_saved(
 ) -> None:
     """The folder then holds the only copy, and the aggregate step still finds the trace."""
     out = tmp_path / "work"
-
-    def full_disk(*_args: Any, **_kwargs: Any) -> None:
-        raise OSError(28, "No space left on device")
-
+    full_disk = Mock(side_effect=OSError(28, "No space left on device"))
     monkeypatch.setattr(run.host_temp, "shutil", SimpleNamespace(copyfile=full_disk))
     seen = _pass(tmp_path, monkeypatch)
     verify_equal(seen.code, 0)
@@ -180,10 +175,7 @@ def test_a_failed_change_of_the_result_keeps_the_folder(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = tmp_path / "work"
-
-    def refuse(_self: Path, _target: Path) -> None:
-        raise PermissionError(13, "Permission denied")
-
+    refuse = Mock(side_effect=PermissionError(13, "Permission denied"))
     monkeypatch.setattr(run.host_temp.Path, "replace", refuse)
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     out.mkdir()
@@ -223,10 +215,7 @@ def test_a_folder_that_cannot_be_deleted_is_reported(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-
-    def refuse(_self: Any) -> None:
-        raise PermissionError(1, "Operation not permitted")
-
+    refuse = Mock(side_effect=PermissionError(1, "Operation not permitted"))
     monkeypatch.setattr(tempfile.TemporaryDirectory, "cleanup", refuse)
     with run.host_temp.host_temp(tmp_path / "out"):
         pass
