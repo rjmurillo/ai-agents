@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import socket
+import ssl
+import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -17,6 +19,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 ALLOWED = b"CONNECT semgrep.dev:443 HTTP/1.1\r\nHost: semgrep.dev:443\r\n\r\n"
+OPEN = b"HTTP/1.1 200 Connection established\r\n\r\n"
+# Two parts that a client sends at different times arrive as two reads.
+PAUSE = 0.05
 
 
 @pytest.fixture
@@ -39,22 +44,37 @@ def targets(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, int]]:
         The targets that the proxy opened.
     """
     opened: list[tuple[str, int]] = []
+    received: list[socket.socket] = []
 
     def dial(host: str, port: int) -> socket.socket:
         opened.append((host, port))
         near, far = socket.socketpair()
         far.sendall(b"rules")
-        far.close()
+        far.shutdown(socket.SHUT_WR)
+        received.append(far)
         return near
 
     monkeypatch.setattr(relay, "tcp_connect", dial)
     return opened
 
 
-def _answer(path: Path, request: bytes) -> bytes:
+def _hello(name: str | None) -> bytes:
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    sent = ssl.MemoryBIO()
+    session = context.wrap_bio(ssl.MemoryBIO(), sent, server_hostname=name)
+    with pytest.raises(ssl.SSLWantReadError):
+        session.do_handshake()
+    return sent.read()
+
+
+def _answer(path: Path, *parts: bytes) -> bytes:
     with relay.unix_connect(str(path)) as link:
         link.settimeout(10)
-        link.sendall(request)
+        for part in parts:
+            link.sendall(part)
+            time.sleep(PAUSE)
+        link.shutdown(socket.SHUT_WR)
         answer = b""
         while data := link.recv(1024):
             answer += data
@@ -62,9 +82,28 @@ def _answer(path: Path, request: bytes) -> bytes:
 
 
 def test_the_registry_is_reached(proxy: Path, targets: list[tuple[str, int]]) -> None:
-    answer = _answer(proxy, ALLOWED)
-    check_equal(answer, b"HTTP/1.1 200 Connection established\r\n\r\nrules")
-    check_equal(targets, [("semgrep.dev", 443)])
+    hello = _hello("semgrep.dev")
+    check_equal(_answer(proxy, ALLOWED, hello), OPEN + b"rules")
+    check_equal(_answer(proxy, ALLOWED, hello[:300], hello[300:]), OPEN + b"rules")
+    check_equal(targets, [("semgrep.dev", 443)] * 2)
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        _hello("huggingface.co"),
+        _hello(None),
+        b"GET / HTTP/1.1\r\nHost: semgrep.dev\r\n\r\n",
+        _hello("semgrep.dev")[:300],
+        b"",
+    ],
+    ids=["other site", "no name", "no tls", "part of a message", "nothing"],
+)
+def test_the_tunnel_carries_only_tls_for_the_registry(
+    proxy: Path, targets: list[tuple[str, int]], first: bytes
+) -> None:
+    check_equal(_answer(proxy, ALLOWED, first), OPEN)
+    check_equal(targets, [])
 
 
 @pytest.mark.parametrize(
@@ -92,7 +131,7 @@ def test_an_unreachable_registry_closes_the_link(
         raise OSError(message)
 
     monkeypatch.setattr(relay, "tcp_connect", refuse)
-    check_equal(_answer(proxy, ALLOWED), b"")
+    check_equal(_answer(proxy, ALLOWED, _hello("semgrep.dev")), OPEN)
 
 
 def test_the_socket_goes_away_with_the_block(tmp_path: Path) -> None:

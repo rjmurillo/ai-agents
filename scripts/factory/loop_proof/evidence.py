@@ -32,6 +32,12 @@ REPORT = re.compile(
 HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?.*?^\s*\1$", re.DOTALL | re.MULTILINE)
 # The text of a pull request or a commit can name a command that nobody ran.
 MESSAGE = re.compile(r"""\b(?:gh|git\s+commit)\b(?:[^"'\n;&|]|"(?:[^"\\]|\\.)*"|'[^']*')*""")
+# Code on the command line can read an eval file, and a compiler only checks it.
+NO_RUN = re.compile(
+    r"""\bpython[\d.]*\s+(?:-(?![cm]\b)\S+\s+)*"""
+    r"""(?:-c\s*(?:"(?:[^"\\]|\\.)*"|'[^']*')|-m\s+(?:py_compile|compileall)\b[^\n;&|]*)""",
+    re.DOTALL,
+)
 RUNS_AN_EVAL = re.compile(
     r"\b(?:python[\d.]*|pytest|uv\s+run)\s+(?:-\S+\s+(?:\w+\s+)?)*\S*\bevals[/.]"
     r"|\b(\w+)=\S*\bevals/(?s:.*)\b(?:python[\d.]*|pytest)\s+(?:-\S+\s+(?:\w+\s+)?)*[^\s;&|]*\$\{?\1\b"
@@ -154,7 +160,9 @@ def runs_an_eval(command: str) -> bool:
     Returns:
         True for a python call of a file or module under ``evals/``.
     """
-    return RUNS_AN_EVAL.search(MESSAGE.sub("", HEREDOC.sub("", command))) is not None
+    for text in (HEREDOC, MESSAGE, NO_RUN):
+        command = text.sub("", command)
+    return RUNS_AN_EVAL.search(command) is not None
 
 
 def measurements(text: str) -> list[Measured]:

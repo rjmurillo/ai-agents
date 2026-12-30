@@ -46,6 +46,7 @@ def quiet(repository: Repository, tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(command, "ROOT", repository.tree)
     monkeypatch.setattr(command, "DOCS", docs)
     monkeypatch.setattr(command, "SCRATCH", tmp_path / "scratch")
+    monkeypatch.setattr(command, "QUEUE", tmp_path / "queue.lock")
     monkeypatch.setattr(command, "PILOTS", tmp_path / "pilots")
     monkeypatch.setattr(command, "run", nothing)
     reader = "scripts.factory.loop_proof.evidence.Reader"

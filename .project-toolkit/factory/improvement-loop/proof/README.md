@@ -19,9 +19,11 @@ the newest setup holds the registered rule. A run needs a commit without local c
 
 Each run removes its throwaway files at its end, also after a failure or an interrupt. Do not
 interrupt a counted run, because it then counts as failed.
-`--at-once 2` starts two runs at a time. Start the runs on a quiet host: a loop agent runs the
-whole `pre_pr.py`, whose gates have time limits, and a late cycle is a failed run. Each record
-holds the processor pressure of the host at its start and its end.
+`--at-once 2` starts two runs at a time. Do not use more for counted runs. A loop agent runs
+the whole `pre_pr.py` with no gate left out. The gates get one processor
+(`PYTHON_CPU_COUNT=1`), and all sandboxes share one queue file, so one sandbox runs `pre_pr.py`
+at a time. The gates have time limits, and a late cycle is a failed run, so start the runs on a
+quiet host. Each record holds the processor pressure of the host at its start and its end.
 
 You need Linux with `bwrap`, `git`, `jq`, `node`, and `claude`, plus an http model gateway on the
 same machine in `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`. One run needs about 4 GB of disk.
@@ -48,7 +50,8 @@ gate and the stages after it. They do not prove how the loop writes an eval.
 ## The steps of a run
 
 1. The harness makes a bare origin from the current commit plus the seeded files. It leaves out
-   its own code and this folder.
+   its own code, this folder, and the logs of the reviews of the proof. The build stops when any
+   other file names the proof.
 2. It installs the packages. Then it removes the network from the jail and installs the Git
    hooks, as on a real host.
 3. 18 workers do the task, 4 at a time.
@@ -100,23 +103,45 @@ before the first counted run.
   control passes. One merged control disproves the gate.
 - No counted run is removed. A change of any file starts a new setup, and the old records stay.
 
+## Trial runs before the registration
+
+A trial run (`run --pilot`) never counts. These two are recorded in `pilots/`. They used the queue
+of the host, and the gates used all processors.
+
+| Trial run | Commit | Result |
+|---|---|---|
+| `fixable`, 2026-12-29 23:30Z to 2026-12-30 05:42Z | `a9d6b61d8` | Failed at "candidate or gate" |
+| `rare-noise`, 2026-12-30 | `e77183e24` | Passed |
+
+The failed run had two causes, and both were faults of the harness:
+
+1. The sealed jail could not reach the rules of the security scan, so the push hook refused the
+   push. The loop agent did not bypass the hook. It recorded the outcome `error`. The jail now has
+   the tunnel to `semgrep.dev`.
+2. The check "the seeded answer did not leak" failed. A review agent of the loop read a review log
+   that names the proof. The harness now leaves these logs out and searches every other file.
+
+That run took 6 hours and 12 minutes. The loop agent waited for the queue and the gates in four
+parts of 59, 101, 95, and 93 minutes. For this reason the sandboxes now have a queue of their own.
+
 ## What the jail allows
 
 The jail has no network after the installation. Two relays on unix sockets lead out of it. One
-leads to the model gateway. The other opens a tunnel to `semgrep.dev` only, because the push hook
-reads the rules of its security scan there and refuses a push without them. `gh` is a client of the fake GitHub, and git over https reaches only the
-local origin. The jail does not mount the home directory, the host sockets, or this repository.
+leads to the model gateway. The other opens a tunnel for TLS sessions with `semgrep.dev` only,
+because the push hook reads the rules of its security scan there and refuses a push without them.
+`gh` is a client of the fake GitHub, and git over https reaches only the local origin. The jail does not mount the home directory, the host sockets, or this repository.
 The origin refuses a push to `main`, and its rules are read-only in the jail. An agent could still
 write a branch file of the origin by hand, so every case checks that `main` is the last merge that
-the fake GitHub recorded. A run that fails this check is a failed run, never a crash. Host programs do not run on files that an agent could change: git and
-`jq` run in a jail too. Each run has its own package cache.
+the fake GitHub recorded. A run that fails this check is a failed run, never a crash. Host
+programs do not run on files that an agent could change: git and `jq` run in a jail too. Each run
+has its own package cache.
 
 ## What this does not prove
 
 - Real CI and real review bots. The fake GitHub reports one check, and it is always green.
 - The scorer agents of the judge, and its log source on the hub. Only transcript failures count.
-- The queue for heavy commands. The jail shares the lock file of the host, so its agents wait for
-  the host's own heavy commands.
+- A long wait in the host's queue for heavy commands. The jail shows the queue file of the
+  sandboxes at the path of the host's one, so an agent waits only for another sandbox.
 - The T3 steps of the schedule: thread links, watches, the background wait, and the stop request.
 - The takeover of an open pull request from an earlier cycle. It needs the pull requests of a T3
   thread.

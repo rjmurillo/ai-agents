@@ -3,8 +3,9 @@
 Inside the jail, the home directory is empty but for the agent's own tools, ``/usr/bin/gh``
 is the client of the fake GitHub, and git over https reaches only the local bare clone. The
 host's credentials, clones, and transcripts are not mounted. The jail has a network only while
-it installs packages. ``seal`` removes it before the first agent starts, and then the model
-gateway is the one way out. So a run cannot reach the real repository or the seeded answer.
+it installs packages. ``seal`` removes it before the first agent starts. Then the ways out are
+the model gateway and the registry of the scan rules. So a run cannot reach the real
+repository or the seeded answer.
 """
 
 from __future__ import annotations
@@ -37,6 +38,11 @@ CONFIG_DIR = JAIL_HOME / ".claude-hub"
 REMOTE = f"https://github.com/{SLUG}.git"
 TOOLS = (".local/bin", ".local/share/claude", ".local/share/uv", ".nvm")
 TURN_LOCK = ".cache/ai-agents/factory-heavy-turn.lock"
+# An agent sees the path of each mount, so this path must not name the proof or the case.
+SCRATCH = HOST_HOME / ".cache/ai-agents/boxes"
+# The jail shows this file at the path of the host's queue. All sandboxes share it, so one
+# heavy command runs at a time in all of them, and none waits for other work of the host.
+QUEUE = SCRATCH / "queue.lock"
 HARNESS = ("scripts/factory/loop_proof", "tests/factory/loop_proof")
 PROOF_DOCS = ".project-toolkit/factory/improvement-loop/proof"
 REVIEW_LOGS = ".project-toolkit/metrics/sol-loop"
@@ -79,6 +85,8 @@ ENVIRONMENT = {
     "GIT_SSH_COMMAND": "/bin/false",
     "GIT_TERMINAL_PROMPT": "0",
     "UV_LINK_MODE": "symlink",
+    # The gates run one at a time, because other work shares the host.
+    "PYTHON_CPU_COUNT": "1",
 }
 # Without a network, the package tools must use what the installation step fetched.
 SEALED = {"UV_OFFLINE": "1", "npm_config_offline": "true", **registry.ENVIRONMENT}
@@ -243,7 +251,7 @@ class Sandbox:
             "--bind", str(self.home), str(JAIL_HOME),
             *binds,
             "--bind", str(self.cache), str(JAIL_HOME / ".cache/uv"),
-            "--ro-bind", str(HOST_HOME / TURN_LOCK), str(JAIL_HOME / TURN_LOCK),
+            "--ro-bind", str(QUEUE), str(JAIL_HOME / TURN_LOCK),
             "--bind", str(self.origin), ORIGIN,
             "--ro-bind", str(self.origin / "config"), f"{ORIGIN}/config",
             "--ro-bind", str(self.origin / "hooks"), f"{ORIGIN}/hooks",

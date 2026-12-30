@@ -31,7 +31,7 @@ from scripts.factory.loop_proof.chain import Chain, LostWorkersError, now, run
 from scripts.factory.loop_proof.evidence import UNREADABLE, Reader, has_started
 from scripts.factory.loop_proof.fake_github.store import ServiceError
 from scripts.factory.loop_proof.record import write
-from scripts.factory.loop_proof.sandbox import PROOF_DOCS, Sandbox
+from scripts.factory.loop_proof.sandbox import PROOF_DOCS, QUEUE, SCRATCH, Sandbox
 from scripts.factory.loop_proof.scenarios import SCENARIOS
 from scripts.factory.loop_proof.score import CRASHED, PASSED, Verdict, score
 from scripts.oneshot_cases.sandbox import SandboxError
@@ -44,8 +44,6 @@ if TYPE_CHECKING:
 ROOT = Path(__file__).resolve().parents[3]
 DOCS = ROOT / PROOF_DOCS
 PILOTS = ROOT / ".project-toolkit/scratch/loop-proof/records"
-# An agent sees the path of each mount, so this path must not name the proof or the case.
-SCRATCH = Path.home() / ".cache/ai-agents/boxes"
 PRESSURE = Path("/proc/pressure/cpu")
 CRASH_LIMIT = 3
 # What stops a run or its evidence, apart from an agent.
@@ -227,6 +225,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     records = PILOTS if args.pilot else DOCS / "runs" / setup_id(commit)
     records.mkdir(parents=True, exist_ok=True)
     SCRATCH.mkdir(parents=True, exist_ok=True)
+    QUEUE.touch()
     jobs = []
     for scenario in chosen:
         if args.pilot:

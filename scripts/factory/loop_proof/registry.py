@@ -2,12 +2,14 @@
 
 The push hook of the repository runs Semgrep, which reads its rules from the registry on each
 run. Without them the hook refuses every push, as it must. The jail gets a proxy that opens a
-tunnel to this one host and refuses each other target.
+tunnel to this one host and refuses each other target. The servers behind the host also serve
+other sites, so the tunnel stays open only for a TLS session that asks for the registry by name.
 """
 
 from __future__ import annotations
 
 import socket
+import ssl
 from contextlib import contextmanager
 from threading import Thread
 from typing import TYPE_CHECKING
@@ -32,6 +34,31 @@ def _head(link: socket.socket) -> bytes:
     return head
 
 
+def _hello(link: socket.socket) -> tuple[bytes, list[str | None]]:
+    """Read the first message of a TLS client.
+
+    Returns:
+        The bytes that it sent, and the server name that it asked for, if it got that far.
+    """
+    names: list[str | None] = []
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.sni_callback = lambda _session, name, _context: names.append(name)
+    incoming = ssl.MemoryBIO()
+    session = context.wrap_bio(incoming, ssl.MemoryBIO(), server_side=True)
+    sent = b""
+    while len(sent) < HEAD_LIMIT and (data := link.recv(4096)):
+        sent += data
+        incoming.write(data)
+        try:
+            session.do_handshake()
+        except ssl.SSLWantReadError:
+            continue
+        except ssl.SSLError:
+            # This side has no certificate, so each complete message ends here.
+            break
+    return sent, names
+
+
 def _tunnel(link: socket.socket) -> None:
     host, port = REGISTRY
     try:
@@ -39,12 +66,17 @@ def _tunnel(link: socket.socket) -> None:
             link.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
             link.close()
             return
+        link.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+        sent, names = _hello(link)
+        if names != [host]:
+            link.close()
+            return
         upstream = relay.tcp_connect(host, port)
+        upstream.sendall(sent)
     except OSError:
         link.close()
         return
     link.settimeout(relay.SILENCE_TIMEOUT_SECONDS)
-    link.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
     relay.bridge(link, upstream)
 
 

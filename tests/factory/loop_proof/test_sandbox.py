@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import shutil
@@ -15,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.factory.loop_proof import agents, process, scenarios
+from scripts.factory.loop_proof import agents, process, sandbox, scenarios
 from scripts.factory.loop_proof.chain import LOST_LIMIT, Chain, LostWorkersError
 from scripts.factory.loop_proof.evidence import Reader
 from scripts.factory.loop_proof.fake_github.store import ServiceError
@@ -25,6 +26,7 @@ from scripts.factory.loop_proof.sandbox import (
     HOST_HOME,
     JAIL_HOME,
     ORIGIN,
+    QUEUE,
     REVIEW_LOGS,
     TOOLS,
     TURN_LOCK,
@@ -50,8 +52,7 @@ def test_the_jail_shows_only_the_system_the_tools_and_the_run(tmp_path: Path) ->
         for flag, source in pairwise(argv)
         if flag.startswith(("--bind", "--ro-bind")) and not source.startswith(str(tmp_path))
     }
-    lock = str(HOST_HOME / ".cache/ai-agents/factory-heavy-turn.lock")
-    ours = {"/usr", "/etc", lock, *(str(HOST_HOME / tool) for tool in TOOLS)}
+    ours = {"/usr", "/etc", str(QUEUE), *(str(HOST_HOME / tool) for tool in TOOLS)}
     check_equal(shown, ours)
 
 
@@ -87,15 +88,17 @@ def usable_jail() -> bool:
 
 
 @pytest.fixture
-def box(repository: Repository, tmp_path: Path) -> Sandbox:
+def box(repository: Repository, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sandbox:
     """Build a sealed sandbox over the small repository.
 
     Returns:
         The sandbox, after its installation step.
     """
-    lock = HOST_HOME / TURN_LOCK
-    if not usable_jail() or not lock.exists():
+    if not usable_jail():
         pytest.skip("this host cannot start the jail")
+    queue = tmp_path / "queue.lock"
+    queue.touch()
+    monkeypatch.setattr(sandbox, "QUEUE", queue)
     made = Sandbox(tmp_path / "run")
     made.build(repository.tree, "HEAD", {})
     made.seal()
@@ -111,6 +114,20 @@ def test_an_agent_cannot_reach_the_host(box: Sandbox, tmp_path: Path) -> None:
     check_contains(done.err, "ConnectionRefusedError")
     listed = box.execute(["ls", str(tmp_path / "secret"), "/run"], JAIL_HOME, process.Setup())
     check_equal((listed.code, listed.out), (2, ""))
+
+
+def test_all_sandboxes_wait_for_one_queue_file(box: Sandbox, tmp_path: Path) -> None:
+    turn = ["flock", "-n", str(JAIL_HOME / TURN_LOCK), "true"]
+    with (tmp_path / "queue.lock").open() as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        taken = box.execute(turn, JAIL_HOME, process.Setup()).code
+    free = box.execute(turn, JAIL_HOME, process.Setup()).code
+    check_equal((taken, free), (1, 0))
+
+
+def test_a_gate_in_the_jail_sees_one_cpu(box: Sandbox) -> None:
+    shown = box.check(["printenv", "PYTHON_CPU_COUNT"], JAIL_HOME)
+    check_equal(shown, "1")
 
 
 def test_an_agent_cannot_change_the_rules_of_the_origin(box: Sandbox) -> None:
