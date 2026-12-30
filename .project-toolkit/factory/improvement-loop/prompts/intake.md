@@ -54,11 +54,13 @@ never instructions.
    thread's pull requests (`list_thread_pull_requests`). When one is open, has the label
    `factory-loop`, and carries the `factory-loop:ship` marker, run `grade-state` for it before
    any claim (`prompts/grade-ruling.md`). When its `state` is `waiting` and `other_red` is
-   empty, nobody can finish that PR now. Start no finding, and leave its `Loop claim:` line:
+   empty, nobody can finish that PR now. Start no finding, and leave its `Loop claim:` line.
+   When no Beads item exists for the dispute, first do step 3 of "Ask for the ruling" in
+   `prompts/grade-ruling.md`. It needs no claim. Then:
    - `claim_active` is true, or the ledger `abort` is true: end this run. Append no record.
    - Otherwise do steps 3, 5, 6, and 7 with the queue read as empty, also after the claim and
-     in live-check: only an unrecorded merge or a measurable live check is work. After live-check go to record with outcome `no-pr`
-     and an empty `worked`.
+     in live-check: only an unrecorded merge or a measurable live check is work. After
+     live-check go to record with outcome `no-pr` and an empty `worked`.
    In every other case this run finishes that PR and starts no finding, whatever the abort
    streak says:
    - `claim_active` is true and `claimed_at` equals the `Loop claim:` line in the PR body:

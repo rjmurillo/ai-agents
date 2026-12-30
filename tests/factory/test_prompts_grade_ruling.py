@@ -52,7 +52,8 @@ def test_a_wait_keeps_the_pr_open_and_leaves_no_record() -> None:
         _prompt("grade-ruling"),
         "A wait uses none of the 3 fix rounds. Leave the PR open and watched, and end the turn",
         "Append no record for the wait, also not for a live check that this run measured",
-        "In every other case do the claim check of `intake.md` step 2 before you change the PR",
+        "In every other case follow the three `claim_active` bullets of `intake.md` step 2 before "
+        "you change the PR",
         "A run that finds no context finds the PR in the same step",
     )
 
@@ -62,7 +63,8 @@ def test_a_real_failure_is_a_normal_fix_round() -> None:
         _prompt("grade-ruling"),
         "When a base test fails because the change is wrong, repair the code. This is a normal "
         "fix round",
-        "It ended with exit 2, 3, or 4: there is nothing to rule on. Treat it as a normal red",
+        "It ended with exit 2, 3, or 4, or with no record: there is nothing to rule on. Treat it "
+        "as a normal red",
     )
 
 
@@ -98,6 +100,7 @@ def test_intake_reads_the_state_of_the_grade_before_any_claim() -> None:
         _prompt("intake"),
         "run `grade-state` for it before any claim (`prompts/grade-ruling.md`)",
         "When its `state` is `waiting` and `other_red` is empty, nobody can finish that PR now",
+        "When no Beads item exists for the dispute, first do step 3",
         "`claim_active` is true, or the ledger `abort` is true: end this run. Append no record",
         "with the queue read as empty, also after the claim and in live-check: only an unrecorded "
         "merge or a measurable live check is work",
