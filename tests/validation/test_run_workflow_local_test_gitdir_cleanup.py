@@ -189,7 +189,7 @@ def test_runner_image_is_the_only_act_ubuntu_image():
         for line in actrc.splitlines()
         if line.startswith("-P ubuntu") and "=" in line
     }
-    assert images == {w._ACT_RUNNER_IMAGE}
+    assert images == {w.ACT_RUNNER_IMAGE}
 
 
 def test_mount_leaves_no_copy_behind_when_the_job_made_files_the_host_cannot_delete(
