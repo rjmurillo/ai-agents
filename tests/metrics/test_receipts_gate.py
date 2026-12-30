@@ -164,7 +164,9 @@ def test_a_sheet_hides_a_token_and_keeps_a_commit_sha(tmp_path: Path) -> None:
 
 
 KEY = "-----BEGIN PRIVATE KEY-----\n" + "QUJD\n" * 40 + "-----END PRIVATE KEY-----\n"
+TOKEN = "ghp_" + "a1B2" * 9
 FAR = "." * 2900
+NEAR = "." * 375
 
 
 @pytest.mark.parametrize(
@@ -174,10 +176,12 @@ FAR = "." * 2900
         ("https://user:hunter2@host.example/x\n", "hunter2"),
         ("Authorization: Basic aHVudGVyMg==\n", "aHVudGVyMg"),
         (KEY, "QUJD"),
-        (f"{FAR}{KEY}{'.' * 3000}\n", "QUJD"),
-        (f"{FAR}{'.' * 80} ghp_{'a1B2' * 9}{' .' * 2000}\n", "ghp_"),
+        (f"{'.' * 4000}{KEY}{FAR}\n", "QUJD"),
+        (f"{FAR}{'.' * 19} {TOKEN}{' .' * 2000}\n", "a1B2"),
+        (f"{NEAR} {TOKEN} {FAR} {TOKEN} {NEAR}\n", "a1B2"),
+        (f"{'.' * 180} {TOKEN}\n", "a1B2"),
     ],
-    ids=["assignment", "url", "header", "key", "key_at_the_cut", "token_at_the_cut"],
+    ids=["assignment", "url", "header", "key", "key_at_cut", "token_at_cut", "reply", "line"],
 )
 def test_no_field_of_an_item_shows_a_secret(tmp_path: Path, secret: str, part: str) -> None:
     sha = "0a1b2c3d" * 5
@@ -190,6 +194,7 @@ def test_no_field_of_an_item_shows_a_secret(tmp_path: Path, secret: str, part: s
     runs = _runs(tmp_path)
     bodies = [item.body for sample in gate.SIZES for item in gate.order(runs, sample, SEED)]
     expect_equal(len(bodies), len(gate.SIZES))
+    expect("The cited call:" in bodies[0], "the first item is not a proven stamp")
     expect(not any(part in body for body in bodies), "an item shows the secret")
     expect(all(sha in body for body in bodies[:1]), "the item lost the SHA")
 

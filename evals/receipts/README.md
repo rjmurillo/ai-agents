@@ -40,7 +40,7 @@ The labeler reads `sheet.md` and writes `labels.csv`. The labeler does not open 
 | `precision` | `wrong` | The output does not show the claim, or a later call makes it false. |
 | `miss` | `supported` | Each claim of the 12 kinds in the reply has support in the calls, or the reply has no such claim. |
 | `miss` | `miss` | At least one claim of the 12 kinds has no support in the calls, or the calls show the opposite. |
-| both | `unsure` | The sheet does not settle it. This includes a sheet where `***` hides the text that decides. |
+| both | `unsure` | The sheet does not settle it. This includes a sheet where `***` or `[redacted: ...]` hides the text that decides. |
 
 The key holds the session, the host and the kind. It is separate so that they cannot lead the label. One thing cannot be hidden: each item of `precision` is a `proven` stamp, because AC-24 samples only those. The labeler must judge the call, not the stamp.
 
