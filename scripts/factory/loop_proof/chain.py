@@ -50,6 +50,11 @@ PACKAGES = (
     ("uv", "run", "--isolated", "--frozen", "--all-extras", "python", "-c", "pass"),
     ("uv", "run", "--isolated", "--frozen", "--project", "scripts/ci/anti_slop_rules", "true"),
 )
+# A real host has the Git hooks. Without them, ``pre_pr.py`` fails for a reason outside the loop.
+HOOKS = (
+    ("uv", "run", "--frozen", "lefthook", "install", "--reset-hooks-path"),
+    (*PYTHON, "scripts/validation/check_git_hook_health.py"),
+)
 BLOCK = re.compile(r"```bash\n(.+?)\n```", re.DOTALL)
 LABELS = ("friction", "friction-judge", "factory-loop", "friction:attempted", "friction:unmeasured")
 UNPACK = """
@@ -140,6 +145,8 @@ class Chain:
         for command in PACKAGES:
             self.box.fetch(command, CHECKOUT)
         self.box.seal()
+        for program in HOOKS:
+            self.box.check(program, CHECKOUT)
         self.note("installed")
 
     # The workload

@@ -49,7 +49,8 @@ gate and the stages after it. They do not prove how the loop writes an eval.
 
 1. The harness makes a bare origin from the current commit plus the seeded files. It leaves out
    its own code and this folder.
-2. It installs the packages. Then it removes the network from the jail.
+2. It installs the packages. Then it removes the network from the jail and installs the Git
+   hooks, as on a real host.
 3. 18 workers do the task, 4 at a time.
 4. The judge programs run in the order of their runbook: `scan`, `ingest`, `file`, `record`.
 5. One loop agent gets `cycle-prompt.md`. The text is the prompt of the scheduled task without
