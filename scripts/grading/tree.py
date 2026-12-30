@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
+from scripts.recheck.steps import step_environment
 from scripts.recheck.tools import Done, OutsideError, RecheckError, call, git, run_process, tail
 
 if TYPE_CHECKING:
@@ -17,6 +18,8 @@ if TYPE_CHECKING:
 SETUP_SECONDS = 600
 #: Names that give head code a login, or a way to steer the next step of the job.
 WITHHELD = ("GH_", "GITHUB_", "ACTIONS_", "VIRTUAL_ENV", "PYTEST_", "UV_PROJECT")
+#: Some tests run only in CI.
+KEPT = ("CI",)
 AUTHOR = ("-c", "user.name=grader", "-c", "user.email=grader@example.invalid")
 NODE_PACKAGES = (".", "scripts/ci/anti_slop_ts")
 
@@ -82,16 +85,33 @@ def merge_from_ci(repo: Path, merge: str) -> Pair:
 
 
 def clean_env() -> dict[str, str]:
-    """For git and the installers, which run no code of the pull request. They need the home
-    folder and the settings of this machine, so both stay.
-
-    The process that starts them keeps its login, and code under test of the same user can read
-    it there. So the login of a CI job that grades must only read public data.
+    """For git, which runs no code of the pull request.
 
     Returns:
         This environment without the variables of a GitHub job and its login.
     """
     return {name: value for name, value in os.environ.items() if not name.startswith(WITHHELD)}
+
+
+def bare_env(scratch: Path) -> dict[str, str]:
+    """For an install or a test run, because both can run code that the pull request names: uv
+    and npm read settings from the tree, and a package can add code to each start of Python.
+
+    This is not a sandbox. Code of the same user can still read a file by its full path, and the
+    login of the process that starts it. So the login of a CI job that grades must only read
+    public data.
+
+    Returns:
+        An environment with an empty home folder, and with no variable that can hold a login.
+    """
+    home, temporary = scratch / "home", scratch / "tmp"
+    for folder in (home, temporary):
+        folder.mkdir(exist_ok=True)
+    kept = {name: os.environ[name] for name in KEPT if name in os.environ}
+    # Without these two, each install downloads every package again.
+    kept["UV_CACHE_DIR"] = call("uv", "cache", "dir").strip()
+    kept["UV_PYTHON_INSTALL_DIR"] = call("uv", "python", "dir").strip()
+    return step_environment(home) | kept | {"TMPDIR": str(temporary)}
 
 
 def work_root(repo: Path) -> Path:
@@ -135,8 +155,8 @@ def own_clone(repo: Path, pair: Pair) -> Generator[Path]:
 def set_up(tree: Path) -> Path:
     """Install what the lock files of the checked-out commit name, the way CI does it.
 
-    No build code of the pull request runs: the project itself is not installed, a package
-    without a built wheel stops the install, and npm runs no scripts.
+    The project itself is not installed, a package without a built wheel stops the install, and
+    npm runs no scripts.
 
     Returns:
         The Python of the new environment.
@@ -152,9 +172,10 @@ def set_up(tree: Path) -> Path:
             for folder in NODE_PACKAGES
             if (tree / folder / "package-lock.json").is_file()
         ]
+    env = bare_env(tree.parent)
     for command in commands:
         try:
-            done = run_process(command, env=clean_env(), cwd=tree, timeout=SETUP_SECONDS)
+            done = run_process(command, env=env, cwd=tree, timeout=SETUP_SECONDS)
         except OSError as exc:
             done = Done(1, "", str(exc))
         if done.code:

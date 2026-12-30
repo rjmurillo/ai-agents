@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+import sys
 from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from scripts.grading import files, rulings, run, tree
 from scripts.recheck import tools
-from scripts.recheck.tools import Done, OutsideError
+from scripts.recheck.tools import Done, OutsideError, call
 from tests.grading.conftest import GATE_TEST, PROJECT, on_main, plan_of, symlink_or_skip
 from tests.lib.expectations import expect, expect_equal
 
@@ -416,7 +417,9 @@ def test_the_set_up_installs_the_lock_files(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, npm: str | None
 ) -> None:
     seen: list[list[str]] = []
-    (tmp_path / "package-lock.json").touch()
+    folder = tmp_path / "tree"
+    folder.mkdir()
+    (folder / "package-lock.json").touch()
     monkeypatch.setattr("shutil.which", lambda _name: npm)
 
     def install(command: list[str], **_: Path | int | dict[str, str]) -> Done:
@@ -425,20 +428,45 @@ def test_the_set_up_installs_the_lock_files(
 
     monkeypatch.setattr(tree, "run_process", install)
 
-    expect_equal(tree.set_up(tmp_path), tmp_path / ".venv/bin/python")
+    expect_equal(tree.set_up(folder), folder / ".venv/bin/python")
     expect_equal([command[0] for command in seen], ["uv", "npm"] if npm else ["uv"])
     expect("--no-build" in seen[0], "no build code of the pull request may run")
+
+
+def test_an_install_that_runs_code_of_the_pull_request_shows_it_no_login(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder, seen = tmp_path / "tree", tmp_path / "seen"
+    folder.mkdir()
+    python = folder / "python"
+    python.write_text(f'#!/bin/sh\nenv > {seen}\nexec {sys.executable} "$@"\n', encoding="utf-8")
+    python.chmod(0o755)
+    project = (
+        '[project]\nname = "a"\nversion = "1"\nrequires-python = ">=3"\n'
+        "[project.optional-dependencies]\ndev = []\n"
+    )
+    (folder / "pyproject.toml").write_text(project, encoding="utf-8")
+    call("uv", "lock", "--quiet", "--offline", "--project", str(folder))
+    (folder / ".python-version").write_text("./python\n", encoding="utf-8")
+    monkeypatch.setenv("SOME_API_KEY", "planted")
+
+    tree.set_up(folder)
+
+    shown = seen.read_text(encoding="utf-8").splitlines()
+    expect(f"HOME={tmp_path / 'home'}" in shown, "an install gets a home folder of its own")
+    expect("SOME_API_KEY=planted" not in shown, "an install gets no variable with a login")
 
 
 def test_the_set_up_finds_the_python_of_windows(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    python = tmp_path / ".venv/Scripts/python.exe"
+    folder = tmp_path / "tree"
+    python = folder / ".venv/Scripts/python.exe"
     python.parent.mkdir(parents=True)
     python.touch()
     monkeypatch.setattr(tree, "run_process", lambda *_, **__: Done(0, "", ""))
 
-    expect_equal(tree.set_up(tmp_path), python)
+    expect_equal(tree.set_up(folder), python)
 
 
 @pytest.mark.parametrize("failure", [Done(1, "", "no network"), FileNotFoundError("no network")])
@@ -453,7 +481,7 @@ def test_a_failed_set_up_is_not_a_grade(
     monkeypatch.setattr(tree, "run_process", fail)
 
     with pytest.raises(OutsideError, match="uv sync --frozen failed: no network"):
-        tree.set_up(tmp_path)
+        tree.set_up(tmp_path / "tree")
 
 
 def test_a_worktree_goes_in_the_home_folder_without_a_runner(

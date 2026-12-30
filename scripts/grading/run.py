@@ -9,10 +9,9 @@ from collections import defaultdict
 from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from scripts.grading.files import make_plan, module_name, show
-from scripts.grading.tree import check_out, graded_commit, own_clone, set_up
+from scripts.grading.tree import bare_env, check_out, graded_commit, own_clone, set_up
 from scripts.grading.uses import code_of, helper_acts, modules_of
 from scripts.oneshot_cases.grade import is_report, read_testcases, smoke_report
-from scripts.recheck.steps import step_environment
 from scripts.recheck.tools import Done, run_process, tail
 
 if TYPE_CHECKING:
@@ -26,8 +25,6 @@ if TYPE_CHECKING:
 RUN_SECONDS = 1200
 WORKERS = "auto"
 SHOWN_CHARS = 600
-#: Some tests run only in CI.
-KEPT = ("CI",)
 PASSED, SKIPPED, FAILED = "passed", "skipped", "failed"
 #: One test can report twice, for example when its cleanup fails. The worst result counts.
 ORDER = (PASSED, SKIPPED, FAILED)
@@ -121,9 +118,7 @@ def run_tests(
 ) -> tuple[Outcomes, RunFacts]:
     """Run all tests of the files, or only the given ones, with the settings of the project.
 
-    A run that does not finish gives no result, because its report is not complete. The tests
-    get an empty home folder and no variable that can hold a login. This is not a sandbox: code
-    of the same user can still read a file by its full path.
+    A run that does not finish gives no result, because its report is not complete.
 
     Returns:
         The results, and the facts of the run for the record.
@@ -131,9 +126,6 @@ def run_tests(
     scratch = tree.parent
     report = scratch / "report.xml"
     report.unlink(missing_ok=True)
-    home = scratch / "home"
-    for folder in (home, scratch / "tmp"):
-        folder.mkdir(exist_ok=True)
     options = [
         "-p",
         "no:cacheprovider",
@@ -145,8 +137,7 @@ def run_tests(
         "junit_family=xunit1",
     ]
     options += [f"--basetemp={scratch / 'pytest'}", f"--junitxml={report}"]
-    env = step_environment(home) | {name: os.environ[name] for name in KEPT if name in os.environ}
-    env |= {"VIRTUAL_ENV": str(python.parents[1]), "TMPDIR": str(scratch / "tmp")}
+    env = bare_env(scratch) | {"VIRTUAL_ENV": str(python.parents[1])}
     env["PATH"] = os.pathsep.join([str(python.parent), env.get("PATH", "")])
     started = time.monotonic()
     try:
