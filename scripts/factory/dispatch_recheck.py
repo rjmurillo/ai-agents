@@ -19,7 +19,7 @@ from scripts.factory.dispatch_kinds import (
     is_unsettled,
     recheck_of,
 )
-from scripts.factory.dispatch_owed import latest, owe, reopen, unmet
+from scripts.factory.dispatch_owed import fail_check, latest, reopen, unmet
 from scripts.factory.dispatch_rules import (
     DISPOSITIONS,
     InputError,
@@ -110,13 +110,15 @@ class RecheckState(DispatchState):
         owed = next(checks, None)
         # A receipt can come while June still owns the row. It counts from June's clear.
         waits = row["exited_at"] is None or is_unsettled(row)
-        if owed is None or not waits or not _is_new_run(row, owed, event):
+        if owed is None or not waits or not _is_new_run(owed, event):
             self.decisions.append({"exception": row["id"], "action": "not a recheck"})
         elif event["result"] == "passed":
             owed["passes"][head] = {"run": run, "at": event["at"]}
         else:
-            owe(row, step, "check", {"pointer": run}, event["at"])
-            if row["exited_at"] is not None:
+            late = _is_late(row, owed, event["at"])
+            # Late news is no failed recheck, but it still cancels each older pass.
+            fail_check(self._rows_of(row["issue"]), {"step": step, "pointer": run}, event["at"])
+            if row["exited_at"] is not None and not late:
                 self._fail_recheck(row, [f"the recheck failed on {head}", run])
 
     def _settle_abandon(self, issue: int, event: Row) -> None:
@@ -320,22 +322,26 @@ def _seen_at(merge: Row) -> str:
     return latest(merge["finished_at"], merge.get("seen_at") or merge["finished_at"])
 
 
-def _is_new_run(row: Row, owed: Row, event: Row) -> bool:
+def _is_new_run(owed: Row, event: Row) -> bool:
     """Say whether a run shows something that the row does not know yet.
 
     Returns:
-        False for a known run, for a pass from before the last failure, and for a red run
-        from before June's clear or before a newer pass.
+        False for a known run, and for a pass from before the last failure or before a newer
+        pass on the same head.
     """
     passes = owed["passes"]
     if event["run"] in {*owed["runs"], *(passed["run"] for passed in passes.values())}:
         return False
-    if event["result"] == "passed":
-        older = [p["at"] for head, p in passes.items() if head == event["head"]]
-        return not any(_is_after(at, event["at"]) for at in [owed["failed_at"], *older])
-    cleared = recheck_of(row).get("since") or owed["failed_at"]
-    newer = [cleared, *(passed["at"] for passed in passes.values())]
-    return not any(_is_after(at, event["at"]) for at in newer)
+    older = [passed["at"] for head, passed in passes.items() if head == event["head"]]
+    newer = [owed["failed_at"], *older]
+    return event["result"] == "failed" or not any(_is_after(at, event["at"]) for at in newer)
+
+
+def _is_late(row: Row, owed: Row, at: str) -> bool:
+    # A red run from before June's clear, or before a newer pass, is not the recheck.
+    cleared = recheck_of(row).get("since") or at
+    newer = [cleared, *(passed["at"] for passed in owed["passes"].values())]
+    return any(_is_after(other, at) for other in newer)
 
 
 def _is_new_worker(worker: Row, recheck: Row) -> bool:

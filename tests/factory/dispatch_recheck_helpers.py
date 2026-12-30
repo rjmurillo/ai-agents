@@ -14,7 +14,7 @@ ABANDONED = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "abandone
 MERGED = {"kind": "ended", "issue": 7, "thread_id": "t2", "outcome": "merged", "head": HEAD}
 
 
-def at_cycle(cycle: int) -> str:
+def at_cycle(cycle: float) -> str:
     return (START + timedelta(minutes=30 * cycle)).isoformat()
 
 
@@ -35,7 +35,7 @@ def clear_row(state: dict, cycle: int = 2, **fields: Value) -> dict:
     return run_cycle(state, cycle, events=[event])[0]
 
 
-def receipt_of(state: dict, cycle: int = 3, **fields: Value) -> dict:
+def receipt_of(state: dict, cycle: float = 3, **fields: Value) -> dict:
     event = {"kind": "rechecked", "id": state["exceptions"][0]["id"], "step": CHECK, "head": HEAD}
     return {**event, "run": "run-9", "at": at_cycle(cycle), "result": "passed", **fields}
 

@@ -176,6 +176,30 @@ def test_a_red_receipt_on_an_open_row_takes_back_the_pass() -> None:
     expect_equal((recheck_result(state), recheck_row(state)["failed"]), ("pending", 0))
 
 
+def test_late_news_of_a_red_run_cancels_the_older_pass() -> None:
+    # The run ended after the pass and before June's clear, so June did not see it.
+    state, _ = run_cycle(failed_check(), 2, events=[receipt_of(failed_check(), 2)])
+    state = clear_row(state, 4)
+    expect_equal(recheck_result(state), "passed")
+    late = receipt_of(state, 3, run="red", result="failed")
+    state, _ = run_cycle(state, 5, events=[late])
+    row = recheck_row(state)
+    expect_equal((open_names(state), row["result"], row["failed"]), ([], "pending", 0))
+
+
+def test_a_red_receipt_dates_the_check_in_each_row_of_the_issue() -> None:
+    state, _ = run_cycle(failed_check(), 2, events=[failure(2, step=CHECK, outcome="odd")])
+    state, _ = run_cycle(state, 3, events=[failure(3, step=CHECK, outcome="odd")])
+    expect_equal(open_names(state), ["unknown", "repeat_failure"])
+    passes = [{**receipt_of(state, 4), "id": row["id"]} for row in state["exceptions"]]
+    state, _ = run_cycle(state, 4, events=passes)
+    red = receipt_of(state, 5, run="red", result="failed")
+    state, _ = run_cycle(state, 5, events=[red])
+    clears = [{**CLEAR, "id": row["id"], "at": at_cycle(6)} for row in state["exceptions"]]
+    state, _ = run_cycle(state, 6, events=clears)
+    expect_equal([recheck_result(state, row) for row in (0, 1)], ["pending", "pending"])
+
+
 # Who can drop a recheck, and when.
 
 

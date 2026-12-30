@@ -34,6 +34,7 @@ MOVES = {
     "pass": {"head": HEAD},
     "pass other": {"head": OTHER},
     "red": {"head": HEAD, "result": "failed"},
+    "late red": {"head": HEAD, "result": "failed"},
     "merge": {"head": HEAD},
     "merge other": {"head": OTHER},
     "abandon": {"outcome": "abandoned"},
@@ -43,8 +44,10 @@ MOVES = {
 CLEARS = ("relaunch", "drop")
 MERGES = ("merge", "merge other")
 ENDS = (*MERGES, "abandon")
-#: One step of the history: the cycle and the name of the move.
-Past = list[tuple[int, str]]
+#: How many cycles ago a late run ended. June's clear can come between its end and its news.
+LATE = 1.5
+#: One step of the history: the cycle in which the move happened, and its name.
+Past = list[tuple[float, str]]
 #: The history, the result of the recheck, and what is wrong.
 Found = tuple[Past, str | None, list[str]]
 Start = Callable[[], dict]
@@ -55,8 +58,12 @@ def _clear(state: dict, cycle: int, move: str) -> dict:
     return {**CLEAR, **MOVES[move], **fields}
 
 
+def _when(cycle: int, move: str) -> float:
+    return cycle - LATE if move == "late red" else cycle
+
+
 def _receipt(state: dict, cycle: int, move: str) -> dict:
-    return receipt_of(state, cycle, run=f"{move}-{cycle}", **MOVES[move])
+    return receipt_of(state, _when(cycle, move), run=f"{move}-{cycle}", **MOVES[move])
 
 
 def _end(state: dict, cycle: int, move: str) -> dict | None:
@@ -90,6 +97,7 @@ MAKERS = {
     "pass": _receipt,
     "pass other": _receipt,
     "red": _receipt,
+    "late red": _receipt,
     "merge": _end,
     "merge other": _end,
     "abandon": _end,
@@ -109,7 +117,7 @@ def _step(state: dict, cycle: int, move: str, past: Past) -> dict | None:
     return after
 
 
-def _last(past: Past, *moves: str) -> int:
+def _last(past: Past, *moves: str) -> float:
     return max((cycle for cycle, move in past if move in moves), default=0)
 
 
@@ -123,7 +131,7 @@ def _has_proof(past: Past, *, check: bool) -> bool:
     merged = _last(past, *MERGES)
     if not check:
         return merged > _last(past, "abandon")
-    failed = _last(past, "fail", "red")
+    failed = _last(past, "fail", "red", "late red")
     on = {"merge": ["pass"], "merge other": ["pass other"]}
     names = on[dict(past)[merged]] if merged else ["pass", "pass other"]
     return _last(past, *names) > failed
@@ -161,7 +169,7 @@ def _walk(state: dict, cycle: int, moves: Iterable[str], past: Past) -> Iterator
     """
     steps = ((move, _step(state, cycle, move, past)) for move in moves)
     for move, after in ((move, after) for move, after in steps if after is not None):
-        now = [*past, (cycle, move)]
+        now = [*past, (_when(cycle, move), move)]
         result = recheck_of(after["exceptions"][0])["result"]
         yield now, result, [] if _is_over(state) else _faults(after, now)
         if len(now) < DEPTH:
