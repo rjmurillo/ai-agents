@@ -18,6 +18,9 @@ with-arm run class stored under `skilloptClass` (ADR-057 Amendment 2026-12-02), 
 local traces, and with trace paths relative to `--out`. Only this file can carry agent evidence:
 `receipt-write --agent-file` refuses an aggregate without the classes. A run with no readable
 trace is stored as `unknown`. The pass exits 3 when the file cannot be written.
+The pass moves the traces to `<out>/traces/` and deletes the host temp folder. The folder stays
+when the traces cannot be saved. When the operator sends `--keep-temp`, the pass moves and deletes
+nothing.
 
 `--probe` (with `--agent`, not `--trust`) stages the same root as an agent pass, with the agent
 file kept under the staged plugin and the `agent` key removed from `settings.json` (ADR-057
@@ -60,6 +63,7 @@ import json
 import shutil
 import sys
 import tempfile
+from contextlib import nullcontext
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, cast
@@ -115,6 +119,7 @@ def _skills_run() -> _SkillsRunner:
 
 # Sibling files of this runner, loaded by path like `evals/skills/run.py`.
 aggregate = _load(CASES / "run_aggregate.py", "agents_run_aggregate")
+host_temp = _load(CASES / "run_host_temp.py", "agents_run_host_temp")
 guards = _load(CASES / "run_guards.py", "agents_run_guards")
 run_args = _load(CASES / "run_args.py", "agents_run_args")
 probes = _load(CASES / "run_probe.py", "agents_run_probe")
@@ -334,9 +339,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     ledger = REPO / "evals" / "agents" / LEDGER_FILE
     # The aggregate reads each run trace (`tracePath`) under the host scaffold directory, which
-    # the host keeps only with `--keep-temp`, so an agent pass always sends it.
+    # the host keeps only with `--keep-temp`, so an agent pass always sends it. `host_temp`
+    # moves the traces to `--out` and deletes that directory, unless the operator sent the flag.
+    kept = args.trust or "--keep-temp" in rest
     rest = run_args.with_pass_flags(rest, trust=args.trust)
-    code, timed_out = runner.run_pass(["--skill", label, *rest], build=build, ledger=ledger)
+    with nullcontext() if kept or result is None else host_temp.host_temp(result.parent):
+        code, timed_out = runner.run_pass(["--skill", label, *rest], build=build, ledger=ledger)
     # A healthy trust pass also returns 3, so only the reason tells a timeout apart.
     if result is None or code == EXIT_CONFIG or timed_out:
         return code
