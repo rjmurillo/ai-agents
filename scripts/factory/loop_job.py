@@ -26,6 +26,7 @@ from scripts.factory.loop_core import (
     LoopError,
     load_json_strict,
 )
+from scripts.factory.loop_gate_log import only_ratchets_stopped_at_limit
 from scripts.factory.loop_job_runner import LOCK_FILE
 
 if sys.platform != "win32":
@@ -173,7 +174,8 @@ def _read(folder: Path) -> tuple[int, JsonObject]:
 
     Returns:
         Exit 0 for a command that passed, 1 for one that failed, and 3 for a job that
-        still runs or that ended with no verdict, with the job's state.
+        still runs or that ended with no verdict, with the job's state. A job that failed
+        also says whether the time limit of the count ratchets was the only cause.
     """
     log = folder / "log"
     report: JsonObject = {"job": folder.name, "log": str(log)}
@@ -181,13 +183,18 @@ def _read(folder: Path) -> tuple[int, JsonObject]:
         os.close(_take_lock(folder))
     except BlockingIOError:
         return EXIT_EXTERNAL, {**report, "state": "running"}
-    report["tail"] = log.read_text(encoding="utf-8", errors="replace")[-TAIL_CHARS:]
+    output = log.read_text(encoding="utf-8", errors="replace")
+    report["tail"] = output[-TAIL_CHARS:]
     exit_code = _read_exit_code(folder)
     if exit_code is not None:
         report["exit_code"] = exit_code
     if not _is_verdict(exit_code):
         return EXIT_EXTERNAL, {**report, "state": _state_without_verdict(folder)}
-    return (EXIT_LOGIC if exit_code else EXIT_OK), {**report, "state": "finished"}
+    report["state"] = "finished"
+    if not exit_code:
+        return EXIT_OK, report
+    report["only_ratchets_at_limit"] = only_ratchets_stopped_at_limit(output)
+    return EXIT_LOGIC, report
 
 
 def cmd_job_wait(args: argparse.Namespace) -> tuple[int, JsonObject]:
