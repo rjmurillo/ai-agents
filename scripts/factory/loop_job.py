@@ -36,6 +36,7 @@ RUNNER = Path(__file__).with_name("loop_job_runner.py")
 NAME_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 POLL_SECONDS = 5.0
 TAIL_CHARS = 3000
+SIGNAL_BASE = 128
 # Claude Code stops a background command after 30 minutes unless the call asks for more.
 DEFAULT_WAIT_MINUTES = 25
 
@@ -131,7 +132,9 @@ def _read(folder: Path) -> tuple[int, JsonObject]:
         return EXIT_EXTERNAL, {**report, "state": "lost"}
     exit_code = cast("int", result["exit_code"])
     report["exit_code"] = exit_code
-    if exit_code < 0:  # A signal stopped the command, so it gave no verdict.
+    # A signal stopped the command, or a program that a wrapper such as `uv run` started
+    # (128 plus the signal). Neither is a verdict.
+    if exit_code < 0 or exit_code > SIGNAL_BASE:
         return EXIT_EXTERNAL, {**report, "state": "lost"}
     return (EXIT_LOGIC if exit_code else EXIT_OK), {**report, "state": "finished"}
 

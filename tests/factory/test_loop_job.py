@@ -112,6 +112,12 @@ def test_a_command_that_a_signal_stopped_gives_no_verdict(cli: Cli) -> None:
     check_equal((code, report["state"], report["exit_code"]), (3, "lost", -signal.SIGTERM))
 
 
+@pytest.mark.parametrize(("exit_code", "state"), [(128, "finished"), (137, "lost")])
+def test_a_signal_behind_a_wrapper_gives_no_verdict(cli: Cli, exit_code: int, state: str) -> None:
+    cli.start(f"raise SystemExit({exit_code})")
+    check_equal(cli.wait()[1]["state"], state)
+
+
 def test_a_process_that_the_command_leaves_does_not_hold_the_job(cli: Cli, tmp_path: Path) -> None:
     go = tmp_path / "go"
     left = f"[{sys.executable!r}, '-c', {UNTIL.format(str(go))!r}]"

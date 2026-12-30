@@ -51,7 +51,8 @@ Run every `git push` as a job (`prompts/long-job.md`): its hooks can wait for ho
    failed_runs>, "merged_at": <the PR's merge time, UTC ISO 8601>}`. Go to record
    with outcome `pr`. A later cycle runs live-check for this entry.
 
-Exits. Never record outcome `pr` without a verified merge on `origin/main`.
+Exits. Never record outcome `pr` without a verified merge on `origin/main`. A run that
+took a PR over goes to record at each exit, also where an exit names the next ready finding.
 
 - Gate exit: when a re-run eval fails the gate, close the PR, mark the finding attempted with the new numbers, then take the next ready finding, or go to record with outcome `no-pr`
   when no ready finding is left.
@@ -89,4 +90,5 @@ The `friction:attempted` label is the state. No comment text decides it.
 Missing prerequisite: when this stage finds that the finding cannot proceed without
 something that does not exist yet, follow `prompts/prerequisite.md`. It reuses a
 prerequisite that already exists, files one only when none does, and links it with a
-blocked-by dependency. Never mark the finding attempted.
+blocked-by dependency. Never mark the finding attempted. Before you go to record, close an
+open PR with a comment that names the prerequisite: a later cycle takes an open one over.
