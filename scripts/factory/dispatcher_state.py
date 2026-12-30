@@ -96,6 +96,9 @@ def _split_fence(text: str) -> tuple[str, str, str]:
 
     Returns:
         The text before the JSON, the JSON, and the text after it.
+
+    Raises:
+        ValueError: When the text holds two or more blocks.
     """
     blocks = list(_FENCE.finditer(text))
     if not blocks:
@@ -190,7 +193,8 @@ def issues_in_flight(state: JsonObject) -> list[int]:
     pending = state.get("pending_launch")
     rows = [*workers, *([pending] if pending else [])] if isinstance(workers, list) else [workers]
     numbers = [row.get("issue") if isinstance(row, dict) else None for row in rows]
-    if not all(type(number) is int for number in numbers):
+    # A bool is also an int in Python, and it is not an issue number.
+    if not {type(number) for number in numbers} <= {int}:
         message = "an active worker or the pending launch names no issue number. Run: "
         raise LoopError(EXIT_LOGIC, f"{message}{SCRIPT} check --state-file <file>")
     return sorted(set(cast("list[int]", numbers)))

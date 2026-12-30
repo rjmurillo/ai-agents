@@ -44,7 +44,11 @@ def authenticated_gh(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def state_file(tmp_path: Path) -> Path:
-    """Write the record shape of ``state-record.md`` as a state file."""
+    """Write the record shape of ``state-record.md`` as a state file.
+
+    Returns:
+        The path of the state file.
+    """
     path = tmp_path / "state.json"
     path.write_text(json.dumps(record_example(), indent=2), encoding="utf-8")
     return path
