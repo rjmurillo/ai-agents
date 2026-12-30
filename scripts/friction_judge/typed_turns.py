@@ -171,6 +171,14 @@ def session_turns(path: Path, since: str, until: str) -> Iterator[Turn]:
             yield Turn("claude", path.stem, str(record["timestamp"]), _clip(text), before)
 
 
+def _origins(path: Path) -> set[str]:
+    # A copied record names the session it came from.
+    links = (record.get("forkedFrom") for record in iter_records(path))
+    return {
+        str(link["sessionId"]) for link in links if isinstance(link, dict) and "sessionId" in link
+    }
+
+
 def claude_turns(root: Path, config: dict[str, Any], since: datetime, until: str) -> list[Turn]:
     """Messages typed at a terminal in the factory's Claude Code sessions.
 
@@ -189,12 +197,23 @@ def claude_turns(root: Path, config: dict[str, Any], since: datetime, until: str
         raise CorrectionsError(f"no transcript changed in the window under {root}", 3)
     prefixes, patterns = config["exclude_branch_prefixes"], config["exclude_cwd_patterns"]
     # A resumed session can be a copy of another one under a new id. Its old messages keep their
-    # times. So files that share a message are one session, with the id of the first file.
-    turns: dict[tuple[str, str], Turn] = {}
+    # times, and can name their source. So files that share a message or a source are one session.
+    groups: list[tuple[set[object], list[Turn]]] = []
     for path in files:
         if _may_hold_typed(path) and not is_eval_session(path, prefixes, patterns):
-            found = {(t.timestamp, t.text): t for t in session_turns(path, iso_z(since), until)}
-            session = next((turns[key].session for key in found if key in turns), path.stem)
-            for key, turn in found.items():
-                turns.setdefault(key, replace(turn, session=session))
-    return list(turns.values())
+            turns = list(session_turns(path, iso_z(since), until))
+            marks: set[object] = {
+                path.stem,
+                *_origins(path),
+                *((t.timestamp, t.text) for t in turns),
+            }
+            same = [group for group in groups if group[0] & marks]
+            groups = [group for group in groups if not group[0] & marks]
+            marks = marks.union(*(group[0] for group in same))
+            groups.append((marks, [*(t for group in same for t in group[1]), *turns]))
+    found = {
+        (turn.timestamp, turn.text): replace(turn, session=turns[0].session)
+        for _, turns in groups
+        for turn in turns
+    }
+    return list(found.values())

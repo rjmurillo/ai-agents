@@ -334,7 +334,7 @@ def quoted_in(run_dir: Path, paths: list[Path]) -> dict[str, Any]:
     """
     turns = json.loads((run_dir / "corrections.json").read_text(encoding="utf-8"))["turns"]
     files = [f for p in paths for f in (sorted(p.rglob("*")) if p.is_dir() else [p])]
-    texts = {str(f): f.read_text(encoding="utf-8") for f in files if not f.is_dir()}
+    texts = {str(f): f.read_text("utf-8", "replace") for f in files if not f.is_dir()}
     return {
         "files": len(texts),
         "quotes": [

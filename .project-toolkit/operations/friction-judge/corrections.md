@@ -9,8 +9,9 @@ Run this in the first judge cycle of each week, after `record` (see
 `$RUN/findings.json` is before 00:00 UTC on this week's Monday. This work is outside the
 cycle's scan cost, so it cannot trip the abort rule. It reports its own cost.
 
-**When a step stops.** A `collect` or `report` exit of 2 is a bad file or argument, and 3 is a
-source that did not answer. Try an exit 3 once more. If a step still fails, move `$CORR` to the
+**When a step stops.** Exit 2 of any command here is a bad file or argument. Exit 3 of `collect`
+or `report` is a source that did not answer: try it once more. The eval exits 3 for a case that
+fails, so go on when the `runs` command accepts its result. If a step still fails, move `$CORR` to the
 trash, write the failure line from [Receipt](#receipt), and end this work. Do not disable the
 schedule for it, and do not try again this week: the next week reads the last 30 days, so it
 sees all but the oldest of the same messages.
@@ -88,20 +89,24 @@ sees all but the oldest of the same messages.
      gives one, open no pull request for that key, and name the key and the finding in the receipt.
 6. **Check the public text** before the commit: the case, the run ledger, and files that hold the
    commit message and the pull request title and body. Exit 1 names each file that quotes a
-   message. Rewrite it in your own words. The command finds 6 or more words in a row, and
+   message. Rewrite it in your own words, two times at most, then open no pull request for that
+   key. A change to the prompt or a grader needs new runs: do the last item of step 5 again. The
+   command finds 6 or more words in a row, and
    `collect` keeps only the first 2,000 characters of a message. So read the text yourself for a
    shorter quote, a quote from the end of a long message or in a language with no spaces, a name,
    a host, or a private path. Of the ledger, check only the lines that this run added.
 
    ```bash
-   git diff -U0 --merge-base origin/main -- evals/skills/ledger.jsonl > "$CORR/ledger.txt"
+   git diff -U0 --merge-base origin/main -- evals/skills/ledger.jsonl > "$CORR/ledger.txt" &&
    uv run --frozen python -m scripts.friction_judge.corrections check-text --run-dir "$CORR" \
      evals/corrections/CASE "$CORR/ledger.txt" COMMIT_MESSAGE_FILE PR_BODY_FILE
    ```
 
 7. **Open one pull request for each key.** Put the rule, the report's counts, `label_tokens`, and
    the eval tokens in the body. For a `both-fail` case, name the rule or skill that must prevent the
-   mistake. Run the case again when that rule or skill changes: it can now be a `discriminator`.
+   mistake. The runner loads the shipped plugin, so only a change to a shipped skill or agent can
+   make the case a `discriminator`. Run it again after such a change. It cannot measure a change to a
+   rule file or a skill that is not shipped, because the runner does not load those.
    The pull request merges through the normal review gates.
 8. **Clean up.** Move `$CORR` to the trash. It holds what a person typed.
 

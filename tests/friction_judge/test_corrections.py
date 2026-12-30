@@ -194,6 +194,20 @@ def test_a_copied_session_that_goes_on_is_still_one_session(tmp_path: Path, long
     assert (len(turns), len({t.session for t in turns})) == (2, 1)
 
 
+@pytest.mark.parametrize("order", ["abc", "cab", "bca"])
+def test_a_copy_of_two_sessions_joins_them(tmp_path: Path, order: str) -> None:
+    link = {"forkedFrom": {"sessionId": f"s{order.index('b')}"}}
+    rows = {
+        "a": [_typed("one")],
+        "b": [_typed("two", at="2026-12-21T00:00:00Z")],
+        "c": [_typed("one"), _typed("two", at="2026-12-21T00:00:00Z", **link)],
+    }
+    for n, name in enumerate(order):
+        _transcript(tmp_path, rows[name], name=f"s{n}")
+    turns = corrections.claude_turns(tmp_path, CONFIG, datetime(2026, 11, 29, tzinfo=UTC), UNTIL)
+    assert ({t.text for t in turns}, len({t.session for t in turns})) == ({"one", "two"}, 1)
+
+
 @pytest.mark.usefixtures("cases")
 def test_collect_names_a_source_it_could_not_read_and_writes_a_private_file(tmp_path: Path) -> None:
     store = _store(tmp_path / "s.sqlite", [{"at": "2026-12-20T00:00:00Z", "text": "typed"}])
