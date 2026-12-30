@@ -67,11 +67,12 @@ ORDER BY r.requested_at, r.run_id
 """
 
 ATTEMPTS = """
-SELECT a.run_id, a.attempt_id, a.provider,
+SELECT a.run_id, r.thread_id, a.attempt_id, a.provider,
        json_extract(a.payload_json, '$.nativeThreadId') AS session,
        json_extract(a.payload_json, '$.startedAt') AS started,
        json_extract(a.payload_json, '$.completedAt') AS ended
 FROM orchestration_v2_projection_run_attempts a
+LEFT JOIN orchestration_v2_projection_runs r USING (run_id)
 """
 
 HEAD_EVIDENCE = """
@@ -265,11 +266,23 @@ def attempt_windows(
     """Compare native IDs against attempts in every local project.
 
     Returns:
-        The selected runs' attempts with potentially ambiguous overlaps flagged.
+        The selected runs' attempts, with a flag for a potentially ambiguous overlap
+        and a flag for a provider session that another thread also used before the cutoff.
     """
     rows = list(connection.execute(ATTEMPTS))
+    users: dict[str, set[str | None]] = {}
+    for row in rows:
+        if row["session"] and row["started"] and row["started"] < before:
+            users.setdefault(row["session"], set()).add(row["thread_id"])
     attempts = [
-        cast("Attempt", {**dict(row), "overlaps": False})
+        cast(
+            "Attempt",
+            {
+                **{key: value for key, value in dict(row).items() if key != "thread_id"},
+                "overlaps": False,
+                "shared": len(users.get(row["session"], ())) > 1,
+            },
+        )
         for row in rows
         if row["run_id"] in run_ids
     ]

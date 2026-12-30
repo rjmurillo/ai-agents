@@ -119,6 +119,38 @@ def test_a_command_that_a_signal_stopped_gives_no_verdict(cli: Cli) -> None:
     check_equal((code, report["state"], report["exit_code"]), (3, "lost", -signal.SIGTERM))
 
 
+def test_a_killed_wrapper_is_lost_only_after_its_program_ended(cli: Cli, tmp_path: Path) -> None:
+    go = tmp_path / "go"
+    program = f"[{sys.executable!r}, '-c', {UNTIL.format(str(go))!r}]"
+    cli.start(
+        f"import os, signal, sys\nos.posix_spawn(sys.executable, {program}, os.environ)\n"
+        "os.kill(os.getpid(), signal.SIGKILL)"
+    )
+    report = cli.wait("0.02")[1]
+    second = cli.start("pass")[0]
+    go.touch()
+    check_equal((report["state"], report["exit_code"]), ("running", -signal.SIGKILL))
+    check_equal(second, 1, "a second start")
+    check_equal(cli.wait()[1]["state"], "lost")
+    check_equal(cli.start("pass")[0], 0, "a start after the program ended")
+
+
+def test_a_closed_standard_input_does_not_lose_the_locks(cli: Cli, tmp_path: Path) -> None:
+    go = tmp_path / "go"
+    saved = os.dup(0)
+    os.close(0)
+    try:
+        cli.start(UNTIL.format(str(go)))
+    finally:
+        os.dup2(saved, 0)
+        os.close(saved)
+    report = cli.wait("0")[1]
+    go.touch()
+    check_equal(report["state"], "running")
+    check_flag("tail" in report, "a report of a job whose runner ended", expected=False)
+    check_equal(cli.wait()[1]["state"], "finished")
+
+
 @pytest.mark.parametrize(
     ("exit_code", "state"), [(128, "finished"), (137, "lost"), (255, "finished")]
 )

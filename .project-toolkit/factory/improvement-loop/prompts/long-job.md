@@ -15,7 +15,9 @@ cycle as a job. A job does not stop with the command that started it.
    and does not start it in this thread while this one waits.
 3. Read the `state`:
    - `finished`: `exit_code` is the command's result. `tail` holds the end of its `log`.
-   - `running` (exit 3), or the harness stopped the wait: do step 2 again.
+   - `running` (exit 3), or the harness stopped the wait: do step 2 again. A `running`
+     report with a `tail` means that a signal stopped the job, but a process of it still
+     lives. When three more waits give the same report, take the host exit.
    - `lost` (exit 3): the host stopped the job. Start it again, once. When it is lost
      again, take the host exit.
 
