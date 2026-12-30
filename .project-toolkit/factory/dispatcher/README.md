@@ -22,7 +22,7 @@ evidenced abandon. Richard ordered it on 2026-12-18.
 | New launches per cycle | At most 2 |
 | Workers per issue | At most 3 that end without a merge, then June owns the issue ([dispatch guard](dispatcher.md#dispatch-guard)) |
 | Queue order | Milestones in order (v0.7.0, then Future); inside a milestone `priority:P0`, `P1`, `P2`, `P3`, then unlabeled; oldest issue number first inside a tier |
-| Skips | `friction` label, a `blocked:human` label with a valid statement under the [protocol rule](../protocol.md#the-blockedhuman-label) (reported to June when first seen and daily while it stays, never silently; a label whose comment names no step that meets the protocol test is removed and the issue is eligible), an open native blocked-by dependency, an issue owned by an active worker or another live T3 thread, an issue with an open [exception](../protocol.md#exception-state) other than `abandoned` (reported to June when it opens and daily), an issue with a verified merge in the T3 state record |
+| Skips | `friction` label, a `blocked:human` label with a valid statement under the [protocol rule](../protocol.md#the-blockedhuman-label) (reported to June when first seen and daily while it stays, never silently; a label whose comment names no step that meets the protocol test is removed and the issue is eligible), an open native blocked-by dependency, an issue owned by an active worker or another live T3 thread, an issue with an open [exception](../protocol.md#exception-state) other than `abandoned` (reported to June when it opens and daily), an issue with a verified merge in the T3 state record that did not open again after that merge |
 
 Priority is the only sort key. Cost reaches the queue through the priority
 label, which the friction judge sets from measured cost.
@@ -32,8 +32,8 @@ label, which the friction judge sets from measured cost.
 The state record holds seven things:
 
 1. Active workers: issue number, thread id, launch time, `launch_cycle`, and PR
-   number when known. A pinned worker also records `launch_base_sha`, carried forward from
-   the reservation only after verifying its checkout. A worker launched on a quota policy route records that
+   number when known, and the fields of the [traveler record](traveler-record.md). A pinned worker also records `launch_base_sha`, carried forward from
+   the reservation only after verifying its checkout, and each new worker records the `config_version` of its reservation. A worker launched on a quota policy route records that
    provider instance, model and effort in `quota_route`. Any worker that takes the [OpenAI fallback](dispatcher.md#openai-fallback) records the switch in `fallback_route`. A worker entry keeps the last stall-nudge request and its T3 run ID
    in `stall_nudge`. `nudged_at` records a stall nudge that spent the worker's allowance and
    requires the matching `stall_nudge.run_id`. A send acknowledgement alone does not spend it. `attempts` lists the launch, relaunch and nudge runs that started, never a merge train grant, as [attempts per merged PR](dispatcher.md#attempts-per-merged-pr) defines.
@@ -45,7 +45,7 @@ The state record holds seven things:
    null `lastEditedAt` means the body was never edited. An abandoned entry
    with no `abandoned_at` goes to June as an exception, because the runner
    cannot prove the body changed. A `stalled`
-   entry frees the slot; the body does not skip a stalled issue. Every new entry also stores `finished_at` (UTC), the worker's `attempts` list, and, for a merge, the PR number in `pr` ([example](dispatcher.md#attempts-per-merged-pr)). Older entries omit these fields and stay valid.
+   entry frees the slot; the body does not skip a stalled issue. Every new entry also stores `finished_at` (UTC), the worker's `attempts` list, and, for a merge, the PR number in `pr` ([example](dispatcher.md#attempts-per-merged-pr)). It also keeps the worker's `thread_id`, `launch_base_sha` and `config_version`, which the guard copies. Older entries omit these fields and stay valid.
 3. Skipped issues, each with its reason. The T3 ledger groups the issue numbers
    by reason to fit one cycle's results in the state comment.
 4. Failures: `source` (`gh`, `t3`, or the tool that failed), `at` (UTC), `error_class`, and a `signature` in place of the error text, because the ledger is public. A spent [retry budget](dispatcher.md#retry-budget) adds the call, the step, the count, and the routes tried, as `call`, `step`, `count`, and `routes`. `error_class` is `auth`, `conflict`, `invalid_request`, `not_found`, `permission`, `rate_limit`, `rejected`, `server_error`, `timeout`, `transport`, or `unknown`. Each other name is lowercase words joined by `_` or `-`. In live mode the guard replaces any other value with a `signature`, or removes it when the row has a valid one.
@@ -155,9 +155,10 @@ How the ledger meets the contract:
   comment or edit.
 - **Write launch intent first.** In live mode, reserve one pick at a time.
   Persist `pending_launch` with the issue number, reservation time, `launch_cycle`
-  (the ID of the cycle that reserves it), and exact
+  (the ID of the cycle that reserves it), the cycle's
+  [`config_version`](state-record.md#config-version), and exact
   T3 launch arguments, including a new `clientRequestId`. Confirm this write
-  before launching. After T3 returns, move the reservation into `active_workers`
+  before launching. After T3 returns, move the reservation, with its `config_version`, into `active_workers`
   with the returned thread ID and any `quota_route` in one state write, even if the thread's run
   failed. The worker keeps the `launch_cycle`. If state cannot be written,
   stop launching and leave the last persisted reservation for recovery.
@@ -237,7 +238,7 @@ How the ledger meets the contract:
   current write would exceed 60,000 characters after compaction, or a required
   GitHub read or write fails, launch nothing further and end the cycle with a
   `FAILED CYCLE` line. Never drop `issue_bounds` or an open exception to save
-  space.
+  space. Never drop a pending recheck to save space.
 - **Finished history.** Archive comments contain only finished entries in a
   fenced JSON array under the heading `Factory dispatcher finished history`.
   The runner reads all pages of these comments on #8236 before computing queue
@@ -245,7 +246,8 @@ How the ledger meets the contract:
   archive comment. If any required history cannot be read or trusted, end
   the cycle without launches or ledger writes, and with a `FAILED CYCLE` line. Combine archived and current
   results. Repeated copies after an interrupted move count as one
-  entry. For eligibility, any verified merge counts. Give the time of the latest
+  entry. For eligibility, any verified merge counts until the issue opens again. Then give the
+  guard `merged_at`, `reopened_at`, and `merges` on the pick. Give the time of the latest
   abandon to the guard as `abandoned_at` on the pick.
 - **Out of every queue.** The issue is closed as not planned. All factory
   queues read open issues only, so no runner picks the ledger up as work.
@@ -295,61 +297,17 @@ gh api graphql -f query='query { repository(owner: "rjmurillo", name: "ai-agents
   issue(number: 1234) { lastEditedAt } } }' --jq .data.repository.issue.lastEditedAt
 ```
 
-Record shape (`factory-dispatcher-state/v1`):
-
-```json
-{
-  "schema": "factory-dispatcher-state/v1",
-  "mode": "observe-only",
-  "cycle": 0,
-  "written_at": "2026-12-19T02:15:00Z",
-  "last_cycle": {"run": null, "owner_thread_id": null, "owner_run_id": null, "started_at": null, "finished_at": null, "milestone": null},
-  "cutover": null,
-  "director_trial": null,
-  "pending_launch": null,
-  "quota_outage": null,
-  "dispatch_cycles": [],
-  "quota_reports": [],
-  "blocked_human_reports": [],
-  "exceptions": [],
-  "merge_train": {"waiting": [], "active": null},
-  "tier_b_incidents": {},
-  "tier_a_promotions": {},
-  "active_workers": [],
-  "observed_workers": [],
-  "finished": [],
-  "skipped": [],
-  "would_launch": [],
-  "failures": []
-}
-```
-
-- `mode` is `observe-only` or `live`.
-- `director_trial` carries June's optional, single-use grant and its results
-  as described in the [director charter](../director.md). An older record
-  without this field has no trial grant.
-- The seed record has no owner. Once a cycle claims the ledger, its T3 run
-  owns it until T3 confirms the run has ended. `finished_at` records the
-  final ledger write for verification.
-- Older records with no `pending_launch` have no outstanding reservation.
-- Older records with no `quota_outage`, `dispatch_cycles`, `quota_reports`, or
-  `blocked_human_reports` start with no outage, history, or pending report.
-- `written_at` is the runner's own write time. The lost-update check uses the
-  confirmed comment body and `updatedAt` from GitHub.
-- `observed_workers` lists live T3 threads whose title starts with
-  `Factory: issue ` that this runner did not launch in standalone dispatcher
-  observation records. For director observations, count these workers against
-  the 6-worker cap and skip their issues in the receipt without writing the
-  ledger.
-- `would_launch` is the standalone dispatcher's proposed-pick field. Director
-  observations report proposed picks in the task thread.
-- `cutover` records who lifted observe-only and when.
+The [state record](state-record.md) file holds the record shape
+(`factory-dispatcher-state/v1`), the [config version](state-record.md#config-version)
+of a cycle, and the [record check](state-record.md#check-the-state-record). It is
+part of this contract.
 
 ## T3 runner bindings
 
 The [factory director](../director.md) invokes this dispatch policy. Its T3
-task reads [the factory protocol](../protocol.md), `dispatcher.md`, and this
-whole README from `origin/main` at the start of every cycle.
+task reads [the factory protocol](../protocol.md), `dispatcher.md`, this whole
+README, `state-record.md`, and `traveler-record.md` from `origin/main` at the
+start of every cycle.
 Use the T3 bindings below for reads in every director cycle, including the
 first observation and the live trial. This includes native T3 tools, the
 paginated queue read, and the GitHub ledger and archives. The director charter
@@ -361,7 +319,7 @@ controls which writes and worker actions each mode permits. See the dispatcher's
 | T3 relay client `client.py call-tool --name <tool>` | The native T3 tools in the run's session: `t3_thread_read`, `t3_thread_send`, `t3_thread_launch`, `t3_thread_list`, `t3_thread_configure` |
 | `gh` CLI working as rjmurillo | Same: `gh` on the workstation, logged in as `rjmurillo` |
 | `gh issue list ... --milestone <m> --state open` (body step 3) | The same command with `--limit 1000`. Without it `gh` returns only 30 issues, and Future held 188 open issues on 2026-12-19, so the oldest issues in a tier would never be seen. If the command returns 1000 rows, treat the queue read as incomplete and stop queue-dependent actions. Include the failure in the cycle receipt and record it in state only when the cycle may write dispatch state. |
-| Queue skips (body step 3) | Read current and archived finished entries for the merge skip and for the abandon time of each pick. Also skip any issue whose number has a verified `merged` entry, including merges that step 2 recorded in the current cycle. In live dispatch, record the issue number under `already merged` in the ledger's compact skip list. The finished entry holds the PR link. A PR can merge while the issue stays open. |
+| Queue skips (body step 3) | Read current and archived finished entries for the merge skip and for the abandon time of each pick. Also skip any issue whose number has a verified `merged` entry and that did not open again after that merge, including merges that step 2 recorded in the current cycle. An issue that opened again after its merge is a `pick`, not a skip. In live dispatch, record the issue number under `already merged` in the ledger's compact skip list. The finished entry holds the PR link. A PR can merge while the issue stays open. |
 | Quota outage mode | Use the [quota outage state](quota-outage.md) to track worker slots, canaries, and reports across live cycles. |
 | State file on June's VM | The state comment on issue #8236 (section State) |
 | "Report to the main chat" | The director records every cycle in its task thread. A live dispatch cycle adds event lines only for the events under [Reporting rule](#reporting-rule). |
@@ -418,7 +376,7 @@ Cutover steps:
    `7859077862` as `rjmurillo` with the validated, fenced JSON document.
 
    - Populate `active_workers` with the issue number, thread ID, launch time,
-     PR number if known, and `launch_base_sha`, `attempts`, `quota_route` and `fallback_route` when recorded. Import the
+     PR number if known, and `launch_base_sha`, `launch_cycle`, `config_version`, `attempts`, `quota_route` and `fallback_route` when recorded. Import the
      `stall_nudge` record separately from the spent timestamp. Preserve every recorded nudge run ID, including
      queued runs and runs whose status is unknown, with any available request
      arguments. The first live cycle reconciles that run before sending a
@@ -427,9 +385,12 @@ Cutover steps:
      request only when the exact arguments and `clientRequestId` are available
      for recovery. An unmatched timestamp on its own is omitted.
    - Populate `finished` with issue numbers, outcomes, evidence links, and
-     `abandoned_at`, `finished_at`, `pr`, `reason` and `attempts` when known. Keep abandons with unknown time so the
+     `abandoned_at`, `finished_at`, `pr`, `reason`, `thread_id`, `launch_base_sha`, `config_version` and `attempts` when known. Keep abandons with unknown time so the
      guard can give those issues to June. Archive retained history under
      the state size bound above if it does not fit in the current comment.
+   - Copy `exceptions`, `issue_bounds` and `guard_cycles` as they are. If the local
+     record has no `issue_bounds`, leave it out, because the first guard run counts
+     the attempts.
    - Populate `skipped` with issue numbers grouped by reason in the compact
      format above. If the local runner
      is in a quota outage, carry over its outage state, parked worker IDs,

@@ -1,0 +1,32 @@
+{
+  "id": "issue-8460-layout-guard-refuses-every",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 8460
+  },
+  "base_sha": "0d1d275375c034882fbf27336aa0a9018ea1127e",
+  "issue": {
+    "title": "bug(eval): the layout guard refuses every paid agent eval pass since reason-signal.json landed",
+    "body": "Every paid `evals/agents/run.py --agent <name>` pass is refused on `main` at 408fc3c7ef (2026-12-24). An edit to any gated agent file needs those passes for its receipts, so no such edit can merge.\n\n## Cause\n\nPR #8234 (505b7e0df9, 2026-12-20) made the converter write `reason-signal.json` in the case directories. The layout guard `_BOUND` in `scripts/validation/skill_rewrite_owner_read.py` accepts only `prompt.md` and `graders/*.md`. All 11 agent trees hold such a file at 408fc3c7ef (2026-12-24).\n\n## Evidence\n\n```text\nconfig error: a paid pass is refused: evals/agents/analyst/ holds tracked files outside the case layout: ['evals/agents/analyst/verdict-S1/reason-signal.json', ...]\n```\n\nThe command exits 2 before any model call.\n\n## Expected behavior\n\n- [ ] The guard accepts `evals/agents/<agent>/verdict-<id>/reason-signal.json`.\n- [ ] The guard still refuses any other JSON file in an agent tree.\n- [ ] A test runs the guard on the committed tree of each agent, so new converter output cannot block the passes again without a red test.\n\nThe stager drops every `*.json` file (`build_root` in `evals/skills/run.py`), so the diagnostic does not reach the model session.\n\nThis blocks #8130: the evidence gate refuses a guard change in the same branch as an agent edit.\n\n## Step 0\n\n### Q3\n\nnone\n\n### Q5\n\nevals/agents/run.py --agent analyst exits 2 at 408fc3c7ef on 2026-12-24\n"
+  },
+  "accept": {
+    "fix_sha": "bf93fc428188db63a3d3760fe7b602675d19a6a1",
+    "test_files": [
+      "tests/validation/test_skill_rewrite_owner_read_paths.py"
+    ],
+    "tests": [
+      "tests.validation.test_skill_rewrite_owner_read_paths::test_the_committed_agent_trees_stay_in_the_case_layout[analyst]",
+      "tests.validation.test_skill_rewrite_owner_read_paths::test_the_committed_agent_trees_stay_in_the_case_layout[architect]",
+      "tests.validation.test_skill_rewrite_owner_read_paths::test_the_committed_agent_trees_stay_in_the_case_layout[code-reviewer]",
+      "tests.validation.test_skill_rewrite_owner_read_paths::test_the_committed_agent_trees_stay_in_the_case_layout[code-simplifier]",
+      "tests.validation.test_skill_rewrite_owner_read_paths::test_the_committed_agent_trees_stay_in_the_case_layout[critic]",
+      "tests.validation.test_skill_rewrite_owner_read_paths::test_the_committed_agent_trees_stay_in_the_case_layout[implementer]",
+      "tests.validation.test_skill_rewrite_owner_read_paths::test_the_committed_agent_trees_stay_in_the_case_layout[orchestrator]",
+      "tests.validation.test_skill_rewrite_owner_read_paths::test_the_committed_agent_trees_stay_in_the_case_layout[pr-test-analyzer]",
+      "tests.validation.test_skill_rewrite_owner_read_paths::test_the_committed_agent_trees_stay_in_the_case_layout[qa]",
+      "tests.validation.test_skill_rewrite_owner_read_paths::test_the_committed_agent_trees_stay_in_the_case_layout[security]",
+      "tests.validation.test_skill_rewrite_owner_read_paths::test_the_committed_agent_trees_stay_in_the_case_layout[silent-failure-hunter]",
+      "tests.validation.test_skill_rewrite_owner_read_paths::test_the_reason_signal_of_a_case_is_accepted"
+    ]
+  }
+}

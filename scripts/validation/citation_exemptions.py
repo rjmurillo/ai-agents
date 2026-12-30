@@ -35,6 +35,10 @@ _EVAL_RUN_RECORD = re.compile(
     # and the evidence check keeps the file append-only, so no citation inside
     # can be corrected.
     r"|^evals/(?:agent|skill)-rewrites/[^/]+/[^/]+/aggregate-result\.json$"
+    # A Cradle scenario quotes an issue word for word and names its own old base
+    # commit. The quoted lines are lines of that commit, and a changed quote
+    # would change the measured task.
+    r"|^\.project-toolkit/factory/cradle/scenarios/[^/]+\.json$"
 )
 
 # Historical trees this gate exempts beyond stale_script_refs's tuple:

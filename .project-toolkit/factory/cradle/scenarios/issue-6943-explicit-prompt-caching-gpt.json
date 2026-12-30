@@ -1,0 +1,22 @@
+{
+  "id": "issue-6943-explicit-prompt-caching-gpt",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 6943
+  },
+  "base_sha": "3fff3fbe6d7dd2a5335c16222ddff44028265028",
+  "issue": {
+    "title": "feat(eval): explicit prompt caching for GPT-5.6+ eval requests",
+    "body": "## Problem\n\nEval runs send a large fixed system prompt (the agent under test) and a changing user message.\nOn GPT-5.6 and later, implicit caching writes through the latest user message at 1.25x input price.\nThe next request has a different user message, so the system prompt is not reused.\nThe prompt-caching guide names this exact shape in its Gotchas section.\n\nThe runtime grader system prompt is about 110 tokens, below the 1,024-token minimum.\nGrader requests over 1,024 tokens still pay the write premium with no reuse.\n\n## Ask\n\n1. Agent evals: mark the end of the system prompt with an explicit breakpoint.\n   Use `prompt_cache_options.mode = \"explicit\"` so the changing user message is not written.\n2. Grader: use explicit mode with no breakpoint, so the request makes no cache writes.\n3. Send these options only for the `openai` provider and GPT-5.6 or later model ids.\n   GitHub Models, Copilot, and older models keep today's request body.\n\n## Acceptance\n\n- Request body tests for each provider and model family.\n- An SDK contract test proves openai 3.29.0 accepts the new keywords.\n- No paid API call is needed to verify.\n\nDepends on the usage capture issue for measurement.\n\n<!-- source:human -->\n"
+  },
+  "accept": {
+    "fix_sha": "8f3834c2630d91e20b5f82870b2dbdcb82d4b1f9",
+    "test_files": [
+      "tests/eval/test_providers.py"
+    ],
+    "tests": [
+      "tests.eval.test_providers::test_openai_provider_empty_base_url_still_caches",
+      "tests.eval.test_providers::test_openai_provider_explicit_mode_without_breakpoint_when_system_empty"
+    ]
+  }
+}

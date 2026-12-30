@@ -1,0 +1,21 @@
+{
+  "id": "issue-7804-repositoryscope-add-rescans-path",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7804
+  },
+  "base_sha": "fbe7b0c617489865527c5872f5bb8bcdda8f0ea0",
+  "issue": {
+    "title": "perf(skill-doctor): RepositoryScope.add rescans its path list and no test bounds match growth",
+    "body": "## Problem\n\n`RepositoryScope` in skill-doctor has two costs that no test bounds.\n\n1. `add` rebuilds the whole path list on every call.\n2. `matches` cost grows with sessions times checkouts.\n\n## Evidence\n\n- File: `src/claude/skills/skill-doctor/scripts/repository_scope.py`, read on main `b43c3240cd` (2026-11-28).\n- `add` (line 63) tests `root.path not in self.paths`.\n- `paths` builds a new list from `self.included` each time it is read.\n- So adding n roots costs about n squared path comparisons.\n- The #7797 author measured scope steps across 4 to 32 checkouts on 2026-11-27.\n- Steps grew 2.28, 2.33, and 2.49 times per doubling (2026-11-27). Linear growth is 2.0.\n- The author also counted match steps at `6731b69cbc` (2026-11-28).\n- At 12 sessions each added checkout cost 655 steps (2026-11-28). At 24 sessions it cost 1105.\n- The session bound test runs at 16 checkouts only, as of `b43c3240cd` (2026-11-28).\n\n## Impact\n\nA user with many checkouts and many sessions waits longer for skill-doctor.\nA later change can make either cost worse and every test still passes.\n\n## Proposed work\n\n1. Keep a set of included paths so `add` does not rebuild a list.\n2. Add a step-growth test for `matches` across checkout counts, with a negative control.\n3. Tighten the scope bound in `test_scope_step_growth.py` once `add` is linear. It is 3.0 today.\n\n## References\n\n- PR #7797, \"Limits of the new checks\" and \"Noticed and left alone\".\n- Refs #7580.\n\n## Step 0\n\n### Q3\n\nskill-doctor users with many checkouts: scope build cost grows faster than linear and no test guards it.\n\n### Q5\n\nPR #7797 body: scope steps grew 2.28, 2.33, 2.49 times per doubling of checkouts (2026-11-27); repository_scope.py line 63 on b43c3240cd.\n"
+  },
+  "accept": {
+    "fix_sha": "046eaa97e084368acdbe500a471c6371a29d9401",
+    "test_files": [
+      "tests/skills/skill-doctor/test_scope_step_growth.py"
+    ],
+    "tests": [
+      "tests.skills.skill-doctor.test_scope_step_growth::test_scope_steps_stay_near_double_when_the_checkouts_double"
+    ]
+  }
+}

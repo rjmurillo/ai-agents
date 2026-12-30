@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/recheck-on-exception-clear",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "350481d3c5417f21a47be6c5685c972d20cb2475e5de14c5b07a6e941c9d10dd",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "c8deb01e82d0e826278e6866234d478009f6cea5",
+  "key": "t3/recheck-on-exception-clear",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-30T08:51:54Z",
+  "verdict": ""
+}
