@@ -281,7 +281,8 @@ class DispatchState:
         """
         held = self._holds_train(issue)
         if held:
-            self._raise(issue, "unknown", f"{reason} while the worker holds the train", source)
+            evidence = f"{reason} while the worker holds the train"
+            self._raise(issue, "unknown", evidence, {**source, "step": "merge_train"})
         return held
 
     def _stall(self, issue: int, reason: str, source: Row) -> None:

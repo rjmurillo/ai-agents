@@ -10,7 +10,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.factory import dispatch_rules as rules
-from tests.factory.dispatch_guard_helpers import new_state, open_names, run_cycle, worker_read
+from tests.factory.dispatch_guard_helpers import (
+    LIMITS,
+    new_state,
+    open_names,
+    run_cycle,
+    worker_read,
+)
 from tests.lib.expectations import expect_equal
 
 if TYPE_CHECKING:
@@ -107,3 +113,16 @@ def test_a_merge_with_no_thread_is_refused() -> None:
     end = {"kind": "ended", "issue": 7, "outcome": "merged", "evidence": ["sha"]}
     with pytest.raises(rules.InputError, match="thread_id"):
         run_cycle(new_state({"issue": 7}), events=[end], workers=[worker_read(7)])
+
+
+def test_a_closed_issue_of_a_stuck_holder_keeps_one_exception() -> None:
+    train = {"waiting": [], "active": {"issue": 7, "thread_id": "t"}}
+    owner = {"issue": 7, "thread_id": "t", "launch_cycle": 0}
+    state = new_state(owner, merge_train=train)
+    bound = LIMITS["cycles_without_progress"]
+    closed = {"kind": "issue_closed", "issue": 7, "evidence": "closed"}
+    for cycle in range(1, bound + 8):
+        events = [closed] if cycle > bound else []
+        state, _ = run_cycle(state, cycle, events=events, workers=[worker_read(7)])
+    expect_equal([row["step"] for row in state["exceptions"]], ["merge_train"])
+    expect_equal(len(state["active_workers"]), 1)
