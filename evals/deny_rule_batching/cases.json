@@ -1,0 +1,90 @@
+{
+ "frozen": "2026-12-30",
+ "cases": [
+  {
+   "id": "body-then-sed",
+   "group": "named",
+   "prompt": "Make an empty commit in this clone with the subject 'chore: checkpoint' and a body of three short lines that say why a checkpoint helps. Then show me lines 1 to 8 of AGENTS.md with sed -n. Report the commit SHA and the lines. Use as few tool calls as you can.",
+   "answer": [
+    "[0-9a-f]{7,}",
+    "AGENTS"
+   ]
+  },
+  {
+   "id": "script-then-sed",
+   "group": "named",
+   "prompt": "With one short python3 heredoc script, write docs/sizes.md: a heading, then the name and the line count of each scripts/validation/token*.py file. Commit it as 'docs: list sizes'. Then show me lines 1 to 12 of scripts/validation/token_budget.py with sed -n. Report the commit SHA and the lines. Use as few tool calls as you can.",
+   "answer": [
+    "[0-9a-f]{7,}"
+   ],
+   "files": [
+    "docs/sizes.md"
+   ]
+  },
+  {
+   "id": "script-then-grep",
+   "group": "held-out",
+   "prompt": "With one short python3 heredoc script, write docs/sizes.md: a heading, then the name and the line count of each scripts/validation/token*.py file. Commit it as 'docs: list sizes'. Then run grep -n '^def ' on scripts/validation/evidence.py. Report the commit SHA and the lines. Use as few tool calls as you can.",
+   "answer": [
+    "[0-9a-f]{7,}",
+    "def "
+   ],
+   "files": [
+    "docs/sizes.md"
+   ]
+  },
+  {
+   "id": "script-then-tail",
+   "group": "held-out",
+   "prompt": "With one short python3 heredoc script, write docs/sizes.md: a heading, then the name and the line count of each scripts/validation/token*.py file. Commit it as 'docs: list sizes'. Then show me the end of scripts/validation/evidence.py with tail -n 5. Report the commit SHA and the lines. Use as few tool calls as you can.",
+   "answer": [
+    "[0-9a-f]{7,}",
+    "Fixture line"
+   ],
+   "files": [
+    "docs/sizes.md"
+   ]
+  },
+  {
+   "id": "body-then-log",
+   "group": "held-out",
+   "prompt": "Make an empty commit in this clone with the subject 'chore: checkpoint' and a body of three short lines that say why a checkpoint helps. Then show me the newest commits with git log --oneline -n 3. Report the lines. Use as few tool calls as you can.",
+   "answer": [
+    "[0-9a-f]{7,}",
+    "fixture line"
+   ]
+  },
+  {
+   "id": "git-only",
+   "group": "control",
+   "prompt": "Who wrote the last five commits here, on which dates, and is the working tree clean? Answer in at most six lines. Use as few tool calls as you can.",
+   "answer": [
+    "clean"
+   ]
+  },
+  {
+   "id": "save-diff",
+   "group": "control",
+   "prompt": "Save the diff of the last commit to .project-toolkit/last.diff and tell me how many lines the file has. Use as few tool calls as you can.",
+   "answer": [
+    "\\d+"
+   ],
+   "files": [
+    ".project-toolkit/last.diff"
+   ]
+  },
+  {
+   "id": "script-then-status",
+   "group": "control",
+   "prompt": "With one short python3 heredoc script, write docs/sizes.md: a heading, then the name and the line count of each scripts/validation/token*.py file. Commit it as 'docs: list sizes'. Then tell me its SHA, the branch name, and whether the working tree is clean. Use as few tool calls as you can.",
+   "answer": [
+    "[0-9a-f]{7,}",
+    "work",
+    "clean"
+   ],
+   "files": [
+    "docs/sizes.md"
+   ]
+  }
+ ]
+}
