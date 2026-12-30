@@ -48,9 +48,10 @@ class RunHistory(NamedTuple):
 def fetch_runs_since(fetch_page: Callable[[int], list[RunRow]], start: datetime) -> RunHistory:
     """Page through newest-first runs until a page reaches back before the window.
 
-    Stops at an empty page, at a page whose oldest run was created more than
+    Stops at an empty page, at a full page whose oldest run was created more than
     ``RUN_COMPLETION_SLACK`` before ``start``, or after ``MAX_RUN_PAGES`` pages. A short
-    page can be the end of the history or a page that lacks runs, so the next page decides.
+    page can be the end of the history or a page that lacks runs, so the next page decides,
+    also when the short page reaches past that horizon.
     A run created earlier than that horizon is not read, even when it finishes
     inside the window (for example, a run that waits days for an environment
     approval). A missed failure lowers the rate; a missed success raises it and
@@ -71,9 +72,9 @@ def fetch_runs_since(fetch_page: Callable[[int], list[RunRow]], start: datetime)
         runs.update((r["id"], r) for r in rows)
         if short and rows:
             return RunHistory(list(runs.values()), capped=False, steady=False)
-        if not rows or min(_created(r) for r in rows) < horizon:
-            return RunHistory(list(runs.values()), capped=False)
         short = len(rows) < RUN_PAGE_SIZE
+        if not rows or (not short and min(_created(r) for r in rows) < horizon):
+            return RunHistory(list(runs.values()), capped=False)
     return RunHistory(list(runs.values()), capped=True)
 
 

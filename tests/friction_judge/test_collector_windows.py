@@ -172,6 +172,22 @@ def test_runs_after_a_short_page_show_that_the_page_lacked_runs() -> None:
     expect(not history.steady, "a read with a gap is not complete")
 
 
+def test_a_short_page_past_the_horizon_does_not_end_the_read() -> None:
+    size = actions.RUN_PAGE_SIZE
+    full = _hourly({})
+    # Page 1 has every third run of the first 240 hours: 80 runs, back past the one day slack.
+    pages = {1: full[:240:3], 2: full[240 : 240 + size]}
+    history = actions.fetch_runs_since(lambda page: pages[page], START)
+    expect(not history.steady, "runs behind a short page show that the page lacked runs")
+
+
+def test_a_history_that_ends_past_the_horizon_is_complete() -> None:
+    full = _hourly({})[:240:3]
+    read = actions.fetch_runs_since(lambda page: full if page == 1 else [], START)
+    expect_equal(len(read.runs), len(full))
+    expect(read.steady and not read.capped, "the empty page after it ends a complete read")
+
+
 def test_capped_history_is_not_rated_and_the_state_says_so() -> None:
     # Runs every 5 minutes: 1,100 runs stay inside the window, past the page cap.
     dense = [

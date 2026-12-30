@@ -151,9 +151,8 @@ def read_actions(config: Config, gh: GitHub, start: datetime, end: datetime) -> 
     A workflow is not rated when its history is incomplete: the page cap
     stopped the read, repeated reads did not agree, or a run stayed open longer
     than the paging slack, so a run that started before the horizon can be missing.
-    Each gives a wrong
-    failure count and rate. The state names each incomplete history, so the
-    cycle record shows it.
+    Each gives a wrong failure count and rate. The state names each incomplete
+    history, so the cycle record shows it.
 
     Returns:
         The red-workflow findings, and ``ok``, ``ok (incomplete history: ...)``,
