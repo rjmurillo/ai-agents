@@ -207,6 +207,23 @@ def fetch_merged_prs(
     return SearchResult(items, total, incomplete)
 
 
+def bot_set_labels(owner: str, repo: str, number: int) -> set[str]:
+    """Name the labels of an issue that a bot set last.
+
+    A GitHub App that triages issues can set any label. It does not know what the loop did,
+    so such a label is a guess and not a state.
+
+    Returns:
+        The labels whose newest ``labeled`` event has an actor of type ``Bot``.
+    """
+    setters: dict[str, bool] = {}
+    for event in gh_api_paginated(f"repos/{owner}/{repo}/issues/{number}/events"):
+        if event.get("event") == "labeled":
+            actor = event.get("actor") or {}
+            setters[event["label"]["name"]] = actor.get("type") == "Bot"
+    return {name for name, by_bot in setters.items() if by_bot}
+
+
 def add_labels(owner: str, repo: str, number: int, labels: Sequence[str]) -> None:
     """Add labels to an issue. GitHub creates a label that the repository lacks.
 
