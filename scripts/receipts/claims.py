@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterator
+from functools import lru_cache
+from itertools import islice
 
 from .model import Claim, Values
 from .subjects import merged_pulls, own_part
@@ -38,7 +40,8 @@ _HEDGE = re.compile(
 _EXCEPTION = re.compile(
     r"\b(?:all|any|each|every|none|\w{2,5}(?:body|one|thing))"
     r"(?: (?:builds?|checks?|commits?|files?|jobs?|of|our|PRs?|pull|requests?|suites?|tests?|the"
-    r"|them|these|those)){0,4} (?:but|except)\b",
+    r"|them|these|those)){0,4} (?:but|except)\b"
+    r"|(?<!,) but (?:the )?(?:[\w-]{1,40} )?(?:PRs? )?[(\[*`]{0,4}#\d{1,9}\b[^;]{0,200}?\bmerged\b",
     re.IGNORECASE,
 )
 _CONDITION = re.compile(
@@ -378,9 +381,15 @@ _FINDERS: tuple[_Finder, ...] = (
 )
 
 
+# One sentence can hold many clauses, so its result is kept for the next clause.
+@lru_cache(maxsize=1)
+def _has_exception(sentence: str) -> bool:
+    return _EXCEPTION.search(sentence) is not None
+
+
 # Whether the clause states a finished fact in the writer's own voice.
 def _asserts(clause: Clause) -> bool:
-    if _EXCEPTION.search(clause.sentence) or _CONDITION.match(clause.sentence):
+    if _has_exception(clause.sentence) or _CONDITION.match(clause.sentence):
         return False
     if _HEDGE.search(URL.sub(" ", clause.text)):
         return False
@@ -394,7 +403,7 @@ def find_claims(reply: str) -> list[Claim]:
         if not _asserts(clause):
             continue
         for finder in _FINDERS:
-            for claim in finder(clause):
+            for claim in islice(finder(clause), MAX_CLAIMS):
                 found.setdefault((claim.kind, claim.span), claim)
         if len(found) >= MAX_CLAIMS:
             break

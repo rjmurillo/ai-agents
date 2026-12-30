@@ -44,6 +44,7 @@ PACKAGE = Path(scripts.receipts.__file__).parent
 HOSTILE_CHARS = 100_000
 SCAN_SECONDS = 1.0
 READ_SECONDS = 2.0
+REPLY_SECONDS = 3.0
 SIZE_LIMIT_SECONDS = 5.0
 STAMPS_IN_LAST_TURN = 4
 SEEDS = (
@@ -53,7 +54,7 @@ SEEDS = (
     "created `a", "created ", "deployed ", "published ", "https://a", "https://", "pushed ",
     "build ", "def test_", "test('", "open(a", "--deselect ", "FAILED a::", "[a", "a1b2c3d",
     "a1b2c3d..", "a1b2c3d ", "* [new branch] ", "not ", "is ", "(#1", "/pull/", '"', "'", "\n",
-    "\u2139 pass ", "Ran 1 test", "test result: ok. ", "Tests: ", "commit ", "HEAD ",
+    "\u2139 pass ", "Ran 1 test", "test result: ok. ", "Tests: ", "commit ", "HEAD ", "a, ",
 )  # fmt: skip
 
 
@@ -118,17 +119,18 @@ def test_the_pattern_scan_finds_every_module_level_pattern() -> None:
     expect_equal(len({(pattern.pattern, pattern.flags) for pattern in PATTERNS.values()}), written)
 
 
+# One line of 100 KB, and many lines that each stay below the line limit.
+@pytest.mark.parametrize("length", [HOSTILE_CHARS, MAX_LINE_CHARS])
 @pytest.mark.parametrize("seed", SEEDS)
-def test_the_claim_finder_reads_a_hostile_reply_in_time(seed: str) -> None:
-    line = _hostile(seed, MAX_LINE_CHARS)
-    reply = "\n".join([_hostile(seed), *[line] * (HOSTILE_CHARS // MAX_LINE_CHARS)])
+def test_the_claim_finder_reads_a_hostile_reply_in_time(seed: str, length: int) -> None:
+    reply = "\n".join([_hostile(seed, length)] * (HOSTILE_CHARS // length))
     start = time.process_time()
     claims = find_claims(reply)
 
-    # Clock kept: the cost sits inside the regex calls. The slowest seed takes 0.18 to 0.31 s
-    # (3 runs at once, 2026-12-29), about 3 times headroom. Without the line cap, the seed
-    # "1 passed, " ran past 120 s.
-    expect(time.process_time() - start < SCAN_SECONDS, "claim finder is slow")
+    # Clock kept: the cost sits inside the regex calls. The slowest seed takes about 1.1 s at a
+    # host load of 25 (2026-12-29), and the hook stops after 5 s. The seed "a, " took 21 s when
+    # each clause searched its whole sentence again.
+    expect(time.process_time() - start < REPLY_SECONDS, "claim finder is slow")
     expect(len(claims) <= MAX_CLAIMS, f"{len(claims)} claims")
 
 

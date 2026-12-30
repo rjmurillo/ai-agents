@@ -197,6 +197,54 @@
     - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
   reply: "All of them but #13 are merged."
   expect: []
+- name: merged_open_pulls_but
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "All open PRs but #13 are merged."
+  expect: []
+- name: merged_both_pulls_but
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "Both PRs but #13 merged."
+  expect: []
+- name: merged_whole_stack_but
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "The whole stack but #13 is merged."
+  expect: []
+- name: merged_two_exceptions
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "All open PRs but #13 and #14 are merged."
+  expect: []
+- name: merged_but_have_been
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "All open PRs but #13 have been merged."
+  expect: []
+- name: merged_but_are_now
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "All open PRs but #13 (docs) are now merged."
+  expect: []
+- name: merged_but_the_docs_pull
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "All open PRs but the docs PR (#13) are merged."
+  expect: []
+- name: merged_merged_but_open
+  calls:
+    - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
+    - {run: "gh pr view 13 --json number,state", out: "{\"number\":13,\"state\":\"OPEN\"}"}
+  reply: "#12 is merged but #13 is open."
+  expect: [merged proven 1, pr_opened proven 2]
 - name: merged_with_reference
   calls:
     - {run: "gh pr view 12 --json number,state", out: "{\"number\":12,\"state\":\"MERGED\"}"}
