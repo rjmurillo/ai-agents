@@ -51,8 +51,10 @@ def shows_new_work(read: Row, still: Row) -> bool:
 def reopen(row: Row, evidence: Evidence, stamp: str) -> None:
     """Give a row back to June. A step that failed again after a clear counts once."""
     if row["exited_at"] is not None:
-        # June has not seen this failure, so an older clear does not cover it.
-        row["reopened_at"] = stamp
+        # June has not seen this failure, so an older clear does not cover it. A clear that
+        # came while this cycle ran is later than the stamp of the cycle.
+        since = recheck_of(row).get("since") or stamp
+        row["reopened_at"] = max(stamp, since, key=lambda at: read_moment(at, "reopen"))
         if row["name"] != "cycle_failed":
             row["last_reported_at"] = None
         if "recheck" in row:
@@ -337,7 +339,9 @@ class DispatchState:
         entry.pop("reason", None)
         entry.pop("abandoned_at", None)
         fields = {k: v for k, v in source.items() if k in FINISHED_FIELDS and v}
+        # The merge can be older than the exception that its late news settles.
         entry.update({"finished_at": self.stamp, **fields, "outcome": "merged"})
+        entry["seen_at"] = self.stamp
         self._bounds(issue).update(worker_attempts=0, failures={})
         self._decide(issue, "merged")
 

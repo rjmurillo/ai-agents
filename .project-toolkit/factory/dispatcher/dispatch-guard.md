@@ -161,7 +161,7 @@ step under `rechecks`:
 | --- | --- | --- |
 | `check` | The name of a check, or `grade` | A `rechecked` event with the result `passed` |
 | `launch` | `launch`, or an `unguarded_launch` | A live worker that launched after the clear, or a merge |
-| `merge_train` | `merge_train` | A slot that is free in a later cycle |
+| `merge_train` | `merge_train` | A slot that is free in a later cycle than June's clear |
 | `cycle` | `cycle:<source>` | One whole healthy cycle |
 | `work` | None, because the whole attempt failed, or the step of a run that never started or lost its provider | A merge of the issue after the exception opened |
 

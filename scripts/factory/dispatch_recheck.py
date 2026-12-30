@@ -19,6 +19,7 @@ from scripts.factory.dispatch_rules import (
     is_count,
     is_pending,
     read_moment,
+    read_section,
     read_text,
     recheck_kind,
     recheck_of,
@@ -107,7 +108,7 @@ class RecheckState(DispatchState):
             not _takes_receipt(row)
             or step != row["step"]
             or run in _old_runs(row)
-            or at < read_moment(row["recheck"]["since"], "recheck 'since'")
+            or at < read_moment(_last_proof(row), "recheck 'since'")
         ):
             self.decisions.append({"exception": row["id"], "action": "not a recheck"})
             return
@@ -131,7 +132,7 @@ class RecheckState(DispatchState):
         merged = self._last_merge(issue, event)
         if since and merged and since <= merged:
             # The merge settled this abandon.
-            since = None
+            return
         if edited_at and since and edited_at > since:
             for row in abandoned:
                 if not self._is_spent(row):
@@ -148,8 +149,8 @@ class RecheckState(DispatchState):
         reopen(row, evidence, self.stamp)
         self._decide(row["issue"], row["name"], exception=row["id"])
 
-    def _merge_of(self, issue: int | None, since: str) -> Row | None:
-        """Find a merge of the issue that came after a moment.
+    def _merge_of(self, issue: int | None, since: str, key: str = "finished_at") -> Row | None:
+        """Find a merge of the issue that came, or that the guard saw, after a moment.
 
         Returns:
             The finished entry, or None.
@@ -158,7 +159,8 @@ class RecheckState(DispatchState):
         rows: list[Row] = self.state["finished"]
         merges = (row for row in reversed(rows) if _is_merge(row, issue))
         last = next((row for row in merges if row.get("finished_at")), None)
-        held = last and read_moment(last["finished_at"], "merged 'finished_at'") >= start
+        at = last and (last.get(key) or last["finished_at"])
+        held = at and read_moment(at, "merged 'finished_at'") >= start
         return last if held else None
 
     def _settle_rechecks(self) -> None:
@@ -166,18 +168,20 @@ class RecheckState(DispatchState):
         for row in self.state["exceptions"]:
             if row["exited_at"] and recheck_kind(row) == "check" and "recheck" in row:
                 self._match_merge(row)
+            if row["step"] == "merge_train" and row["exited_at"] is None and "recheck" in row:
+                self._free_train(row)
         for row in [row for row in self.state["exceptions"] if is_pending(row)]:
             kind, issue, recheck = recheck_kind(row), row["issue"], row["recheck"]
             later = recheck["cycle"] != self.cycle
             worker = self._worker(issue) if issue is not None else None
-            if kind == "merge_train" and later and (issue is None or not self._holds_train(issue)):
+            if kind == "merge_train" and later and self._is_free(row):
                 # A slot that is still broken opened its row again before this point.
                 recheck.update(result="passed", proof={"at": self.stamp})
             elif kind == "launch" and later and worker and _is_new(worker, recheck):
                 proof = {"at": self.stamp, "thread_id": worker["thread_id"]}
                 recheck.update(result="passed", proof=proof)
             elif kind in {"launch", "work"}:
-                merge = self._merge_of(issue, row["entered_at"])
+                merge = self._merge_of(issue, row["entered_at"], "seen_at")
                 if merge:
                     keys = ("head", "pr", "thread_id")
                     proof = {
@@ -185,6 +189,17 @@ class RecheckState(DispatchState):
                         **{k: merge[k] for k in keys if k in merge},
                     }
                     recheck.update(result="passed", proof=proof)
+
+    def _is_free(self, row: Row) -> bool:
+        if row["issue"] is not None:
+            return not self._holds_train(row["issue"])
+        active = read_section(self.train, "active")
+        return not active or is_count(active.get("issue"), 1)
+
+    def _free_train(self, row: Row) -> None:
+        # June cleared this row while the slot was held, and the runner freed the slot later.
+        if self._is_free(row):
+            self._close(row, "free train slot", "close", self.stamp, "passed")
 
     def _match_merge(self, row: Row) -> None:
         """Compare the head that passed a check with the head that merged."""
@@ -249,6 +264,12 @@ class RecheckState(DispatchState):
 
 def _is_merge(row: Row, issue: int | None) -> bool:
     return (row.get("issue"), row.get("outcome")) == (issue, "merged")
+
+
+def _last_proof(row: Row) -> str:
+    recheck = recheck_of(row)
+    proof = recheck.get("proof")
+    return str(proof["at"] if proof else recheck["since"])
 
 
 def _takes_receipt(row: Row) -> bool:
