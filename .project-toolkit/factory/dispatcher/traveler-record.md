@@ -76,10 +76,11 @@ lost. Post the verdict of a late merge with `record`.
 An `exception_exit` says that June cleared the exception, or that the guard closed
 it, for example with the issue. The same row can open again, for example after a
 failed [recheck](dispatch-guard.md#rechecks). The record then gets a new entry. Its
-ID ends with `reopened_at`, and its `pointer` is the last link in the row's
-`evidence`. If no sync ran between the exit and the return, the older entry has no
-exit, and that is no gap. A numeric `pointer` is a check run ID, and the record
-holds the link to that run. A workflow run ID gives a dead link.
+ID ends with `reopened_at`, and its `pointer` is the last link that a sync finds in
+the row's `evidence`. The row keeps only its last exit and its last return. An older
+one that no sync posted is lost, and `show` names no gap for it. A numeric `pointer`
+is a check run ID, and the record holds the link to that run. A workflow run ID
+gives a dead link.
 
 The comments are public, so an event holds no free text. The sync publishes only
 the fields above, and never reads `pending_launch`. It leaves out a value that is
