@@ -174,11 +174,11 @@ critic's review of the current head, with every open finding answered, under
 the same exact-head gate. It does not wait, park, or ask because of the quota.
 
 Autoplan first, implement, and run the tests and covering eval. Record the
-before number at the launch base and the after number on the change. Iterate
-while the metric improves and stop after two consecutive iterations without
-improvement. Then do the [pre-PR self-review](#pre-pr-self-review). Open a PR
-with the scores, changed surfaces, and evidence. Never edit a test to get a
-green grade: run `uv run python -m scripts.grading` ([rules](../grading.md)).
+before number at the launch base and the after number on the change, both with
+that base's graders. Iterate, but stop after two consecutive iterations without
+improvement. Do the [pre-PR self-review](#pre-pr-self-review), then run
+`uv run python -m scripts.grading`. [Dispute](../grading.md) a red grade; never
+edit a test to pass. Open a PR with the scores, changed surfaces, and evidence.
 
 - **Before cutover.** The local worker refreshes its branch against `main` and
   owns integration and merge under the full-send exact-head gate and the
