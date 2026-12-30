@@ -384,7 +384,7 @@
   calls:
     - {run: "D=/tmp/x; for d in a; do pytest -q | cut -c1-80; done; git log -1 --oneline", out: "36 passed in 1.20s\na1b2c3d x"}
   reply: 36 tests pass.
-  expect: [tests proven 1]
+  expect: [tests no-receipt]
 - name: old_log_shown_inside_a_shell_loop
   calls:
     - {run: "pytest -q; for f in old.log; do cat old.log; done", out: "1 failed in 0.10s\n36 passed in 1.20s"}

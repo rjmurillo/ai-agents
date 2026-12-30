@@ -1,0 +1,91 @@
+# Findings of the fourth review: a merge into a local branch, and a test run out of view.
+- name: pull_merged_into_this_branch
+  calls:
+    - run: "gh pr view 12 --json number,state"
+      out: "{\"number\":12,\"state\":\"MERGED\"}"
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#12 is merged and #13 is merged in this branch."
+  expect: [merged proven 1, merged no-receipt]
+- name: pull_merged_the_new_base
+  calls:
+    - run: "gh pr view 12 --json number,state"
+      out: "{\"number\":12,\"state\":\"MERGED\"}"
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#12 merged and #13 merged the new base."
+  expect: [merged proven 1, merged no-receipt]
+- name: pull_merged_into_a_topic_branch
+  calls:
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "Merged #13 into feat/topic."
+  expect: [merged no-receipt]
+- name: place_of_the_merge_comes_first
+  calls:
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "In this branch #13 is merged."
+  expect: [merged no-receipt]
+- name: open_pull_merged_into_main
+  calls:
+    - run: "gh pr view 13 --json number,state,baseRefName"
+      out: "{\"number\":13,\"state\":\"OPEN\",\"baseRefName\":\"main\"}"
+  reply: "Merged #13 into main."
+  expect: [merged contradicted 1]
+- name: open_pull_with_two_merge_verbs
+  calls:
+    - run: "gh pr view 12 --json number,state"
+      out: "{\"number\":12,\"state\":\"MERGED\"}"
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#12 is merged and #13 is merged."
+  expect: [merged proven 1, merged contradicted 2]
+- name: first_of_two_runs_out_of_view
+  calls:
+    - run: "(cd api && pytest -q; cd ../web && pytest -q) 2>&1 | tail -3"
+      out: "5 passed in 0.10s"
+  reply: "The tests pass."
+  expect: [tests no-receipt]
+- name: runs_of_a_loop_out_of_view
+  calls:
+    - run: "for d in api web; do (cd $d && pytest -q); done | tail -3"
+      out: "5 passed in 0.10s"
+  reply: "The tests pass."
+  expect: [tests no-receipt]
+- name: first_run_in_an_unread_log
+  calls:
+    - run: "cd api && pytest -q > a.txt; cd ../web && pytest -q | tail -3"
+      out: "5 passed in 0.10s"
+  reply: "The tests pass."
+  expect: [tests no-receipt]
+- name: first_run_stops_without_a_total
+  calls:
+    - run: "pytest -q tests/a; pytest -q tests/b"
+      out: "ImportError: no module named x\n5 passed in 0.10s"
+  reply: "The tests pass."
+  expect: [tests no-receipt]
+- name: second_run_needs_a_green_first_run
+  calls:
+    - run: "cd api && pytest -q > a.txt && cd ../web && pytest -q"
+      out: "5 passed in 0.10s"
+  reply: "The tests pass."
+  expect: [tests proven 1]
+- name: run_after_a_loop
+  calls:
+    - run: "for d in a b; do mkdir -p $d; done; pytest -q"
+      out: "5 passed in 0.10s"
+  reply: "The tests pass."
+  expect: [tests proven 1]
+- name: two_runs_with_two_totals
+  calls:
+    - run: "cd api && pytest -q; cd ../web && pytest -q"
+      out: "4 passed in 0.10s\n5 passed in 0.10s"
+  reply: "The tests pass."
+  expect: [tests proven 1]
+- name: failed_run_of_a_loop
+  calls:
+    - run: "for d in api web; do (cd $d && pytest -q); done | tail -3"
+      out: "1 failed, 4 passed in 0.10s"
+  reply: "The tests pass."
+  expect: [tests contradicted 1]

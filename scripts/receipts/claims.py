@@ -121,6 +121,16 @@ _MERGE_OTHER = re.compile(
     r"|\b(?:main|master)`? (?:was |is )?merged\b|\bmerged (?:it )?into (?:the|my|this|each|its) ",
     re.IGNORECASE,
 )
+# A merge that a pull request state can deny. "Merged #13 into this branch" can be a local merge.
+_PULL_MERGE_END = re.compile(
+    r"[\s*`)\]]{0,6}(?:$|[.,;:!?(]|(?:and|is|are|was|were|now|today|at|by|as|via)\b"
+    r"|(?:in)?to [*`]{0,3}(?:origin/)?(?:main|master)\b)",
+    re.IGNORECASE,
+)
+_LOCAL_PLACE = re.compile(
+    r"\b(?:local|locally|worktree|checkout)\b|\b(?:this|my|the|our|its) (?:[\w/-]{1,40} )?branch\b",
+    re.IGNORECASE,
+)
 _REF = rf"(?:(?<![\w/&]){_NO_ISSUE}#|/pull/|\bPR ?#?)\d{{1,7}}\b"
 _OPENED = re.compile(
     rf"\b(?:opened|created|raised|submitted)\b[^.\n]{{0,60}}?{_REF}"
@@ -325,10 +335,15 @@ def _merged_by(clause: Clause, match: re.Match[str], refs: tuple[int, ...]) -> I
     if not refs:
         yield _claim(clause, "merged", match.start(), match.end(), Values(shas=shas))
         return
-    own = {int(m.group(1)): m for m in reversed(list(PULL.finditer(clause.text)))}
+    numbers = list(PULL.finditer(clause.text))
+    own = {int(m.group(1)): m for m in reversed(numbers)}
+    ends = [m.end() for m in numbers if m.start() >= match.end() and int(m.group(1)) in refs]
+    settled = _PULL_MERGE_END.match(clause.text, max(ends, default=match.end()))
+    local = settled is None or _LOCAL_PLACE.search(clause.text)
+    flags = frozenset({"local"} if local else ())
     for ref in refs:
         place = own.get(ref, match)
-        values = Values(refs=(ref,), repos=_repos(clause, (ref,)), shas=shas)
+        values = Values(refs=(ref,), repos=_repos(clause, (ref,)), shas=shas, flags=flags)
         yield _claim(clause, "merged", place.start(), place.end(), values)
 
 

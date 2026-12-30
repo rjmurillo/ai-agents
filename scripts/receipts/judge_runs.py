@@ -174,7 +174,9 @@ def _passing(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> Stamp
     if run.total.passed == 0:
         return no_receipt(claim, "the run passed no test")
     hidden = next(_tampers(ledger, run, runs), None)
-    if hidden is None:
+    if hidden is None and _hides_a_run(run):
+        doubt = "another test run of this call can have an unseen result"
+    elif hidden is None:
         doubt = _doubt(claim, ledger, run, runs)
     elif hidden.unsure or _DISCLOSED.search(ledger.reply):
         doubt = "a failing test was skipped or removed after a failing run"
@@ -184,6 +186,17 @@ def _passing(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> Stamp
     if doubt:
         return no_receipt(claim, doubt)
     return proven(claim, run.shown, "this run printed the passing result")
+
+
+# Whether the call can hold a failed run that its output does not show. A loop has no known
+# number of runs. After ``&&`` a run starts only when the one before it passed.
+def _hides_a_run(run: _Run) -> bool:
+    segments, tests = run.ran.segments, run.ran.test_segments
+    first, last = segments.index(tests[0]), segments.index(tests[-1])
+    words = [segment.words[0] for segment in segments[: last + 1] if segment.words]
+    looped = words.count("do") > words.count("done")
+    chained = all(segment.before == "&&" for segment in segments[first + 1 : last + 1])
+    return looped or (not chained and len(run.shown.totals_of(run.ran)) < len(tests))
 
 
 # Why a passing run does not settle the claim, or an empty string.
