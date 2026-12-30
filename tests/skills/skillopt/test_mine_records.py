@@ -14,6 +14,8 @@ from skillopt_helpers import (
     write_jsonl,
 )
 
+from tests.lib.expectations import expect_equal
+
 
 class TestIsCorrection:
     @pytest.mark.parametrize(
@@ -412,3 +414,38 @@ class TestExtractTasks:
 
     def test_blank_prompt_ignored(self) -> None:
         assert ms.extract_tasks([user("   "), skill_use("x")], "x") == []
+
+
+@pytest.mark.parametrize("results", [1, 2, 25])
+def test_tool_results_do_not_age_the_window(results: int) -> None:
+    # Issue #8207: two tool results used up the default window, so a skill that
+    # called any tool could never earn the correction that followed it.
+    block = {"type": "tool_result", "tool_use_id": "t", "content": "ok"}
+    tool_result = {"type": "user", "message": {"content": [block]}}
+    recs = [skill_use("a"), *[tool_result] * results, user("that's wrong")]
+    expect_equal(ms.aggregate(recs, window=2)["a"]["corrections"], 1)
+
+
+@pytest.mark.parametrize(
+    "envelope",
+    [
+        '[T3 Code: the agent in T3 thread "mcp:launch:26c1" sent this message.]',
+        "[T3 Code: this message came through T3 Code's tools, not from the user typing.]",
+    ],
+)
+def test_t3_agent_message_is_skipped(envelope: str) -> None:
+    recs = [skill_use("a"), user(envelope + "\nThe count is wrong"), user("next")]
+    expect_equal(ms.aggregate(recs)["a"]["corrections"], 0)
+    recs = [skill_use("a"), *[user(envelope)] * 3, user("that's wrong")]
+    expect_equal(ms.aggregate(recs)["a"]["corrections"], 1)
+
+
+def test_human_text_about_t3_code_still_counts() -> None:
+    said = 'the log says [T3 Code: the agent in T3 thread "x" sent this], which is wrong'
+    recs = [skill_use("a"), user(said)]
+    expect_equal(ms.aggregate(recs)["a"]["corrections"], 1)
+
+
+def test_human_turns_still_age_the_window() -> None:
+    recs = [skill_use("a"), user("thanks"), user("next"), user("that's wrong")]
+    expect_equal(ms.aggregate(recs, window=2)["a"]["corrections"], 0)
