@@ -55,13 +55,8 @@ from scripts.friction_judge.filing import private_file
 from scripts.friction_judge.sources import iso_z
 from scripts.friction_judge.transcripts import iter_records, run_tokens
 from scripts.friction_judge.typed_turns import CorrectionsError, Turn, claude_turns, t3_turns
-from scripts.validation.check_correction_cases import (
-    KEY_TAG,
-    MIN_SESSIONS,
-    NAME_RE,
-    ROOT,
-    digest,
-)
+from scripts.validation.check_correction_cases import KEY_TAG, MIN_SESSIONS, NAME_RE, digest
+from scripts.validation.correction_cases_held_out import ROOT
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
