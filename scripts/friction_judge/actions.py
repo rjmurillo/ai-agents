@@ -21,6 +21,9 @@ RUN_PAGE_SIZE = 100
 MAX_RUN_PAGES = 10
 # A run created before the window start can finish inside it. Page this far past the start.
 RUN_COMPLETION_SLACK = timedelta(days=1)
+MIN_HISTORY_READS = 3
+MAX_HISTORY_READS = 6
+WHOLE_READS = 2
 
 
 def completed_at(run: RunRow) -> datetime:
@@ -39,6 +42,7 @@ def _created(run: RunRow) -> datetime:
 class RunHistory(NamedTuple):
     runs: list[RunRow]
     capped: bool
+    steady: bool = True
 
 
 def fetch_runs_since(fetch_page: Callable[[int], list[RunRow]], start: datetime) -> RunHistory:
@@ -65,6 +69,33 @@ def fetch_runs_since(fetch_page: Callable[[int], list[RunRow]], start: datetime)
         if len(rows) < RUN_PAGE_SIZE or min(_created(r) for r in rows) < horizon:
             return RunHistory(list(runs.values()), capped=False)
     return RunHistory(list(runs.values()), capped=True)
+
+
+def steady_history(read: Callable[[], RunHistory], start: datetime) -> RunHistory:
+    """Repeat a history read until two reads hold every run that any read returned.
+
+    GitHub can leave runs out of a list and still report success. On 2026-12-30, 7 reads
+    of one workflow within 5 minutes gave 309 runs 4 times, 293 once, and 32 twice. Every
+    returned run was real, so a read that lacks a run of another read is incomplete. The
+    same short answer came twice, so two equal reads alone are not enough. Runs created
+    before the paging horizon are not compared: a new run moves them off the last page.
+
+    Returns:
+        A read that holds every run seen, a capped read at once, or no runs with ``steady``
+        false when ``MAX_HISTORY_READS`` reads did not settle.
+    """
+    horizon = start - RUN_COMPLETION_SLACK
+    reads: list[tuple[RunHistory, set[int | str]]] = []
+    for _ in range(MAX_HISTORY_READS):
+        history = read()
+        if history.capped:
+            return history
+        reads.append((history, {r["id"] for r in history.runs if _created(r) >= horizon}))
+        every = set().union(*(ids for _, ids in reads))
+        whole = [found for found, ids in reads if ids == every]
+        if len(reads) >= MIN_HISTORY_READS and len(whole) >= WHOLE_READS:
+            return whole[-1]
+    return RunHistory([], capped=False, steady=False)
 
 
 def outlasts_slack(runs: list[RunRow]) -> bool:
