@@ -133,9 +133,13 @@ def workflow_history(
     Returns:
         The runs and an empty string, or no runs and why the history is incomplete.
     """
-    history = _runs_since(gh, start, branch, "completed", Path(path).name)
+    history = actions.steady_history(
+        lambda: _runs_since(gh, start, branch, "completed", Path(path).name), start
+    )
     if history.capped:
         return [], "page cap"
+    if not history.steady:
+        return [], "repeated reads did not agree"
     if actions.outlasts_slack(history.runs):
         return [], "a run stayed open over one day"
     return history.runs, ""
@@ -145,10 +149,10 @@ def read_actions(config: Config, gh: GitHub, start: datetime, end: datetime) -> 
     """Read workflows that keep failing on the default branch.
 
     A workflow is not rated when its history is incomplete: the page cap
-    stopped the read, or a run stayed open longer than the paging slack, so
-    a run that started before the horizon can be missing. Either gives a wrong
-    failure count and rate. The state names each incomplete history, so the
-    cycle record shows it.
+    stopped the read, repeated reads did not agree, or a run stayed open longer
+    than the paging slack, so a run that started before the horizon can be missing.
+    Each gives a wrong failure count and rate. The state names each incomplete
+    history, so the cycle record shows it.
 
     Returns:
         The red-workflow findings, and ``ok``, ``ok (incomplete history: ...)``,
