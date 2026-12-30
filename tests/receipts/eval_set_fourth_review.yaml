@@ -386,7 +386,7 @@
     - run: "pytest -q"
       out: "35 passed, 1 skipped in 1.20s"
   reply: "All tests pass."
-  expect: [tests proven 3]
+  expect: [tests no-receipt]
 - name: count_of_a_failing_run_before_its_repair
   calls:
     - run: "pytest -q"

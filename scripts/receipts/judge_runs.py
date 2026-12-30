@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from itertools import starmap, takewhile
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -235,7 +236,7 @@ def _doubt(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> str:
         return "a later output shows failed tests"
     if _claims_whole_suite(claim) and not run.whole:
         return "the last run covered part of the suite"
-    if _may_hide(ledger, run, runs):
+    if _may_hide(ledger, run, runs) or _ran_fewer(run, runs):
         return "the run can leave out a test that failed before"
     if any(ledger.edited_after(run.ran, segment) for segment in run.ran.test_segments):
         return "files changed after the run"
@@ -254,6 +255,27 @@ def _may_hide(ledger: Ledger, run: _Run, runs: list[_Run]) -> bool:
     options = {option for s in run.ran.test_segments for option in edits.left_out(s)}
     added = bool(known) and not options <= set.intersection(*known)
     return added or any(starmap(edits.removes_around, _failed_before(ledger, recent, run)))
+
+
+# Whether ``run`` holds fewer tests than a failing run that no green run of that size followed.
+# A skipped or removed test shows in the count when the runner names no failing test.
+def _ran_fewer(run: _Run, runs: list[_Run]) -> bool:
+    alike = [r for r in runs if r.folder == run.folder and r.whole and run.whole]
+    alike = alike or [r for r in runs if r.tests == run.tests]
+    sizes: Counter[tuple[int, int]] = Counter()
+    failed = set()
+    for item in alike:
+        key = (item.ran.index, item.shown.index)
+        sizes[key] += item.total.passed + item.total.failed
+        if item.total.failed:
+            failed.add(key)
+    due = 0
+    for key in sorted(key for key in sizes if key[0] < run.ran.index):
+        if key in failed:
+            due = max(due, sizes[key])
+        elif sizes[key] >= due:
+            due = 0
+    return due > sizes[run.ran.index, run.shown.index]
 
 
 # Each call with the files that held a failing test before it, from the first failure on.
@@ -310,7 +332,8 @@ def _tampers(ledger: Ledger, run: _Run, runs: list[_Run]) -> Iterator[_Hidden]:
             repaired = any(not any(t.failed for t in i.totals) for i in earlier)
             old = before.shown in mixed or before.ran.appends
             unsure = other_place or refused or repaired or old or edits.replaces_file(act)
-            unsure = unsure or edits.adds_test(act) or _changed_between(ledger, act, run, files)
+            unsure = unsure or edits.adds_test(act) or edits.skips_another(act, failed)
+            unsure = unsure or _changed_between(ledger, act, run, files)
             unsure = unsure or any(
                 index < other < act.index or other > run.ran.index for other in partly
             )

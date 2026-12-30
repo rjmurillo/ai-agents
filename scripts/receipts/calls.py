@@ -19,7 +19,10 @@ _ROW_COUNT_FLAGS = {"-A", "-B", "-C", "-m"}
 _PATTERN_NEXT = re.compile(r"-[A-Za-z]{0,6}[ef]|--(?:regexp|file|expression)")
 # Flags of ``cp``, ``mv`` and ``install`` whose next word is no source.
 _COPY_VALUES = {"-m", "-o", "-g", "-S", "--mode", "--owner", "--group", "--suffix"}
-_FOLDER_FLAG = re.compile(r"(?:-[A-Za-z]{0,8}t|--target-directory)(?:=(.{1,400}))?")
+# ``-t DIR``, ``-tDIR`` and ``-vtDIR``. The letters of ``_COPY_VALUES`` take the rest as value.
+_FOLDER_FLAG = re.compile(
+    r"-(?:(?![mogSt])[A-Za-z]){0,8}t(.{0,400})|--t[a-z-]{1,20}(?:=(.{1,400}))?"
+)
 _PULL_DIGITS = 7
 AGENT_TOOLS = {"Agent", "Task", "task", "Workflow", "SendMessage"}
 
@@ -238,7 +241,7 @@ def copy_sides(segment: shell.Segment) -> tuple[list[str], str]:
     words = [w for flag, w in pairs if w[:1] != "-" and flag not in _COPY_VALUES] or [""]
     for flag, following in pairwise([*segment.argv, ""]):
         if named := _FOLDER_FLAG.fullmatch(flag):
-            target = named.group(1) or following
+            target = named.group(1) or named.group(2) or following
             return [word for word in words if word != target], target
     return words[:-1], words[-1]
 

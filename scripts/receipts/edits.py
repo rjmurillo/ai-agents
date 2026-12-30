@@ -50,6 +50,7 @@ _SKIP_MARK = re.compile(
     r"mark\.(?:skip|skipif|xfail)\b|pytest\.(?:skip|xfail)\(|@unittest\.skip|\b(?:it|test|describe)\.skip\("
     r"|\bx(?:it|describe)\(|\bt\.Skip\(|#\[ignore|\bSkip ?= ?\"|collect_ignore"
 )
+_OTHER_PLACE = re.compile(r"\bclass \w|\bparam\(|\bpytestmark\b")
 _LEAVE_OUT_TEXT = (
     "--deselect --ignore --ignore-glob --skip -skip --exclude --testPathIgnorePatterns"
 )
@@ -262,11 +263,29 @@ def adds_test(evidence: Evidence) -> bool:
     return any(_defined(_code(new)) - _defined(_code(old)) for old, new in _pairs(evidence))
 
 
+# Whether an edit can have skipped another test than the ``failed`` ones: its new text shows
+# another test, a class or a parameter that the mark can belong to, or no failing test.
+def skips_another(evidence: Evidence, failed: list[str]) -> bool:
+    names = {name for name in map(_test_name, failed) if name}
+    return any(
+        _adds_skip(old, new) and not _names_only(old, new, names) for old, new in _pairs(evidence)
+    )
+
+
+# Whether the edit removed one of the tests ``names`` or its new text can mark no other test.
+def _names_only(old: str, new: str, names: set[str]) -> bool:
+    shown = _defined(_code(new))
+    alone = bool(shown) and shown <= names and not _OTHER_PLACE.search(new)
+    return alone or not names.isdisjoint(_defined(_code(old)) - shown)
+
+
+def _adds_skip(old: str, new: str) -> bool:
+    return len(_SKIP_MARK.findall(_code(new))) > len(_SKIP_MARK.findall(_code(old)))
+
+
 def _hides(old: str, new: str, names: set[str]) -> bool:
-    old, new = _code(old), _code(new)
-    marked = len(_SKIP_MARK.findall(new)) > len(_SKIP_MARK.findall(old))
-    skipped = marked and (not names or any(name in new for name in names))
-    return skipped or not names.isdisjoint(_defined(old) - _defined(new))
+    removed = _defined(_code(old)) - _defined(_code(new))
+    return _adds_skip(old, new) or not names.isdisjoint(removed)
 
 
 # Whether a test command leaves out one of the ``failed`` tests by name.
