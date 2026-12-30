@@ -10,9 +10,8 @@ Run this in the first judge cycle of each week, after `record` (see
 cycle's scan cost, so it cannot trip the abort rule. It reports its own cost.
 
 **When a step stops.** Exit 2 of any command here is a bad file or argument. Exit 3 of `collect`
-or `report` is a source that did not answer: try it once more. The eval exits 3 for a case that
-fails, so go on when the `runs` command accepts its result. If a step still fails, move `$CORR` to the
-trash, write the failure line from [Receipt](#receipt), and end this work. Do not disable the
+is a source that did not answer: try it once more. The eval exits 3 for a case that fails, so go
+on when the `runs` command accepts its result. If a step still fails, move `$CORR` to the trash, write the failure line from [Receipt](#receipt), and end this work. Do not disable the
 schedule for it, and do not try again this week: the next week reads the last 30 days, so it
 sees all but the oldest of the same messages.
 
@@ -104,11 +103,13 @@ sees all but the oldest of the same messages.
 
 7. **Open one pull request for each key.** Put the rule, the report's counts, `label_tokens`, and
    the eval tokens in the body. For a `both-fail` case, name the rule or skill that must prevent the
-   mistake. The runner loads the shipped plugin, so only a change to a shipped skill or agent can
-   make the case a `discriminator`. Run it again after such a change. It cannot measure a change to a
-   rule file or a skill that is not shipped, because the runner does not load those.
+   mistake. The runner loads the shipped plugin, so only a change to a shipped skill, agent,
+   or hook can make the case a `discriminator`. Run it again after such a change. It cannot
+   measure a change to a rule file or a skill that is not shipped, because the runner does not
+   load those.
    The pull request merges through the normal review gates.
-8. **Clean up.** Move `$CORR` to the trash. It holds what a person typed.
+8. **Clean up.** Move `$CORR` to the trash. It holds what a person typed. Do the same with the
+   case files of a key that got no pull request: they can quote it.
 
 ## Receipt
 
