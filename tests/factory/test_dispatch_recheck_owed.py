@@ -412,3 +412,50 @@ def test_a_second_abandon_needs_a_merge_after_it() -> None:
     state = launch_again(state, 6, "t3")
     state, _ = run_cycle(state, 7, events=[{**MERGED, "thread_id": "t3"}], workers=[])
     expect_equal((open_names(state), recheck_result(state)), ([], "passed"))
+
+
+def test_a_red_run_fails_no_row_of_another_check() -> None:
+    state = failed_check()
+    other = failure(2, step="Validate PR", outcome="odd")
+    state, _ = run_cycle(state, 2, events=[other])
+    clears = [{**CLEAR, "id": row["id"], "at": at_cycle(3)} for row in state["exceptions"]]
+    state, _ = run_cycle(state, 3, events=clears)
+    red = receipt_of(state, 4, result="failed", run="red")
+    state, _ = run_cycle(state, 4, events=[red])
+    expect_equal([recheck_result(state, row) for row in (0, 1)], ["failed", "pending"])
+
+
+def test_a_red_run_does_not_open_a_settled_row_again() -> None:
+    state = launch_again(clear_row(failed_check()), 3)
+    state, _ = run_cycle(state, 4, events=[receipt_of(state, 4), MERGED], workers=[])
+    later = [failure(f"later-{number}", step=CHECK) for number in range(BOUND)]
+    state, _ = run_cycle(state, 5, events=later)
+    expect_equal(open_names(state), ["repeat_failure"])
+    row = state["exceptions"][1]
+    clear = {**CLEAR, "id": row["id"], "at": at_cycle(6)}
+    state, _ = run_cycle(state, 6, events=[clear])
+    red = {**receipt_of(state, 7, result="failed", run="red"), "id": row["id"]}
+    state, _ = run_cycle(state, 7, events=[red])
+    expect_equal([recheck_result(state, row) for row in (0, 1)], ["passed", "failed"])
+
+
+def _reopened_at_the_limit(state: dict, cycle: int) -> tuple[dict, str]:
+    # The last merge came in cycle 2, before any clear of June.
+    merges, merged, opened = LIMITS["merges_per_issue"], at_cycle(2), at_cycle(cycle - 0.5)
+    state, decision = pick(state, cycle, merges=merges, merged_at=merged, reopened_at=opened)
+    return state, decision["action"]
+
+
+def test_an_older_relaunch_on_the_row_does_not_pass_the_merge_cap() -> None:
+    old = [{"issue": 7, "outcome": "stalled"}] * LIMITS["worker_attempts_per_issue"]
+    state = clear_row(pick(new_state(finished=old), 1)[0], 4)
+    for cycle in (6, 9):
+        state, action = _reopened_at_the_limit(state, cycle)
+        expect_equal(action, "refuse")
+        state, _ = run_cycle(state, cycle + 1, events=[{"kind": "issue_closed", "issue": 7}])
+
+
+def test_a_later_drop_ends_the_relaunch_of_the_merge_cap() -> None:
+    state = clear_row(_reopened_at_the_limit(new_state(), 4)[0], 5)
+    state = clear_row(state, 6, disposition="close", reason="not_planned")
+    expect_equal(_reopened_at_the_limit(state, 8)[1], "refuse")

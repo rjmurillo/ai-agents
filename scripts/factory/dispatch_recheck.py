@@ -88,8 +88,7 @@ class RecheckState(DispatchState):
         was_open = row["exited_at"] is None
         self._close(row, by, str(disposition), evidence)
         row["recheck"].update(since=since, clear_at=since, dropped=drops)
-        if disposition == "relaunch":
-            row["recheck"]["relaunch_at"] = since
+        row["recheck"]["relaunch_at"] = since if disposition == "relaunch" else None
         if was_open and row["issue"] is not None:
             # Only June gives an issue a new budget. A worker can edit or close an issue, so
             # neither act does. The launch mark of a live worker stays.
@@ -309,7 +308,10 @@ class RecheckState(DispatchState):
             and not self._may_return(issue, count, merged)
         ):
             evidence = f"the issue opened again after {count} merges"
-            self._raise(issue, "attempt_cap", evidence, FROM_PICK)["merges"] = count
+            row = self._raise(issue, "attempt_cap", evidence, FROM_PICK)
+            row["merges"] = count
+            # A relaunch from before this cap was about something else.
+            recheck_of(row)["relaunch_at"] = None
 
     def _may_return(self, issue: int, count: int, merged: datetime) -> bool:
         # Only June's relaunch of this cap lets the issue pass it, and only until it merges
