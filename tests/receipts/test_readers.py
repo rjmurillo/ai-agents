@@ -33,6 +33,8 @@ if TYPE_CHECKING:
 
     from scripts.receipts.model import JsonValue
 
+LOG = "/work/logs/b1.output"
+LOG_NOTE = f"Output is being written to: {LOG}"
 TURN: TurnSpec = {"calls": [{"run": "ls", "out": "a"}], "reply": "Done."}
 
 
@@ -202,17 +204,9 @@ def test_claude_exit_codes() -> None:
 @pytest.mark.parametrize(
     ("output", "path"),
     [
-        (
-            "Command running in background with ID: b1. "
-            "Output is being written to: /tmp/b1.output. You will be notified.",
-            "/tmp/b1.output",
-        ),
-        (
-            "Command did not complete within its 120s timeout (ID: b1). "
-            "Output is being written to: /tmp/b1.output",
-            "/tmp/b1.output",
-        ),
-        ("note\nCommand running in background. Output is being written to: /tmp/x", ""),
+        (f"Command running in background with ID: b1. {LOG_NOTE}. You will be notified.", LOG),
+        (f"Command did not complete within its 120s timeout (ID: b1). {LOG_NOTE}", LOG),
+        (f"note\nCommand running in background. {LOG_NOTE}", ""),
         ("Command running in background with ID: b1.", ""),
     ],
 )
@@ -225,7 +219,7 @@ def test_the_result_text_names_the_log_of_a_background_command(output: str, path
 
 
 def test_a_log_of_an_unfinished_background_command_proves_nothing() -> None:
-    note = "Command running in background with ID: b1. Output is being written to: /tmp/b1.output."
+    note = f"Command running in background with ID: b1. {LOG_NOTE}."
     calls: list[CallSpec] = [
         {"run": "(pytest -q && npx jest) > t.log 2>&1", "out": note},
         {"run": "tail -5 t.log", "out": "5 passed in 1.00s"},
