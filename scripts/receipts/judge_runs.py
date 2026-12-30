@@ -60,6 +60,8 @@ _WIDE_FLAGS = {
     "-race",
 }
 _ONE_TOTAL = {"pytest", "jest", "vitest"}
+# pytest and Vitest print these beside a total when the run did not end well.
+_BROKE_OFF = re.compile(r"^(?:!{4,} |INTERNALERROR>|\s{0,20}Errors\s{1,9}\d)", re.MULTILINE)
 _VALUE_FLAGS = {
     "-n",
     "-p",
@@ -187,8 +189,8 @@ def _passing(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> Stamp
     if run.total.passed == 0:
         return no_receipt(claim, "the run passed no test")
     hidden = next(_tampers(ledger, run, runs), None)
-    if hidden is None and _hides_a_run(run):
-        doubt = "another test run of this call can have an unseen result"
+    if hidden is None and (_broke_off(run) or _hides_a_run(run)):
+        doubt = "a test run of this call can have an unseen result"
     elif hidden is None:
         doubt = _doubt(claim, ledger, run, runs)
     elif hidden.unsure or _DISCLOSED.search(ledger.reply):
@@ -199,6 +201,12 @@ def _passing(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> Stamp
     if doubt:
         return no_receipt(claim, doubt)
     return proven(claim, run.shown, "this run printed the passing result")
+
+
+# Whether the last test command reports a failure that its total does not name.
+def _broke_off(run: _Run) -> bool:
+    failed = not run.ran.call.success and _failed(run.ran, run.ran.test_segments[-1])
+    return failed or _BROKE_OFF.search(run.shown.text) is not None
 
 
 # Whether the call can hold a failed run that its output does not show. A loop has no known

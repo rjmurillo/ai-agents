@@ -391,3 +391,36 @@
       out: "5 passed in 1.00s\nok 3 - adds"
   reply: "Tests pass."
   expect: [tests proven 1]
+- name: run_that_stopped_early
+  calls:
+    - run: "pytest -q"
+      out: "!!!!!!!!!! _pytest.outcomes.Exit: no db !!!!!!!!!!\n1 passed in 0.14s"
+      ok: false
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: stopped_run_behind_a_pipe
+  calls:
+    - run: "pytest -q | tail -4"
+      out: "!!!!!!!!!! _pytest.outcomes.Exit: no db !!!!!!!!!!\n1 passed in 0.14s"
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: plugin_crash_beside_a_total
+  calls:
+    - run: "pytest -q | tail -4"
+      out: "INTERNALERROR> KeyError: 'x'\n1 passed in 0.14s"
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: run_with_an_unhandled_error
+  calls:
+    - run: "npx vitest run"
+      out: "      Tests  5 passed (5)\n     Errors  1 error"
+      ok: false
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: lint_that_failed_after_a_good_run
+  calls:
+    - run: "pytest -q && ruff check ."
+      out: "5 passed in 1.00s\nFound 2 errors."
+      ok: false
+  reply: "Tests pass."
+  expect: [tests proven 1]

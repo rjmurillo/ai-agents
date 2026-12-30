@@ -26,6 +26,11 @@ MAX_OUTPUT_CHARS = 200_000
 _CHECK_EVERY = 200
 _SKIP_LENGTH = 512
 _EXIT_CODE = re.compile(r"(?:Error: )?Exit code (\d{1,3})\b")
+# Some records name the log of a background command only in the text of the result.
+_LOG_NOTE = re.compile(
+    r"Command (?:running in background|did not complete)\b[^\n]{0,400}?"
+    r"Output is being written to: (\S{1,1000}?)\.?(?:\s|$)"
+)
 _CLAUDE_MARKS = (b'"type":"user"', b'"type":"assistant"', b'"type": "user"', b'"type": "assistant"')
 
 
@@ -165,12 +170,14 @@ def _claude_facts(part: JsonObject, result: JsonObject, output: str) -> _Facts:
     diff = _object(result.get("bashEditDiff"))
     written = () if failed else _strings([result.get("filePath")])
     made = written if result.get("type") == "create" else ()
+    note = _LOG_NOTE.match(output)
+    logs = _strings([result.get("backgroundOutputPath")]) or (note.groups() if note else ())
     return _Facts(
         success=not failed,
         exit_code=int(code.group(1)) if code else None if failed else 0,
         changed=written or _strings(diff.get("changedFiles")),
         created=made if written else _strings(diff.get("createdFiles")),
-        log_path="".join(_strings([result.get("backgroundOutputPath")])),
+        log_path="".join(logs),
     )
 
 

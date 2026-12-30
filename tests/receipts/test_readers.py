@@ -12,6 +12,7 @@ from scripts.receipts import (
     Budget,
     BudgetExceededError,
     TranscriptError,
+    judge_turn,
     last_reply_turn,
     read_session,
 )
@@ -196,6 +197,44 @@ def test_claude_exit_codes() -> None:
             (False, None),
         ],
     )
+
+
+@pytest.mark.parametrize(
+    ("output", "path"),
+    [
+        (
+            "Command running in background with ID: b1. "
+            "Output is being written to: /tmp/b1.output. You will be notified.",
+            "/tmp/b1.output",
+        ),
+        (
+            "Command did not complete within its 120s timeout (ID: b1). "
+            "Output is being written to: /tmp/b1.output",
+            "/tmp/b1.output",
+        ),
+        ("note\nCommand running in background. Output is being written to: /tmp/x", ""),
+        ("Command running in background with ID: b1.", ""),
+    ],
+)
+def test_the_result_text_names_the_log_of_a_background_command(output: str, path: str) -> None:
+    records = claude_records([{"calls": [{"run": "pytest", "out": output}], "reply": "k"}])
+
+    (turn,) = read_session(lines(records)).turns
+
+    expect_equal(turn.calls[0].log_path, path)
+
+
+def test_a_log_of_an_unfinished_background_command_proves_nothing() -> None:
+    note = "Command running in background with ID: b1. Output is being written to: /tmp/b1.output."
+    calls: list[CallSpec] = [
+        {"run": "(pytest -q && npx jest) > t.log 2>&1", "out": note},
+        {"run": "tail -5 t.log", "out": "5 passed in 1.00s"},
+    ]
+    session = read_session(lines(claude_records([{"calls": calls, "reply": "All tests pass."}])))
+
+    (stamp,) = judge_turn(session, present(last_reply_turn(session)))
+
+    expect_equal(stamp.verdict, "no receipt")
 
 
 def test_claude_write_results_give_the_changed_path() -> None:
