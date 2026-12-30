@@ -84,8 +84,8 @@ uv run --frozen python -m scripts.friction_judge recurrence --key scorer:factory
 
 `--merged-at` compares two groups that the merge time fixes:
 
-- Before: all runs of the 7 days before the merge, also those from before an earlier close of
-  the issue. A scorer key leaves out a session that also has a row from before those days.
+- Before: all runs that started in the 7 days before the merge, also those from before an
+  earlier close of the issue.
 - After: the first 100 runs that started after the merge. A session with no agent reply counts
   only when it shows the failure. A workflow run belongs to the side on which it was created.
 
@@ -101,7 +101,10 @@ The verdict comes from Fisher's exact test, one-sided, at the level 0.025
 
 A session has ended when its last record is 6 hours old. The Actions history holds only
 completed runs, so a workflow run counts as ended 1 day after its creation: an older run can
-still be open until then. A long open session among the first 100 holds the verdict back.
+still be open until then. A run that stays open longer, for example one that waits for an
+approval, is left out. A long open session among the first 100 holds the verdict back. For a
+scorer key, a run is a session that the judge scored: the judge scores a sample, and the
+ledger does not name the other sessions.
 A session that starts again after 6 quiet hours, or a rerun, can still change a count, and
 with it the verdict. The live check therefore records the first verdict and does not read
 again.

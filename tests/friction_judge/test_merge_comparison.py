@@ -125,6 +125,14 @@ def test_a_run_created_before_the_7_days_does_not_count_when_it_ends_in_them(hos
     expect_equal(host.compare(RED, MERGE)["before"]["total_runs"], 2)
 
 
+def test_a_session_that_started_before_the_7_days_does_not_count(host: Host) -> None:
+    host.sessions("a", DAY, "xx.")
+    host.session("long", MERGE - timedelta(days=8), failed=False)
+    host.session("long", MERGE - timedelta(days=6), failed=True)
+    old = host.compare(KEY, MERGE)["before"]
+    expect_equal((old["failed_runs"], old["total_runs"]), (2, 3))
+
+
 @pytest.mark.parametrize("key", [KEY, RED])
 def test_a_rare_finding_gets_its_verdict_one_day_after_the_merge(host: Host, key: str) -> None:
     _open_red_issue(host)
@@ -219,15 +227,14 @@ def test_a_copied_call_that_fails_again_counts(host: Host) -> None:
 
 def test_a_call_from_before_the_window_that_fails_inside_it_counts(host: Host) -> None:
     host.sessions("a", DAY, "x..")
-    host.session("crossing", DAY - timedelta(days=9), failed=True)
+    host.session("crossing", DAY - timedelta(days=30), failed=True)
     path = host.folder / "crossing.jsonl"
     call, result = path.read_text(encoding="utf-8").splitlines()
     late = {**json.loads(result), "timestamp": iso_z(DAY + timedelta(hours=5))}
     path.write_text(f"{call}\n{json.dumps(late)}\n", encoding="utf-8")
-    host.sessions("b", MERGE, "x...")
-    seen = host.compare(KEY, MERGE)
-    expect_equal((seen["before"]["failed_runs"], seen["before"]["total_runs"]), (2, 4))
-    expect_equal(seen["after"]["failed_runs"], 1)
+    target = recount.Host(CONFIG, host.gh, host.env)
+    report = recount.report(target, datetime.fromisoformat(NOW), KEY, recurrence.Period())
+    expect_equal((report["failed_runs"], report["total_runs"]), (2, 4))
 
 
 def test_the_red_workflow_report_agrees_with_the_issue_at_the_same_cutoff(host: Host) -> None:

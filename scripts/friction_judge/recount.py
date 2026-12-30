@@ -210,12 +210,10 @@ def _source_runs(
     return _action_runs(host, key, window, whole=whole, for_merge=for_merge)
 
 
-def _merge_runs(
-    host: Host, now: datetime, key: str, window: tuple[str, str], *, whole: bool
-) -> list[_Run]:
-    # The runs on one side of a merge, oldest first.
+def _merge_runs(host: Host, now: datetime, key: str, window: tuple[str, str]) -> list[_Run]:
+    # The runs that started on one side of a merge, oldest first.
     if is_source_key(key):
-        return _source_runs(host, key, window, whole=whole, for_merge=True)
+        return _source_runs(host, key, window, whole=True, for_merge=True)
     counted = recurrence.report(host.config, host.gh, now, key, recurrence.Period(*window))
     failed = set(counted["failed_sessions"])
     return [_Run(run, run in failed) for run in counted["scored_sessions"]]
@@ -260,7 +258,7 @@ def _action_runs(
         rows = [row for row in rows if row["created_at"] < end]
     else:
         rows = _workflow_runs(host, path, window)
-    if whole or for_merge:
+    if whole:
         rows = [row for row in rows if row["created_at"] >= start]
     rows.sort(key=lambda row: (row["created_at"], str(row["id"])))
     # The history holds only completed runs. An older run can still be open for this long.
@@ -298,8 +296,8 @@ def compare(host: Host, now: datetime, key: str, merged_at: str) -> MergeReport:
         ``after`` holds only the ended runs.
     """
     start = iso_z(datetime.fromisoformat(merged_at) - merge_verdict.BEFORE)
-    before = _merge_runs(host, now, key, (start, merged_at), whole=False)
-    after = _merge_runs(host, now, key, (merged_at, iso_z(now)), whole=True)
+    before = _merge_runs(host, now, key, (start, merged_at))
+    after = _merge_runs(host, now, key, (merged_at, iso_z(now)))
     # A session without an agent reply tests nothing, but an open one can still get a reply.
     first = [run for run in after if run.worked or not run.ended][: merge_verdict.AFTER_RUNS]
     old = _counts([run for run in before if run.worked])
