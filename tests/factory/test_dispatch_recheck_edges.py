@@ -112,14 +112,33 @@ def test_a_relaunch_passes_the_limit_of_merges_only_until_the_next_merge() -> No
 # Merges.
 
 
-def test_a_clear_of_the_worker_cap_does_not_pass_the_limit_of_merges() -> None:
-    old = [{"issue": 7, "outcome": "stalled"}] * LIMITS["worker_attempts_per_issue"]
-    state, _ = pick(new_state(finished=old), 1)
-    state = clear_row(state, 4)
+def _pick_at_the_limit(state: dict) -> tuple[str, list[str]]:
+    # The last merge came before June's clear, and the issue opened again after it.
     merges, merged, opened = LIMITS["merges_per_issue"], at_cycle(2), at_cycle(5)
     state, decision = pick(state, 6, merges=merges, merged_at=merged, reopened_at=opened)
-    expect_equal((decision["action"], open_names(state)), ("refuse", ["attempt_cap"]))
-    expect_equal([owed["kind"] for owed in state["exceptions"][-1]["owed"]], ["work"])
+    return decision["action"], open_names(state)
+
+
+def test_a_clear_of_the_worker_cap_does_not_pass_the_limit_of_merges() -> None:
+    old = [{"issue": 7, "outcome": "stalled"}] * LIMITS["worker_attempts_per_issue"]
+    state = clear_row(pick(new_state(finished=old), 1)[0], 4)
+    expect_equal(_pick_at_the_limit(state), ("refuse", ["attempt_cap"]))
+
+
+def test_a_clear_of_a_check_named_merges_does_not_pass_the_limit_of_merges() -> None:
+    red = failure(1, step="merges", outcome="odd")
+    state = clear_row(run_cycle(new_state(), 1, events=[red])[0], 4)
+    expect_equal(_pick_at_the_limit(state), ("refuse", ["attempt_cap"]))
+
+
+def test_a_relaunch_of_the_merge_cap_covers_no_later_merge() -> None:
+    # A worker cap can use the row again, and June clears it after the next merge.
+    state, _ = _pick_after_merges(new_state(), 2)
+    state = clear_row(state, 3)
+    recheck_row(state)["relaunch_at"] = at_cycle(9)
+    more = LIMITS["merges_per_issue"] + 1
+    state, decision = pick(state, 10, merges=more, merged_at=at_cycle(8), reopened_at=at_cycle(9.5))
+    expect_equal(decision["action"], "refuse")
 
 
 def test_the_close_after_a_merge_with_no_pass_leaves_the_row_with_june() -> None:
@@ -296,6 +315,14 @@ def test_a_plain_close_of_a_spent_row_starts_no_worker() -> None:
     state, decision = pick(state, 41)
     expect_equal((decision["action"], open_names(state)), ("refuse", ["unknown"]))
     expect_equal(recheck_row(state)["failed"], LIMITS["failed_rechecks"])
+
+
+def test_a_released_label_lets_a_spent_row_launch_until_it_fails_again() -> None:
+    state = clear_row(_spent(), 40, disposition="blocked_human")
+    state = launch_again(state, 41)
+    red = receipt_of(state, 42, result="failed", run="red-again")
+    state, _ = run_cycle(state, 42, events=[red], workers=[worker_read(7)])
+    expect_equal(open_names(state), ["unknown"])
 
 
 def test_a_pass_after_a_plain_close_of_a_spent_row_counts() -> None:

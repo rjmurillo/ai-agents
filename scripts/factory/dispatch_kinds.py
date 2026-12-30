@@ -17,8 +17,6 @@ RECHECKS = ("check", "launch", "merge_train", "cycle", "work")
 SELF_RUN = ("cycle", "merge_train")
 #: The source of an exception that only a pick opens. No step ran, so no recheck failed.
 FROM_PICK: Row = {"from_pick": True}
-#: The cap of the merges has its own step, so no clear of another cap counts for it.
-OF_MERGES: Row = {**FROM_PICK, "step": "merges", "in_run": True}
 
 
 def kind_of(name: str, source: Row) -> str:

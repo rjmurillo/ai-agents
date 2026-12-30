@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING
 from scripts.factory.dispatch_kinds import (
     DROPPED,
     FROM_PICK,
-    OF_MERGES,
     SELF_RUN,
     is_bounded,
     is_pending,
@@ -249,8 +248,12 @@ class RecheckState(DispatchState):
         for row in self._rows_of(issue):
             if recheck_of(row)["result"] == "waived":
                 row["recheck"].update(result="pending", dropped=False)
-            if row["exited_at"] is not None and is_pending(row) and self._is_spent(row):
+            cleared = row.get("cleared") or {}
+            released = cleared.get("disposition") == "blocked_human"
+            closed = row["exited_at"] is not None and is_pending(row)
+            if closed and self._is_spent(row) and not released:
                 # A plain close of June lets a pass still come, but it starts no new worker.
+                # A pick after a `blocked_human` clear comes only when the label is released.
                 self._fail_recheck(row, ["no failed recheck is left"], counts=False)
 
     def _rechecks(self, issue: int) -> list[Row]:
@@ -303,15 +306,15 @@ class RecheckState(DispatchState):
         if (
             count >= self.limits["merges_per_issue"]
             and not self._open_rows(issue)
-            and not self._may_return(issue, merged)
+            and not self._may_return(issue, count, merged)
         ):
             evidence = f"the issue opened again after {count} merges"
-            self._raise(issue, "attempt_cap", evidence, OF_MERGES)
+            self._raise(issue, "attempt_cap", evidence, FROM_PICK)["merges"] = count
 
-    def _may_return(self, issue: int, merged: datetime) -> bool:
+    def _may_return(self, issue: int, count: int, merged: datetime) -> bool:
         # Only June's relaunch of this cap lets the issue pass it, and only until it merges
-        # again. The cap of the worker attempts is another decision.
-        caps = [row for row in self._rows_of(issue) if row["step"] == OF_MERGES["step"]]
+        # again. No event sets 'merges', so a failed step of any name does not count.
+        caps = [row for row in self._rows_of(issue) if row.get("merges") == count]
         given = [recheck_of(row).get("relaunch_at") for row in caps]
         return any(at and read_moment(at, "clear 'at'") > merged for at in given)
 

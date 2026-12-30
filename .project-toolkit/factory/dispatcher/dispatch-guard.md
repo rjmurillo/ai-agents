@@ -94,10 +94,12 @@ All limits are in [`routes.json`](routes.json).
   guard refuses a `relaunch` or a `rewrite` for it, and reports the row to June once for
   each refused clear. June closes the work or applies the `blocked:human` rule. After
   that close a pass can still come, but a pick gives the row back to June. That is not a
-  failed recheck, because no step ran.
+  failed recheck, because no step ran. After a `blocked_human` clear, the pick that
+  follows the release of the label can launch again, until the next failed recheck.
 - **Merges.** An issue that opens again after its merge can launch again. At
-  `merges_per_issue` merges it goes to June as an `attempt_cap` with the step `merges` first.
-  Only June's `relaunch` of that row lets it pass, and only until its next merge.
+  `merges_per_issue` merges it goes to June as an `attempt_cap` first, and the
+  row holds the count in `merges`. Only June's `relaunch` of that row lets it pass, and
+  only until its next merge.
 - **Launch decision.** A `launch` decision covers one launch in its own cycle. The
   reservation and the worker carry that cycle as `launch_cycle`. A launch with another
   cycle or none opens an `unguarded_launch` exception.
