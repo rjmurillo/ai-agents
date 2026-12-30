@@ -350,13 +350,22 @@ def test_a_gate_command_runs_as_a_job_that_outlives_the_harness_limit() -> None:
     )
 
 
+def test_the_gate_installs_the_locked_tools_that_its_checks_need() -> None:
+    check_contains(
+        _prompt("gate"),
+        "First install the locked tools of these checks",
+        "`npm ci --ignore-scripts`",
+        "`npm ci --prefix scripts/ci/anti_slop_ts --ignore-scripts`",
+    )
+
+
 def test_a_check_that_stops_at_its_time_limit_ships_only_behind_its_required_check() -> None:
     check_contains(
         _prompt("long-job"),
         "Run the job again, once",
         "put `env PYTHON_CPU_COUNT=1` directly before `git push`",
-        "Only `Count Ratchets` in `pre_pr.py` can go on, and only when the summary "
-        "shows each other check as `PASS`, `ADVISORY` or `SKIP` and gate conditions 1 to 3 hold",
+        "Only `Count Ratchets` in `pre_pr.py` can go on, and only when gate conditions 1 to 3 "
+        'hold and both `job-wait` reports say `"only_ratchets_at_limit": true`',
         "`Check whole-tree count ratchets (blocking)`, `Run Python Tests` and `Validate PR`",
         "For each other stopped check, take the host exit",
     )

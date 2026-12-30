@@ -26,10 +26,11 @@ again, once. For a `git push`, put `env PYTHON_CPU_COUNT=1` directly before `git
 hook then runs the `pre_pr.py` gates one at a time, without the 210 s limit of their worker
 pool. When the same check stops at its limit again:
 
-- Only `Count Ratchets` in `pre_pr.py` can go on, and only when the summary shows each
-  other check as `PASS`, `ADVISORY` or `SKIP` and gate conditions 1 to 3 hold. Three
-  required checks of the PR run its parts together: `Check whole-tree count ratchets
-  (blocking)`, `Run Python Tests` and `Validate PR`.
+- Only `Count Ratchets` in `pre_pr.py` can go on, and only when gate conditions 1 to 3 hold
+  and both `job-wait` reports say `"only_ratchets_at_limit": true`. Each other value means
+  that a check found something or could not run: that is no time limit. Three required
+  checks of the PR run its parts together: `Check whole-tree count ratchets (blocking)`,
+  `Run Python Tests` and `Validate PR`.
   `prompts/ship.md` says what the PR body names and what the merge waits for.
 - For each other stopped check, take the host exit.
 
