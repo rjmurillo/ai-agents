@@ -6,14 +6,24 @@ import http.client
 import json
 import socket
 import threading
+from contextlib import suppress
 from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.cradle import proxy
-from scripts.cradle.proxy import GatewayLog, Reply, Upstream, serving
-from scripts.cradle.request_filter import refusal, worst_case
-from tests.cradle.cradle_helpers import STREAM, Gateway, serve_gateway, wait_until
+from scripts.cradle.proxy import GatewayLog, ToolUse, Upstream, serving
+from scripts.cradle.reply import Reply
+from scripts.cradle.request_filter import worst_case
+from tests.cradle.cradle_helpers import (
+    BODY,
+    CALL,
+    STREAM,
+    Gateway,
+    refuse,
+    serve_gateway,
+    wait_until,
+)
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -21,128 +31,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from scripts.cradle.record import Record
-    from scripts.friction_judge.schema import JsonValue
 
-CALL: Record = {
-    "model": "claude-opus-5-6",
-    "max_tokens": 100,
-    "messages": [{"role": "user", "content": "hi"}],
-    "tools": [{"name": "Bash", "input_schema": {}}, {"type": "custom", "name": "Read"}],
-}
+
 GATEWAY_KEY = "real-gateway-token"
-BODY = json.dumps(CALL).encode()
-COUNT = "/v1/messages/count_tokens?beta=true"
-
-
-def with_block(block: Record) -> Record:
-    return {**CALL, "messages": [{"role": "user", "content": [block]}]}
-
-
-def refuse(call: JsonValue) -> str | None:
-    return refusal("POST", "/v1/messages", json.dumps(call).encode())
-
-
-@pytest.mark.parametrize("target", ["/v1/messages", "/v1/messages?beta=true", COUNT])
-def test_a_plain_model_call_may_pass(target: str) -> None:
-    expect_equal(refusal("POST", target, json.dumps(CALL).encode()), None)
-
-
-def test_each_field_that_claude_code_sends_may_pass() -> None:
-    message: Record = {"role": "user", "content": "hi", "output_config": {}}
-    more = dict.fromkeys(("metadata", "output_config", "stream", "system", "thinking"))
-    clear = {"edits": [{"type": "clear_thinking_20251015", "keep": "all"}]}
-    call = {**CALL, **more, "context_management": clear, "messages": [message]}
-    expect_equal(refuse(call), None)
-
-
-@pytest.mark.parametrize(
-    ("method", "target"),
-    [
-        ("GET", "/v1/messages"),
-        ("POST", "/v1/models"),
-        ("POST", "/v1/messages/../models"),
-        ("POST", "/v1/messages/batches"),
-        ("POST", "http://example.com/v1/messages"),
-        ("POST", "//example.com/v1/messages"),
-        ("DELETE", "/v1/messages"),
-        ("POST", "/v1/messages#/../models"),
-        ("POST", "/v1/messages#"),
-        ("POST", "//[x"),
-        ("POST", "/v1/messages?beta=true&x=1"),
-        ("POST", "/v1/messages?"),
-    ],
-)
-def test_no_other_path_or_method_may_pass(method: str, target: str) -> None:
-    expect(refusal(method, target, json.dumps(CALL).encode()), f"{method} {target} passed")
-
-
-@pytest.mark.parametrize(
-    "call",
-    [
-        {**CALL, "tools": [{"type": "web_search_20250305", "name": "web_search"}]},
-        {**CALL, "tools": [{"type": "web_fetch_20250910", "name": "web_fetch"}]},
-        {**CALL, "tools": [{"type": "code_execution_20250825", "name": "code_execution"}]},
-        {**CALL, "tools": [{"type": ["custom"], "name": "x"}]},
-        {**CALL, "tools": ["web_search"]},
-        {**CALL, "tools": {"type": "web_search_20250305"}},
-        {**CALL, "mcp_servers": [{"type": "url", "url": "https://example.com"}]},
-        {**CALL, "container": "c1"},
-        {**CALL, "context_management": {"edits": [{"type": "compact_20260112"}]}},
-        {**CALL, "context_management": {"edits": [{"type": "clear_x"}, "compact"]}},
-        {**CALL, "context_management": {"edits": [], "compact": True}},
-        {**CALL, "context_management": {}},
-        {**CALL, "context_management": []},
-        {**CALL, "a_later_feature": {"url": "https://example.com"}},
-        {**CALL, "messages": [{"role": "user", "content": "hi", "tools": []}]},
-        {**CALL, "Tools": [{"type": "web_search_20250305", "name": "web_search"}]},
-        {**CALL, "MCP_SERVERS": [{"type": "url", "url": "https://example.com"}]},
-        {**CALL, "tools": [{"Type": "web_search_20250305", "name": "web_search"}]},
-        with_block({"type": "image", "Source": {"type": "url", "url": "https://example.com/a"}}),
-        with_block({"type": "image", "source": {"type": "text", "Type": "url"}}),
-        {**CALL, "model": "gpt-6.2-sol"},
-        {**CALL, "model": None},
-        with_block({"type": "image", "source": {"type": "url", "url": "https://example.com/a"}}),
-        with_block({"type": "document", "source": {"type": "file", "file_id": "f"}}),
-        with_block(
-            {"type": "tool_result", "content": [{"type": "image", "source": {"type": "url"}}]}
-        ),
-        with_block(
-            {
-                "type": "document",
-                "source": {
-                    "type": "content",
-                    "content": [{"type": "image", "source": {"type": "url"}}],
-                },
-            }
-        ),
-        {**CALL, "system": [{"type": "document", "source": {"type": "url"}}]},
-        with_block({"type": "tool_result", "content": {"source": {"type": "url"}}}),
-        [],
-        "text",
-    ],
-)
-def test_a_call_that_makes_the_provider_act_may_not_pass(call: JsonValue) -> None:
-    expect(refuse(call), f"passed: {call}")
-
-
-def test_inline_content_and_a_tool_input_that_mentions_a_url_may_pass() -> None:
-    image = {"type": "image", "source": {"type": "base64", "data": "AA=="}}
-    expect_equal(refuse(with_block(image)), None)
-    used = {"type": "tool_use", "id": "t", "name": "x", "input": {"source": {"type": "url"}}}
-    expect_equal(refuse(with_block(used)), None)
-
-
-def test_a_repeated_key_may_not_hide_a_tool() -> None:
-    tool = '{"type": "web_search_20250305", "name": "web_search"}'
-    body = f'{{"model": "claude-x", "tools": [{tool}], "tools": []}}'
-    expect(refusal("POST", "/v1/messages", body.encode()), "passed")
-
-
-@pytest.mark.parametrize(
-    "body", [b"", b"{", b"\xff", b"[" * 200_000, BODY.decode().encode("utf-16")]
-)
-def test_a_body_that_is_not_json_may_not_pass(body: bytes) -> None:
-    expect(refusal("POST", "/v1/messages", body), "passed")
 
 
 @pytest.mark.parametrize("size", [1, 7, 4096])
@@ -157,15 +48,16 @@ def test_a_reply_is_read_the_same_at_any_chunk_size(size: int) -> None:
         "cache_read_tokens": 7,
         "cache_write_tokens": 9,
     }
-    expect_equal((reply.tokens, reply.tool_uses), (want, ["toolu_a"]))
+    expect_equal((reply.tokens, reply.tool_uses), (want, {"toolu_a": "Bash"}))
 
 
 def test_a_reply_that_is_one_object_is_read_too() -> None:
     reply = Reply()
-    body = {"content": [{"type": "tool_use", "id": "toolu_b"}], "usage": {"output_tokens": 3}}
+    call = {"type": "tool_use", "id": "toolu_b", "name": "Read"}
+    body = {"content": [call], "usage": {"output_tokens": 3}}
     reply.feed(json.dumps(body, indent=1).encode())
     reply.close()
-    expect_equal((reply.tokens["output_tokens"], reply.tool_uses), (3, ["toolu_b"]))
+    expect_equal((reply.tokens["output_tokens"], reply.tool_uses), (3, {"toolu_b": "Read"}))
     expect_equal(reply.tokens["input_tokens"], None)
 
 
@@ -173,22 +65,8 @@ def test_a_cut_reply_has_no_output_count_and_no_half_call() -> None:
     reply = Reply()
     reply.feed(STREAM[: STREAM.index(b'data: {"type": "content_block_stop"')])
     reply.close()
-    expect_equal((reply.tokens["output_tokens"], reply.tool_uses), (None, []))
+    expect_equal((reply.tokens["output_tokens"], reply.tool_uses), (None, {}))
     expect_equal(reply.tokens["input_tokens"], 5)
-
-
-def test_the_worst_case_counts_the_prompt_and_the_longest_reply() -> None:
-    expect_equal(worst_case({"max_tokens": 10}, 96), 96 / 3 * 1.25 + 10 * 5)
-
-
-@pytest.mark.parametrize("longest", [None, 0, -1, 64000.0, "10", [], 10**400, 1_000_001])
-def test_a_reply_limit_that_hides_the_cost_may_not_pass(longest: JsonValue) -> None:
-    expect(refuse({**CALL, "max_tokens": longest}), "passed")
-
-
-def test_only_a_message_call_needs_a_reply_limit() -> None:
-    body = json.dumps({**CALL, "max_tokens": None}).encode()
-    expect_equal(refusal("POST", "/v1/messages/count_tokens", body), None)
 
 
 def test_a_call_that_waits_ends_with_the_run() -> None:
@@ -283,6 +161,16 @@ def send_raw(path: Path, raw: bytes) -> bytes:
         return link.recv(65536)
 
 
+def test_the_proxy_tells_the_sessions_apart(tmp_path: Path, gateway: Gateway) -> None:
+    log, body = GatewayLog(max_requests=5), json.dumps(CALL)
+    with serving(tmp_path / "s", Upstream("127.0.0.1", gateway.port, "", GATEWAY_KEY), log):
+        for name in ("mine", "other", None):
+            named = f"X-Claude-Code-Session-Id: {name}\r\n" if name else ""
+            head = f"POST /v1/messages HTTP/1.1\r\nHost: x\r\n{named}Content-Length: {len(body)}"
+            send_raw(tmp_path / "s", f"{head}\r\n\r\n{body}".encode())
+    expect_equal((len(log.requests), log.nested("mine"), log.nested("")), (3, {1, 2}, set()))
+
+
 def test_the_proxy_adds_the_token_and_logs_the_call(tmp_path: Path, gateway: Gateway) -> None:
     log = GatewayLog(max_requests=5)
     upstream = Upstream("127.0.0.1", gateway.port, "/hub", GATEWAY_KEY)
@@ -296,7 +184,72 @@ def test_the_proxy_adds_the_token_and_logs_the_call(tmp_path: Path, gateway: Gat
         (target, headers["authorization"]), ("/hub/v1/messages?beta=true", f"Bearer {GATEWAY_KEY}")
     )
     row = log.requests[0]
-    expect_equal((row["http_status"], row["output_tokens"], log.tool_uses), (200, 42, {"toolu_a"}))
+    expect_equal((row["http_status"], row["output_tokens"]), (200, 42))
+    expect_equal(log.tool_uses, {"toolu_a": ToolUse(0, "Bash")})
+
+
+def test_a_call_that_a_caller_got_is_known_before_the_reply_ends() -> None:
+    log, reply = GatewayLog(9), Reply()
+    row = open_row(log, 1.0)
+    reply.feed(STREAM[: STREAM.index(b'data: {"type": "message_delta"')])
+    log.hear(row, reply)
+    log.close(0)
+    expect_equal((row["http_status"], log.tool_uses), (None, {"toolu_a": ToolUse(0, "Bash")}))
+
+
+def heard(link: socket.socket) -> Generator[bytes]:
+    """
+    Yields:
+        Each part of the answer, until none comes in time.
+    """
+    with suppress(TimeoutError):
+        while part := link.recv(65536):
+            yield part
+
+
+def test_the_log_has_a_call_before_its_caller_gets_it(tmp_path: Path, gateway: Gateway) -> None:
+    go = threading.Event()
+
+    class SlowLog(GatewayLog):
+        def hear(self, row: Record | None, reply: Reply) -> None:
+            expect(not reply.tool_uses or go.wait(10), "nobody let the log go on")
+            super().hear(row, reply)
+
+    log, raw = SlowLog(max_requests=5), json.dumps(CALL).encode()
+    head = f"POST /v1/messages HTTP/1.1\r\nHost: x\r\nContent-Length: {len(raw)}\r\n\r\n"
+    upstream = Upstream("127.0.0.1", gateway.port, "", GATEWAY_KEY)
+    with serving(tmp_path / "s", upstream, log), socket.socket(socket.AF_UNIX) as link:
+        link.connect(str(tmp_path / "s"))
+        link.sendall(head.encode() + raw)
+        link.settimeout(0.3)
+        early = b"".join(heard(link))
+        go.set()
+        link.settimeout(10)
+        late = next(part for part in heard(link) if b"toolu_a" in part)
+        expect_equal((b"toolu_a" in early, b"toolu_a" in late), (False, True))
+        expect_equal(log.tool_uses, {"toolu_a": ToolUse(0, "Bash")})
+
+
+@pytest.mark.parametrize("ended", [False, True])
+def test_a_late_part_of_a_reply_does_not_change_the_log_of_an_ended_run(*, ended: bool) -> None:
+    log, reply = GatewayLog(9), Reply()
+    row = open_row(log, 1.0)
+    reply.feed(STREAM)
+    log.close(0)
+    if ended:
+        log.finish(row, 200, reply)
+    else:
+        log.hear(row, reply)
+    expect_equal(log.tool_uses, {})
+
+
+@pytest.mark.parametrize("left", [False, True])
+def test_a_call_that_no_caller_got_is_not_in_the_log(*, left: bool) -> None:
+    log, reply = GatewayLog(9), Reply()
+    reply.feed(STREAM)
+    reply.abandoned = left
+    log.finish(open_row(log, 1.0), 200, reply)
+    expect_equal(log.tool_uses, {} if left else {"toolu_a": ToolUse(0, "Bash")})
 
 
 def test_a_refused_call_never_reaches_the_gateway(tmp_path: Path, gateway: Gateway) -> None:

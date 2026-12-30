@@ -17,8 +17,8 @@ merged pull request in the last week. Drift is a finding in the JSON, not an exi
 an outage of the rate read alone, or a dispatcher ledger that gives no attempts.
 ``recurrence`` is read-only too: it recounts one scorer pattern from the judge ledger, one
 tool failure from the transcripts, or one red workflow from the Actions history, and lists
-every run behind both counts. With ``--merged-at`` it compares the runs before a merge with
-as many runs after it.
+every run behind both counts. With ``--merged-at`` it tests whether fewer of the first 100
+runs after a merge failed than chance gives, from the rate of the 7 days before it.
 
 EXIT CODES (ADR-035):
     0 - Success. ``record`` exits 0 for every decision, abort included; read ``decision.action``.
@@ -137,7 +137,7 @@ def build_parser() -> argparse.ArgumentParser:
     again.add_argument(
         "--merged-at",
         type=_utc,
-        help="compare the runs before this ISO time with as many runs after it",
+        help="test the first 100 runs after this ISO time against the 7 days before it",
     )
     return parser
 

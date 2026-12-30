@@ -376,16 +376,15 @@ class SessionRun(NamedTuple):
     first_seen: str
     last_seen: str
     failed: bool
+    worked: bool
 
 
-def failure_runs(
-    files: Iterable[Path], key: str, start: str, end: str, *, worked: bool = False
-) -> list[SessionRun]:
+def failure_runs(files: Iterable[Path], key: str, start: str, end: str) -> list[SessionRun]:
     """List the sessions of a period and mark those that show the failure ``key``.
 
     ``start`` and ``end`` are ISO timestamps, and the counting rules are those of
-    ``tool_failure_findings``. With ``worked``, a session counts only when it shows the
-    failure or holds a reply of the agent: any other session cannot test a fix.
+    ``tool_failure_findings``. A session ``worked`` when it shows the failure or holds a
+    reply of the agent: any other session cannot test a fix.
 
     Returns:
         One row for each session, oldest first.
@@ -400,9 +399,8 @@ def failure_runs(
         _add_session(clusters, path, records, _paired(everything, start, end))
         failed = any(finding_key(fingerprint) == key for fingerprint in clusters)
         replied = any(_is_reply(r) for r in everything if _own_in_window(r, "", end))
-        if failed or replied or not worked:
-            stamps = [str(r["timestamp"]) for r in records]
-            runs.append(SessionRun(path.stem, min(stamps), max(stamps), failed))
+        stamps = [str(r["timestamp"]) for r in records]
+        runs.append(SessionRun(path.stem, min(stamps), max(stamps), failed, failed or replied))
     return sorted(runs, key=lambda run: (run.first_seen, run.session_id))
 
 

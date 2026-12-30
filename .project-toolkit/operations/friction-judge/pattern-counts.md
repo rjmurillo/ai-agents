@@ -78,18 +78,59 @@ uv run --frozen python -m scripts.friction_judge recurrence --key scorer:factory
 | `--until ISO` | Ends the count at this time. The start moves with it, so a merge time gives the counts from before the fix. |
 | `--since ISO` | Starts the count at this time. It leaves out a session that also has a row from the window before, so no session is on both sides of a merge. |
 | `--sessions N` | Counts only the first N scored sessions from the start. |
-| `--merged-at ISO` | Compares the runs before a merge with as many runs that started after it. A session with no agent reply counts only when it shows the failure. After the merge, a session with a record in the last 6 hours is still open: it can still fail, so it is no pass yet. It takes no other time flag. |
+| `--merged-at ISO` | Tests whether fewer runs failed after a merge. It takes no other time flag. |
 
-`--merged-at` takes the newest runs before the merge that hold `min_failed_runs` failures
-(the loop's blueprint), or all runs in the window when they hold fewer. The output says
-`measurable: false` until the same number of runs follows the merge, so a quiet hour does not
-pass for a fix. It is also false when neither side shows a failure. As many failures after
-the merge as before are measurable at once, with `moved: false`: more runs cannot lower
-that count, because a session that is still open keeps its place in it. Here a workflow run belongs to the side on which it was created.
+### Test a merge
 
-`moved: true` says only that fewer runs failed after the merge. One failure less is enough,
-and chance alone can cause that. It does not prove that the fix had an effect. The full
-comparison skips open sessions, so its result can still change when several long ones end.
+`--merged-at` compares two groups that the merge time fixes:
+
+- Before: all runs that started in the 7 days before the merge, also those from before an
+  earlier close of the issue.
+- After: the first 100 runs that started after the merge. A session with no agent reply counts
+  only when it shows the failure. A workflow run belongs to the side on which it was created.
+
+The verdict comes from Fisher's exact test, one-sided, at the level 0.025
+(`scripts/friction_judge/merge_verdict.py`):
+
+| Output | Meaning |
+|---|---|
+| `measurable: false` | Fewer than 100 of the first runs have ended, or the source has no run from before the merge. The entry stays pending. |
+| `moved: true` | A drop is shown: at most `most_failures` of the 100 runs failed. |
+| `moved: false` | No drop is shown. This does not say that the fix failed. |
+| `most_failures: null` with `measurable: true` | The failure is too rare: even 0 failures in 100 runs can be chance. The command says this 1 day after the merge, because a run from before it can still be open until then. An example is 10 failures in 300 runs. |
+
+A session has ended when its last record is 6 hours old. The Actions history holds only
+completed runs, so a workflow run counts as ended 1 day after its creation: an older run can
+still be open until then. A run that stays open longer, for example one that waits for an
+approval, is left out. A long open session among the first 100 holds the verdict back. For a
+scorer key, a run is a session that the judge scored: the judge scores a sample, and the
+ledger does not name the other sessions.
+A session that starts again after 6 quiet hours, or a rerun, can still change a count, and
+with it the verdict. The live check therefore records the first verdict and does not read
+again.
+
+A drop does not prove that the fix caused it. The test assumes that one failure tells nothing
+about the next run, but bad periods on `main` last for days. The real error rate is therefore
+well above 0.025. This command measures it with blocks of the real history of the pytest
+workflow, 2026-11-06 to 2026-12-30:
+
+```bash
+uv run --frozen python -m scripts.friction_judge.drop_simulation
+```
+
+| History | Failed runs | A useless fix passes |
+|---|---|---|
+| Last 7 days, calm | 37 of 195 | 9% |
+| Last 14 days | 91 of 319 | 19% to 24% |
+| All 54 days | 461 of 994 | 24% to 28% |
+
+The blocks have a mean length of 20 runs. Longer blocks keep more of a bad period: with 100
+runs, a useless fix passes in up to 35% of the trials over all 54 days.
+
+The first number of a range is for a merge right after a cluster, the second for a merge at a
+random time. In the calm week, a fix that removes half of the failures passes in 53% of the
+trials, and one that removes three quarters in 89%. Trust a drop less for a key that covers
+many causes, such as `actions:red:<workflow>`, than for a key that names one error.
 
 Add a pattern in a pull request that changes the rubric's table. The `other` rows
 in the ledger show which causes repeat without a name.

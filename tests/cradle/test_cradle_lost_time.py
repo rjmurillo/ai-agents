@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.cradle.lost_time import LostTime
-from scripts.cradle.proxy import GatewayLog, Reply, Upstream, serving
+from scripts.cradle.proxy import GatewayLog, Upstream, serving
+from scripts.cradle.reply import Reply
 from tests.cradle.cradle_helpers import wait_until
 from tests.cradle.test_cradle_faults import raw_call
 from tests.lib.expectations import expect, expect_equal
