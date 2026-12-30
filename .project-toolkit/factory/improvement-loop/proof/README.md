@@ -115,9 +115,9 @@ the fake GitHub recorded. A run that fails this check is a failed run, never a c
 - The scorer agents of the judge, and its log source on the hub. Only transcript failures count.
 - The queue for heavy commands. The jail shares the lock file of the host, so its agents wait for
   the host's own heavy commands.
-- A long queue on the real schedule. A command of Claude Code ends after 2 hours by default, also
-  while it waits for the queue. The jail raises that limit to 6 hours with `BASH_MAX_TIMEOUT_MS`.
-- The T3 steps of the schedule: thread links, watches, and the stop request.
+- The T3 steps of the schedule: thread links, watches, the background wait, and the stop request.
+- The takeover of an open pull request from an earlier cycle. It needs the pull requests of a T3
+  thread.
 - The plugins and the MCP servers of the host.
 - The numbers that the gate compared for a fix that the loop wrote itself. The loop writes that
   eval, so the harness checks only that it ran. The sessions after the merge measure the fix.

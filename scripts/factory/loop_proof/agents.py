@@ -38,7 +38,6 @@ class Answer(NamedTuple):
 
 # The loop agent waits for the heavy jobs of the host, and one turn can take hours.
 LOOP = Agent("claude-opus-5-6", "high", 12 * 3600)
-LONG_COMMANDS = {"BASH_MAX_TIMEOUT_MS": str(6 * 3600 * 1000)}
 WORKER = Agent("claude-haiku-5-5", "medium", 900)
 
 
