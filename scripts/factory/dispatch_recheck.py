@@ -146,15 +146,13 @@ class RecheckState(DispatchState):
             given = last.get("abandoned_at")
         since = read_moment(given, "pick 'abandoned_at'") if given else None
         merged = self._last_merge(issue, event)
-        if since and merged and since <= merged:
-            # The merge settled this abandon.
-            return
+        settled = bool(since and merged and since <= merged)
         if edited_at and since and edited_at > since:
             for row in abandoned:
                 if not self._is_spent(row):
                     self._close(row, "issue body edit", "rewrite", edited)
         elif (last.get("outcome") == "abandoned" or since) and not (
-            self._open_rows(issue) or self._cleared_after(issue, since)
+            settled or self._open_rows(issue) or self._cleared_after(issue, since)
         ):
             # An abandon from before this program has no exception row, and nobody owns it.
             # The same is true when the issue closed and opened again after the abandon.

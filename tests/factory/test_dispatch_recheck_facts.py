@@ -141,6 +141,19 @@ def test_a_run_that_never_started_passes_with_the_merge() -> None:
     expect_equal((open_names(state), recheck_result(state)), ([], "passed"))
 
 
+@pytest.mark.parametrize(("edited", "action"), [(4, "launch"), (0.5, "refuse")])
+def test_a_body_edit_closes_an_abandon_also_after_a_late_merge(edited: float, action: str) -> None:
+    late = {**MERGED, "thread_id": ABANDONED["thread_id"]}
+    state, _ = run_cycle(abandoned(), 2, events=[late], workers=[])
+    times: dict = {
+        "abandoned_at": at_cycle(1),
+        "merged_at": at_cycle(2),
+        "reopened_at": at_cycle(3),
+    }
+    _, decision = pick(state, 5, body_edited_at=at_cycle(edited), merges=1, **times)
+    expect_equal(decision["action"], action)
+
+
 def test_an_abandon_that_a_merge_settled_does_not_stop_a_reopened_issue() -> None:
     fields: dict = {"merged_at": at_cycle(3), "reopened_at": at_cycle(4), "merges": 1}
     kept = {
