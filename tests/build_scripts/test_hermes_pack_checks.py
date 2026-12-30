@@ -214,7 +214,7 @@ def test_find_references_requires_a_known_subfolder(tmp_path: Path) -> None:
 def test_find_references_skips_binary_files(tmp_path: Path) -> None:
     write_skill(tmp_path, "alpha")
     write_skill(tmp_path, "beta")
-    (tmp_path / "alpha" / "blob.bin").write_bytes(b"\xff\xfe skills/beta/scripts/x")
+    (tmp_path / "alpha" / "blob.bin").write_bytes(b"\xff\xfe\x00 skills/beta/scripts/x")
 
     assert checks.find_references(tmp_path, ["alpha", "beta"]) == {}
 

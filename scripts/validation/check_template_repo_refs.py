@@ -31,6 +31,8 @@ import re
 import sys
 from pathlib import Path
 
+from scripts.utils.path_validation import is_binary_file
+
 SCANNED_TREES = (Path("templates/skills"), Path("templates/agents"))
 
 _NUM = r"\d+"
@@ -43,13 +45,6 @@ REF_PATTERN = re.compile(
     + r"|(?<![\w&/#])#"
     + r"\d{2,}\b"
 )
-
-
-_BINARY_SUFFIXES = frozenset({
-    ".bin", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf",
-    ".zip", ".gz", ".tar", ".woff", ".woff2", ".ttf", ".otf",
-    ".mp3", ".mp4", ".exe", ".dll", ".so", ".dylib",
-})
 
 
 def find_repo_refs(repo_root: Path) -> list[tuple[Path, int, str]]:
@@ -68,7 +63,7 @@ def find_repo_refs(repo_root: Path) -> list[tuple[Path, int, str]]:
             try:
                 text = path.read_text(encoding="utf-8")
             except UnicodeDecodeError:
-                if path.suffix.lower() in _BINARY_SUFFIXES:
+                if is_binary_file(path):
                     continue
                 raise
             for lineno, line in enumerate(text.splitlines(), start=1):

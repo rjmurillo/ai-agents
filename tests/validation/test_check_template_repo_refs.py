@@ -93,7 +93,7 @@ def test_invalid_root_is_config_error(tmp_path: Path) -> None:
 
 def test_non_utf8_file_is_skipped(tmp_path: Path) -> None:
     root = _tree(tmp_path)
-    (root / "templates" / "skills" / "blob.bin").write_bytes(b"\xff\xfe issue #5")
+    (root / "templates" / "skills" / "blob.bin").write_bytes(b"\xff\xfe\x00 issue #5")
     assert gate.validate_template_repo_refs(root) is True
 
 

@@ -329,9 +329,14 @@ def _capability_owners(repo_root: Path) -> set[str] | None:
     return set(owners)
 
 
-def find_findings(repo_root: Path, today: dt.date | None = None) -> list[str]:
+def find_findings(
+    repo_root: Path,
+    today: dt.date | None = None,
+    records: list[Record] | None = None,
+) -> list[str]:
     """Return every finding across the repository, sorted for stable output."""
-    records = collect_records(repo_root)
+    if records is None:
+        records = collect_records(repo_root)
     owners = _capability_owners(repo_root) if records else None
     day = today or dt.date.today()
     findings: list[str] = []
@@ -369,14 +374,14 @@ def validate_external_contracts(repo_root: Path) -> bool:
     ``pre_pr_sequence.py`` expects.
     """
     try:
-        findings = find_findings(repo_root)
-        record_count = len(collect_records(repo_root))
+        records = collect_records(repo_root)
+        findings = find_findings(repo_root, records=records)
     except (OSError, UnicodeDecodeError) as exc:
         print(f"[FAIL] external contracts: could not read file: {exc}", file=sys.stderr)
         return False
     if not findings:
         print(
-            f"[PASS] {record_count} external contract record(s) "
+            f"[PASS] {len(records)} external contract record(s) "
             f"in {len(scanned_files(repo_root))} file(s) examined."
         )
         return True

@@ -25,6 +25,7 @@ the regexes cannot see (a path assembled at run time) is outside this check.
 from __future__ import annotations
 
 import re
+import sys
 from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
@@ -37,6 +38,11 @@ from hermes_pack_config import (
     HermesConfig,
     HermesPackError,
 )
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+from scripts.utils.path_validation import is_binary_file  # noqa: E402
 
 _SUBDIRS = r"(?:scripts|references|lib|templates|assets|resources)"
 _NAME = r"([a-z0-9][a-z0-9-]*)"
@@ -85,13 +91,6 @@ def skill_files(skill_dir: Path) -> list[Path]:
     return found
 
 
-_BINARY_SUFFIXES = frozenset({
-    ".bin", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf",
-    ".zip", ".gz", ".tar", ".woff", ".woff2", ".ttf", ".otf",
-    ".mp3", ".mp4", ".exe", ".dll", ".so", ".dylib",
-})
-
-
 def find_references(
     source_root: Path,
     skills: list[str],
@@ -110,7 +109,7 @@ def find_references(
             try:
                 text = path.read_text(encoding="utf-8")
             except UnicodeDecodeError as exc:
-                if path.suffix.lower() in _BINARY_SUFFIXES:
+                if is_binary_file(path):
                     continue
                 raise HermesPackError(
                     [f"{name}/{where}: could not decode as UTF-8: {exc}"]

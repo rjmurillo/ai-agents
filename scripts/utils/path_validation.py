@@ -150,3 +150,12 @@ def sanitize_path_component(component: str) -> str:
     result = result.strip(". ")
 
     return result
+
+
+BINARY_SAMPLE_BYTES = 8192
+
+
+def is_binary_file(path: Path, sample_size: int = BINARY_SAMPLE_BYTES) -> bool:
+    """Return True when the first ``sample_size`` bytes of ``path`` contain a NUL byte."""
+    with path.open("rb") as handle:
+        return b"\x00" in handle.read(sample_size)
