@@ -752,7 +752,9 @@ def _image_space_problem() -> _SpaceProblem | None:
 
 
 def _runner_image_present() -> bool:
-    """Look for a local image that act can use. It pulls one of another platform again.
+    """Look for a local image that act can use without a pull.
+
+    act pulls again when the local image is for another platform.
 
     Returns:
         True when the image is here for the platform that act runs.

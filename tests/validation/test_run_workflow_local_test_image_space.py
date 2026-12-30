@@ -47,7 +47,8 @@ class Host:
         self.measured: list[str] = []
         self.commands: list[list[str]] = []
 
-    def run(self, cmd, **_kwargs):
+    def run(self, cmd, *, timeout, **_kwargs):
+        expect(timeout > 0, "the command has no time limit")
         self.commands.append(list(cmd))
         if cmd[:2] == ["docker", "info"]:
             return self.info
