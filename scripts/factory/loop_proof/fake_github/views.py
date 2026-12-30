@@ -101,7 +101,9 @@ def rest_pull(store: Store, item: Item) -> Item:
 
 def files(store: Store, item: Item) -> list[Item]:
     merge_base = store.git("merge-base", item["pr"]["base_sha"], store.head_sha(item))
-    rows = store.git("diff", "--numstat", merge_base, store.head_sha(item)).splitlines()
+    rows = store.git(
+        "diff", "--numstat", "--no-renames", merge_base, store.head_sha(item)
+    ).splitlines()
     parts = [row.split("\t") for row in rows]
     return [
         {
@@ -114,6 +116,24 @@ def files(store: Store, item: Item) -> list[Item]:
         }
         for plus, minus, path in parts
     ]
+
+
+def size(store: Store, item: Item) -> Item:
+    changed = files(store, item)
+    return {
+        "changed_files": len(changed),
+        "commits": len(commits(store, item)),
+        "additions": sum(row["additions"] for row in changed),
+        "deletions": sum(row["deletions"] for row in changed),
+    }
+
+
+def comparison(store: Store, base: str, head: str) -> Item:
+    counts = store.git("rev-list", "--left-right", "--count", f"{base}...{head}").split()
+    behind, ahead = (int(count) for count in counts)
+    names = {(False, False): "identical", (False, True): "ahead", (True, False): "behind"}
+    status = names.get((bool(behind), bool(ahead)), "diverged")
+    return {"status": status, "ahead_by": ahead, "behind_by": behind, "total_commits": ahead}
 
 
 def commits(store: Store, item: Item) -> list[Item]:
@@ -129,6 +149,12 @@ def commits(store: Store, item: Item) -> list[Item]:
 
 def check_run() -> Item:
     # No workflow runs here. The proof report names this gap: the check is canned.
+    run = {
+        "databaseId": 1,
+        "runAttempt": 1,
+        "event": "pull_request",
+        "workflow": {"name": CHECK_NAME, "resourcePath": f"/{SLUG}/actions/workflows/required.yml"},
+    }
     return {
         "__typename": "CheckRun",
         "name": CHECK_NAME,
@@ -139,7 +165,7 @@ def check_run() -> Item:
         "startedAt": None,
         "completedAt": None,
         "isRequired": True,
-        "checkSuite": {"workflowRun": {"databaseId": 1, "runAttempt": 1, "event": "pull_request"}},
+        "checkSuite": {"workflowRun": run},
     }
 
 

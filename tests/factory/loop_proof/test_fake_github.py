@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.factory.loop_proof.fake_github.store import ServiceError
-from tests.factory.factory_helpers import check_contains, check_equal
+from tests.factory.factory_helpers import check_contains, check_equal, check_flag
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -79,6 +79,50 @@ def test_a_squash_merge_puts_the_change_on_main(repository: Repository) -> None:
     store = repository.gh.store
     check_equal(store.git("show", "main:page.md"), "two")
     check_equal(store.item(9001)["pr"]["merge_sha"], store.sha("main"))
+
+
+def test_the_real_scripts_merge_a_pull_request(repository: Repository, tmp_path: Path) -> None:
+    files = {"scripts/validation/count_baseline.json": "{}\n", "page.md": "two\n"}
+    head = repository.branch("fix/page", files)
+    repository.call("pr", "create", "--head", "fix/page", "--title", "t", "--body", "b")
+    with repository.skill(tmp_path) as script:
+        ready = script("test_pr_merge_ready.py")
+        merged = script("merge_pr.py", "--strategy", "squash", "--expected-head-sha", head)
+        after = script("test_pr_merged.py")
+    check_equal((ready.code, merged.code, after.code), (0, 0, 0))
+    check_equal(json.loads(after.out)["merge_commit_sha"], repository.gh.store.sha("main"))
+
+
+def test_the_real_merge_refuses_a_stale_baseline(repository: Repository, tmp_path: Path) -> None:
+    name = "scripts/validation/count_baseline.json"
+    head = repository.branch("fix/page", {name: "{}\n"})
+    repository.call("pr", "create", "--head", "fix/page", "--title", "t", "--body", "b")
+    repository.git("checkout", "-q", "main")
+    repository.commit({"other.md": "new\n"}, "docs: other")
+    repository.git("push", "-q", str(repository.origin), "main")
+    with repository.skill(tmp_path) as script:
+        merged = script("merge_pr.py", "--strategy", "squash", "--expected-head-sha", head)
+    check_flag(merged.code != 0, "the merge is refused", expected=True)
+    check_contains(merged.out + merged.err, "1 commit(s) behind main")
+
+
+@pytest.mark.parametrize(
+    ("ends", "status", "behind"),
+    [
+        (("main", "main"), "identical", 0),
+        (("main", "fix/page"), "ahead", 0),
+        (("fix/page", "main"), "behind", 1),
+        (("other", "fix/page"), "diverged", 1),
+    ],
+)
+def test_a_comparison_counts_the_commits(
+    repository: Repository, ends: tuple[str, str], status: str, behind: int
+) -> None:
+    for name in ("fix/page", "other"):
+        repository.branch(name, {"page.md": f"{name}\n"})
+    path = "repos/rjmurillo/ai-agents/compare/{}...{}".format(*ends)
+    shown = json.loads(repository.call("api", path)[1])
+    check_equal((shown["status"], shown["behind_by"]), (status, behind))
 
 
 @pytest.mark.parametrize(

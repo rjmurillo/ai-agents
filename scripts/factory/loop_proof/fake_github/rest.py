@@ -79,6 +79,8 @@ class Rest:
             ("GET", f"{home}/pulls/{number}/(?:reviews|comments)", _nothing),
             ("GET", f"{home}/pulls/{number}/merge", self._merged),
             ("PUT", f"{home}/pulls/{number}/merge", self._merge),
+            ("GET", f"{home}/compare/(.+)[.]{{3}}(.+)", self._compare),
+            ("GET", f"{home}/branches/main", self._main),
             ("GET", f"{home}/commits/([^/]+)", self._commit),
             ("GET", f"{home}/commits/([^/]+)/check-runs", self._check_runs),
             ("GET", f"{home}/actions/runs", _no_runs),
@@ -254,8 +256,10 @@ class Rest:
         found = [i for i in self.store.items() if i["pr"] and state in {"all", i["state"]}]
         return [views.rest_pull(self.store, i) for i in found if head in {"", i["pr"]["head"]}]
 
+    # GitHub counts the files of a pull request in this answer only, not in a list of them.
     def _pull(self, _: Query, number: str) -> Item:
-        return views.rest_pull(self.store, self.store.item(number, pull=True))
+        item = self.store.item(number, pull=True)
+        return {**views.rest_pull(self.store, item), **views.size(self.store, item)}
 
     def _files(self, _: Query, number: str) -> list[Item]:
         return views.files(self.store, self.store.item(number, pull=True))
@@ -281,6 +285,13 @@ class Rest:
         if not node:
             raise ServiceError(422, f"No commit found for SHA: {ref}")
         return {"sha": node["oid"], "commit": {"message": node["message"]}, "html_url": ""}
+
+    def _main(self, _: Query) -> Item:
+        return {"name": "main", "commit": self._commit({}, "main"), "protected": True}
+
+    def _compare(self, _: Query, base: str, head: str) -> Item:
+        left, right = (self._commit({}, ref)["sha"] for ref in (base, head))
+        return views.comparison(self.store, left, right)
 
     def _check_runs(self, _: Query, ref: str) -> Item:
         self._commit({}, ref)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sys
 from contextlib import contextmanager
+from pathlib import Path
 from threading import Thread
 from typing import TYPE_CHECKING
 
@@ -18,8 +19,8 @@ from scripts.factory.loop_proof.fake_github.store import Store
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
-    from pathlib import Path
 
+SKILL = Path(__file__).parents[3] / ".claude/skills/github/scripts/pr"
 IDENTITY = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
 
 
@@ -57,25 +58,51 @@ class Repository:
         return self.gh.run(Call(list(args), files or {}, ""))
 
     @contextmanager
+    def _served(self, folder: Path) -> Generator[dict[str, str]]:
+        server = Server(folder, self.gh.store, folder / "calls.jsonl")
+        Thread(target=server.serve_forever, daemon=True).start()
+        # The path of a socket has a limit of 108 bytes, and a scratch folder can be longer.
+        handle = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+        short = f"/proc/{os.getpid()}/fd/{handle}/{SOCKET_NAME}"
+        try:
+            yield {**os.environ, "GH_SERVICE_SOCKET": short}
+        finally:
+            server.shutdown()
+            server.server_close()
+            os.close(handle)
+
+    @contextmanager
     def serving(self, folder: Path) -> Generator[Callable[..., process.Done]]:
         """Serve the store on a socket, as a run does.
 
         Yields:
             A call of the client program.
         """
-        server = Server(folder, self.gh.store, folder / "calls.jsonl")
-        Thread(target=server.serve_forever, daemon=True).start()
-        # The path of a socket has a limit of 108 bytes, and a scratch folder can be longer.
-        handle = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
-        short = f"/proc/{os.getpid()}/fd/{handle}/{SOCKET_NAME}"
-        env = {**os.environ, "GH_SERVICE_SOCKET": short}
         program = [sys.executable, str(gh_client.__file__)]
-        try:
+        with self._served(folder) as env:
             yield lambda *args: process.run([*program, *args], process.Setup(self.tree, env))
-        finally:
-            server.shutdown()
-            server.server_close()
-            os.close(handle)
+
+    @contextmanager
+    def skill(self, folder: Path) -> Generator[Callable[..., process.Done]]:
+        """Serve the store to the real scripts of the GitHub skill.
+
+        Yields:
+            A call of one script on pull request 9001. Its ``gh`` is the client of the fake.
+        """
+        shim = folder / "bin/gh"
+        shim.parent.mkdir()
+        shim.write_text(f'#!/bin/sh\nexec {sys.executable} {gh_client.__file__} "$@"\n')
+        shim.chmod(0o755)
+        target = ["--pull-request", "9001", "--owner", "rjmurillo", "--repo", "ai-agents"]
+        with self._served(folder) as env:
+            # An empty home holds no login, so no call can reach the real GitHub.
+            env |= {"PATH": f"{shim.parent}:{env['PATH']}", "HOME": str(folder)}
+            for name in ("GH_TOKEN", "GITHUB_TOKEN"):
+                env.pop(name, None)
+            setup = process.Setup(self.tree, env)
+            yield lambda name, *args: process.run(
+                [sys.executable, str(SKILL / name), *target, *args], setup
+            )
 
 
 @pytest.fixture
