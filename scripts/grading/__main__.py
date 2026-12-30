@@ -13,6 +13,9 @@ A pull request that must change a grading file needs a ruling: a dispute comment
 worker, and an accepting comment from another agent. After a new edit, or a change of the
 same file on the base, the ruling no longer counts.
 
+The install and the tests run as you, with a new home folder but in no sandbox. Do not
+grade the pull request of a person you do not trust on your own machine.
+
 Exit codes: 0 pass, 1 a touched grading file needs a ruling, 2 bad input or a merge conflict,
 3 git, GitHub, or an install did not answer, 4 gh has no login.
 """
@@ -25,6 +28,8 @@ import os
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.grading import rulings
 from scripts.grading.files import changes
@@ -109,6 +114,7 @@ def explain(record: Record) -> str:
             " have no more. Open an exception with the step `grade`."
         )
     else:
+        option = "" if record["pull_request"] else " with `--pull-request <number>`"
         count = f"{record['disputes_used'] + 1} of {rulings.MAX_DISPUTES}"
         lines += [
             f"If the edit is right, post this comment. It is dispute {count}:",
@@ -119,7 +125,7 @@ def explain(record: Record) -> str:
             "",
             rulings.ruling_text(),
             "",
-            "After the ruling, run the grade again.",
+            f"After the ruling, run the grade again{option}.",
         ]
     number = f" --pull-request {record['pull_request']}" if record["pull_request"] else ""
     again = f"uv run python -m scripts.grading --base {record['base']} --head {record['head']}"

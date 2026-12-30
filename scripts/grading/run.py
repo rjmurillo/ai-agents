@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import os
 import re
 import time
 from collections import defaultdict
 from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from scripts.grading.files import make_plan, module_name, show
-from scripts.grading.tree import check_out, clean_env, graded_commit, own_clone, set_up
+from scripts.grading.tree import bare_env, check_out, graded_commit, own_clone, set_up
 from scripts.grading.uses import code_of, helper_acts, modules_of
 from scripts.oneshot_cases.grade import is_report, read_testcases, smoke_report
 from scripts.recheck.tools import Done, run_process, tail
@@ -126,7 +127,6 @@ def run_tests(
     scratch = tree.parent
     report = scratch / "report.xml"
     report.unlink(missing_ok=True)
-    (scratch / "tmp").mkdir(exist_ok=True)
     options = [
         "-p",
         "no:cacheprovider",
@@ -138,8 +138,8 @@ def run_tests(
         "junit_family=xunit1",
     ]
     options += [f"--basetemp={scratch / 'pytest'}", f"--junitxml={report}"]
-    path = f"{python.parent}:{clean_env().get('PATH', '')}"
-    env = clean_env(PATH=path, VIRTUAL_ENV=str(python.parents[1]), TMPDIR=str(scratch / "tmp"))
+    env = bare_env(scratch) | {"VIRTUAL_ENV": str(python.parents[1])}
+    env["PATH"] = os.pathsep.join([str(python.parent), env.get("PATH", "")])
     started = time.monotonic()
     try:
         names = sorted(map("::".join, only)) or sorted(files)

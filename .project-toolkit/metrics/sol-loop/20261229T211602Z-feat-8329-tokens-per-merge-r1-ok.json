@@ -1,0 +1,65 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/8329-tokens-per-merge",
+  "completes": "20261229T205437Z-feat-8329-tokens-per-merge-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 2,
+    "overlap": 0,
+    "raw": 3,
+    "sol_only": 2
+  },
+  "critic_sha256": "c2b8c149ab6cd4e773e990369037d6c37d8ce43796988ddf409c193448db5165",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The span key drops the provider even though the hub joins on both provider and native session ID",
+        "file": "scripts/factory/merge_tokens.py",
+        "fix": "Key spans by thread, proxy provider, and native session ID. Use the same provider scope when detecting shared sessions.",
+        "id": "S3",
+        "line": 122,
+        "repro": "Give one worker two attempts with the same native ID, one on `claudeAgent` and one on `codex`. The query requests only Claude traffic and the report accepts that single row as full coverage",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "A historical capture drops a measurable session once T3 records that its last attempt ended after the cutoff",
+      "evidence": "26756ff198bd3ac3967e70a7f9b474b2524a897e: a window stops at the cutoff, and an attempt that starts after it is left out; test_a_window_ends_at_the_cutoff_when_the_work_went_on",
+      "file": "scripts/factory/merge_tokens.py",
+      "fix": "Skip attempts starting at or after the cutoff and clamp later ends to the cutoff.",
+      "id": "S1",
+      "line": 120,
+      "outcome": "fixed",
+      "repro": "For one merged worker with a window ending at `2026-12-29T00:00:00.000Z`, `ended=None` produces one hub query and a ratio of 3,350. Set `ended` to `2026-12-29T00:01:00.000Z` and the same window produces no query and a null ratio",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "A hub request without token usage can mark a merge as measured at zero tokens",
+      "evidence": "26756ff198bd3ac3967e70a7f9b474b2524a897e: a session whose hub rows hold no tokens is unmeasured; test_a_merge_without_full_metering_leaves_the_ratio_unknown",
+      "file": "scripts/factory/merge_tokens.py",
+      "fix": "Carry usage presence through the merge query so missing usage makes coverage unknown and confirmed zero remains measurable.",
+      "id": "S2",
+      "line": 167,
+      "outcome": "fixed",
+      "repro": "Give one eligible merged worker the hub row `(0, 1, 1, 0, 0, 0, 0, 0, 1, [], [])`. The report returns `measured_prs=1` and `tokens_per_merged_pr=0`. The documented baseline window contains three HTTP 400 rows with zero token counters and no usage key",
+      "severity": "blocker",
+      "sol_only": true
+    }
+  ],
+  "head_at_record": "26756ff198bd3ac3967e70a7f9b474b2524a897e",
+  "head_sha": "758c0caa794aa941ae0b81592af5d7d0064b04e7",
+  "key": "feat/8329-tokens-per-merge",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T21:16:02Z",
+  "verdict": "CHANGES"
+}

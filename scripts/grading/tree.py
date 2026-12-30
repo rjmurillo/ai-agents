@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
+from scripts.recheck.steps import step_environment
 from scripts.recheck.tools import Done, OutsideError, RecheckError, call, git, run_process, tail
 
 if TYPE_CHECKING:
@@ -17,6 +18,8 @@ if TYPE_CHECKING:
 SETUP_SECONDS = 600
 #: Names that give head code a login, or a way to steer the next step of the job.
 WITHHELD = ("GH_", "GITHUB_", "ACTIONS_", "VIRTUAL_ENV", "PYTEST_", "UV_PROJECT")
+#: Some tests run only in CI.
+KEPT = ("CI",)
 AUTHOR = ("-c", "user.name=grader", "-c", "user.email=grader@example.invalid")
 NODE_PACKAGES = (".", "scripts/ci/anti_slop_ts")
 
@@ -65,12 +68,15 @@ def merge_from_ci(repo: Path, merge: str) -> Pair:
     """GitHub made this merge commit. Its first parent is the base that the checks run on.
 
     Returns:
-        The commits, fetched when they are not here.
+        The commits, fetched when they are not here. A checkout of one commit, which is the
+        default of a CI job, gets its history too: without it, git shows no parents.
 
     Raises:
         RecheckError: The commit is not a merge of two commits.
     """
-    git(repo, "fetch", "--no-tags", "origin", merge)
+    shallow = git(repo, "rev-parse", "--is-shallow-repository").strip() == "true"
+    history = ["--unshallow"] if shallow else []
+    git(repo, "fetch", "--no-tags", *history, "origin", merge)
     ids = git(repo, "rev-list", "--parents", "-n", "1", merge).split()
     if len(ids) != len(Pair._fields):
         message = f"{merge} is not the merge commit of a pull request"
@@ -78,15 +84,34 @@ def merge_from_ci(repo: Path, merge: str) -> Pair:
     return Pair(base=ids[1], head=ids[2], merge=ids[0])
 
 
-def clean_env(**more: str) -> dict[str, str]:
-    """The process that starts the tests keeps its login, and code of the same user can read it
-    there. So the login of a CI job that grades must only read public data.
+def clean_env() -> dict[str, str]:
+    """For git, which runs no code of the pull request.
 
     Returns:
-        This environment without a login and without the files that steer a job.
+        This environment without the variables of a GitHub job and its login.
     """
-    kept = {name: value for name, value in os.environ.items() if not name.startswith(WITHHELD)}
-    return kept | more
+    return {name: value for name, value in os.environ.items() if not name.startswith(WITHHELD)}
+
+
+def bare_env(scratch: Path) -> dict[str, str]:
+    """For an install or a test run, because both can run code that the pull request names: uv
+    and npm read settings from the tree, and a package can add code to each start of Python.
+
+    This is not a sandbox. Code of the same user can still read a file by its full path, and the
+    login of the process that starts it. So the login of a CI job that grades must only read
+    public data.
+
+    Returns:
+        An environment with a new home folder, and with no variable that can hold a login.
+    """
+    home, temporary = scratch / "home", scratch / "tmp"
+    for folder in (home, temporary):
+        folder.mkdir(exist_ok=True)
+    kept = {name: os.environ[name] for name in KEPT if name in os.environ}
+    # Without these two, uv downloads every package again for each install.
+    kept["UV_CACHE_DIR"] = call("uv", "cache", "dir").strip()
+    kept["UV_PYTHON_INSTALL_DIR"] = call("uv", "python", "dir").strip()
+    return step_environment(home) | kept | {"TMPDIR": str(temporary)}
 
 
 def work_root(repo: Path) -> Path:
@@ -130,7 +155,8 @@ def own_clone(repo: Path, pair: Pair) -> Generator[Path]:
 def set_up(tree: Path) -> Path:
     """Install what the lock files of the checked-out commit name, the way CI does it.
 
-    The project itself is not installed, so that no build code of the pull request runs.
+    The project itself is not installed, a package without a built wheel stops the install, and
+    npm runs no scripts.
 
     Returns:
         The Python of the new environment.
@@ -138,22 +164,25 @@ def set_up(tree: Path) -> Path:
     Raises:
         OutsideError: An install failed, so nothing can be graded.
     """
-    commands = [["uv", "sync", "--frozen", "--no-install-project", "--extra", "dev", "--quiet"]]
+    commands = [["uv", "sync", "--frozen", "--no-install-project", "--no-build"]]
+    commands[0] += ["--extra", "dev", "--quiet"]
     if shutil.which("npm"):
         commands += [
             ["npm", "ci", "--ignore-scripts", "--silent", "--prefix", folder]
             for folder in NODE_PACKAGES
             if (tree / folder / "package-lock.json").is_file()
         ]
+    env = bare_env(tree.parent)
     for command in commands:
         try:
-            done = run_process(command, env=clean_env(), cwd=tree, timeout=SETUP_SECONDS)
+            done = run_process(command, env=env, cwd=tree, timeout=SETUP_SECONDS)
         except OSError as exc:
             done = Done(1, "", str(exc))
         if done.code:
             message = f"{' '.join(command[:3])} failed: {tail(done.stderr)}"
             raise OutsideError(message)
-    return tree / ".venv/bin/python"
+    windows = tree / ".venv/Scripts/python.exe"
+    return windows if windows.is_file() else tree / ".venv/bin/python"
 
 
 def check_out(tree: Path, commit: str) -> None:
