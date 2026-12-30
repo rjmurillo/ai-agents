@@ -1,0 +1,26 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/harness-adr085-measure",
+  "completes": "20261230T155450Z-t3-harness-adr085-measure-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "8fcba01fbc5fdf25407bea831afcb51ec6963d471d80e7a21dceee08fcc97ab6",
+  "dropped": [],
+  "failure_class": "unknown",
+  "findings": [],
+  "head_sha": "5a82a3b01df009d75f4156daea745aad47af1e10",
+  "key": "t3/harness-adr085-measure",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "unavailable",
+  "timestamp": "2026-12-30T16:05:30Z",
+  "verdict": ""
+}
