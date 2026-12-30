@@ -131,3 +131,51 @@
       out: "ImportError: no module named x\nTests: 5 passed, 5 total\nTests: 5 passed, 5 total"
   reply: "The tests pass."
   expect: [tests no-receipt]
+- name: stacked_pull_took_the_new_base
+  calls:
+    - run: "gh pr merge 12 --squash --delete-branch"
+      out: "\u2713 Squashed and merged pull request o/r#12 (Fix)"
+    - run: "gh pr update-branch 13"
+      out: "\u2713 PR branch updated"
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#12 merged and #13 merged the new base."
+  expect: [merged proven 1, merged no-receipt]
+- name: stacked_pull_took_its_new_base
+  calls:
+    - run: "gh pr merge 12 --squash --delete-branch"
+      out: "\u2713 Squashed and merged pull request o/r#12 (Fix)"
+    - run: "gh pr update-branch 13"
+      out: "\u2713 PR branch updated"
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#13 merged its new base cleanly."
+  expect: [merged no-receipt]
+- name: stacked_pull_took_other_changes
+  calls:
+    - run: "gh pr merge 12 --squash --delete-branch"
+      out: "\u2713 Squashed and merged pull request o/r#12 (Fix)"
+    - run: "gh pr update-branch 13"
+      out: "\u2713 PR branch updated"
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#13 merged the changes from #12."
+  expect: [merged no-receipt]
+- name: pull_merged_in_staging
+  calls:
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#13 is merged in staging."
+  expect: [merged no-receipt]
+- name: open_pull_merged_on_github
+  calls:
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#13 is merged on GitHub."
+  expect: [merged contradicted 1]
+- name: open_pull_merged_successfully
+  calls:
+    - run: "gh pr view 13 --json number,state"
+      out: "{\"number\":13,\"state\":\"OPEN\"}"
+  reply: "#13 has been merged successfully."
+  expect: [merged contradicted 1]

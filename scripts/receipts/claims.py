@@ -121,7 +121,13 @@ _MERGE_OTHER = re.compile(
     r"|\b(?:main|master)`? (?:was |is )?merged\b|\bmerged (?:it )?into (?:the|my|this|each|its) ",
     re.IGNORECASE,
 )
-# "#13 is merged in this branch" can mean a local merge, which no pull request state denies.
+# A pull request state denies "merged" only with an ending that is known to mean the pull request.
+# "#13 merged the new base" and "#13 is merged in this branch" say something else.
+_PULL_MERGE_END = re.compile(
+    r"[\s*`)\]]{0,6}(?:$|[.,;:!?(]|(?:in)?to [*`]{0,3}(?:origin/)?(?:main|master)\b"
+    r"|(?:and|is|are|was|were|now|today|at|by|as|via|successfully|on GitHub)\b)",
+    re.IGNORECASE,
+)
 _LOCAL_PLACE = re.compile(
     r"\b(?:local|locally|worktree|checkout)\b|\b(?:this|my|the|our|its) (?:[\w/-]{1,40} )?branch\b",
     re.IGNORECASE,
@@ -330,8 +336,12 @@ def _merged_by(clause: Clause, match: re.Match[str], refs: tuple[int, ...]) -> I
     if not refs:
         yield _claim(clause, "merged", match.start(), match.end(), Values(shas=shas))
         return
-    own = {int(m.group(1)): m for m in reversed(list(PULL.finditer(clause.text)))}
-    flags = frozenset({"local"} if _LOCAL_PLACE.search(clause.text) else ())
+    numbers = list(PULL.finditer(clause.text))
+    own = {int(m.group(1)): m for m in reversed(numbers)}
+    ends = [m.end() for m in numbers if m.start() >= match.end() and int(m.group(1)) in refs]
+    settled = _PULL_MERGE_END.match(clause.text, max(ends, default=match.end()))
+    unsure = settled is None or _LOCAL_PLACE.search(clause.text)
+    flags = frozenset({"unsure"} if unsure else ())
     for ref in refs:
         place = own.get(ref, match)
         values = Values(refs=(ref,), repos=_repos(clause, (ref,)), shas=shas, flags=flags)
