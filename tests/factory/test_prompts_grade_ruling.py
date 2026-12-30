@@ -52,7 +52,8 @@ def test_a_wait_keeps_the_pr_open_and_leaves_no_record() -> None:
         _prompt("grade-ruling"),
         "A wait uses none of the 3 fix rounds. Leave the PR open and watched, and end the turn",
         "Append no record for the wait, also not for a live check that this run measured",
-        "A run that finds no context finds the PR in `intake.md` step 2",
+        "In every other case do the claim check of `intake.md` step 2 before you change the PR",
+        "A run that finds no context finds the PR in the same step",
     )
 
 
@@ -68,9 +69,19 @@ def test_a_real_failure_is_a_normal_fix_round() -> None:
 def test_a_refusal_ends_in_a_repair_or_a_closed_pr() -> None:
     check_contains(
         _prompt("grade-ruling"),
-        "restore the test and repair the code",
+        "restore the test and repair the code. This is a normal fix round. When it cannot, "
+        "close the PR",
         "close the PR with a comment that links the ruling, mark the finding attempted",
         "go to record with outcome `no-pr`",
+    )
+
+
+def test_the_request_asks_for_the_comment_that_the_job_reads() -> None:
+    check_contains(
+        _prompt("grade-ruling"),
+        "Ask June to post the ruling comment that the job printed on the PR",
+        "When no Beads item exists for this dispute, do step 3",
+        "only when the other checks finished and `other_red` is empty",
     )
 
 
@@ -88,7 +99,8 @@ def test_intake_reads_the_state_of_the_grade_before_any_claim() -> None:
         "run `grade-state` for it before any claim (`prompts/grade-ruling.md`)",
         "When its `state` is `waiting` and `other_red` is empty, nobody can finish that PR now",
         "`claim_active` is true, or the ledger `abort` is true: end this run. Append no record",
-        "only an unrecorded merge or a measurable live check is work",
-        "In every other state this run finishes that PR and starts no finding, whatever the abort "
+        "with the queue read as empty, also after the claim and in live-check: only an unrecorded "
+        "merge or a measurable live check is work",
+        "In every other case this run finishes that PR and starts no finding, whatever the abort "
         "streak says",
     )

@@ -102,6 +102,15 @@ RED = _check(loop_grade.GRADE_JOB, "failure")
             id="the ruling was for an old head",
         ),
         pytest.param(
+            [_check(loop_grade.GRADE_JOB, "failure", LATER)],
+            [_dispute(), _ruling("reject")],
+            "undisputed",
+            id="red again after a refusal, also when the job itself failed",
+        ),
+        pytest.param(
+            [RED], [_dispute(), _ruling("maybe")], "waiting", id="an unknown verdict rules nothing"
+        ),
+        pytest.param(
             [RED],
             [_dispute(), _ruling("reject"), _dispute(3)],
             "waiting",

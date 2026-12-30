@@ -15,7 +15,8 @@ uv run python scripts/factory/improvement_loop.py grade-state --pull-request <nu
 ```
 
 `other_red` names the other red checks. They are normal red checks: fix them in `ship.md` step 4,
-also while the PR waits for a ruling.
+also while the PR waits for a ruling. Take "Wait" only when the other checks finished and
+`other_red` is empty.
 
 - `none` or `running`: no ruling is due. Go on in `ship.md`.
 - `undisputed`: read the log of the job.
@@ -24,13 +25,14 @@ also while the PR waits for a ruling.
   - It ended with exit 1 and names each file with its reasons. When a base test fails because
     the change is wrong, repair the code. This is a normal fix round. Only when the fix needs a
     different test, take "Ask for the ruling" below.
-- `waiting`: take "Wait" below. Post no second dispute.
+- `waiting`: post no second dispute. When no Beads item exists for this dispute, do step 3 of
+  "Ask for the ruling". Then take "Wait" below.
 - `accepted`: run the failed job again with the `github` skill (`rerun_failed_jobs.py
   --pull-request <number>`). Then go on in `ship.md` step 4.
 - `refused`: the test edit is not allowed. When the fix can work with the base test, restore the
-  test and repair the code. This is a normal fix round. When it cannot, or the grade is red again
-  after that repair, close the PR with a comment that links the ruling, mark the finding attempted
-  (`ship.md`), and go to record with outcome `no-pr`.
+  test and repair the code. This is a normal fix round. When it cannot, close the PR with
+  a comment that links the ruling, mark the finding attempted (`ship.md`), and go to record
+  with outcome `no-pr`.
 
 ## Ask for the ruling
 
@@ -44,8 +46,9 @@ also while the PR waits for a ruling.
    dispute does not count.
 3. Ask June through Beads, as "Lights-out escalation" in `.project-toolkit/factory/protocol.md`
    describes. Use the title `Grade ruling needed: <repo> PR <number>`. Give the PR URL, the head
-   SHA, the link of the dispute, and the disputed files. State facts, and propose no verdict.
-   Create one item for each dispute.
+   SHA, the link of the dispute, and the disputed files. Ask June to post the ruling comment
+   that the job printed on the PR: the job reads no other answer. State facts, and propose no
+   verdict. Create one item for each dispute.
 4. Take "Wait".
 
 ## Wait
@@ -53,9 +56,12 @@ also while the PR waits for a ruling.
 A wait uses none of the 3 fix rounds. Leave the PR open and watched, and end the turn.
 
 Append no record for the wait, also not for a live check that this run measured. A record answers
-the claim, and the claim of a waiting PR must stay visible in the abort streak. A comment on the
-PR wakes this thread: run `grade-state` again. A run that finds no context finds the PR in
-`intake.md` step 2.
+the claim, and the claim of a waiting PR must stay visible in the abort streak.
+
+A comment on the PR wakes this thread: run `grade-state` again. When it is still `waiting`, end
+the turn. In every other case do the claim check of `intake.md` step 2 before you change the PR:
+the claim can be over by then, and without one this run can record nothing. A run that finds no
+context finds the PR in the same step.
 
 When this run records later, list in `live_checked` only the entries that a fresh `ledger` read
 still has in `pending_live_checks`.

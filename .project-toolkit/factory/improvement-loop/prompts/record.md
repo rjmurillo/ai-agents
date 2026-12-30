@@ -56,7 +56,7 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    each listed finding. A blocker that closes later does not change it. A cycle that only measured shipped fixes appends a
    `no-pr` record with an empty `worked` list and its `live_checked` list. The
    abort streak skips such a record. A claim is superseded by the next ledger
-   record, so a claimed cycle always ends in a record. Outcome `error` covers
+   record, so a claimed cycle always ends in a record, except a wait for a grade ruling. Outcome `error` covers
    every error exit in `prompts/candidate.md` (check-paths exit) and
    `prompts/ship.md` (check-paths exit and merge exit), and a failed prerequisite link
    in `prompts/prerequisite.md`: a cycle that claimed a

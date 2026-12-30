@@ -32,6 +32,7 @@ SUMMARY_JOB = "Run Python Tests"
 PASSED = frozenset({"success", "neutral", "skipped"})
 PAGE_SIZE = 100
 DISPUTE, RULING = "<!-- grade-dispute -->", "<!-- grade-ruling -->"
+VERDICTS = frozenset({"accept", "reject"})
 MEMBERS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 BLOCK = re.compile(r"```json\s*\n(.*?)\n\s*```", re.DOTALL)
 
@@ -130,8 +131,8 @@ def answer_to(dispute: Note, notes: Iterable[Note]) -> Answer:
 def grade_state(grade: CheckRun | None, answer: Answer) -> str:
     """Name what the PR needs.
 
-    ``accepted`` holds only for a grade that started before the ruling. A later grade read the
-    ruling, so when it is red, the ruling does not cover the files as they are now.
+    ``accepted`` and ``refused`` hold only for a grade that started before the ruling. A later
+    grade read the ruling, so when it is red, its log says what comes next.
 
     Returns:
         ``none``, ``running``, ``undisputed``, ``waiting``, ``accepted``, or ``refused``.
@@ -142,11 +143,11 @@ def grade_state(grade: CheckRun | None, answer: Answer) -> str:
         return "running"
     if answer.dispute is None:
         return "undisputed"
-    if answer.ruling is None:
+    if answer.ruling is None or answer.ruling.data.get("verdict") not in VERDICTS:
         return "waiting"
-    if not answer.accepted:
-        return "refused"
-    return "accepted" if (grade["started_at"] or "") <= answer.ruling.created_at else "undisputed"
+    if (grade["started_at"] or "") > answer.ruling.created_at:
+        return "undisputed"
+    return "accepted" if answer.accepted else "refused"
 
 
 def newest_runs(runs: Sequence[CheckRun]) -> dict[str, CheckRun]:
