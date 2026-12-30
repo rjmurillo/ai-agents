@@ -1,14 +1,18 @@
 """Match a phrase however a file writes it, for change_record.py.
 
 The text and the phrase are folded in the same way before they are compared, so
-a phrase in bold, in a quote, or across two lines is still found.
+a phrase in bold, in a quote, or across two lines is still found. The fold
+removes marks only. A line lead such as `> ` or `# ` is part of the pattern and
+stays in the text, because `/` and `--` can also start a word.
 """
 
 from __future__ import annotations
 
 import codecs
+import html
 import re
 import unicodedata
+from functools import lru_cache
 from pathlib import PurePosixPath
 
 _PROSE = frozenset({".adoc", ".markdown", ".md", ".mdc", ".mdx", ".rst", ".txt"})
@@ -19,38 +23,32 @@ _MARKS = dict.fromkeys(
 )
 _DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"), "-")
 _LOOKS = {**_MARKS, **_DASHES}
-_PROBE_NOISE = "_[]\\"
-_PROBE_MARKS = dict.fromkeys(map(ord, _PROBE_NOISE))
-_BYTE_NOISE = b"*`~\"'" + _PROBE_NOISE.encode("ascii")
 
-_ESCAPED_MARK = re.compile(r"\\([^\w\s])")
-_ESCAPED_SPACE = re.compile(r"\\[nrt]")
-_BREAK_TAG = re.compile(r"<br\s*/?>")
+_ESCAPED_CHAR = re.compile(r"\\u([0-9a-fA-F]{4})")
+_ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);")
+_ESCAPED_MARK = re.compile(r"\\([^\w\s]|_)")
+_BREAK_TAG = re.compile(r"<br[ \t]*/?>")
 _STYLE_TAG = re.compile(r"</?(?:b|code|em|i|kbd|strong|u)>")
 _LINK_TARGET = re.compile(r"\]\([^()\n]*\)|\]\[[^\]\n]*\]")
 _LINK_EDGE = re.compile(r"\](?=[(\[])")
-_EDGE_UNDERSCORE = re.compile(r"(?<!\w)_+|(?<!_)_+(?!\w)")
-# A phrase can wrap onto a quoted, commented, or listed line.
-_LINE_LEAD = re.compile(r"^[ \t>#/|+-]+", re.MULTILINE)
+_BRACKETS = dict.fromkeys(map(ord, "[]"))
+_UNDERSCORES = re.compile("_+")
+
+# Between two words: spaces, or line breaks that a quote, comment, or list mark
+# can follow. A string literal writes a break as `\n`. Each part starts with a
+# different character, so a long run of spaces cannot slow the search.
+_SPACE = r"(?:[^\S\n]|\\t)"
+_GAP = rf"(?:{_SPACE}*(?:(?:\\?\n|\\[nr])(?:{_SPACE}|[>#/|+-])*)+|{_SPACE}+)"
+_LEAD_WORD = re.compile(r"[>#/|+-]+")
 
 _QUOTE = re.compile(r"^\s*(?:>\s*)+")
-_ITEM = re.compile(r"\s*(?:[-*+]|\d+[.)])\s")
+_ITEM = re.compile(r"\s*(?:[-+\u2022]|\*+|\.+|\d+[.)])\s")
 # A line that ends the paragraph above it: blank, heading, rule, fence, or table row.
 _ALONE = re.compile(r"\s*(?:$|#|=+\s*$|(?:[-*_]\s*){3,}$|```|~~~)|.*\|")
 
 
 class RecordError(ValueError):
     """The record or the repository cannot be read as documented."""
-
-
-def raw_words(data: bytes) -> str:
-    """The bytes in lower case with the marks inside words removed, for a fast first look."""
-    return data.replace(b"\0", b"").lower().translate(None, _BYTE_NOISE).decode("latin-1")
-
-
-def bare_words(folded: str) -> str:
-    """The same first look for text that `plain` folded."""
-    return folded.translate(_PROBE_MARKS)
 
 
 def decode(data: bytes) -> list[str]:
@@ -62,43 +60,69 @@ def decode(data: bytes) -> list[str]:
     try:
         return [data.decode("utf-8-sig")]
     except UnicodeDecodeError:
-        return [data.decode("utf-8", "replace"), data.decode("latin-1")]
+        return [data.decode("utf-8", "replace"), data.decode("cp1252", "replace")]
 
 
 def _newlines(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
-def plain(text: str) -> str:
-    """Fold case, letter forms, quotes, dashes, and emphasis marks. Keep each newline."""
+def _one_line(char: str) -> str:
+    """A decoded escape. It must not add a line, because items name line numbers."""
+    return " " if char.isspace() else char
+
+
+def _plain(text: str) -> str:
+    """Fold case, letter forms, escapes, quotes, dashes, and emphasis. Keep each newline."""
     text = _newlines(text)
     if "\\" in text:
+        text = _ESCAPED_CHAR.sub(lambda match: _one_line(chr(int(match[1], 16))), text)
         text = _ESCAPED_MARK.sub(r"\1", text)
+    if "&" in text:
+        text = _ENTITY.sub(lambda match: _one_line(html.unescape(match[0])), text)
     if not text.isascii():
         text = unicodedata.normalize("NFKC", text)
     return text.casefold().translate(_LOOKS)
 
 
-def _words(folded: str, *, targets: bool) -> str:
-    """Remove line leads, tags, and link marks. Keep each newline.
+def _inner_only(match: re.Match[str]) -> str:
+    """Keep the underscores of `a_name`, and drop the ones that make `_a word_` slanted."""
+    text, start, end = match.string, match.start(), match.end()
+    before = start > 0 and text[start - 1].isalnum()
+    after = end < len(text) and text[end].isalnum()
+    return match[0] if before and after else ""
+
+
+# Several phrases can need one file in turn, and this step is the slow one.
+@lru_cache(maxsize=2)
+def _upright(text: str) -> str:
+    return _UNDERSCORES.sub(_inner_only, text)
+
+
+def folds(text: str) -> list[str]:
+    """The folded text with link targets, and without them when that differs.
 
     A link target can hold the old value, and it can also stand between two
-    words of a phrase. The caller searches the text with and without targets.
+    words of a phrase.
     """
-    text = _ESCAPED_SPACE.sub(" ", folded)
-    text = _STYLE_TAG.sub("", _BREAK_TAG.sub(" ", text))
-    text = _LINK_EDGE.sub(" ", text) if targets else _LINK_TARGET.sub("", text)
-    for mark in "[]\\":
-        text = text.replace(mark, "")
-    return _LINE_LEAD.sub("", _EDGE_UNDERSCORE.sub("", text))
+    text = _plain(text)
+    if "<" in text:
+        text = _STYLE_TAG.sub("", _BREAK_TAG.sub(" ", text))
+    readings = [text]
+    if "](" in text or "][" in text:
+        readings = [_LINK_EDGE.sub(" ", text), _LINK_TARGET.sub("", text)]
+    return [reading.translate(_BRACKETS) for reading in readings]
 
 
-def folds(folded: str) -> list[str]:
-    """The text with link targets, and without them when that differs."""
-    with_targets = _words(folded, targets=True)
-    if "](" not in folded and "][" not in folded:
-        return [with_targets]
-    return [with_targets, _words(folded, targets=False)]
+def _phrase_words(folded: str) -> list[str]:
+    """The words of a phrase without the list, quote, or comment marks that lead its lines."""
+    words: list[str] = []
+    for line in folded.split("\n"):
+        parts = line.split()
+        while len(parts) > 1 and _LEAD_WORD.fullmatch(parts[0]):
+            del parts[0]
+        words += parts
+    return words
 
 
 class Phrase:
@@ -106,33 +130,35 @@ class Phrase:
 
     def __init__(self, text: str, where: str) -> None:
         self.text = text
-        folded = _words(plain(text), targets=True)
-        words = folded.split()
-        if not any(char.isalnum() for char in folded):
+        words = _phrase_words(_upright(folds(text)[0]))
+        if not any(char.isalnum() for word in words for char in word):
             raise RecordError(f"{where} must hold at least one word: {text!r}")
-        body = r"\s+".join(re.escape(word) for word in words)
-        # The fold removes `--` from `--strict` at a line start and nowhere else.
-        lead = _LINE_LEAD.match(plain(text).lstrip())
-        if lead and not lead.group()[-1].isspace():
-            body = f"(?:^|{re.escape(lead.group().split()[-1])}){body}"
-        self._pattern = re.compile(body, re.MULTILINE)
-        self._probes = frozenset(re.findall(r"[a-z0-9]+", folded))
-
-    def may_stand_in(self, words: str) -> bool:
-        """False when a word of the phrase is absent, so no pattern search is needed."""
-        return all(probe in words for probe in self._probes)
+        self._pattern = re.compile(_GAP.join(map(re.escape, words)))
+        self._probes = frozenset(re.findall(r"[a-z0-9]+", " ".join(words)))
 
     def lines(self, texts: list[str]) -> list[tuple[int, int]]:
-        """The first and last line index of each match."""
+        """The first and last line index of each match in the output of `folds`."""
         spans = set()
         for text in texts:
+            # Most files lack a word of the phrase, and this look is much faster.
+            if not all(probe in text for probe in self._probes):
+                continue
+            text = _upright(text)
             for match in self._pattern.finditer(text):
                 first = text.count("\n", 0, match.start())
                 spans.add((first, first + match.group().count("\n")))
         return sorted(spans)
 
     def found_in(self, data: bytes) -> bool:
-        return any(self.lines(folds(plain(text))) for text in decode(data))
+        return any(self.lines(folds(text)) for text in decode(data))
+
+
+def _front_matter(lines: list[str]) -> int:
+    """The number of lines in a leading `---` block. Each one is a field of its own."""
+    if lines[0].rstrip() != "---":
+        return 0
+    ends = (index for index, line in enumerate(lines[1:], 2) if line.rstrip() == "---")
+    return next(ends, 0)
 
 
 def _block_ids(lines: list[str], prose: bool) -> list[int]:
@@ -140,9 +166,10 @@ def _block_ids(lines: list[str], prose: bool) -> list[int]:
     ids: list[int] = []
     current = 0
     closed = True
-    for line in lines:
+    fields = _front_matter(lines)
+    for index, line in enumerate(lines):
         bare = _QUOTE.sub("", line)
-        alone = not prose or _ALONE.match(bare) is not None
+        alone = not prose or index < fields or _ALONE.match(bare) is not None
         if alone or closed or _ITEM.match(bare):
             current += 1
         ids.append(current)

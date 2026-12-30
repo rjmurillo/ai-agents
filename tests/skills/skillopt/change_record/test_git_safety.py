@@ -129,3 +129,13 @@ def test_a_git_that_cannot_blank_a_filter_stops_the_check(
     code, _, err = check(make_record())
     assert code == 2
     assert "cannot turn off filter.x.clean" in err
+
+
+@pytest.mark.parametrize("count", ["abc", "-1", "\u0663"])
+def test_a_bad_config_count_exits_two(
+    check: Check, monkeypatch: pytest.MonkeyPatch, count: str
+) -> None:
+    monkeypatch.setenv("GIT_CONFIG_COUNT", count)
+    code, _, err = check(make_record())
+    assert code == 2
+    assert "GIT_CONFIG_COUNT is not a count" in err

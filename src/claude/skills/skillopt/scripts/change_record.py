@@ -191,7 +191,10 @@ def _carriers(repo: Path, files: Files, record: dict[str, Any]) -> list[str]:
     found = []
     for entry in record["carriers"]:
         name = entry["path"]
-        path = (repo / name).resolve()
+        try:
+            path = (repo / name).resolve()
+        except (OSError, RuntimeError) as exc:
+            raise RecordError(f"cannot read the carrier {name}: {exc}") from exc
         if not path.is_relative_to(repo):
             raise RecordError(f"carrier leaves the repository: {name}")
         if not path.is_file():
@@ -228,6 +231,14 @@ def _unproved(record: dict[str, Any]) -> list[str]:
     return found
 
 
+def _once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Refuse a repeated key. JSON keeps the last one and drops the rest in silence."""
+    names = [name for name, _ in pairs]
+    if len(set(names)) != len(names):
+        raise RecordError(f"a key stands twice in one object: {', '.join(names)}")
+    return dict(pairs)
+
+
 def _show(line: str) -> None:
     """Print one item on one line. A file name can hold a newline or a terminal code."""
     print("".join(char if _printable(char) else ascii(char)[1:-1] for char in line))
@@ -236,7 +247,7 @@ def _show(line: str) -> None:
 def _cmd_check(args: argparse.Namespace) -> int:
     record_path = Path(args.record).resolve()
     try:
-        raw = json.loads(record_path.read_text(encoding="utf-8"))
+        raw = json.loads(record_path.read_text(encoding="utf-8"), object_pairs_hook=_once)
     except (OSError, ValueError, RecursionError) as exc:
         raise RecordError(f"cannot read the record {args.record}: {exc}") from exc
     record = validate(raw)

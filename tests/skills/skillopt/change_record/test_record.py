@@ -16,6 +16,7 @@ from tests.skills.skillopt.change_record.conftest import (
     Check,
     change_record,
     commit,
+    git,
     make_record,
 )
 
@@ -238,3 +239,24 @@ def test_the_cli_reports_an_unreadable_record_and_missing_arguments(repo: Path) 
     assert run("check", "--repo", str(repo), "--record", str(repo / "bad.json")).returncode == 2
     assert run("check").returncode == 2
     assert run("--help").returncode == 0
+
+
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_a_change_that_an_index_flag_hides_is_uncommitted(
+    repo: Path, check: Check, flag: str
+) -> None:
+    git(repo, "update-index", flag, "rule.md")
+    (repo / "rule.md").write_text("Local workers go first. New.\n", encoding="utf-8")
+    code, out, _ = check(make_record())
+    assert code == 1
+    assert "OPEN carrier-uncommitted rule.md" in out
+
+
+def test_a_repeated_key_exits_two(
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = json.dumps(make_record())
+    path = tmp_path / "change.json"
+    path.write_text(text[:-1] + ', "retired": []}', encoding="utf-8")
+    assert change_record.main(["check", "--repo", str(repo), "--record", str(path)]) == 2
+    assert "a key stands twice" in capsys.readouterr().err

@@ -13,16 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from _change_text import (
-    History,
-    Phrase,
-    RecordError,
-    bare_words,
-    decode,
-    folds,
-    plain,
-    raw_words,
-)
+from _change_text import History, Phrase, RecordError, decode, folds
 
 GIT_TIMEOUT_SECONDS = 120
 # A git hook exports these, and each one would point git at another repository.
@@ -51,7 +42,10 @@ def _git(
     # A missing object makes git fetch, by a program that the repository can name.
     env.update(GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="")
     # Variables and not `-c`, because a key can hold an equals sign.
-    count = int(env.get("GIT_CONFIG_COUNT") or 0)
+    given = env.get("GIT_CONFIG_COUNT") or "0"
+    if not re.fullmatch("[0-9]{1,4}", given):
+        raise RecordError(f"GIT_CONFIG_COUNT is not a count: {given!r}")
+    count = int(given)
     for index, key in enumerate(blank, start=count):
         env[f"GIT_CONFIG_KEY_{index}"] = key
         env[f"GIT_CONFIG_VALUE_{index}"] = "false" if key.endswith(".required") else ""
@@ -110,6 +104,7 @@ class Files:
     """What git knows about the working tree."""
 
     names: list[str]
+    # Changed files, and files with an index flag that hides a change from git.
     uncommitted: frozenset[str]
     # Folders that git could not open, so it could not list their files.
     closed: list[str]
@@ -121,7 +116,7 @@ def list_files(repo: Path) -> Files:
     if top != repo:
         # A sweep of one folder would call the whole repository clean.
         raise RecordError(f"--repo must be the repository root: {top}")
-    listed, warnings = _git(repo, "ls-files", "-z", "-co", "--exclude-standard")
+    listed, warnings = _git(repo, "ls-files", "-v", "-z", "-co", "--exclude-standard")
     status, _ = _git(
         repo,
         "status",
@@ -132,9 +127,14 @@ def list_files(repo: Path) -> Files:
         "--ignore-submodules=dirty",
         blank=_repository_filters(repo),
     )
+    # Each entry is a one-letter tag, a space, and the name.
+    entries = [(entry[0], entry[2:]) for entry in listed.split("\0") if entry]
+    changed = {entry[3:] for entry in status.split("\0") if entry}
+    # A small letter is assume-unchanged, and `S` is skip-worktree.
+    hidden = {name for tag, name in entries if tag.islower() or tag == "S"}
     return Files(
-        names=sorted({name for name in listed.split("\0") if name}),
-        uncommitted=frozenset(entry[3:] for entry in status.split("\0") if entry),
+        names=sorted({name for _, name in entries}),
+        uncommitted=frozenset(changed | hidden),
         closed=[line for line in warnings.splitlines() if "could not open directory" in line],
     )
 
@@ -176,8 +176,9 @@ class Sweep:
                 continue
             try:
                 data = self._load(name, path)
-            except OSError as exc:
-                self._report(name, f"unreadable {name}: {exc.strerror or exc}")
+            except (OSError, RuntimeError) as exc:
+                # An older Python reports a loop of links as a RuntimeError.
+                self._report(name, f"unreadable {name}: {getattr(exc, 'strerror', '') or exc}")
                 continue
             if data is not None:
                 self.read += 1
@@ -202,29 +203,19 @@ class Sweep:
                 return None
         if path.is_dir():
             raise OSError("a nested repository or an unlisted folder is not swept")
+        if path.exists() and not path.is_file():
+            # A read of a pipe can wait without end.
+            raise OSError("it is not a regular file")
         return path.read_bytes()
 
-    def _likely(self, data: bytes, texts: list[str]) -> list[Phrase]:
-        """The phrases whose words all stand in the raw bytes. Skips most files."""
-        if not data.isascii() and len(texts) == 1:
-            # The text can hold letter forms that fold to ASCII, so read it in full.
-            return self.phrases
-        words = raw_words(data)
-        return [phrase for phrase in self.phrases if phrase.may_stand_in(words)]
-
     def _search(self, name: str, data: bytes) -> None:
-        texts = decode(data)
-        likely = self._likely(data, texts)
         markers = [entry["marker"] for entry in self.history if entry["path"] == name]
         # A file with two readings keeps a hit only when both readings excuse it.
         kept: dict[tuple[int, str], bool] = {}
-        for text in texts if likely else []:
-            folded = plain(text)
-            words = bare_words(folded)
-            here = [phrase for phrase in likely if phrase.may_stand_in(words)]
-            history = History(name, text, markers if here else [])
-            variants = folds(folded) if here else []
-            for phrase in here:
+        for text in decode(data):
+            variants = folds(text)
+            history = History(name, text, markers)
+            for phrase in self.phrases:
                 for first, last in phrase.lines(variants):
                     key = (first + 1, phrase.text)
                     kept[key] = kept.get(key, True) and history.excuses(first, last)

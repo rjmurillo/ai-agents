@@ -47,6 +47,12 @@ def test_a_document_that_states_the_old_rule_is_open(repo: Path, check: Check) -
         ('{"prompt": "Rules.\\nHosted workers\\ngo first"}', 1),
         ('{"prompt": "\\"Hosted workers\\" go first"}', 1),
         ("| a | b |\n|---|---|\n| x | Hosted workers go first |", 3),
+        ("The [hosted](w.md) <code>work</code>ers go first", 1),
+        ("[Hosted worker](w.md)s go first", 1),
+        ('{"a": "Hosted\\u00a0workers\\u0020go first"}', 1),
+        ("Hosted&nbsp;workers go &#102;irst", 1),
+        ("Hosted workers \\\ngo first", 1),
+        ("Hosted workers\n>\n>   - go first", 1),
     ],
 )
 def test_a_phrase_is_found_however_the_file_writes_it(
@@ -69,6 +75,22 @@ def test_a_phrase_is_found_however_the_file_writes_it(
         ("--strict mode", "--strict mode is on", True),
         ("--strict mode", "In restrict mode", False),
         ("must_retry_now", "call must_retry_now()", True),
+        # A line can start with a mark that belongs to the word.
+        ("use /autoplan first", "always use\n/autoplan first", True),
+        ("use /autoplan first", "> always use\n> /autoplan first", True),
+        ("run --strict mode", "always run\n--strict mode", True),
+        ("issue #8504", "see issue\n#8504 for it", True),
+        ("/ship", "- shipping is done by the bot", False),
+        ("--strict", "- strict mode is gone", False),
+        ("- the old rule", "It says the old rule.", True),
+        ("first\n> - then /ship", "first then /ship", True),
+        # `\\t` and `\\r` are escapes in a string and folders in a path.
+        ("test-gate.ps1", "Run .\\scripts\\test-gate.ps1 now", True),
+        ("scripts\\review.ps1", "Run .\\scripts\\review.ps1 now", True),
+        ("don't wait", '{"a": "don\\u2019t wait"}', True),
+        ("wait - then go", '{"a": "wait \\u2014 then go"}', True),
+        ("a & b", "a &amp; b", True),
+        ("my_name", "my\\_name", True),
         ("hosted  workers\ngo", "hosted workers go", True),
         ("hosted workers", "hosted and local workers", False),
     ],
@@ -297,3 +319,60 @@ def test_an_excluded_hit_is_shown_but_not_open(repo: Path, check: Check) -> None
     assert code == 1
     assert "EXCLUDED retired-text tests/a.md:1" in out
     assert "OPEN retired-text tests-old.md:1" in out
+
+
+def test_a_file_in_an_old_windows_code_page_is_read(repo: Path, check: Check) -> None:
+    (repo / "doc.md").write_bytes(b"We don\x92t wait.\n")
+    code, out, _ = check(make_record(retired=["don't wait"]))
+    assert code == 1
+    assert "OPEN retired-text doc.md:1: don't wait" in out
+
+
+def test_an_escape_does_not_move_the_line_number(repo: Path, check: Check) -> None:
+    text = '{"a": "x\\u000ay&#10;z"}\nHosted workers go first\n'
+    (repo / "doc.json").write_text(text, encoding="utf-8")
+    assert "doc.json:2: hosted" in check(make_record())[1]
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("a.adoc", "* 2026-12-01 was x\n** Hosted workers go first\n"),
+        ("a.adoc", ". 2026-12-01 was x\n.. Hosted workers go first\n"),
+        ("a.md", "\u2022 2026-12-01 was x\n\u2022 Hosted workers go first\n"),
+        ("a.md", "---\ndate: 2026-12-01\ndescription: Hosted workers go first\n---\nText.\n"),
+        ("a.md", "a <br\n/> b\n\n- 2026-12-01 was x\n- Hosted workers go first\n"),
+    ],
+)
+def test_a_marker_excuses_no_other_item(repo: Path, check: Check, name: str, text: str) -> None:
+    (repo / name).write_text(text, encoding="utf-8")
+    record = make_record(history=[{"path": name, "marker": "2026-12-01"}])
+    code, out, _ = check(record)
+    assert code == 1
+    assert "1 open" in out
+
+
+def test_a_marker_after_the_front_matter_covers_its_paragraph(repo: Path, check: Check) -> None:
+    text = "---\nname: x\n---\nOn 2026-12-01 the rule was:\nHosted workers go first\n"
+    (repo / "a.md").write_text(text, encoding="utf-8")
+    record = make_record(history=[{"path": "a.md", "marker": "2026-12-01"}])
+    assert check(record)[0] == 0
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs a named pipe")
+def test_a_pipe_is_open_and_does_not_stall_the_sweep(repo: Path, check: Check) -> None:
+    os.mkfifo(repo / "pipe.md")
+    (repo / "link.md").symlink_to("pipe.md")
+    git(repo, "add", "link.md")
+    code, out, _ = check(make_record())
+    assert code == 1
+    assert "OPEN unreadable link.md: it is not a regular file" in out
+
+
+def test_a_loop_of_links_is_open(repo: Path, check: Check) -> None:
+    (repo / "one.md").symlink_to("two.md")
+    (repo / "two.md").symlink_to("one.md")
+    code, out, _ = check(make_record())
+    assert code == 1
+    assert "OPEN unreadable one.md" in out
+    assert "OPEN unreadable two.md" in out
