@@ -233,6 +233,23 @@ def test_a_queue_check_finds_the_tests_of_each_fix(queue: Lab) -> None:
     expect_equal(set(found), set(queue.scenario.tests))
 
 
+def test_a_queue_with_no_green_test_is_no_fault_of_the_host(
+    queue: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(grade_module, "run_tests", lambda *_: {"t::a": "failed"})
+    expect_equal(scenario_tests(queue.scenario, VENV, queue.repo), {})
+
+
+def test_a_fix_that_changes_only_its_test_files_applies_nothing(
+    queue: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, second = queue.scenario.parts
+    bare = first._replace(test_files=("tests/test_mod.py", "pkg/mod.py"))
+    monkeypatch.setattr(grade_module, "run_tests", lambda *_: {"t::a": "pass"})
+    found = scenario_tests(queue.scenario._replace(parts=(bare, second)), VENV, queue.repo)
+    expect_equal(found, {})
+
+
 def test_a_test_listed_for_the_wrong_issue_is_not_found(
     queue: Lab, monkeypatch: pytest.MonkeyPatch
 ) -> None:

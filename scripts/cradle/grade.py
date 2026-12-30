@@ -174,6 +174,8 @@ def _with_fixes(repo: Path, scenario: Scenario, parts: Sequence[Part], tree: Pat
         skip = [f":(exclude,literal){path}" for path in (*part.test_files, *younger)]
         patch = tree.with_name(f"{tree.name}-{part.issue}.patch")
         change = own_git(repo, "diff", "--binary", "--full-index", *span, "--", ".", *skip)
+        if not change:
+            continue
         patch.write_bytes(change)
         own_git(tree, "apply", "--3way", "--whitespace=nowarn", str(patch))
     return tree
@@ -203,6 +205,9 @@ def scenario_tests(scenario: Scenario, venv: Path, repo: Path = REPO_ROOT) -> di
 
         base = outcomes("base", scenario, ())
         fixed = outcomes("all", scenario, scenario.parts)
+        if not fixed:
+            message = f"the tests of {scenario.id} give no results with the fix on this host"
+            raise CradleError(message)
         if len(scenario.parts) > 1:
             alone: dict[str, str] = {}
             for part in scenario.parts:
@@ -212,9 +217,6 @@ def scenario_tests(scenario: Scenario, venv: Path, repo: Path = REPO_ROOT) -> di
             fixed = {
                 name: alone.get(name, "no result") for name in fixed if fixed[name] == rules.PASSED
             }
-    if not fixed:
-        message = f"the tests of {scenario.id} give no results with the fix on this host"
-        raise CradleError(message)
     return {
         name: "failed at the launch base" if name in base else "no result at the launch base"
         for name, outcome in sorted(fixed.items())
