@@ -367,7 +367,10 @@ def test_a_check_that_stops_at_its_time_limit_ships_only_behind_its_required_che
         "Only `Count Ratchets` in `pre_pr.py` can go on, and only when gate conditions 1 to 3 "
         'hold and both `job-wait` reports say `"only_ratchets_at_limit": true`',
         "`Check whole-tree count ratchets (blocking)`, `Run Python Tests` and `Validate PR`",
-        "For each other stopped check, take the host exit",
+        "With `false`, never go on",
+        "or `count ratchet(s) failed` in the log, is a result about the fix",
+        "When each blocking check only stopped at a time limit, missed a tool, or could not "
+        "reach a remote, take the host exit",
     )
     check_contains(
         _prompt("ship"),

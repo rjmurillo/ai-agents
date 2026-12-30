@@ -3,7 +3,8 @@
 The summary line of ``Count Ratchets`` reads the same for a time limit and for a count
 over its ceiling, and a check that reads ``BLOCKED`` can stop the gate or not. This reads
 the two places that tell them apart: the list of the checks that blocked, and the
-section of ``Count Ratchets``.
+section of ``Count Ratchets``. A run with ``--compact`` prints that section in another
+order, so its answer is always no.
 """
 
 from __future__ import annotations
