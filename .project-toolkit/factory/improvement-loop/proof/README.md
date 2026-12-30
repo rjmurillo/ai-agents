@@ -160,8 +160,9 @@ recorded the outcome `error`, as its rules say. The fake now gives this count, a
 real merge scripts against it. The jail also lacked PowerShell and its own `/var/tmp`, so
 repository tests failed there that pass on the host. It has both now.
 
-A replay of the later steps on the kept sandbox then showed one more fault of the harness, before
-a trial met it. The live check counts a session only after it was quiet for 6 hours, and the
+The merge that came later in that sandbox was a replay: a person opened the pull request again in
+the fake GitHub and started the merge script. So that run did not pass, and its replay is no trial.
+The replay showed one more fault of the harness, before a trial met it. The live check counts a session only after it was quiet for 6 hours, and the
 harness started the live check some minutes after the last session. Now a run waits 6 hours and 5
 minutes on the real clock. No clock and no transcript is changed. While it waits, no program
 runs in its sandbox, and another run can take its turn. A new sandbox starts only with 25 GB of

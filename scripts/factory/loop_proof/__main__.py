@@ -233,6 +233,8 @@ def start(plan: Plan, jobs: list[tuple[str, int]]) -> list[Verdict]:
         for job in jobs:
             plan.turns.start()
             if crashed.is_set() or process.stopped():
+                # Without this, a run that waits for its live check never gets its turn back.
+                plan.turns.end()
                 break
             runs.append(pool.submit(finish, job))
         return [run.result() for run in runs]

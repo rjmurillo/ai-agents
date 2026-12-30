@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import sys
-from threading import Event
+from threading import Event, Thread
+from time import sleep
 from typing import TYPE_CHECKING
 
 import pytest
@@ -180,6 +181,37 @@ def test_the_next_run_works_while_the_first_one_waits(
     check_equal(command.main(["run", "--at-once", "1"]), 1)
     check_equal(order, ["rare-noise-1", "rare-noise-2", "back"])
     check_equal(len(list(quiet.iterdir())), 2)
+
+
+def test_a_waiting_run_comes_back_after_another_run_crashed(
+    quiet: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    second = Event()
+    back = Event()
+
+    def waiting(chain: Chain, _: Path) -> None:
+        if chain.name == "rare-noise-2":
+            second.set()
+            raise LostWorkersError(["provider error 529"] * 3, 18)
+        chain.note("installed")
+        chain.rest(QUIET)
+        back.set()
+
+    # The wait ends only after the starter took a turn for the third run and saw the crash.
+    monkeypatch.setattr(turns, "wait", lambda _: second.wait(30) and sleep(0.5))
+    monkeypatch.setattr(command, "run", waiting)
+    for folder in (quiet, command.SCRATCH):
+        folder.mkdir(parents=True)
+    plan = command.Plan(quiet, "HEAD", keep=False, turns=turns.Turns(1, quiet))
+    done = Thread(target=command.start, args=(plan, [("rare-noise", n) for n in (1, 2, 3)]))
+    done.daemon = True
+    done.start()
+    hung = back.wait(20) is False
+    # A run that still waits here ends now, so a failure leaves no process.
+    process.stop_all()
+    done.join(20)
+    check_flag(hung, "the first run waits without end", expected=False)
+    check_equal(sorted(path.stem for path in quiet.iterdir()), ["rare-noise-1", "rare-noise-2"])
 
 
 def test_a_pilot_keeps_its_records_outside_the_proof(quiet: Path, tmp_path: Path) -> None:
