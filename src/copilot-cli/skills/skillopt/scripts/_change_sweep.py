@@ -70,6 +70,8 @@ def _git(
     """
     env = {key: value for key, value in os.environ.items() if key not in _GIT_LOCATION}
     env.update(LC_ALL="C", GIT_OPTIONAL_LOCKS="0")
+    # A missing object makes git fetch, by a program that the repository can name.
+    env.update(GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="")
     # Variables and not `-c`, because a key can hold an equals sign.
     count = int(env.get("GIT_CONFIG_COUNT") or 0)
     for index, key in enumerate(blank, start=count):
@@ -117,7 +119,12 @@ def _repository_filters(repo: Path) -> tuple[str, ...]:
         for scope, key in zip(fields[::2], fields[1::2], strict=False)
         if scope in {"local", "worktree"}
     }
-    return tuple(sorted(keys | {key.rpartition(".")[0] + ".required" for key in keys}))
+    blank = tuple(sorted(keys | {key.rpartition(".")[0] + ".required" for key in keys}))
+    for key in sorted(keys):
+        # Git before 2.31 ignores the variables that blank a key.
+        if _git(repo, "config", "--get", key, blank=blank)[0].strip():
+            raise RecordError(f"this git cannot turn off {key}, so the check does not run")
+    return blank
 
 
 @dataclass(frozen=True)

@@ -39,11 +39,11 @@ reversal. That is the failure the propagation sweep must catch.
 
 ## Steps
 
-- [ ] 1. Commit eval cases for the new behavior, then run them on the `origin/main` skill text.
-- [ ] 2. Add `change_record.py` to `skillopt`, with tests. It reads a change record, sweeps the repository for retired text, and exits 0 only when nothing is open.
-- [ ] 3. Add the per-type path to `skillopt` and the mining path to `skill-bootstrap`. Keep both `SKILL.md` files inside their size limits.
-- [ ] 4. Run the cases and the existing corpora on the new text. Put the result under `evals/reports/`.
-- [ ] 5. Name the two skills as the route in the factory documents. Add tests.
+- [x] 1. Commit eval cases for the new behavior, then run them on the `origin/main` skill text.
+- [x] 2. Add `change_record.py` to `skillopt`, with tests. It reads a change record, sweeps the repository for retired text, and exits 0 only when nothing is open.
+- [x] 3. Add the per-type path to `skillopt` and the mining path to `skill-bootstrap`. Keep both `SKILL.md` files inside their size limits.
+- [x] 4. Run the cases and the existing corpora on the new text. Put the result under `evals/reports/`.
+- [x] 5. Name the two skills as the route in the factory documents. Add tests.
 - [ ] 6. Review, open the PR, and merge at the exact head SHA.
 
 ## Decisions
