@@ -1,0 +1,51 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/traveler-evidence-config-capacity",
+  "completes": "20261229T194651Z-t3-traveler-evidence-config-capacity-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 2,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 2
+  },
+  "critic_sha256": "faa0ce3cce444feb8dc60bdbb677f803db570311753fb1db86debb2e213dcc77",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "A cycle that starts after a failed pin can switch config when it resumes",
+      "evidence": "dc9c12ab1 README Config version: with no saved pin, the cycle takes no operational action, corrects the record and pins again, or ends",
+      "file": ".project-toolkit/factory/dispatcher/README.md",
+      "fix": "Require a persisted pin before the cycle proceeds.",
+      "id": "S1",
+      "line": 372,
+      "outcome": "fixed",
+      "repro": "Save `config.cycle=\"1\"` and `config_changes=null`, then start cycle `2` at `582fd442a` and resume it at `0f38cb82d`. Both pins exit 1 and leave the saved cycle at `1`, so the fallback selects two different config versions for cycle `2`",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "Saved-pin validation accepts a SHA with a trailing newline",
+      "evidence": "dc9c12ab1 maxLength 40 on every SHA field of state.schema.json; test_a_broken_pin_field_is_refused has two newline cases",
+      "file": "scripts/factory/dispatcher_state.py",
+      "fix": "Add `maxLength: 40` to both saved SHA fields.",
+      "id": "S7",
+      "line": 215,
+      "outcome": "fixed",
+      "repro": "Save an otherwise valid pin with `config.commit` set to a real 40-character SHA followed by `\\n`, then run `pin` for the saved cycle. It exits 0 and returns the malformed commit, which makes the documented `git show` exit 128",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "0f38cb82d78b7df74ff2ea9eb824547c3d2d1582",
+  "key": "t3/traveler-evidence-config-capacity",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T19:49:38Z",
+  "verdict": "CHANGES"
+}

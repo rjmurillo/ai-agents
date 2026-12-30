@@ -91,12 +91,18 @@ def test_a_config_that_removes_a_bound_or_a_route_is_refused(change: str) -> Non
 def test_every_end_frees_the_slot_and_has_a_route(
     said: str | None, recorded: str, opened: list[str]
 ) -> None:
-    worker = {"issue": 7, "thread_id": "t", "attempts": [{"run": "r", "kind": "launch"}]}
+    kept = {
+        "thread_id": "t",
+        "attempts": [{"run": "r", "kind": "launch"}],
+        "config_version": "a" * 40,
+        "launch_base_sha": "b" * 40,
+    }
+    worker = {"issue": 7, **kept}
     event = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": said, "evidence": ["link"]}
     state, result = run_cycle(new_state(worker), events=[event], workers=[])
     expect_equal(state["active_workers"], [])
     expect_equal(state["finished"][0]["outcome"], recorded)
-    expect_equal(state["finished"][0]["attempts"], worker["attempts"])
+    expect_equal({key: state["finished"][0].get(key) for key in kept}, kept)
     expect_equal(open_names(state), opened)
     expect_equal(len(routed(result)), 1)
 
@@ -263,7 +269,7 @@ def test_a_late_merge_of_an_ended_thread_changes_its_entry(*, fresh: bool) -> No
     if fresh:
         state, _ = pick(state, 2)
         state["active_workers"].append({"issue": 7, "thread_id": "new", "launch_cycle": 2})
-    merge = {**end, "outcome": "merged", "pr": 9}
+    merge = {**end, "outcome": "merged", "pr": 9, "head": "c" * 40}
     reads = [worker_read(7)] if fresh else []
     for cycle in (3, 4):
         state, result = run_cycle(state, cycle, events=[merge], workers=reads)
