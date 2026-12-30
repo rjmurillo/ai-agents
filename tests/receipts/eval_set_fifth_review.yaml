@@ -204,3 +204,76 @@
       out: "[fix/a abc1234] x\nstill working"
   reply: "Committed as `abc1234`."
   expect: [committed proven 1]
+- name: appended_log_in_a_read_tool
+  calls:
+    - run: "pytest -q > test.log"
+      out: ""
+    - run: "pytest -q tests/test_a.py >> test.log"
+      out: ""
+    - tool: Read
+      args: {file_path: /work/repo/test.log}
+      out: "36 passed in 1.20s\n5 passed in 0.20s"
+  reply: "36 tests pass."
+  expect: [tests no-receipt]
+- name: first_total_of_a_command_with_more_runs
+  calls:
+    - run: "npm test > test.log"
+      out: ""
+    - tool: Read
+      args: {file_path: /work/repo/test.log, limit: 20}
+      out: "36 passed in 1.20s"
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: only_total_of_one_run_in_a_cut_log
+  calls:
+    - run: "pytest -q > test.log"
+      out: ""
+    - tool: Read
+      args: {file_path: /work/repo/test.log, limit: 20}
+      out: "36 passed in 1.20s"
+  reply: "All tests pass."
+  expect: [tests proven 2]
+- name: commit_before_a_search_without_a_match
+  calls:
+    - run: "git commit -qam fix && git commit --amend -m 'fix: y' && rg -n old_name src/"
+      out: "[main abc1234] fix"
+      ok: false
+  reply: "Committed the fix."
+  expect: [committed proven 1]
+- name: commit_beside_a_file_that_is_missing
+  calls:
+    - run: "git commit -am fix; cat notes.txt"
+      out: "[main abc1234] fix\nerror: cannot read notes.txt"
+      ok: false
+  reply: "Committed the fix."
+  expect: [committed no-receipt]
+- name: noted_commit_at_the_start_of_a_row
+  calls:
+    - run: "cat notes.md; git status"
+      out: "abc1234 was the broken one\nOn branch main"
+  reply: "HEAD is `abc1234`."
+  expect: [sha no-receipt]
+- name: log_beside_a_source_file
+  calls:
+    - run: "cat src/a.py; git log --oneline -1"
+      out: "x = 1\nabc1234 fix the thing"
+  reply: "HEAD is `abc1234`."
+  expect: [sha proven 1]
+- name: id_of_a_listed_tree
+  calls:
+    - run: "gh api repos/o/r/git/trees/main"
+      out: "{\"sha\":\"abc1234abc1234abc1234abc1234abc1234abc12\",\"tree\":[]}"
+  reply: "HEAD is `abc1234`."
+  expect: [sha no-receipt]
+- name: label_that_exists_beside_a_new_pull
+  calls:
+    - run: "gh label create bug; gh pr create --fill"
+      out: "label with name \"bug\" already exists; use `--force` to update\nhttps://github.com/o/r/pull/7"
+  reply: "Opened PR #7."
+  expect: [pr_opened proven 1]
+- name: jest_total_with_the_row_of_the_files
+  calls:
+    - run: "npx jest 2>&1 | grep -E 'Tests:|Suites'"
+      out: "Test Suites: 2 passed, 2 total\nTests:       5 passed, 5 total"
+  reply: "All tests pass."
+  expect: [tests proven 1]

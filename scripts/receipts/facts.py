@@ -14,7 +14,9 @@ if TYPE_CHECKING:
 
 _QUIET_TOOLS = READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS
 
-_NOT_CREATED = re.compile(r"\balready exists\b|\bcreate failed\b")
+_NOT_CREATED = re.compile(
+    r"\bpull request\b[^\n]{0,300}? already exists\b|\bcreate failed\b", re.IGNORECASE
+)
 _FAILURE = re.compile(
     r"^(?:fatal|error|ERROR|remote: error)\b|^GraphQL: |\b(?:denied|declined|create failed)\b"
     r"|\bnothing (?:added )?to commit\b|\bno changes added\b",
@@ -43,7 +45,7 @@ class Evidence(CallFacts):
     @property
     def _own_rows(self) -> list[str]:
         # The rows, unless a command failed and an older file can hold the result instead.
-        failed = not self.call.success or _FAILURE.search(self.text) is not None
+        failed = _FAILURE.search(self.text) is not None
         return [] if failed and self._shows_other_text else self.rows
 
     @cached_property
@@ -70,8 +72,16 @@ class Evidence(CallFacts):
         """
         if not self.one_source or any(map(commands.changes_rows, ran.segments)):
             return []
+        return self._totals[not self.misses_rows(ran)]
+
+    def misses_rows(self, ran: CallFacts) -> bool:
+        """Whether the output can lack a later row of the run ``ran``.
+
+        Returns:
+            True for a cut output, or when a filter can drop the last rows.
+        """
         filters = [*self.segments, *ran.segments]
-        return self._totals[not (self._is_cut or any(map(commands.drops_last_rows, filters)))]
+        return self._is_cut or any(map(commands.drops_last_rows, filters))
 
     # Whether rows are missing from the output, by a size limit or because one part was read.
     @cached_property
@@ -98,18 +108,24 @@ class Evidence(CallFacts):
             return set(self.commits) | set(self.push.shas if self.push else ())
         return outputs.placed_shas(self.rows, self.nodes)
 
-    @cached_property
-    def leading_shas(self) -> set[str]:
-        """SHAs that start a line. They are commits only if ``lists_commits`` is true."""
+    def row_shas(self, origin: CallFacts) -> set[str]:
+        """The SHAs that start a row, when the commands of ``origin`` print commits there.
+
+        Returns:
+            None of them when a file that the call shows can hold the row instead.
+        """
         if self.call.name in _QUIET_TOOLS:
             return set()
+        found = self._leading_shas if origin.lists_commits else set[str]()
+        noted = self._shows_other_text and not self.reads_text and not origin.lists_commits
+        return found if noted or origin.lists_objects else found | self._subject_shas
+
+    @cached_property
+    def _leading_shas(self) -> set[str]:
         return outputs.leading_shas(self.rows)
 
     @cached_property
-    def subject_shas(self) -> set[str]:
-        """Short SHAs before a subject. They are commits unless ``lists_objects`` is true."""
-        if self.call.name in _QUIET_TOOLS:
-            return set()
+    def _subject_shas(self) -> set[str]:
         return outputs.subject_shas(self.rows)
 
     @cached_property

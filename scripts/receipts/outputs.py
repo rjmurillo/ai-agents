@@ -36,7 +36,7 @@ _MOCHA_FAIL = re.compile(r"[ \t]{0,12}(\d{1,7}) failing\b")
 _CARGO = re.compile(r"test result: (?:ok|FAILED)\. ")
 _KEYED_ROW = re.compile(r"[ \t]{0,12}(?:(?:Passed|Failed|Skipped)!|Tests Passed:)")
 _KEYED = re.compile(r"\b(Passed|Failed|Skipped): {1,12}(\d{1,7})\b")
-_SUITE_FAIL = re.compile(r"[ \t]{0,12}Test (?:Suites:|Files)[ \t]{1,12}[1-9]\d{0,6} failed\b")
+_SUITES = re.compile(r"[ \t]{0,12}Test (?:Suites:|Files)[ \t]{1,12}(?:([1-9]\d{0,6}) failed)?")
 _NODE = re.compile(r"[#\u2139] (pass|fail|skipped|cancelled) (\d{1,7})$")
 _UNITTEST = re.compile(r"Ran (\d{1,7}) tests? in \d")
 _UNITTEST_FAIL = re.compile(r"FAILED \(")
@@ -59,6 +59,7 @@ _ONE_LINE = re.compile(r"[*|/\\ ]{0,12}([0-9a-f]{7,12}) (?=[A-Za-z(])")
 _LABELED_SHA = re.compile(
     r"\b(?:HEAD|head|sha|SHA|commit)(?: is now at)?[=: ]{1,3}([0-9a-f]{7,40})\b"
 )
+_FILE_KEYS = {"filename", "encoding"}
 _HEX = re.compile(r"[0-9a-f]{7,40}")
 _SUBJECT_PR = re.compile(r"\(#(\d{1,7})\)$")
 _MERGE_LINE = re.compile(
@@ -141,14 +142,15 @@ def _line_total(line: str) -> RunTotal | None:
 
 
 # The totals of one line. Jest and Vitest name a file that did not load only in the row before,
-# so without the ``whole`` output their total counts only with a failure.
+# so without that row and the ``whole`` output their total counts only with a failure.
 def _line_totals(rows: list[str], *, whole: bool) -> Iterator[tuple[int, RunTotal]]:
     for place, row in enumerate(rows):
         total = _line_total(row)
         if total and _JEST.match(row):
-            broken = any(map(_SUITE_FAIL.match, rows[max(place - 2, 0) : place]))
+            suites = [m for m in map(_SUITES.match, rows[max(place - 2, 0) : place]) if m]
+            broken = any(match.group(1) for match in suites)
             total = total._replace(failed=max(total.failed, int(broken)))
-            total = total if whole or total.failed else None
+            total = total if whole or suites or total.failed else None
         if total:
             yield place, total
 
@@ -275,7 +277,8 @@ def objects(documents: list[JsonValue]) -> list[JsonObject]:
 # Whether the object is a file, a tree or a tag, which has a ``sha`` that is no commit.
 def _is_no_commit(node: JsonObject) -> bool:
     kinds = {"blob", "tree", "tag", "file", "dir", "symlink", "submodule"}
-    return node.get("type") in kinds or "filename" in node
+    listed = isinstance(node.get("tree"), list)
+    return node.get("type") in kinds or listed or not node.keys().isdisjoint(_FILE_KEYS)
 
 
 def _keyed_shas(nodes: list[JsonObject]) -> Iterator[str]:

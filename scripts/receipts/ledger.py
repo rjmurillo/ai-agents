@@ -75,7 +75,8 @@ class Ledger:
     def without_old_text(self, stamp: Stamp) -> Stamp:
         number = stamp.receipt.number if stamp.receipt else 0
         cited = next((item for item in self.all if item.receipt.number == number), None)
-        writers = self._writers(cited) if cited and cited.reads_text else []
+        reads = cited and (cited.reads_text or not cited.segments)  # A read tool has no command.
+        writers = self._writers(cited) if cited and reads else []
         if cited and (cited.shows_appended or any(w.appends for w in writers if w)):
             return no_receipt(stamp.claim, "the log can hold an older result")
         return stamp
@@ -128,11 +129,7 @@ class Ledger:
     def shows_commit(self, item: Evidence, sha: str) -> bool:
         if item.reads_text and not item.one_source:
             return False  # The line can be from any of the files.
-        found, origin = set(item.shas), self.origin(item)
-        if origin.lists_commits:
-            found |= item.leading_shas
-        if not origin.lists_objects:
-            found |= item.subject_shas
+        found = item.shas | item.row_shas(self.origin(item))
         return self._has_command(item) and any(same_sha(sha, other) for other in found)
 
     # A stamp that says ``item`` shows the opposite. A reply that mentions a failure itself

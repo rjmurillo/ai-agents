@@ -9,7 +9,7 @@ from .calls import AGENT_TOOLS, READ_TOOLS, WHOLE_FILE_TOOLS, WRITE_TOOLS
 from .claims import SHA, pulls_in
 from .edits import removed_paths, updated_paths
 from .ledger import Ledger, no_receipt, proven, same_sha
-from .outputs import Push, push_result
+from .outputs import Push, commits, push_result
 
 if TYPE_CHECKING:
     from .facts import Evidence
@@ -99,7 +99,8 @@ def judge_committed(claim: Claim, ledger: Ledger) -> Stamp:
             if item.commits:
                 return proven(claim, item, "git commit printed this commit")
     tried = [item for item in ledger.current if item.runs_git("commit")]
-    if tried and not any(item.commits or item.call.success for item in tried):
+    # A row beside an older file proves no commit, but it speaks against a failure too.
+    if tried and not any(commits(item.rows) or item.call.success for item in tried):
         return ledger.against(claim, tried[-1], "every git commit in this turn failed")
     return no_receipt(claim, "no git commit output shows this")
 
