@@ -6,8 +6,8 @@ repeats every day as a small one. ``file`` therefore counts each open issue agai
 the transcripts or from the Actions history, since the later of two times: the start of
 the count window, or the last close of an issue for the key.
 
-``report`` lists the runs behind one count. ``compare`` sets the runs before a merge
-against as many runs after it.
+``report`` lists the runs behind one count. ``compare`` asks ``drop_test`` whether fewer
+runs failed after a merge.
 """
 
 from __future__ import annotations
@@ -17,9 +17,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, NamedTuple
 
-from scripts.factory.loop_config import load_blueprint
-from scripts.factory.loop_core import DEFAULT_BLUEPRINT
-from scripts.friction_judge import actions, recurrence, sources, transcripts
+from scripts.friction_judge import actions, drop_test, recurrence, sources, transcripts
 from scripts.friction_judge.findings import (
     RED_WORKFLOW_PREFIX,
     TOOL_FAILURE_PREFIX,
@@ -78,6 +76,7 @@ class _Run(NamedTuple):
     run_id: str
     failed: bool
     ended: bool = True
+    worked: bool = True
 
 
 def recount(host: Host, state: Recurrence, bodies: Mapping[str, str]) -> Recount:
@@ -204,21 +203,20 @@ def report(host: Host, now: datetime, key: str, period: recurrence.Period) -> Pa
 def _source_runs(
     host: Host, key: str, window: tuple[str, str], *, whole: bool, for_merge: bool
 ) -> list[_Run]:
-    # With ``for_merge``, a run belongs to the side of a merge that it tested: a workflow run
-    # to the period in which it was created, and a session only when its agent did work.
+    # With ``for_merge``, a workflow run belongs to the side of a merge that it tested: the
+    # period in which it was created.
     if key.startswith(TOOL_FAILURE_PREFIX):
-        return _session_runs(host, key, window, whole=whole, worked=for_merge)
+        return _session_runs(host, key, window, whole=whole)
     return _action_runs(host, key, window, whole=whole, for_merge=for_merge)
 
 
-def _merge_runs(host: Host, now: datetime, key: str, period: recurrence.Period) -> list[_Run]:
+def _merge_runs(
+    host: Host, now: datetime, key: str, window: tuple[str, str], *, whole: bool
+) -> list[_Run]:
     # The runs on one side of a merge, oldest first.
     if is_source_key(key):
-        end = period.until or iso_z(now)
-        start = period.since or _count_start(host, key, end)
-        whole = period.since is not None
-        return _source_runs(host, key, (start, end), whole=whole, for_merge=True)
-    counted = recurrence.report(host.config, host.gh, now, key, period)
+        return _source_runs(host, key, window, whole=whole, for_merge=True)
+    counted = recurrence.report(host.config, host.gh, now, key, recurrence.Period(*window))
     failed = set(counted["failed_sessions"])
     return [_Run(run, run in failed) for run in counted["scored_sessions"]]
 
@@ -236,20 +234,18 @@ def _count_start(host: Host, key: str, end: str) -> str:
     return max(start, closed.get(key, ""))
 
 
-def _session_runs(
-    host: Host, key: str, window: tuple[str, str], *, whole: bool, worked: bool
-) -> list[_Run]:
+def _session_runs(host: Host, key: str, window: tuple[str, str], *, whole: bool) -> list[_Run]:
     start, end = window
     try:
         files = sources.session_files(host.config, host.env, datetime.fromisoformat(start))
         if whole:
             files = [f for f in files if not transcripts.started_before(f, start[:-1])]
-        rows = transcripts.failure_runs(files, key, start[:-1], end[:-1], worked=worked)
+        rows = transcripts.failure_runs(files, key, start[:-1], end[:-1])
     except (transcripts.TranscriptsUnavailableError, OSError) as exc:
         message = f"transcripts unavailable: {exc}"
         raise SourceError(message) from exc
     quiet = iso_z(datetime.fromisoformat(end) - _SESSION_QUIET)[:-1]
-    return [_Run(row.session_id, row.failed, row.last_seen < quiet) for row in rows]
+    return [_Run(row.session_id, row.failed, row.last_seen < quiet, row.worked) for row in rows]
 
 
 def _action_runs(
@@ -267,7 +263,12 @@ def _action_runs(
     if whole:
         rows = [row for row in rows if row["created_at"] >= start]
     rows.sort(key=lambda row: (row["created_at"], str(row["id"])))
-    return [_Run(str(row["id"]), row["conclusion"] != "success") for row in rows]
+    # The history holds only completed runs. An older run can still be open for this long.
+    settled = iso_z(datetime.fromisoformat(end) - actions.RUN_COMPLETION_SLACK)
+    return [
+        _Run(str(row["id"]), row["conclusion"] != "success", row["created_at"] < settled)
+        for row in rows
+    ]
 
 
 def _workflow_path(host: Host, key: str) -> str:
@@ -286,43 +287,37 @@ def _workflow_path(host: Host, key: str) -> str:
 
 
 def compare(host: Host, now: datetime, key: str, merged_at: str) -> MergeReport:
-    """Compare the runs before a merge with as many runs after it.
+    """Ask ``drop_test`` whether fewer runs failed after a merge.
 
-    The runs before the merge are the newest ones that hold ``min_failed_runs`` failures
-    (the loop's own limit), or all runs of the count window when they hold fewer. A short
-    period after the merge then never passes for a fix: the same number of runs must
-    follow first, and each session must end. A fix that already shows as many failures as
-    before is measurable at once.
+    The merge time fixes both groups: all runs of the days before it, also the ones from
+    before an earlier close of the issue, and the first runs that started after it. An open
+    session keeps its place among those first runs, so a later read finds the same ones.
 
     Returns:
-        Both counts, whether they can be compared, and whether the failures went down.
+        Both counts, whether they can be compared, whether the failures went down, and why.
+        ``after`` holds only the ended runs.
     """
-    before = _merge_runs(host, now, key, recurrence.Period(until=merged_at))
-    after = _merge_runs(host, now, key, recurrence.Period(since=merged_at))
-    old = _newest_with(before, load_blueprint(DEFAULT_BLUEPRINT)["config"]["min_failed_runs"])
-    size = old["total_runs"]
-    # An open session keeps its place here, so this count of failures can only go up.
-    new = _counts(after[:size])
-    not_fixed = 0 < old["failed_runs"] <= new["failed_runs"]
-    if not not_fixed:
-        # An open session can still fail, so it is no pass yet.
-        new = _counts([run for run in after if run.ended][:size])
-    failures = old["failed_runs"], new["failed_runs"]
-    measurable = not_fixed or (new["total_runs"] == size > 0 and any(failures))
+    start = iso_z(datetime.fromisoformat(merged_at) - drop_test.BEFORE)
+    before = _merge_runs(host, now, key, (start, merged_at), whole=False)
+    after = _merge_runs(host, now, key, (merged_at, iso_z(now)), whole=True)
+    # A session without an agent reply tests nothing, but an open one can still get a reply.
+    first = [run for run in after if run.worked or not run.ended][: drop_test.AFTER_RUNS]
+    old = _counts([run for run in before if run.worked])
+    new = _counts([run for run in first if run.ended])
+    verdict = drop_test.judge(
+        drop_test.Group(old["failed_runs"], old["total_runs"]),
+        drop_test.Group(new["failed_runs"], new["total_runs"]),
+    )
     return {
         "key": key,
         "merged_at": merged_at,
         "before": old,
         "after": new,
-        "measurable": measurable,
-        "moved": failures[1] < failures[0] if measurable else None,
+        "measurable": verdict.measurable,
+        "moved": verdict.moved,
+        "most_failures": verdict.most_failures,
+        "reason": verdict.reason,
     }
-
-
-def _newest_with(runs: list[_Run], failures: int) -> PeriodCounts:
-    positions = [index for index, run in enumerate(runs) if run.failed]
-    first = positions[-failures] if len(positions) >= failures else 0
-    return _counts(runs[first:])
 
 
 def _counts(runs: list[_Run]) -> PeriodCounts:

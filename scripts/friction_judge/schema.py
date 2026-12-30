@@ -250,7 +250,7 @@ class PeriodCounts(TypedDict):
 class MergeReport(TypedDict):
     """What ``recurrence --merged-at`` prints: one key before and after a merge.
 
-    ``moved`` is None while the entry is not ``measurable``.
+    ``drop_test.Verdict`` describes the last four fields.
     """
 
     key: str
@@ -259,6 +259,8 @@ class MergeReport(TypedDict):
     after: PeriodCounts
     measurable: bool
     moved: bool | None
+    most_failures: int | None
+    reason: str
 
 
 class CycleRecord(TypedDict):

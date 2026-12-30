@@ -36,14 +36,14 @@ runs from before and after the merge and is not evidence here. Run:
 uv run --frozen python -m scripts.friction_judge recurrence --key <key> --merged-at <merged_at>
 ```
 
-The command compares the newest runs before the merge that hold `min_failed_runs`
-failures, or all runs in the count window when they hold fewer, with the same number of
-runs that started after it. Read its output:
+The command tests the first 100 runs that started after the merge against all runs of the
+7 days before it. Read its output:
 
-- `measurable: false`: leave the entry pending. Too few runs followed the merge, or
-  neither side shows a failure.
+- `measurable: false`: leave the entry pending. `reason` says what is missing.
 - `measurable: true`: `after.failed_runs` is `post_count`, also when it is zero, and
-  `moved` is the verdict. Do not compare with `pre_count`.
+  `moved` is the verdict. Do not compare with `pre_count`. A `moved` of false says that no
+  drop is shown. It does not say that the fix failed: `reason` tells why. A finding that is
+  too rare to show a drop in 100 runs gets this verdict at once.
 - A failed command: leave the entry pending.
 
 Apply the rules below to other keys.
@@ -87,7 +87,9 @@ For each measurable entry:
    evidence as it found it, and the next cycle measures the entry again. When
    `moved` is false, leave the judge's
    issue open and file a friction issue that names the merged PR and both counts
-   and carries `<!-- factory-loop:followup {"pr": "<PR url>"} -->`. Before filing,
+   and carries `<!-- factory-loop:followup {"pr": "<PR url>"} -->`. When the
+   `recurrence` command gave the verdict, quote its `reason`, and do not write that the
+   fix failed or had no effect. Before filing,
    search the issues, open and closed, for that marker with the same PR url. When one
    exists, do not file again.
 5. Add `{"friction_key": ..., "pr": ..., "post_count": ..., "moved": ...}` to this
