@@ -297,7 +297,7 @@ def test_every_mark_attempted_stage_passes_the_claim_check_first(name: str) -> N
 def test_a_history_comment_waits_for_the_claim_check() -> None:
     check_contains(_prompt("gate"), "posted only after the claim check passes")
     check_contains(_prompt("hypothesize"), "posted only after the claim check passes")
-    check_contains(_next("gate"), "If it fails, pass the claim check, comment the numbers")
+    check_contains(_next("gate"), "If it fails for any other reason, pass the claim check")
     check_contains(_next("hypothesize"), "pass the claim check, comment the reason")
 
 
@@ -369,6 +369,11 @@ def test_a_failed_tool_installation_takes_the_host_exit_and_marks_nothing() -> N
         _prompt("long-job"),
         "A failed `npm ci` takes it too",
         "to record with outcome `error` and mark nothing",
+    )
+    check_contains(
+        _next("gate"),
+        "names the host exit (a failed npm ci, a missing tool, a remote out of reach), go to "
+        "record with outcome error and mark nothing. If it fails for any other reason, pass",
     )
 
 
