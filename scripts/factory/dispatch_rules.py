@@ -87,6 +87,8 @@ FAILURE_FIELDS = {
     "count": re.compile(r"\d{1,6}"),
     "routes": _NAME,
 }
+#: What a finished entry keeps from its worker.
+WORKER_FIELDS = ("thread_id", "pr", "attempts", "config_version", "launch_base_sha")
 #: What an ``ended`` event may add to the finished entry, because the ledger is public.
 FINISHED_FIELDS = frozenset(
     {"abandoned_at", "attempt_receipt", "evidence", "finished_at", "head", "pointer", "pr", "step"}
@@ -224,6 +226,10 @@ def read_end(event: Row) -> Row:
     for key in ("finished_at", "abandoned_at"):
         if key in source:
             read_moment(source[key], f"ended {key!r}")
+    held = is_count(source.get("pr", 1), 1)
+    InputError.unless(held, f"ended 'pr' needs a PR number, not {source.get('pr')!r}")
+    held = re.fullmatch(r"[0-9a-f]{40}", str(source.get("head", "0" * 40))) is not None
+    InputError.unless(held, f"ended 'head' needs a full commit SHA, not {source.get('head')!r}")
     return source
 
 

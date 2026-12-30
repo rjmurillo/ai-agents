@@ -21,7 +21,7 @@ ownership. Carry the legacy launch and merge authority through recovery.
 
 Each cycle:
 
-1. Read the state file. It records active workers (issue number, thread id, launch time, PR number when known), finished attempts (merged, abandoned, with evidence links), and skipped issues with reasons.
+1. Read the state file. It records active workers (issue number, thread id, launch time, PR number when known), finished attempts (merged, abandoned, with evidence links), and skipped issues with reasons. Then [pin the config version](state-record.md#config-version) of this cycle, and read each definition at the pinned commit.
 2. Check active workers first. Read each active thread with `t3_thread_read`.
    Then run the [dispatch guard](#dispatch-guard) on what you read, and follow its
    decisions. A thread that you cannot read is a fact for the guard, never a
@@ -31,8 +31,8 @@ Each cycle:
    If its PR closes unmerged before admission, confirm the worker has no
    active or queued work and no valid open replacement handoff. Then remove
    the waiting entry and release the worker slot.
-   Give the guard an `ended` event for each worker that ended: `abandoned` for a
-   documented abandon, otherwise `stalled` with the closed PR as evidence, so the
+   Give the guard an `ended` event for each worker that ended: `merged` for a
+   verified merge, `abandoned` for a documented abandon, otherwise `stalled` with the closed PR as evidence, so the
    issue can be picked again. Only the guard writes the finished entry and frees
    the slot.
    If the last run of any active worker, a train grant included, never started
@@ -64,7 +64,8 @@ Each cycle:
    `clientRequestId` before launch. If the response is lost, replay the same
    arguments and request ID, even after `main` moves. The checkout host must
    have the pinned commit. If it cannot resolve the commit, defer the launch
-   and fetch that object on the checkout host before retrying.
+   and fetch that object on the checkout host before retrying. For each runner, copy the cycle's
+   [config version](state-record.md#config-version) to the reservation as `config_version`.
 6. Write the updated state file. Report to the main chat only when a PR merged, an attempt was abandoned, a worker meets the protocol's [lights-out escalation test](../protocol.md#lights-out-escalation), the queue holds a valid blocked:human issue, or the guard lists an exception under `reports`. Send June one line for each listed exception with its `id`, issue, name, and evidence, then record the confirmed message as a `reported` event. Read every open blocked:human issue in every milestone each cycle (`list_issues.py --owner rjmurillo --repo ai-agents --label blocked:human --state open --limit 1000 --output-format json`), even while an earlier milestone has work. Report a valid one to June, with the named step or decision, when it has no `blocked_human_reports` entry or its `last_reported_at` is 24 hours old. Before reporting, read the dispatcher task thread for a completed final message that carries that issue's line and is newer than `last_reported_at` (any age when there is no entry). If one exists, take its time and report nothing new. Otherwise report it. Set `last_reported_at`, and `first_reported_at` on the first report, from the confirmed message in the next ledger write. Never skip one silently. Include the proof in the escalation report to June. One line per event: repo, issue title, outcome, and the PR or evidence link. Quota outage and recovery reports follow the protocol below.
 7. Abort conditions: if no milestone in the order has eligible issues and no active workers remain, end silently, unless step 6 owes June a blocked:human report or an exception report. If the T3 relay is unreachable, run the guard with `relay_ok` false, launch nothing, and report the failed cycle to June. If `gh` fails, run the guard with `relay_ok` true and a `cycle_failed` event with the source `gh`, launch nothing, and report the failed cycle to June. If the state cannot be read or written, or the cycle stops for any other reason, the final message of the run says `FAILED CYCLE`, the source, and the error class, without credentials or private paths. No failed cycle ends silently.
 

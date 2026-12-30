@@ -16,6 +16,7 @@ from scripts.factory.dispatch_rules import (
     OUTAGE,
     SPENT,
     STATE_SCHEMA,
+    WORKER_FIELDS,
     Evidence,
     InputError,
     Json,
@@ -76,8 +77,11 @@ class DispatchState:
         check_routes(config)
         held = state.get("schema", STATE_SCHEMA) == STATE_SCHEMA
         InputError.unless(held, f"the state is not {STATE_SCHEMA}")
-        held = isinstance(state.get("active_workers"), list)
-        InputError.unless(held, "the state needs a list in 'active_workers'")
+        for key in ("active_workers", "finished"):
+            # An empty list would hide lost data.
+            InputError.unless(
+                isinstance(state.get(key), list), f"the state needs a list in {key!r}"
+            )
         self.facts = facts
         self.now = read_moment(facts.get("now", ""), "facts 'now'")
         self.cycle = str(facts.get("cycle") or "")
@@ -324,7 +328,7 @@ class DispatchState:
         entry: Row = {"issue": worker["issue"], "outcome": outcome, "finished_at": self.stamp}
         if outcome == "merged":
             entry["seen_at"] = self.stamp
-        entry.update({k: worker[k] for k in ("thread_id", "pr", "attempts") if worker.get(k)})
+        entry.update({k: worker[k] for k in WORKER_FIELDS if worker.get(k)})
         entry.update({k: v for k, v in source.items() if k not in _NOT_FINISHED})
         if reason != outcome:
             entry["reason"] = reason
