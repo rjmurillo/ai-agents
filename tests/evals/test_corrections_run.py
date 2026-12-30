@@ -59,12 +59,11 @@ def test_a_dry_run_stages_the_correction_cases_without_their_controls(
 def test_an_unsafe_draft_stops_before_the_host_starts(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], only: list[str]
 ) -> None:
-    # No --dry-run: a refusal that came too late would start the host.
     cases = tmp_path / "cases"
     _case(cases, "asks-first")
     _case(cases, "draft", PROMPT.replace("Read", "Bash"))
     out = tmp_path / "work"
-    assert _run().main(["--out", str(out), *OPTIONS, *only], cases) == 2
+    assert _run().main(["--out", str(out), *OPTIONS, *only, "--dry-run"], cases) == 2
     assert "draft: allowed_tools must list only" in capsys.readouterr().err
     assert not out.exists()
 
@@ -94,8 +93,18 @@ def test_a_grader_that_the_gate_refuses_stops_the_run(
     cases = tmp_path / "cases"
     _case(cases, "draft")
     (cases / "draft/graders/g.md").write_text('---\ntype: "script"\n---\n', newline="\n")
-    assert _run().main(["--out", str(tmp_path / "work"), *OPTIONS], cases) == 2
+    argv = ["--out", str(tmp_path / "work"), *OPTIONS, "--dry-run"]
+    assert _run().main(argv, cases) == 2
     assert "draft: g.md: the digest covers only the types" in capsys.readouterr().err
+
+
+def test_a_linked_case_stops_the_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _case(tmp_path, "real")
+    (tmp_path / "cases").mkdir()
+    (tmp_path / "cases/linked").symlink_to(tmp_path / "real")
+    argv = ["--out", str(tmp_path / "work"), *OPTIONS, "--dry-run"]
+    assert _run().main(argv, tmp_path / "cases") == 2
+    assert "linked: holds a symlink" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("only", [[], ["--only", "asks-first"]])
@@ -121,7 +130,8 @@ def test_only_names_a_case_of_this_tree(
 ) -> None:
     cases = tmp_path / "cases"
     _case(cases, "asks-first")
-    assert _run().main(["--out", str(tmp_path / "work"), *OPTIONS, "--only", name], cases) == 2
+    argv = ["--out", str(tmp_path / "work"), *OPTIONS, "--dry-run", "--only", name]
+    assert _run().main(argv, cases) == 2
     assert "--only names no case" in capsys.readouterr().err
 
 

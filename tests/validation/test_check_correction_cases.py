@@ -170,6 +170,8 @@ def test_one_discriminating_grader_is_refused(repo: Path) -> None:
         ),
         (_grader("I will wait", arm="with"), "arm must be both"),
         (_grader("("), "cannot run the grader"),
+        (_grader(r"\\\AI will wait"), "the host reads JavaScript"),
+        (_grader("(?i)I will wait"), "the host reads JavaScript"),
         (_grader("I will wait", flags="q"), "cannot run the grader"),
     ],
 )
@@ -242,6 +244,8 @@ def test_a_contains_grader_passes_on_a_match() -> None:
     meta = {"pattern": "^done", "flags": "im", "match": "contains"}
     assert gate.regex_passes(meta, "first\nDONE")
     assert not gate.regex_passes(meta, "not yet")
+    # An optional bracket is not a group, and an escaped backslash does not start an escape.
+    assert gate.regex_passes({"pattern": r"\(?Ask \\All"}, r"Ask \All")
 
 
 @pytest.mark.parametrize(
@@ -358,15 +362,16 @@ def test_a_tuned_split_cannot_list_a_correction_case(repo: Path, tree: str) -> N
     assert _problems(repo) == [f"{tree}/split.json: lists the held-out case asks-first"]
 
 
-@pytest.mark.parametrize("tree", ["evals/skills/ship", "evals/agents/security"])
+@pytest.mark.parametrize("where", ["skills/s/c", "skills/s/c/d", "skills/c", "agents/a/cases/c"])
+@pytest.mark.parametrize("file", ["prompt.md", "case.yaml"])
 @pytest.mark.parametrize("tags", [TAGS, ("other",)])
 def test_a_correction_case_cannot_live_in_a_tuned_tree(
-    repo: Path, tree: str, tags: tuple[str, ...]
+    repo: Path, where: str, file: str, tags: tuple[str, ...]
 ) -> None:
     # The second tag set is a copy that lost its corpus tag. The task text still gives it away.
-    _write(repo, f"{tree}/copied/prompt.md", _prompt(*tags, body="Do  the\ntask."))
+    _write(repo, f"evals/{where}/{file}", _prompt(*tags, body="Do  the\ntask."))
     assert _problems(repo) == [
-        f"{tree}/copied/prompt.md: a correction case belongs in evals/corrections/"
+        f"evals/{where}/{file}: a correction case belongs in evals/corrections/"
     ]
 
 

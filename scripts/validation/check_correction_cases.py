@@ -56,12 +56,14 @@ MIN_TESTS = 2
 # more in each arm made it 6/13 against 6/13, a both-fail (2026-12-29, issue #8207).
 MIN_RUNS = 10
 _FLAGS = {"i": re.IGNORECASE, "m": re.MULTILINE, "s": re.DOTALL}
+# The host reads JavaScript patterns. There, \A is the letter A, and (?i) is an error.
+_NOT_JS = re.compile(r"\\[AZUN]|\(\?[^:=!<]")
 # The grader fields that ``digest`` holds. The gate refuses a grader with any other field,
 # because an edit to it would not show in the digest.
 GRADER_TYPES = ("regex", "llm")
 GRADER_FIELDS = ("arm", "target", "pattern", "flags", "match")
 # An agent drafts a case from text that an outside person can have written, and the case runs
-# before a person reviews it. So it gets no tool that writes, runs a command, or uses the network.
+# before a person reviews it. So it lists no tool that writes, runs a command, or uses the network.
 CASE_TOOLS = frozenset({"Skill", "Read", "Glob", "Grep"})
 _SETTINGS = ("max_turns", "allowed_tools", "artifact_publish")
 PROMPT_KEYS = frozenset(("name", "description", "expected_outcome", "tags", *_SETTINGS))
@@ -121,6 +123,8 @@ def regex_passes(meta: dict[str, Any], answer: str) -> bool:
     flags = re.RegexFlag(0)
     for letter in str(meta.get("flags") or ""):
         flags |= _FLAGS[letter]
+    if _NOT_JS.search(re.sub(r"\\[^AZUN]", "", str(meta["pattern"]))):
+        raise re.error("the host reads JavaScript patterns, which have no such syntax")
     found = re.search(str(meta["pattern"]), answer, flags) is not None
     return found is (meta.get("match", "contains") == "contains")
 
@@ -286,8 +290,7 @@ def _test_problems(case_dir: Path) -> list[str]:
 
 
 def _provenance(case_dir: Path) -> dict[str, Any]:
-    data: dict[str, Any] = json.loads((case_dir / "provenance.json").read_text(encoding="utf-8"))
-    return data
+    return dict(json.loads((case_dir / "provenance.json").read_text(encoding="utf-8")))
 
 
 def _source_problems(case_dir: Path) -> list[str]:
@@ -308,13 +311,16 @@ def _each(case_dir: Path, *rules: Callable[[Path], list[str]]) -> list[str]:
     return list(dict.fromkeys(problems))
 
 
+_SAFE = (_file_problems, _prompt_problems, _outside_digest)
+
+
 def unsafe(case_dir: Path) -> list[str]:
     """Check what a case can do when it runs. The runner calls this before it starts the host.
 
     Returns:
         The problems of the file list, the prompt, and the graders. It reads no provenance.
     """
-    return _each(case_dir, _file_problems, _prompt_problems, _outside_digest)
+    return _each(case_dir, *_SAFE)
 
 
 def check_case(case_dir: Path) -> list[str]:
@@ -323,16 +329,8 @@ def check_case(case_dir: Path) -> list[str]:
     Returns:
         The problems found, empty for a valid case. A good draft gives only ``NO_RUNS``.
     """
-    return _each(
-        case_dir,
-        _file_problems,
-        _prompt_problems,
-        _outside_digest,
-        _test_problems,
-        _tag_problems,
-        _source_problems,
-        _run_problems,
-    )
+    rules = (_test_problems, _tag_problems, _source_problems, _run_problems)
+    return _each(case_dir, *_SAFE, *rules)
 
 
 def _task(prompt: Path) -> str:
@@ -351,18 +349,20 @@ def held_out(repo: Path, cases: list[Path]) -> list[str]:
     for case in cases:
         with contextlib.suppress(OSError, CaseTreeError):  # check_case reports it.
             tasks.add(_task(case / "prompt.md"))
-    for prompt in sorted(p for tree in TUNED for p in (repo / tree).glob("*/*/prompt.md")):
-        if CORPUS_TAG in prompt.read_text(encoding="utf-8") or _task(prompt) in tasks:
-            problems.append(f"{prompt.relative_to(repo)}: a correction case belongs in {ROOT}/")
-    for split in sorted(p for tree in TUNED for p in (repo / tree).glob("*/split.json")):
+    files = [p for tree in TUNED for p in sorted((repo / tree).rglob("*"))]
+    # The host runs a case at any depth, from either file.
+    for path in (p for p in files if p.name.lower() in ("prompt.md", "case.yaml")):
+        text = " ".join(path.read_text(encoding="utf-8").split())
+        if CORPUS_TAG in text or any(task and task in text for task in tasks):
+            problems.append(f"{path.relative_to(repo)}: a correction case belongs in {ROOT}/")
+    for split in (p for p in files if p.name == "split.json"):
         try:
             members = json.loads(split.read_text(encoding="utf-8")).get("splits", {})
             used = names & {case for ids in members.values() for case in ids}
         except (ValueError, AttributeError, TypeError) as exc:
             raise ValueError(f"{split.relative_to(repo)}: not a split: {exc}") from exc
-        problems += [
-            f"{split.relative_to(repo)}: lists the held-out case {n}" for n in sorted(used)
-        ]
+        name = split.relative_to(repo)
+        problems += [f"{name}: lists the held-out case {case}" for case in sorted(used)]
     return problems
 
 
@@ -391,7 +391,7 @@ def _frozen_part(name: str, text: str) -> object:
     meta, body = parse_frontmatter(text, name)
     tags = meta.get("tags")
     if isinstance(tags, list):
-        meta["tags"] = [tag for tag in tags if not str(tag).startswith("class:")]
+        meta["tags"] = [tag for tag in tags if not str(tag).startswith(CLASS_TAG)]
     return meta, body
 
 

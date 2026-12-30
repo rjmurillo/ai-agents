@@ -10,6 +10,7 @@ finds those corrections each week and writes the cases. The gate
 Optimizers read `evals/skills/` and `evals/agents/`. No optimizer reads this tree, so no
 hill-climb run sees these cases. The gate fails when a case in those two trees has the corpus tag
 or the same task text, or a split there lists the name of one. It cannot see a reworded copy.
+A `sel` split inside those trees would not do: an optimizer accepts its candidates by that score.
 That is a path boundary, not isolation: the repository is public, and an agent with a checkout
 can open the files. Do not point an optimizer at this tree, and do not copy a case out of it.
 
@@ -33,13 +34,16 @@ A case holds no other file: the freeze and the digest read only these. No grader
    Never copy a message, a name, a host, or a private path: this repository is public.
 2. **More than one discriminating test.** Two or more `regex` graders on `last_message` each pass
    every `good` answer and fail a `bad` answer that no other grader fails, so each one finds
-   something of its own. An LLM judge can be there too, but it does not count. A grader has the
-   type `regex` or `llm` and only the fields `arm`, `target`, `pattern`, `flags`, and `match`.
+   something of its own. An LLM judge can be there too, but it is not one of the two. A grader has
+   the type `regex` or `llm` and only the fields `arm`, `target`, `pattern`, `flags`, and `match`.
+   The host reads a pattern as JavaScript, so use no `\A`, `\Z`, or `(?i)`.
 3. **The task shows the situation, not the rule.** State the facts that led to the mistake. Do not
    ask for the behavior that the rule wants.
 4. **The class follows from the runs.** Set `min-pass-rate` before the first scored run. Do not
-   change a threshold, a grader, or a skill to get another class. The classes are in
-   [evals/README.md](../README.md). A `both-fail` case stays: it is an open gap.
+   change a threshold, a grader, or a skill to get another class. A run passes when all its
+   graders pass, the judge too. The rate applies to those runs. The classes are in
+   [evals/README.md](../README.md): here, "new" is with the plugin and "old" is without it. A
+   `both-fail` case stays: it is an open gap.
 5. **Graders are frozen, cases rotate.** After a case merges, its prompt, graders, and controls do
    not change. Only the `class:` tag can, when new runs give another class. To fix a case, remove
    it and add another under a new name, with a changed task or graders and new runs. The gate sees
@@ -73,7 +77,7 @@ A case holds no other file: the freeze and the digest read only these. No grader
      --result OUT/result.json
    ```
 
-4. Set the class that the runs give, then check it on a committed tree:
+4. Set the class that the runs give, then run the gate:
 
    ```bash
    uv run --frozen python scripts/validation/check_correction_cases.py --base-ref origin/main

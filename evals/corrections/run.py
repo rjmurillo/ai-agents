@@ -47,6 +47,8 @@ def main(argv: list[str], cases: Path = CASES) -> int:
         with tempfile.TemporaryDirectory() as held:
             problems = []
             for name in only or found:
+                if (cases / name).is_symlink():  # A copy of it would be a plain directory.
+                    problems.append(f"{name}: holds a symlink; commit the files themselves")
                 copy = shutil.copytree(
                     cases / name, Path(held) / name, symlinks=True, dirs_exist_ok=True
                 )
