@@ -41,7 +41,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from scripts.factory.dispatch_kinds import IN_RUN, is_pending, is_slot, owes_only_work, recheck_of
+from scripts.factory.dispatch_kinds import (
+    FROM_PICK,
+    IN_RUN,
+    is_pending,
+    is_slot,
+    kind_of,
+    owes_only_attempts,
+    recheck_of,
+)
 from scripts.factory.dispatch_owed import fail_check
 from scripts.factory.dispatch_recheck import RecheckState
 from scripts.factory.dispatch_rules import (
@@ -160,15 +168,10 @@ class Guard(RecheckState):
         scope = (str(outcome), str(event.get("step")))
         mark = signature("" if outcome in NO_CAUSE else error, *scope)
         known = known_word(outcome)
-        if self.state.get("quota_outage"):
-            self.decisions.append({"issue": issue, "outcome": known, "action": "quota_outage"})
-            return
         failures: Row = self._bounds(issue)["failures"]
         if run in self._owed_runs(issue) or any(run in f["runs"] for f in failures.values()):
             self.decisions.append({"issue": issue, "outcome": known, "action": "ignored"})
             return
-        runs = failures.setdefault(mark, {"outcome": known, "runs": []})["runs"]
-        runs.append(run)
         source = {
             "pointer": event["id"],
             "step": event.get("step"),
@@ -176,9 +179,16 @@ class Guard(RecheckState):
             "in_run": outcome in IN_RUN,
             "launch": str(outcome).startswith("launch_") or launch,
             "at": event.get("at"),
-            "evidence": [f"failure {mark} in {len(runs)} runs", *runs],
         }
-        fail_check(self._rows_of(issue), source, self._at(source))
+        if kind_of("failure", source) == "check":
+            # An outage counts no failure, but a red check still cancels its older pass.
+            fail_check(self._rows_of(issue), source, self._at(source))
+        if self.state.get("quota_outage"):
+            self.decisions.append({"issue": issue, "outcome": known, "action": "quota_outage"})
+            return
+        runs = failures.setdefault(mark, {"outcome": known, "runs": []})["runs"]
+        runs.append(run)
+        source |= {"runs": [*runs], "evidence": [f"failure {mark} in {len(runs)} runs", *runs]}
         ended = issue in self.ended_now or not self._is_current(issue, event.get("thread_id"))
         if len(runs) >= self.limits["same_failure"] and not ended:
             if self._worker(issue) is None:
@@ -204,14 +214,14 @@ class Guard(RecheckState):
     def _on_issue_closed(self, event: Row) -> None:
         """Take the open rows of a closed issue from June.
 
-        Anyone can close an issue, so a close drops no check. A row that owes only the work
-        has nothing to run on a closed issue. The next pick makes that work due again.
+        Anyone can close an issue, so a close drops no check. A row that owes only a launch
+        or the work has nothing to run on a closed issue. The next pick makes it due again.
         """
         issue = read_issue(event, "event issue_closed")
         for row in self._rows_of(issue):
             # A held train slot stops the queue, also after its issue closes. A failed recheck
             # stays with June, because the merge that failed it also closed the issue.
-            idle = owes_only_work(row)
+            idle = owes_only_attempts(row)
             held = is_slot(row) and self._holds_train(issue)
             failed = recheck_of(row)["result"] == "failed" and not idle
             if row["exited_at"] is None and not held and not failed:
@@ -231,7 +241,7 @@ class Guard(RecheckState):
         bounds = self._bounds(issue)
         capped = bounds["worker_attempts"] >= self.limits["worker_attempts_per_issue"]
         if capped and not self._open_rows(issue):
-            self._raise(issue, "attempt_cap", "the issue is at its attempt cap", {})
+            self._raise(issue, "attempt_cap", "the issue is at its attempt cap", FROM_PICK)
         owned = any(row["issue"] == issue for row in self._launched())
         blocked = [row["id"] for row in self._open_rows(issue)]
         frozen = self.state.get("quota_outage") or not self.facts["relay_ok"]

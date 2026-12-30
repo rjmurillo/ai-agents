@@ -15,6 +15,11 @@ if TYPE_CHECKING:
     from scripts.factory.dispatch_rules import Evidence, Json, Row
 
 
+#: How many failed runs a step keeps. A pass must also end after the last failure, so an
+#: older run cannot pass for a new one.
+KEPT_RUNS = 20
+
+
 def latest(*times: str) -> str:
     return max(times, key=lambda at: read_moment(at, "exception time"))
 
@@ -29,9 +34,10 @@ def owe(row: Row, step: str | None, kind: str, source: Row, at: str) -> None:
     found = known[0]
     found["failed_at"] = latest(at, found["failed_at"])
     found.pop("proof", None)
-    named: Json = source.get("evidence")
+    named: Json = source.get("runs") or source.get("evidence")
     runs = [*(named if isinstance(named, list) else [named]), source.get("pointer")]
-    found["runs"] = list(dict.fromkeys([*found["runs"], *(str(run) for run in runs if run)]))
+    known_runs = dict.fromkeys([*found["runs"], *(str(run) for run in runs if run)])
+    found["runs"] = list(known_runs)[-KEPT_RUNS:]
 
 
 def fail_check(rows: list[Row], source: Row, at: str) -> None:
@@ -76,7 +82,10 @@ def reopen(row: Row, evidence: Evidence, stamp: str, *, counts: bool) -> None:
             row["last_reported_at"] = None
         if "recheck" in row:
             failed = row["recheck"]["failed"] + int(counts)
-            row["recheck"].update(result="failed", failed=failed, dropped=False, settled=False)
+            row["recheck"].update(result="failed", failed=failed, settled=False)
+    if "recheck" in row and not row.get("held_slot"):
+        # A held slot is no failure of the step, so June's drop of the work still holds.
+        row["recheck"]["dropped"] = False
     row.update(evidence=evidence, exited_at=None, cleared=None)
 
 

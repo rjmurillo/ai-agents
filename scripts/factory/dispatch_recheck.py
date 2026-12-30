@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from scripts.factory.dispatch_kinds import (
     DROPPED,
+    FROM_PICK,
     SELF_RUN,
     is_bounded,
     is_pending,
@@ -75,6 +76,10 @@ class RecheckState(DispatchState):
             return
         if self._is_spent(row) and disposition in {"relaunch", "rewrite"}:
             failed = recheck_of(row)["failed"]
+            if recheck_of(row).get("refused_at") != since:
+                # June must hear once that this clear changed nothing.
+                row["recheck"]["refused_at"] = since
+                row["last_reported_at"] = None
             self.decisions.append(
                 {"exception": row["id"], "action": "clear refused", "failed_rechecks": failed}
             )
@@ -145,7 +150,7 @@ class RecheckState(DispatchState):
         ):
             # An abandon from before this program has no exception row, and nobody owns it.
             # The same is true when the issue closed and opened again after the abandon.
-            self._raise(issue, "abandoned", last.get("evidence"), {})
+            self._raise(issue, "abandoned", last.get("evidence"), FROM_PICK)
 
     def _fail_recheck(self, row: Row, evidence: list[str], *, counts: bool = True) -> None:
         """Give the exception back to June, who hears of it in this cycle."""
@@ -193,7 +198,11 @@ class RecheckState(DispatchState):
         began = row.get("failed_at") or row["entered_at"]
         if _is_after(began, _seen_at(last)) or (old and not _is_after(last["finished_at"], old)):
             return False
-        keys = ("finished_at", "seen_at", "head", "pr", "thread_id")
+        checks = any(owed["kind"] == "check" for owed in row["owed"])
+        # The runner can still correct a merge of this cycle, and no later one.
+        known = last.get("head") or not checks or last.get("seen_at") != self.stamp
+        InputError.unless(bool(known), "event ended needs the merged 'head' for a failed check")
+        keys = ("finished_at", "seen_at", "head")
         row["merge"] = {key: value for key, value in last.items() if key in keys}
         return True
 
@@ -206,7 +215,7 @@ class RecheckState(DispatchState):
             kind = owed["kind"]
             if kind == "merge_train" and later and self._is_free(row):
                 owed["proof"] = {"at": self.stamp}
-            elif kind == "launch" and later and worker and _is_new_worker(worker, recheck):
+            elif kind == "launch" and worker and _is_new_worker(worker, recheck):
                 owed["proof"] = {"at": self.stamp, "thread_id": worker["thread_id"]}
             elif kind in {"launch", "work"} and _is_merged_after(row, owed["failed_at"]):
                 owed["proof"] = dict(row["merge"])
@@ -294,7 +303,7 @@ class RecheckState(DispatchState):
             and not self._may_return(issue, merged)
         ):
             evidence = f"the issue opened again after {count} merges"
-            self._raise(issue, "attempt_cap", evidence, {})
+            self._raise(issue, "attempt_cap", evidence, FROM_PICK)
 
     def _may_return(self, issue: int, merged: datetime) -> bool:
         # Only June's relaunch of the cap lets the issue pass it, and only until it merges again.

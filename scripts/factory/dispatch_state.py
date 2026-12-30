@@ -41,18 +41,24 @@ def forget_outage_failures(bounds: Row) -> None:
     bounds["failures"] = {mark: row for mark, row in rows if row.get("outcome") not in OUTAGE}
 
 
+#: Fields of a source that its finished entry does not repeat.
+_NOT_FINISHED = frozenset({"kind", "issue", "outcome", "runs"})
+
+
 def _note_slot(row: Row, source: Row) -> bool:
     """Mark a cleared row that only a held train slot opens again.
 
     Returns:
-        True when this failure shows that a recheck failed. A held slot does not, and
-        neither does the late news of a failure from before the clear.
+        True when this failure shows that a recheck failed. A held slot and a pick do not,
+        and neither does the late news of a failure from before the clear.
     """
     if source.get("held_slot"):
         if row["exited_at"] is not None:
             row["held_slot"] = True
         return False
     row.pop("held_slot", None)
+    if source.get("from_pick"):
+        return False
     at, since = source.get("at"), recheck_of(row).get("since")
     return not (at and since and read_moment(at, "at") < read_moment(since, "since"))
 
@@ -284,6 +290,7 @@ class DispatchState:
     def _close(self, row: Row, by: str, disposition: str, evidence: Evidence) -> None:
         """Take a row from June. Each step that failed still has to pass."""
         live = [worker for worker in self._launched() if worker["issue"] == row["issue"]]
+        live.append(row.get("pending_launch") or {})
         row["recheck"] = {
             **recheck_of(row),
             "result": "pending",
@@ -318,7 +325,7 @@ class DispatchState:
         if outcome == "merged":
             entry["seen_at"] = self.stamp
         entry.update({k: worker[k] for k in ("thread_id", "pr", "attempts") if worker.get(k)})
-        entry.update({k: v for k, v in source.items() if k not in {"kind", "issue", "outcome"}})
+        entry.update({k: v for k, v in source.items() if k not in _NOT_FINISHED})
         if reason != outcome:
             entry["reason"] = reason
         if outcome == "abandoned":
@@ -425,13 +432,18 @@ class DispatchState:
                 row["owed"] = [{**owed, **proof} for owed in row["owed"]]
                 row["recheck"].update(result="passed", settled=True)
 
+    def _still_owes(self, row: Row) -> bool:
+        # A pass is for one head, so it stays until the live worker of the issue merges.
+        live = row["issue"] is not None and self._worker(row["issue"]) is not None
+        return is_pending(row) or (live and is_unsettled(row))
+
     def _prune(self) -> None:
         keep = timedelta(days=self.limits["closed_exception_days"])
         self.state["exceptions"] = [
             row
             for row in self.state["exceptions"]
             if row["exited_at"] is None
-            or is_pending(row)
+            or self._still_owes(row)
             or self.now - read_moment(row["exited_at"], "exception 'exited_at'") < keep
         ]
         self.state["issue_bounds"] = {

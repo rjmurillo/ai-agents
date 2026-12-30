@@ -15,6 +15,8 @@ DROPPED = ("not_planned", "duplicate")
 RECHECKS = ("check", "launch", "merge_train", "cycle", "work")
 #: Steps that the guard runs again in each cycle, so no count of failed tries applies.
 SELF_RUN = ("cycle", "merge_train")
+#: The source of an exception that only a pick opens. No step ran, so no recheck failed.
+FROM_PICK: Row = {"from_pick": True}
 
 
 def kind_of(name: str, source: Row) -> str:
@@ -71,5 +73,10 @@ def is_bounded(row: Row) -> bool:
     return any(owed["kind"] not in SELF_RUN for owed in row["owed"])
 
 
-def owes_only_work(row: Row) -> bool:
-    return {owed["kind"] for owed in row["owed"]} == {"work"}
+def owes_only_attempts(row: Row) -> bool:
+    """Say whether each step of a row needs a new attempt at the issue, and no check.
+
+    Returns:
+        True when a closed issue leaves nothing to run.
+    """
+    return {owed["kind"] for owed in row["owed"]} <= {"work", "launch"}
