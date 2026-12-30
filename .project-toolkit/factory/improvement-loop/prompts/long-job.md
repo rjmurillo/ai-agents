@@ -26,10 +26,11 @@ again, once. For a `git push`, put `env PYTHON_CPU_COUNT=1` directly before `git
 hook then runs every gate one at a time, without the time limit of its parallel mode. When
 the same check stops at its limit again:
 
-- In `pre_pr.py`, when every other check passed and a required check of the PR covers the
-  stopped one, go on. `Check whole-tree count ratchets (blocking)` covers `Count Ratchets`.
+- Only `Count Ratchets` in `pre_pr.py` can go on, and only when each other check passed and
+  gate conditions 1 to 3 hold. Three required checks of the PR run its parts together:
+  `Check whole-tree count ratchets (blocking)`, `Run Python Tests` and `Validate PR`.
   `prompts/ship.md` says what the PR body names and what the merge waits for.
-- In each other case, take the host exit.
+- For each other stopped check, take the host exit.
 
 Host exit: when this run has an open PR, close it with a comment that names the cause. Go
 to record with outcome `error` and mark nothing: never mark a finding attempted for a busy

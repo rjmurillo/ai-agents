@@ -7,8 +7,9 @@ apply: merge at the exact reviewed head, no admin bypass, no weakened CI, no
 merge queue, no force-push, no `--no-verify`.
 
 Run every `git push` as a job (`prompts/long-job.md`): its hooks can wait for hours.
-When the gate went on after a check stopped at its time limit, the PR body names that check
-as `NOT RUN`. Merge only after the required check that covers it passed at the merged head.
+When the gate went on after `Count Ratchets` stopped at its time limit, the PR body names it
+as `NOT RUN`. Merge only after each of the three required checks that `prompts/long-job.md`
+names passed at the merged head.
 
 1. Run `git fetch origin`, then merge the latest `origin/main` into the branch.
    Rerun the eval if the merge changed any file the eval reads.

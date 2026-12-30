@@ -355,18 +355,22 @@ def test_a_check_that_stops_at_its_time_limit_ships_only_behind_its_required_che
         _prompt("long-job"),
         "Run the job again, once",
         "put `env PYTHON_CPU_COUNT=1` directly before `git push`",
-        "when every other check passed and a required check of the PR covers the stopped one",
-        "`Check whole-tree count ratchets (blocking)` covers `Count Ratchets`",
-        "In each other case, take the host exit",
+        "Only `Count Ratchets` in `pre_pr.py` can go on, and only when each other check passed "
+        "and gate conditions 1 to 3 hold",
+        "`Check whole-tree count ratchets (blocking)`, `Run Python Tests` and `Validate PR`",
+        "For each other stopped check, take the host exit",
     )
     check_contains(
         _prompt("ship"),
-        "the PR body names that check as `NOT RUN`",
-        "Merge only after the required check that covers it passed at the merged head",
+        "the PR body names it as `NOT RUN`",
+        "Merge only after each of the three required checks that `prompts/long-job.md` names "
+        "passed at the merged head",
     )
+    check_contains(_prompt("gate"), "It never replaces conditions 1 to 3")
     check_contains(
         _next("gate"),
-        "stopped twice only at its time limit, go to ship when prompts/long-job.md lets",
+        "If gate conditions 1 to 3 hold and a repository check stopped twice only at its time "
+        "limit, go to ship when prompts/long-job.md lets the run go on",
         "else go to record with outcome error and mark nothing",
     )
 

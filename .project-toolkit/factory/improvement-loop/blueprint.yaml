@@ -335,10 +335,10 @@ stages:
     outputs:
       result: GateResult
     next: >-
-      If the gate passes, go to ship. If a repository check stopped twice only at its
-      time limit, go to ship when prompts/long-job.md lets the run go on, else go to record
-      with outcome error and mark nothing. If it fails, pass the claim check, comment the
-      numbers on the issue, mark it attempted, and take the next ready finding, or go to record
+      If the gate passes, go to ship. If gate conditions 1 to 3 hold and a repository check
+      stopped twice only at its time limit, go to ship when prompts/long-job.md lets the run
+      go on, else go to record with outcome error and mark nothing. If it fails, pass the
+      claim check, comment the numbers on the issue, mark it attempted, and take the next ready finding, or go to record
       with outcome no-pr when no ready finding is left.
 
   - id: ship
