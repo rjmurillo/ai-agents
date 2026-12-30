@@ -68,6 +68,9 @@ class RecheckState(DispatchState):
             return
         drops = disposition == "close" and event.get("reason") in DROPPED and is_bounded(row)
         if row["exited_at"] is not None and not (drops and recheck_of(row)["result"] == "pending"):
+            given = recheck_of(row).get("relaunch_at")
+            if given and disposition != "relaunch" and at and _is_after(at, given):
+                row["recheck"]["relaunch_at"] = None
             return
         # The runner reads each clear again, and each clear counts once. A clear from before
         # the last failed recheck does not cover that failure.

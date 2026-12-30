@@ -455,10 +455,21 @@ def test_an_older_relaunch_on_the_row_does_not_pass_the_merge_cap() -> None:
         state, _ = run_cycle(state, cycle + 1, events=[{"kind": "issue_closed", "issue": 7}])
 
 
-def test_a_later_drop_ends_the_relaunch_of_the_merge_cap() -> None:
+@pytest.mark.parametrize(
+    ("later", "at", "action"),
+    [
+        ({"disposition": "close", "reason": "not_planned"}, 6, "refuse"),
+        ({"disposition": "close"}, 6, "refuse"),
+        ({"disposition": "blocked_human"}, 6, "refuse"),
+        ({"disposition": "close"}, 4.5, "launch"),
+    ],
+)
+def test_only_a_later_clear_ends_the_relaunch_of_the_merge_cap(
+    later: dict, at: float, action: str
+) -> None:
     state = clear_row(_reopened_at_the_limit(new_state(), 4)[0], 5)
-    state = clear_row(state, 6, disposition="close", reason="not_planned")
-    expect_equal(_reopened_at_the_limit(state, 8)[1], "refuse")
+    state = clear_row(state, 6, at=at_cycle(at), **later)
+    expect_equal(_reopened_at_the_limit(state, 8)[1], action)
 
 
 def test_a_merge_after_the_relaunch_ends_it_when_the_count_is_old() -> None:
