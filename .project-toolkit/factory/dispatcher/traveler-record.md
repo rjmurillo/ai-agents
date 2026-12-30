@@ -73,10 +73,13 @@ entry, so store new `verdicts` on the worker before its `ended` event. Give
 replaces the outcome of its entry, so an earlier outcome that no sync posted is
 lost. Post the verdict of a late merge with `record`.
 
-An `exception_exit` says that June cleared the exception. The
-[recheck](dispatch-guard.md#rechecks) can still wait. If it fails, the same row opens
-again, and the record gets a new entry and exit. Their IDs end with `reopened_at`.
-A numeric `pointer` is a check run ID, and the record holds the link to that run.
+An `exception_exit` says that June cleared the exception, or that the guard closed
+it, for example with the issue. The same row can open again, for example after a
+failed [recheck](dispatch-guard.md#rechecks). The record then gets a new entry. Its
+ID ends with `reopened_at`, and its `pointer` is the last link in the row's
+`evidence`. If no sync ran between the exit and the return, the older entry has no
+exit, and that is no gap. A numeric `pointer` is a check run ID, and the record
+holds the link to that run. A workflow run ID gives a dead link.
 
 The comments are public, so an event holds no free text. The sync publishes only
 the fields above, and never reads `pending_launch`. It leaves out a value that is

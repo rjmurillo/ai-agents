@@ -445,6 +445,19 @@ def test_gaps_look_at_each_attempt() -> None:
     expect(te.find_gaps([*rows, event("exception_enter", "e", at=NOW)]), "the gap is not reported")
 
 
+def test_only_the_newest_entry_of_a_row_needs_an_exit() -> None:
+    row = "unknown:7:2026-12-29T00:30:00Z"
+    keys = [row, f"{row}:2026-12-29T01:30:00Z", f"{row}:2026-12-29T02:30:00Z", f"{row}:1"]
+    rows = [event("exception_enter", key, at=NOW) for key in keys]
+    rows.append(event("outcome", f"{THREAD}:stalled:{NOW}", at=NOW, result="stalled"))
+    wanted = [f"exception {key} has no exit, and the work has an outcome" for key in keys]
+    gaps = [gap for gap in te.find_gaps(rows) if gap.startswith("exception ")]
+    expect_equal(sorted(gaps), sorted(wanted[2:]))
+    rows.append(event("exception_exit", keys[2], at=NOW))
+    gaps = [gap for gap in te.find_gaps(rows) if gap.startswith("exception ")]
+    expect_equal(gaps, wanted[3:])
+
+
 def test_gaps_name_each_missing_part() -> None:
     expect_equal(te.find_gaps([]), ["no traveler record on this issue"])
     rows = [

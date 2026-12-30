@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 from scripts.factory.loop_core import LoopError
@@ -107,18 +108,23 @@ def first_time(state: JsonObject, now: str) -> str:
     return min(times)
 
 
-def _exception_events(row: JsonObject, now: str) -> Iterator[tuple[str, JsonObject]]:
+def _run_link(value: Json) -> Json:
     # The guard names a check by its run ID, and GitHub has a page for that ID.
-    pointer = row.get("pointer")
-    if isinstance(pointer, str) and pointer.isdecimal():
-        pointer = f"{REPO_URL}/runs/{pointer}"
-    base = {"key": row.get("id"), "lane": "orchestrator", "now": now}
-    base |= {"pointer": pointer, "detail": row.get("name")}
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,20}", value):
+        return f"{REPO_URL}/runs/{value}"
+    return value
+
+
+def _exception_events(row: JsonObject, now: str) -> Iterator[tuple[str, JsonObject]]:
+    base = {"key": row.get("id"), "lane": "orchestrator", "now": now, "detail": row.get("name")}
+    base["pointer"] = _run_link(row.get("pointer"))
     yield "exception_enter", {**base, "at": row.get("entered_at")}
     if (again := row.get("reopened_at")) is not None:
-        # A failed recheck opens the same row again and removes its exit time. The sync of an
-        # earlier cycle holds that time, and an empty value never replaces it.
-        yield "exception_exit", {**base, "at": None}
+        # The same row opened again, and the guard removed its exit time. The row still points
+        # at the old failure, and only its evidence can name the new one.
+        proof = row.get("evidence")
+        links = map(_run_link, reversed(proof if isinstance(proof, list) else [proof]))
+        base["pointer"] = next((link for link in links if matches(POINTER, link)), None)
         base["key"] = f"{row.get('id')}:{utc_time(again)}"
         yield "exception_enter", {**base, "at": again}
     if row.get("exited_at") is not None:

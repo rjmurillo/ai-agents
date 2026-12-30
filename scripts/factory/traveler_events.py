@@ -452,10 +452,19 @@ def _merge_gaps(by_kind: dict[str, list[JsonObject]]) -> list[str]:
 def _exception_gaps(by_kind: dict[str, list[JsonObject]]) -> list[str]:
     ended = max((cast("str", e["at"] or e["recorded_at"]) for e in by_kind["outcome"]), default="")
     closed = {_key(event) for event in by_kind["exception_exit"]}
-    return [
-        f"exception {_key(event)} has no exit, and the work has an outcome"
+    entries = {
+        _key(event): cast("str", event["at"] or event["recorded_at"])
         for event in by_kind["exception_enter"]
-        if _key(event) not in closed and cast("str", event["at"] or event["recorded_at"]) <= ended
+    }
+    # A row that opened again was closed before, also when no sync saw its exit.
+    newest = {}
+    for key in sorted(entries):
+        row = re.sub(rf":{_TIME}$", "", key)
+        newest[row if row in entries else key] = key
+    return [
+        f"exception {key} has no exit, and the work has an outcome"
+        for key in newest.values()
+        if key not in closed and entries[key] <= ended
     ]
 
 

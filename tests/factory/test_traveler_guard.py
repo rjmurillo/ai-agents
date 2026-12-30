@@ -48,7 +48,7 @@ def test_an_exception_that_the_guard_opened_is_an_event() -> None:
 def test_an_exception_that_opens_again_gets_a_second_entry_and_exit() -> None:
     state, _ = run_cycle(new_state(), events=[failure(1, step=CHECK, outcome="odd", id="4021")])
     cleared = clear_row(state)
-    failed, _ = run_cycle(cleared, 3, events=[receipt_of(cleared, result="failed")])
+    failed, _ = run_cycle(cleared, 3, events=[receipt_of(cleared, run="4022", result="failed")])
     comments: list[dict] = []
     for number, stage in enumerate((state, cleared, failed, clear_row(failed, 4)), 1):
         events, warnings, _ = project(stage, LATER)
@@ -64,4 +64,22 @@ def test_an_exception_that_opens_again_gets_a_second_entry_and_exit() -> None:
         [(event["id"], event["at"]) for event in rows],
         [(f"exception_{way}:{key}", te.utc_time(at_cycle(cycle))) for way, key, cycle in wanted],
     )
-    expect_equal({event["pointer"] for event in rows}, {f"{te.REPO_URL}/runs/4021"})
+    # The return points at the run of the failed recheck, not at the first failure.
+    expect_equal(
+        [event["pointer"] for event in rows],
+        [f"{te.REPO_URL}/runs/{run}" for run in (4021, 4021, 4022, 4022)],
+    )
+
+
+def test_a_return_with_no_link_in_its_evidence_has_no_pointer() -> None:
+    row = {
+        "id": "unknown:7:2026-12-29T00:30:00Z",
+        "issue": 7,
+        "name": "unknown",
+        "entered_at": at_cycle(1),
+    }
+    row |= {"pointer": "4021", "reopened_at": at_cycle(2)}
+    for evidence in ("no failed recheck is left", ["the work merged with no pass"], None, []):
+        events, warnings, _ = project({"exceptions": [{**row, "evidence": evidence}]}, LATER)
+        expect_equal(warnings, [])
+        expect_equal([event["pointer"] for event in events[7]], [f"{te.REPO_URL}/runs/4021", None])
