@@ -22,12 +22,12 @@ Versions: Claude Code 2.1.358 (`claude-sonnet-5-5` for the probes), Copilot CLI 
 | D9 | A Claude allow rule does not cover a redirect target | quote | Claude Code permissions, "Redirections": "A rule such as `Bash(git commit *)` allows the command, not the target" | VERIFIED |
 | D10 | Deny and ask rules reach nested commands | quote | Claude Code permissions, "Compound commands": "Deny and ask rules apply when any subcommand matches them, including a command nested inside a subshell, a command substitution, or a control-flow body" | VERIFIED |
 | D11 | The page does not say how an allow rule treats substitution or backticks | absence | Searched the page for `nested`, `substitut`, `backtick`, and `$(` | VERIFIED for that page only |
+| D12 | `github/copilot-cli` issues #316, #2398, #3176, and #5297 are open | behavior | GitHub API read of each issue | VERIFIED, all `open`; #5297 opened 2026-10-30 |
 | D13 | The page does not document how to escape `$` in a rule | absence | Searched the page for `escap` | VERIFIED for that page only: no match |
 | D14 | The redirect check applies in the regular permission flow, to commands Claude Code can analyze, against `Edit` or `Read` rules and working directories. Targets such as `/dev/null` are not checked | behavior | Claude Code permissions, "Redirections" | VERIFIED |
 | D15 | A deny or ask rule "isn't a security boundary around the program" | quote | Claude Code permissions, the paragraph before the `Bash(curl *)` table | VERIFIED |
 | D16 | Whether a Copilot plugin can ship repository or managed settings | absence | Searched the saved Copilot CLI plugin reference | Not documented there; the ADR table says "Not documented" |
 | D17 | A project skill's `allowed-tools` lists tools "that are automatically allowed when the skill is active". It has no ask or deny form | quote | Copilot CLI command reference, skill frontmatter table and "Skill locations" (`.github/skills/`, plugin directories) | VERIFIED as documented. Not measured in 1.0.130-18. In 1.0.95 with `-p` it had no effect (`probe-evidence.md` in the `agent-harness-reference` skill) |
-| D12 | `github/copilot-cli` issues #316, #2398, #3176, and #5297 are open | behavior | GitHub API read of each issue | VERIFIED, all `open`; #5297 opened 2026-10-30 |
 
 Pages:
 
