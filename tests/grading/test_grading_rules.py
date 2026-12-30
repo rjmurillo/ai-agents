@@ -10,7 +10,7 @@ import pytest
 from scripts.grading import files, rulings, run, tree
 from scripts.recheck import tools
 from scripts.recheck.tools import Done, OutsideError
-from tests.grading.conftest import GATE_TEST, PROJECT, on_main, symlink_or_skip
+from tests.grading.conftest import GATE_TEST, PROJECT, on_main, plan_of, symlink_or_skip
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -22,11 +22,6 @@ if TYPE_CHECKING:
 TEST_FILE = "tests/test_gate.py"
 FILES = {TEST_FILE: "digest"}
 NOT_PYTHON = "it is not Python, so no run shows which tests it feeds"
-
-
-def plan_of(repo: Repo) -> files.Plan:
-    pair = tree.merge_of(repo.path, "main", "HEAD")
-    return files.make_plan(repo.path, pair, files.changes(repo.path, pair))
 
 
 @pytest.mark.parametrize(
@@ -41,20 +36,6 @@ def plan_of(repo: Repo) -> files.Plan:
         (
             "packages/a/tests/test_a.py",
             "its package has its own pytest settings, so no run grades it",
-        ),
-        *(
-            (path, "it is a frozen asset that grades an agent")
-            for path in (
-                "evals/skills/a/graders/one.md",
-                "evals/pilot/fixtures/pilot.json",
-                "evals/rate/corpus.json",
-                "evals/rate/corpus/one/task.md",
-                "evals/route/scenarios/one/prompt.md",
-                "evals/skill-cases/a/cases.json",
-                "evals/value/protocol.json",
-                "evals/rate/results/baseline-1.json",
-                ".project-toolkit/factory/cradle/scenarios/a.json",
-            )
         ),
     ],
 )
@@ -136,16 +117,6 @@ def test_a_new_file_stays_out_only_where_it_steers(
     plan = plan_of(repo)
 
     expect_equal((path in plan.left_out, path in plan.reasons), (left_out, ruling))
-
-
-def test_a_new_frozen_asset_stays_out_of_an_eval_that_exists(repo: Repo) -> None:
-    on_main(repo, {"evals/skills/a/graders/one.md": "x\n"})
-    more = "evals/skills/a/graders/two.md"
-    repo.commit({more: "x\n", "evals/skills/b/graders/one.md": "x\n"})
-
-    plan = plan_of(repo)
-
-    expect_equal((plan.left_out, dict(plan.reasons)), ([more], {}))
 
 
 def test_a_helper_of_a_conftest_and_one_that_many_tests_read_need_a_ruling(

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from scripts.grading import __main__ as cli
-from scripts.grading import run, tree
+from scripts.grading import files, run, tree
 from tests.recheck.small_repo import Repo
 
 GATE = "def should_run(changed):\n    return bool(changed)\n"
@@ -53,10 +53,19 @@ def symlink_or_skip(link: Path, target: str) -> None:
         pytest.skip(f"no symlinks here: {exc}")
 
 
-def on_main(repo: Repo, files: dict[str, str]) -> None:
+def plan_of(repo: Repo) -> files.Plan:
+    """
+    Returns:
+        The plan for the changes between main and the checked out commit.
+    """
+    pair = tree.merge_of(repo.path, "main", "HEAD")
+    return files.make_plan(repo.path, pair, files.changes(repo.path, pair))
+
+
+def on_main(repo: Repo, contents: dict[str, str]) -> None:
     """Add a commit to ``main``, and start ``work`` again from there."""
     repo.git("checkout", "-q", "main")
-    repo.commit(files)
+    repo.commit(contents)
     repo.git("checkout", "-q", "-B", "work")
 
 

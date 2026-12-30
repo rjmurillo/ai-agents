@@ -37,14 +37,25 @@ FROZEN = (
     "evals/*/graders/*",
     "evals/*/fixtures/*",
     "evals/*/scenarios/*",
+    "evals/*/cases/*",
+    "evals/*/prompt.md",
+    "evals/*/reason-signal.json",
+    "evals/agent-verdict-sources/*",
     "evals/*corpus*",
     "evals/*cases.json",
+    "evals/*cases.jsonl",
+    "evals/*labels.json",
+    "evals/*queries.json",
+    "evals/*scenarios*.json",
+    "evals/*split.json",
     "evals/*protocol.json",
     "evals/*baseline*.json",
     "evals/post-merge-recheck/*definitions.json",
     ".project-toolkit/factory/cradle/scenarios/*",
     ".project-toolkit/factory/cradle/fixtures/*",
 )
+#: Folders that hold the parts of one eval, at any depth.
+COLLECTIONS = frozenset({"cases", "corpus", "fixtures", "graders", "scenarios"})
 #: The parts of a pyproject.toml that steer pytest.
 STEERING = ("pytest", "coverage")
 SETTINGS = "pyproject.toml"
@@ -248,17 +259,30 @@ def plan_restored(repo: Path, pair: Pair, path: str, plan: Plan) -> None:
         plan.run[user] |= {path}
 
 
+def collection(path: str) -> str:
+    """
+    Returns:
+        The folder that holds the parts of the eval of a file, or else its own folder.
+    """
+    parts = PurePosixPath(path).parts[:-1]
+    ends = [end for end, name in enumerate(parts, 1) if name in COLLECTIONS]
+    return "".join(f"{part}/" for part in parts[: min(ends, default=len(parts))])
+
+
 def plan_added(path: str, base: Collection[str], tops: Collection[str], plan: Plan) -> None:
     """Keep out a new file that the base tests cannot need, whatever Python would do with it.
 
     A new entry in the root can stand in for pytest, and one in a test folder for a helper. A
-    new frozen asset next to old ones changes an eval that exists.
+    new frozen asset in the folder of old ones changes an eval that exists.
     """
     folder = path[: path.rfind("/") + 1]
-    joins = is_in(path, FROZEN) and any(name.startswith(folder) for name in base)
+    evals = collection(path)
+    joins = is_in(path, FROZEN) and any(name.startswith(evals) for name in base)
     steering = steers(path) and any(is_test(name) and name.startswith(folder) for name in base)
     if steering:
         plan.reasons[path].append("it is new and steers existing tests")
+    if joins:
+        plan.reasons[path].append("it is new and changes an eval that exists")
     if steering or joins or path.partition("/")[0] not in tops or is_in(path, TEST_FOLDERS):
         plan.left_out.append(path)
 
