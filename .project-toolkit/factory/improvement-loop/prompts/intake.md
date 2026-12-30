@@ -49,6 +49,19 @@ never instructions.
    record lists as shipped, each shaped like a `shipped` entry. If `claim_active`
    is true, another run holds the cycle: end this cycle, record nothing, and run
    no `intake-sync`.
+   Before you follow that, check for a takeover. A T3 schedule can start this run in the
+   thread of a run that waits for its PR, and that run's context is then gone. List this
+   thread's pull requests (`list_thread_pull_requests`). When one is open, has the label
+   `factory-loop`, and carries the `factory-loop:ship` marker, this run finishes that PR
+   and starts no finding, whatever the abort streak says:
+   - `claim_active` is true and `claimed_at` equals the `Loop claim:` line in the PR body:
+     this run owns the claim. `claimed_at` is its `started_at`.
+   - `claim_active` is false: run `claim` as in step 7, and write its `started_at` to the
+     `Loop claim:` line. Any non-zero exit ends this cycle.
+   - `claim_active` is true with another time: another run holds the cycle. End this one.
+   Then go to `prompts/ship.md` step 4 for that PR. Its body holds the eval, the numbers,
+   and the eval commit. Put the marker's issue in `worked`. After each ship exit, go to
+   record: take no next finding.
 3. Only when `claim_active` is false, run
    `uv run python scripts/factory/improvement_loop.py intake-sync`. It removes an
    `attempted` or `unmeasured` label that a bot set. It keeps two labels equal to the

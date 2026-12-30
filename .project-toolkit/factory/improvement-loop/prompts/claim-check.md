@@ -13,7 +13,8 @@ linking a blocked-by dependency, posting an attempted comment, and running
      printed. The first active claim owns the cycle, so a successor's claim shows its
      own time here.
    - `last_cycle` equals the `last_cycle` of the fresh `ledger` read that intake took
-     right after the claim. A higher value means a record landed for this cycle.
+     right after the claim. A run that took over an active claim uses its first `ledger`
+     read. A higher value means a record landed for this cycle.
 3. When any of the three fails, stop. Write nothing: do not file, link, comment, or mark.
    End the run with no record, because the successor owns the cycle.
 4. When the `ledger` command exits non-zero, run it once more. When it still fails, treat

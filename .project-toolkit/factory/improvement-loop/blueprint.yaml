@@ -238,6 +238,9 @@ stages:
       ledger: list[CycleRecord]
       pending_live_checks: list[Shipped]
     next: >-
+      When this T3 thread has an open loop PR, the run that opened it lost its context: take
+      over the claim that the PR names, or claim again when no claim is active, and go to
+      ship for that PR. Then go to record, never to another finding. All other cycles:
       Check the ledger for an active claim first. If it shows one, end the cycle and
       record nothing, and run no intake-sync. Otherwise run intake-sync, which sets or
       clears the intake labels from the queue status. If the
@@ -331,7 +334,8 @@ stages:
     outputs:
       result: GateResult
     next: >-
-      If the gate passes, go to ship. If it fails, pass the claim check, comment the
+      If the gate passes, go to ship. If a repository check stopped twice only at its
+      time limit, go to record with outcome error and mark nothing. If it fails, pass the claim check, comment the
       numbers on the issue, mark it attempted, and take the next ready finding, or go to record
       with outcome no-pr when no ready finding is left.
 

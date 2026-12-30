@@ -336,3 +336,44 @@ def test_a_failed_link_reads_the_relationships_before_the_retry_and_the_close() 
         "first read, retry, second read, close",
         expected=True,
     )
+
+
+def test_a_gate_command_runs_as_a_job_that_outlives_the_harness_limit() -> None:
+    check_contains(_prompt("gate"), "run as a job (`prompts/long-job.md`)")
+    check_contains(_prompt("ship"), "Run every `git push` as a job (`prompts/long-job.md`)")
+    check_contains(
+        _prompt("long-job"),
+        "improvement_loop.py job-start --name <name> -- <command>",
+        "improvement_loop.py job-wait --name <name>",
+        "`t3_background_wait` before you end the turn",
+        "never mark a finding attempted for a busy host",
+    )
+    check_contains(_next("gate"), "stopped twice only at its time limit", "mark nothing")
+
+
+def test_the_next_cycle_takes_over_an_open_loop_pr_and_starts_no_finding() -> None:
+    check_contains(
+        _prompt("ship"),
+        "the line `Loop claim: <started_at>`",
+        "A run that took a PR over goes to record at each exit",
+        "close an open PR with a comment that names the prerequisite",
+    )
+    check_contains(
+        _prompt("intake"),
+        "this run finishes that PR and starts no finding",
+        "`claimed_at` equals the `Loop claim:` line in the PR body: this run owns the claim",
+        "`claim_active` is false: run `claim` as in step 7",
+        "`claim_active` is true with another time: another run holds the cycle",
+        "After each ship exit, go to record: take no next finding",
+    )
+    check_contains(
+        _next("intake"), "take over the claim that the PR names", "never to another finding"
+    )
+
+
+def test_a_busy_host_closes_the_open_pr_and_marks_nothing() -> None:
+    check_contains(
+        _prompt("long-job"),
+        "Host exit: when this run has an open PR, close it with a comment that names the cause",
+        "End the name with the short commit SHA",
+    )
