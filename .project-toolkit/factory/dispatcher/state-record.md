@@ -20,6 +20,7 @@ The schema name is `factory-dispatcher-state/v1`:
   "director_trial": null,
   "config": null,
   "config_changes": [],
+  "traveler_sync": {},
   "pending_launch": null,
   "quota_outage": null,
   "dispatch_cycles": [],
@@ -74,7 +75,7 @@ The dispatcher config is the set of checked-in files that a cycle reads as its
 rules: the [charter](../director.md), the [protocol](../protocol.md), the
 [standing rulings](../threads.md), this folder, and `router.yaml`,
 [`QUOTA.md`](../router/QUOTA.md) and [`ANALYSIS.md`](../router/ANALYSIS.md) in
-`router/`, and the three `scripts/factory/dispatch_*.py` files of the
+`router/`, and the `scripts/factory/dispatch_*.py` files of the
 [dispatch guard](dispatch-guard.md). Its version is the last commit on the
 first-parent line of `main` that changed one of them. A `*.schema.json` file is
 not a rule. A change on `main` takes effect at the next cycle, never inside a

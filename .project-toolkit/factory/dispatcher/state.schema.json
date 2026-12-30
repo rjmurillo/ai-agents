@@ -13,6 +13,7 @@
     "director_trial",
     "config",
     "config_changes",
+    "traveler_sync",
     "pending_launch",
     "quota_outage",
     "dispatch_cycles",
@@ -121,6 +122,14 @@
         }
       },
       "default": []
+    },
+    "traveler_sync": {
+      "description": "`since`, and the digest of the confirmed traveler events of each issue. An empty digest means that the last sync of the issue failed.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {}
     },
     "pending_launch": {
       "type": ["object", "null"],
@@ -245,9 +254,6 @@
           "thread_id": {
             "type": ["string", "null"]
           },
-          "launch_cycle": {
-            "type": ["string", "integer", "null"]
-          },
           "config_version": {
             "type": ["string", "null"],
             "pattern": "^[0-9a-f]{40}$",
@@ -273,9 +279,48 @@
                 },
                 "at": {
                   "type": ["string", "null"]
+                },
+                "lane": {
+                  "enum": ["worker", "worker_fallback"]
                 }
               }
             }
+          },
+          "launched_at": {
+            "type": ["string", "null"]
+          },
+          "verdicts": {
+            "description": "One row per review verdict that a cycle read.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["pointer", "head", "result", "by"],
+              "properties": {
+                "pointer": {
+                  "type": "string"
+                },
+                "head": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{40}$",
+                  "maxLength": 40
+                },
+                "result": {
+                  "type": "string"
+                },
+                "by": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": ["string", "null"]
+                }
+              }
+            }
+          },
+          "pr": {
+            "type": ["integer", "null"]
+          },
+          "launch_cycle": {
+            "type": ["string", "integer", "null"]
           }
         }
       }
@@ -336,9 +381,45 @@
                 },
                 "at": {
                   "type": ["string", "null"]
+                },
+                "lane": {
+                  "enum": ["worker", "worker_fallback"]
                 }
               }
             }
+          },
+          "launched_at": {
+            "type": ["string", "null"]
+          },
+          "verdicts": {
+            "description": "One row per review verdict that a cycle read.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["pointer", "head", "result", "by"],
+              "properties": {
+                "pointer": {
+                  "type": "string"
+                },
+                "head": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{40}$",
+                  "maxLength": 40
+                },
+                "result": {
+                  "type": "string"
+                },
+                "by": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": ["string", "null"]
+                }
+              }
+            }
+          },
+          "merged_at": {
+            "type": ["string", "null"]
           }
         }
       }
