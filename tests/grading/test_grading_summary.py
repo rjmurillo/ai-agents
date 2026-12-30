@@ -6,6 +6,8 @@ import json
 from typing import TYPE_CHECKING
 
 from scripts.grading import __main__ as cli
+from scripts.grading import run
+from scripts.recheck.tools import Done
 from tests.grading.conftest import TEST_FILE
 from tests.lib.expectations import expect, expect_equal
 
@@ -29,16 +31,18 @@ def test_the_summary_names_the_tests_that_the_head_removed(
     expect(f"no longer has in {TEST_FILE}: {names}\n" in shown, shown)
 
 
-def test_the_record_file_holds_no_token(
+def test_the_record_file_holds_no_token_and_stays_valid(
     repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The path stands in for a token, because the record holds it for sure.
-    monkeypatch.setenv("GH_TOKEN", TEST_FILE)
+    # The token is at the end, next to the closing quote that a later redaction would take.
+    stopped = Done(9, "", "ValueError: password=hunter2supersecret")
+    monkeypatch.setattr(run, "run_process", lambda *_, **__: stopped)
     repo.commit({TEST_FILE: "def test_nothing():\n    pass\n"})
     path = tmp_path / "record.json"
 
     cli.main(["--base", "main", "--record", str(path)])
 
-    written = path.read_text(encoding="utf-8")
-    expect(TEST_FILE not in written, written)
-    expect_equal(json.loads(written)["verdict"], "pass")
+    record = json.loads(path.read_text(encoding="utf-8"))
+    shown = [facts["output"] for facts in record["runs"].values()]
+    expect(shown and all("password=" in text for text in shown), str(shown))
+    expect("hunter2" not in str(shown), str(shown))

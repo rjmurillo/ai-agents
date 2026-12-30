@@ -78,10 +78,11 @@ touches one of these, do both steps below:
 
 - `.github/workflows/pytest.yml` or `.github/actions/`.
 - `scripts/ci/require_job_results.py` or `scripts/grading/`.
-- A script that chooses which tests CI runs: `scripts/ci/run_pytest_partition.py`,
-  `scripts/ci/pytest_module_split.py`, `scripts/ci/path_policy.yml`, its reader
-  `scripts/ci/path_policy.py`, `scripts/validation/check_zero_collection_tests.py`, or
-  `scripts/workflows/determine_should_run_from_filters.py`.
+- A script that chooses which tests CI runs or builds the pytest command, or a module
+  that such a script loads: `scripts/ci/run_pytest_partition.py`,
+  `scripts/ci/run_pytest_non_tmp.py`, `scripts/ci/pytest_module_split.py`,
+  `scripts/ci/split_durations_map.py`, `scripts/ci/run_mutation_harnesses.py`, and
+  `scripts/validation/check_zero_collection_tests.py`.
 - Another workflow, when the change gives it a job with the name `Run Python Tests`.
 
 1. A reviewer that did not write the change checks the diff. It must keep the

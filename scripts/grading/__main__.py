@@ -193,8 +193,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if record is None:
         print("Nothing to grade: this event is not a pull request.")
         return 0
-    text = redacted(json.dumps(record, indent=2))
-    print(no_orders(f"Run record:\n{text}\n\n{redacted(explain(record))}"))
+    text = json.dumps(record, indent=2)
+    print(no_orders(redacted(f"Run record:\n{text}\n\n{explain(record)}")))
     if args.record:
         try:
             args.record.write_text(f"{text}\n", encoding="utf-8")
