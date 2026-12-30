@@ -69,6 +69,18 @@ def test_name_pairing_stops_at_the_window() -> None:
     assert _lines(f"{COPILOT}{chr(10) * (window + 1)}{CLAUDE}\n") == [window + 2]
 
 
+def test_a_file_with_no_claude_only_line_skips_the_character_rebuild(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The rebuild visits every character, so running it on each file slows the pre-push hook."""
+    rebuilt: list[int] = []
+    monkeypatch.setattr(rules, "_physical_lines", lambda *_: rebuilt.append(1) or {})
+    assert _lines(f"plain text\n{NESTED}/skills\n") == []
+    assert rebuilt == []
+    assert _lines(f"{CLAUDE}\n") == [1]
+    assert rebuilt == [1]
+
+
 def test_powershell_form_is_flagged() -> None:
     assert _lines(f"$p = $env:{CLAUDE}\n") == [1]
 
