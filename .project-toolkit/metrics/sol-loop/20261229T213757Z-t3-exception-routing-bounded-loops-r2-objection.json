@@ -1,0 +1,40 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/exception-routing-bounded-loops",
+  "completes": "20261229T213342Z-t3-exception-routing-bounded-loops-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "55f9897bf6d8afab422d891463b42eaff0e9d7a40431e0de763fe2fe815f9bb7",
+  "dropped": [],
+  "failure_class": "invalid-output",
+  "findings": [
+    {
+      "claim": "unparsed objection, see raw_reply",
+      "evidence": "The reply held three open defects, all fixed in ae9f64b62 with a failing test each: null history (test_the_first_run_on_a_live_state_needs_the_archive), error_class text (test_a_live_failure_keeps_only_known_shapes), launch of a later cycle (test_an_unused_decision_does_not_cover_a_launch_of_the_next_cycle).",
+      "file": "",
+      "fix": "",
+      "id": "S1",
+      "line": null,
+      "outcome": "fixed",
+      "repro": "",
+      "severity": "blocker",
+      "sol_only": false
+    }
+  ],
+  "head_sha": "cc6fc19366da38cf9c7e8ddb41b557b483d5f9ff",
+  "key": "t3/exception-routing-bounded-loops",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "raw_reply": "VERDICT: CHANGES\n\nS1 still open: [should] A first live run accepts `history: null` and permanently seeds an empty attempt count. Repro: pick issue 7 with three archived stalls. Passing the archive refuses the pick. Passing `null` authorizes it, and supplying the archive on cycle 2 still leaves the count at zero. Fix: require a list on the first live run. [dispatch_state.py:70](/home/richard/.t3/worktrees/ai-agents/t3-77f62ca8-2521706008ae1899/scripts/factory/dispatch_state.py:70)\n\nS2 still open: [blocker] The public failure filter preserves single-token error messages in `error_class`. Repro: run the CLI in live mode with `{\"source\":\"gh\",\"error_class\":\"PermissionError:/home/example/private-report\"}` in `failures`. It exits 0 and writes the string verbatim. Fix: keep only recognized error classes and hash other values. [dispatch_rules.py:114](/home/richard/.t3/worktrees/ai-agents/t3-77f62ca8-2521706008ae1899/scripts/factory/dispatch_rules.py:114)\n\nS3 resolved. An early `gh` failure without worker reads writes the exception and returns a report for June.\n\nS4 still open: [blocker] An unused pick still authorizes a launch first recorded in the next cycle. Repro: pick issue 7 in cycle 1, then add its reservation or worker before the first guard call of cycle 2. The guard retains `launch: \"1\"` and raises no exception. Fix: bind the grant to the reservation in the cycle that issued it and require that binding for later recovery. [dispatch_guard.py:265](/home/richard/.t3/worktrees/ai-agents/t3-77f62ca8-2521706008ae1899/scripts/factory/dispatch_guard.py:265)\n\nS5 resolved. Closing an unowned issue clears its failures and preserves its attempt count. A pending launch retains its failure count.\n\nS6 resolved. The documented JSON runs through the CLI entry point, and the test checks the written state.\n\n181 dispatch guard tests passed.\n",
+  "round": 2,
+  "schema_version": 2,
+  "status": "objection",
+  "timestamp": "2026-12-29T21:37:57Z",
+  "verdict": "CHANGES"
+}
