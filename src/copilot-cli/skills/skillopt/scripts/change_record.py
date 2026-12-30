@@ -224,8 +224,8 @@ def _carriers(repo: Path, files: Files, record: dict[str, Any]) -> list[str]:
     for entry in record["carriers"]:
         name = entry["path"]
         try:
-            path = (repo / name).resolve()
-            if not path.is_relative_to(repo):
+            path = repo / name
+            if not path.resolve().is_relative_to(repo):
                 raise RecordError(f"carrier leaves the repository: {name}")
             data = path.read_bytes() if stat.S_ISREG(path.stat().st_mode) else None
         except (FileNotFoundError, NotADirectoryError):

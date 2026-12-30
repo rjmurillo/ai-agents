@@ -201,7 +201,7 @@ class Sweep:
             inside = target.relative_to(self.repo).as_posix()
             listed = inside in self._names or inside in self._folders
             hidden = under(inside, self.exclude) or any(
-                under(prefix, [inside]) for prefix in self.exclude
+                inside == "." or under(prefix, [inside]) for prefix in self.exclude
             )
             # An excluded target does not excuse a link to it that is not excluded.
             if listed and (under(name, self.exclude) or not hidden):

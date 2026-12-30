@@ -118,6 +118,23 @@ def test_a_parent_step_after_a_link_starts_at_its_target(repo: Path, check: Chec
     assert "OPEN" not in item("again.md")
 
 
+def test_a_carrier_that_no_reader_can_open_is_not_accepted(repo: Path, check: Check) -> None:
+    def result(name: str) -> tuple[int, str, str]:
+        carriers = [{"path": name, "must_contain": "Local workers go first"}]
+        evidence = [{"kind": "failure", "ref": "r", "date": "2026-12-12", "result": "x"}]
+        record = make_record(type="failure-rule", evidence=evidence, carriers=carriers, retired=[])
+        return check(record)
+
+    (repo / "gone.md").symlink_to("missing/../rule.md")
+    (repo / "loop").symlink_to("loop")
+    (repo / "round.md").symlink_to("loop/../rule.md")
+    commit(repo)
+    assert "OPEN carrier-missing gone.md" in result("gone.md")[1]
+    code, _, err = result("round.md")
+    assert code == 2
+    assert "cannot read the carrier round.md" in err
+
+
 def test_a_carrier_link_can_pass_through_another_folder(repo: Path, check: Check) -> None:
     (repo.parent / "alias").symlink_to(repo)
     (repo / "link.md").symlink_to(repo.parent / "alias" / "rule.md")
@@ -236,6 +253,7 @@ def test_a_new_rule_may_retire_no_text(check: Check, change_type: str) -> None:
         {"retired": ["Open [the guide][old] first"]},
         {"retired": ["See __[the guide](docs/old.md)__ first"]},
         {"retired": ["See [`rules[0]`](docs/old.md) first"]},
+        {"retired": ["see[the guide](docs/old.md)"]},
         {"retired": ["** ... **"]},
         {"retired": ["hosted\0workers"]},
         {"retired": ["hosted \ud800"]},

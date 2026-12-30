@@ -209,6 +209,17 @@ def test_a_link_to_a_folder_with_excluded_files_is_open(
     assert check(make_record(exclude=[exclude, "live"]))[0] == 0
 
 
+def test_a_link_to_the_root_is_open_when_the_record_excludes_files(
+    repo: Path, check: Check
+) -> None:
+    (repo / "archive").mkdir()
+    (repo / "archive" / "a.md").write_text("hosted workers go first", encoding="utf-8")
+    (repo / "self").symlink_to(".")
+    assert "OPEN unreadable self: the link leads" in check(make_record(exclude=["archive"]))[1]
+    (repo / "archive" / "a.md").write_text("Nothing old.", encoding="utf-8")
+    assert check(make_record())[0] == 0
+
+
 def _outside_link(repo: Path) -> str:
     (repo.parent / "outside.md").write_text("hosted workers go first", encoding="utf-8")
     (repo / "link.md").symlink_to(repo.parent / "outside.md")

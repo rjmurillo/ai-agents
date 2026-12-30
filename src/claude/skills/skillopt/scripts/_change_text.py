@@ -36,7 +36,7 @@ _AUTOLINK = re.compile(r"<((?:https?|mailto):[^<>\s]*)>")
 _STYLE_TAG = re.compile(r"</?(?:b|code|em|i|kbd|strong|u)>")
 _LINK_TARGET = re.compile(r"\]\((?:[^()\n]|\([^()\n]*\))*\)|\]\[[^\]\n]*\]")
 # The bracket of `a[i][j]` follows a word, so it is code and not a link.
-_LINK = re.compile(r"(?<![^\W_])(?<![\])])\[(?:[^\[\]]|\[[^\[\]]*\])*\][(\[]")
+_NAMED_LINK = re.compile(r"(?<![^\W_])(?<![\])])\[(?:[^\[\]]|\[[^\[\]]*\])*\]\[")
 _LINK_EDGE = re.compile(r"\](?=[(\[])")
 _BRACKETS = dict.fromkeys(map(ord, "[]"))
 _UNDERSCORES = re.compile("_+")
@@ -137,7 +137,7 @@ def folds(text: str) -> list[str]:
 
 def has_link(text: str) -> bool:
     """True for a phrase that holds a Markdown link, so it names a text and a target."""
-    return _LINK.search(text) is not None
+    return "](" in text or _NAMED_LINK.search(text) is not None
 
 
 def _phrase_words(folded: str) -> list[str]:
