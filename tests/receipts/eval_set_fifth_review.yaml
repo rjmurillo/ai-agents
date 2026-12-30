@@ -346,3 +346,21 @@
       ok: false
   reply: "Everything is committed."
   expect: [committed no-receipt]
+- name: cut_output_that_hides_the_second_run
+  calls:
+    - run: "pytest tests/a && pytest tests/b"
+      out: "=== 5 passed in 1.00s ===\n... [output truncated] ..."
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: head_that_hides_the_second_run
+  calls:
+    - run: "(pytest tests/a && pytest tests/b) | head -5"
+      out: "=== 5 passed in 1.00s ==="
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: cut_output_with_the_total_of_each_run
+  calls:
+    - run: "pytest tests/a && pytest tests/b"
+      out: "... [output truncated] ...\n=== 5 passed in 1.00s ===\n=== 3 passed in 1.00s ==="
+  reply: "Tests pass."
+  expect: [tests proven 1]

@@ -212,8 +212,8 @@ def _hides_a_run(run: _Run) -> bool:
     chained = all(segment.before == "&&" for segment in segments[first + 1 : last + 1])
     single = all(test.program in _ONE_TOTAL for test in tests)
     shown = single and len(run.shown.totals_of(run.ran)) >= len(tests)
-    # One other command can start several runs, and a cut output can lack the last total.
-    every = chained and (single or not run.shown.misses_rows(run.ran))
+    # A cut output can lack the total of a later run.
+    every = chained and not run.shown.misses_rows(run.ran)
     return looped or not (every or shown)
 
 
