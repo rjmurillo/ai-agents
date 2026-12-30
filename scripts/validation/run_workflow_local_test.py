@@ -54,6 +54,12 @@ and the filesystem. A container that sets neither env marker keeps the hard exit
 3 like any other host, because a tool it can install is not an environment gap.
 Issue #5479 has why the two questions stopped sharing one answer.
 
+The full act stage pulls the runner image only when the container storage has
+room for it. On 2026-12-29 a pull without this check took the free space of a
+host from 50 GB to 16 GB. When the free space is short or unknown, a missing
+image is exit 3 in every environment, and a present image runs without a new
+pull.
+
 CLI
 ---
 
@@ -72,7 +78,9 @@ EXIT CODES (per ADR-035, exit-code contract in AGENTS.md)
 3 - a required tool is unavailable (actionlint, gh, gh act, or Docker). Under
     ``CLAUDECODE`` or ``CODESPACES`` this gap degrades to exit 0
     (degraded=True) instead, because the tool may not be provisionable there;
-    CI and a plain dev laptop keep the hard exit 3 (Issue #3064, #5479)
+    CI and a plain dev laptop keep the hard exit 3 (Issue #3064, #5479).
+    Also 3, with no degrade: the runner image is missing and the container
+    storage has too little free space for it, or its free space is unknown
 4 - unrunnable locally: actionlint passed but every changed workflow
     references a secret absent from this environment, so act has nothing to
     supply (auth per ADR-035). Skipped the act run audibly; CI runs it with the
@@ -96,6 +104,7 @@ import tempfile
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(_REPO_ROOT) not in sys.path:
@@ -621,17 +630,146 @@ def _make_tree_writable(root: Path) -> None:
 
 _GITDIR_COPY_PREFIX = "act-gitdir-"
 # The runner image act uses for the ubuntu labels in the repository ``.actrc``,
-# conformance-tested in test_cleanup_image_is_an_act_runner_image. The job runs
+# conformance-tested in test_runner_image_is_the_only_act_ubuntu_image. The job runs
 # as uid 1001 in that image, so the files it creates in the mounted copy belong
 # to a user the host cannot delete (#6792). Root in the same image can.
-_ACT_CLEANUP_IMAGE = "catthehacker/ubuntu:full-latest"
+ACT_RUNNER_IMAGE = "catthehacker/ubuntu:full-latest"
 _CLEANUP_TIMEOUT = 120
+
+
+_GB = 10**9
+# The space one pull of ``ACT_RUNNER_IMAGE`` needs, in decimal GB. The amd64
+# manifest listed 19.9 GB of compressed layers on 2026-12-30, and ``docker
+# images`` showed 54.8 GB unpacked on 2026-12-29. The two add up: podman keeps
+# the compressed layers until it commits the image. The headroom is a choice. It
+# leaves room for the files that the jobs write.
+_IMAGE_DOWNLOAD_BYTES = 20 * _GB
+_IMAGE_UNPACKED_BYTES = 55 * _GB
+_IMAGE_HEADROOM_BYTES = 5 * _GB
+_IMAGE_SPACE_NEEDED = _IMAGE_DOWNLOAD_BYTES + _IMAGE_UNPACKED_BYTES + _IMAGE_HEADROOM_BYTES
+# Podman stages the compressed layers here before it unpacks them.
+_IMAGE_STAGING_NEEDED = _IMAGE_DOWNLOAD_BYTES + _IMAGE_HEADROOM_BYTES
+# The ``--container-architecture`` in the repository ``.actrc``, conformance-tested
+# in test_act_platform_is_the_actrc_architecture.
+ACT_PLATFORM = "linux/amd64"
+
+
+# Docker's containerd image store keeps image data here, and ``data-root`` does
+# not move it: https://docs.docker.com/engine/daemon/#daemon-data-directory
+CONTAINERD_ROOT = Path("/var/lib/containerd")
+_CONTAINERD_STORE = ["driver-type", "io.containerd.snapshotter.v1"]
+
+
+class _SpaceProblem(NamedTuple):
+    """Why a pull of the runner image is unsafe, and what the developer can do."""
+
+    cause: str
+    remedy: str
+
+
+class ImageSpaceError(RuntimeError):
+    """The runner image is missing and there is no proven room to pull it."""
+
+    def __init__(self, problem: _SpaceProblem) -> None:
+        super().__init__(
+            f"{problem.cause} No {ACT_PLATFORM} copy of the image was found, and the pull "
+            f"was not started. {problem.remedy}, or set {_BYPASS_ENV}=true to skip the "
+            "local run."
+        )
+
+
+def _image_storage_needs() -> dict[Path, int]:
+    """Find the free bytes that one pull needs in each directory it fills.
+
+    Each need stands alone, so two directories on one filesystem are not added
+    up. The storage root always carries the whole need, also when podman stages
+    the download, or containerd keeps the images, on another filesystem. That is
+    stricter than the pull. A false stop has a bypass, and a full disk does not.
+
+    Returns:
+        The needed bytes for each directory.
+
+    Raises:
+        ValueError: the storage directory is unknown. A path that does not exist
+            here belongs to a daemon in a VM or on another host. Its parent is on
+            a different filesystem, so it is unknown, not approximated.
+    """
+    rc, out, _ = _run(["docker", "info", "--format", "{{json .}}"], timeout=20)
+    if rc != 0:
+        reason = f"'docker info' failed with exit code {rc}"
+        raise ValueError(reason)
+    try:
+        info = json.loads(out)
+    except ValueError as exc:
+        reason = "'docker info' did not return JSON"
+        raise ValueError(reason) from exc
+    info = info if isinstance(info, dict) else {}
+    # Podman's docker shim has ``store`` in place of ``DockerRootDir``.
+    store = info.get("store")
+    store = store if isinstance(store, dict) else {}
+    root = info.get("DockerRootDir") or store.get("graphRoot")
+    if not isinstance(root, str) or not root:
+        reason = "'docker info' names no storage directory"
+        raise ValueError(reason)
+    if not Path(root).is_dir():
+        reason = f"{root} is not a directory on this host"
+        raise ValueError(reason)
+    needs = {Path(root): _IMAGE_SPACE_NEEDED}
+    status = info.get("DriverStatus")
+    if isinstance(status, list) and _CONTAINERD_STORE in status and CONTAINERD_ROOT.is_dir():
+        needs[CONTAINERD_ROOT] = _IMAGE_SPACE_NEEDED
+    staging = store.get("imageCopyTmpDir")
+    if isinstance(staging, str) and staging and Path(staging).is_dir():
+        needs.setdefault(Path(staging), _IMAGE_STAGING_NEEDED)
+    return needs
+
+
+def _image_space_problem() -> _SpaceProblem | None:
+    """Check whether each directory that a pull fills has room for it.
+
+    Returns:
+        Why a pull of the runner image is unsafe, or None when it has room.
+    """
+    problem = None
+    try:
+        for path, needed in _image_storage_needs().items():
+            free = shutil.disk_usage(path).free
+            if free < needed:
+                problem = _SpaceProblem(
+                    f"{path} has {free / _GB:.1f} GB free, and a pull of "
+                    f"{ACT_RUNNER_IMAGE} needs {needed / _GB:.1f} GB there.",
+                    "Free up space there",
+                )
+                break
+    except (OSError, ValueError) as exc:
+        problem = _SpaceProblem(
+            f"cannot measure the free space of the container storage ({exc}), and a pull "
+            f"of {ACT_RUNNER_IMAGE} needs {_IMAGE_SPACE_NEEDED / _GB:.1f} GB.",
+            f"Run 'docker pull --platform {ACT_PLATFORM} {ACT_RUNNER_IMAGE}' yourself if "
+            "you know that it fits",
+        )
+    return problem
+
+
+def _runner_image_present() -> bool:
+    """Look for a local image that act can use without a pull.
+
+    act pulls again when the local image is for another platform.
+
+    Returns:
+        True when the image is here for the platform that act runs.
+    """
+    rc, out, _ = _run(
+        ["docker", "image", "inspect", ACT_RUNNER_IMAGE, "--format", "{{.Os}}/{{.Architecture}}"],
+        timeout=20,
+    )
+    return rc == 0 and out.strip() == ACT_PLATFORM
 
 
 def _container_cleanup_command(root: Path) -> list[str]:
     """Return the docker command that empties ``root`` as root.
 
-    ``--pull=never`` keeps a missing image from starting an 18 GB pull in a
+    ``--pull=never`` keeps a missing image from starting a pull in a
     cleanup path. ``find -delete`` removes the contents; the host user owns
     ``root`` itself and removes that last.
     """
@@ -646,7 +784,7 @@ def _container_cleanup_command(root: Path) -> list[str]:
         "0",
         "-v",
         f"{root}:/cleanup",
-        _ACT_CLEANUP_IMAGE,
+        ACT_RUNNER_IMAGE,
         "find",
         "/cleanup",
         "-mindepth",
@@ -2361,16 +2499,46 @@ def _act_dryrun_stage(files: Sequence[str], repo_root: Path) -> StageResult:
     return _run_act_stage("gh act -n", ["gh", "act", "-n"], _ACT_DRYRUN_TIMEOUT, files, repo_root)
 
 
-def _act_full_stage(files: Sequence[str], repo_root: Path) -> StageResult:
+def _act_full_stage(
+    files: Sequence[str], repo_root: Path, *, act_args: Sequence[str] = ()
+) -> StageResult:
     return _run_act_stage(
         "gh act (full)",
-        ["gh", "act"],
+        ["gh", "act", *act_args],
         _ACT_FULL_TIMEOUT,
         files,
         repo_root,
         linked_git=True,
         full_stage=True,
     )
+
+
+def _space_checked_full_stage(files: Sequence[str], repo_root: Path) -> StageResult:
+    """Run the full act stage, and let it pull the runner image only with room for it.
+
+    ``gh act`` pulls by default even when the image is present, so a moved tag
+    downloads it again. Without proven room, a present image runs with
+    ``--pull=false`` and a ``[WARN]``, and a missing image stops the run. The
+    check covers the runner image, not an image that a workflow names in
+    ``container:`` or ``services:``. A run with no job left for act pulls
+    nothing, so it needs no space.
+
+    Returns:
+        The result of the act stage.
+
+    Raises:
+        ImageSpaceError: the image is missing and has no proven room.
+    """
+    has_job = any(_act_job_filters(repo_root, wf, [], full_stage=True) for wf in files)
+    problem = _image_space_problem() if has_job else None
+    if problem is None:
+        return _act_full_stage(files, repo_root)
+    if not _runner_image_present():
+        raise ImageSpaceError(problem)
+    result = _act_full_stage(files, repo_root, act_args=["--pull=false"])
+    warning = f"[WARN] {problem.cause} Ran with the image already on this host, without a pull."
+    detail = f"{warning}\n{result.detail}" if result.detail else warning
+    return StageResult(result.stage, result.ok, detail)
 
 
 # --- Orchestration -------------------------------------------------------
@@ -2558,7 +2726,12 @@ def run_local_test(
                 "workflow (or pass --no-full for the lint+dry-run tier)."
             )
             return _tool_gap_report(report, note)
-        s3 = _act_full_stage(runnable, repo_root)
+        try:
+            s3 = _space_checked_full_stage(runnable, repo_root)
+        except ImageSpaceError as exc:
+            report.exit_code = 3
+            report.note = str(exc)
+            return report
         report.stages.append(s3)
         if not s3.ok:
             report.exit_code = 1

@@ -889,6 +889,12 @@ Missing tools yield exit 3 on a developer machine and in CI. Inside a managed
 remote container the gap degrades to exit 0 with a logged warning, because the
 tools cannot be provisioned there (issues #2548 and #3064).
 
+The full run also yields exit 3, in every environment, when the runner image is
+missing and a pull is not known to fit: the container storage has less than
+80 GB free, podman's staging directory has less than 25 GB free, or the free
+space cannot be measured. The message names the cause and the remedy. Set
+`SKIP_WORKFLOW_LOCAL_TEST=true` to skip the local run.
+
 ## YAML Style
 
 `yamllint` checks line length, indentation, trailing spaces, comment spacing,
@@ -918,7 +924,7 @@ docker info
 ```
 
 `.actrc` in the repository root sets `catthehacker/ubuntu:full-latest` images
-for production parity (about 18GB), artifact storage in `.artifacts/`, caching
+for production parity (about 20 GB to download), artifact storage in `.artifacts/`, caching
 in `.cache/`, linux/amd64 architecture, and maps `windows-latest` to
 `-self-hosted` so it runs on the host.
 
