@@ -180,15 +180,16 @@ def test_remove_copy_removes_nothing_through_a_container_when_the_host_can_delet
     assert not root.exists()
 
 
-def test_cleanup_image_is_an_act_runner_image():
-    # Conformance: the cleanup image is one the repository .actrc maps a runner to.
+def test_runner_image_is_the_only_act_ubuntu_image():
+    # Conformance: the space check covers one image, so every ubuntu label in the
+    # repository .actrc must map to it.
     actrc = (REPO_ROOT / ".actrc").read_text(encoding="utf-8")
     images = {
         line.split("=", 1)[1].strip()
         for line in actrc.splitlines()
         if line.startswith("-P ubuntu") and "=" in line
     }
-    assert w._ACT_CLEANUP_IMAGE in images
+    assert images == {w.ACT_RUNNER_IMAGE}
 
 
 def test_mount_leaves_no_copy_behind_when_the_job_made_files_the_host_cannot_delete(

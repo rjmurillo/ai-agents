@@ -297,7 +297,7 @@ def test_every_mark_attempted_stage_passes_the_claim_check_first(name: str) -> N
 def test_a_history_comment_waits_for_the_claim_check() -> None:
     check_contains(_prompt("gate"), "posted only after the claim check passes")
     check_contains(_prompt("hypothesize"), "posted only after the claim check passes")
-    check_contains(_next("gate"), "If it fails, pass the claim check, comment the numbers")
+    check_contains(_next("gate"), "If it fails for any other reason, pass the claim check")
     check_contains(_next("hypothesize"), "pass the claim check, comment the reason")
 
 
@@ -348,7 +348,65 @@ def test_a_gate_command_runs_as_a_job_that_outlives_the_harness_limit() -> None:
         "`t3_background_wait` before you end the turn",
         "never mark a finding attempted for a busy host",
     )
-    check_contains(_next("gate"), "stopped twice only at its time limit", "mark nothing")
+
+
+def test_the_gate_installs_the_locked_tools_that_its_checks_need() -> None:
+    check_contains(
+        _prompt("gate"),
+        "First install the locked tools of these checks",
+        "`npm ci --ignore-scripts`",
+        "`npm ci --prefix scripts/ci/anti_slop_ts --ignore-scripts`",
+    )
+
+
+def test_a_failed_tool_installation_takes_the_host_exit_and_marks_nothing() -> None:
+    check_contains(
+        _prompt("gate"),
+        "When it fails again, take the host exit of `prompts/long-job.md` and do not run the "
+        "checks: a dead network or registry says nothing about the fix",
+    )
+    check_contains(
+        _prompt("long-job"),
+        "A failed `npm ci` takes it too",
+        "to record with outcome `error` and mark nothing",
+    )
+    check_contains(
+        _next("gate"),
+        "names the host exit (a failed npm ci, a missing tool, a remote out of reach), go to "
+        "record with outcome error and mark nothing. If it fails for any other reason, pass",
+    )
+
+
+def test_a_check_that_stops_at_its_time_limit_ships_only_behind_its_required_check() -> None:
+    check_contains(
+        _prompt("long-job"),
+        "Run the job again, once",
+        "put `env PYTHON_CPU_COUNT=1` directly before `git push`",
+        "Only `Count Ratchets` in `pre_pr.py` can go on, and only when gate conditions 1 to 3 "
+        'hold and both `job-wait` reports say `"only_ratchets_at_limit": true`',
+        "`Check whole-tree count ratchets (blocking)`, `Run Python Tests` and `Validate PR`",
+        "With `false`, never go on",
+        "or `count ratchet(s) failed` in the log, is a result about the fix",
+        "After a correction that changes behavior or a file that the eval reads, rerun the "
+        "same eval on the new commit. Then apply all four conditions of `prompts/gate.md` to "
+        "that commit",
+        "When each blocking check only stopped at a time limit, missed a tool, or could not "
+        "reach a remote, take the host exit",
+    )
+    check_contains(
+        _prompt("ship"),
+        "the PR body names it as `NOT RUN`",
+        "Merge only after each of the three required checks that `prompts/long-job.md` names "
+        "passed at the merged head",
+        "to the new numbers. On a fail, take the gate exit below and open no PR",
+    )
+    check_contains(_prompt("gate"), "It never replaces conditions 1 to 3")
+    check_contains(
+        _next("gate"),
+        "If gate conditions 1 to 3 hold and a repository check stopped twice only at its time "
+        "limit, go to ship when prompts/long-job.md lets the run go on",
+        "else go to record with outcome error and mark nothing",
+    )
 
 
 def test_the_next_cycle_takes_over_an_open_loop_pr_and_starts_no_finding() -> None:

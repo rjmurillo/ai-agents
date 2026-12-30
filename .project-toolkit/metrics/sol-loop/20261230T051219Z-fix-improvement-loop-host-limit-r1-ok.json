@@ -1,0 +1,63 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/improvement-loop-host-limit",
+  "completes": "20261230T051007Z-fix-improvement-loop-host-limit-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 3,
+    "overlap": 2,
+    "raw": 3,
+    "sol_only": 1
+  },
+  "critic_sha256": "93a5e1cad14b0eb234da424e450b09a975eefd250a096ac66ede01ef4735ad7c",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The normal pre-PR run can report a policy-accepted SKIP, so requiring every other check to report PASS blocks the intended timeout recovery",
+      "evidence": "long-job.md: no other failed or stopped check, so an accepted SKIP does not block",
+      "file": ".project-toolkit/factory/improvement-loop/prompts/long-job.md",
+      "fix": "require that no other check has a blocking result.",
+      "id": "S1",
+      "line": 29,
+      "outcome": "fixed",
+      "repro": "run the gate on a HEAD with no Reviewed-By trailer; Review Marker reports SKIP",
+      "severity": "blocker",
+      "sol_only": false
+    },
+    {
+      "claim": "The initial merge onto origin/main calls for an eval rerun without requiring the new result to pass before opening the PR",
+      "evidence": "ship.md step 1 applies the gate decision rule and takes the gate exit",
+      "file": ".project-toolkit/factory/improvement-loop/prompts/ship.md",
+      "fix": "apply gate.md to the rerun at step 1.",
+      "id": "S2",
+      "line": 15,
+      "outcome": "fixed",
+      "repro": "merge a base update at step 1 that changes an eval input and makes the rerun regress a held-out case; steps 2 to 5 still permit a merge",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "PYTHON_CPU_COUNT=1 serializes the pre-PR worker pool only; Lefthook still runs sibling jobs in parallel and keeps its outer timeout",
+      "evidence": "long-job.md names the pre_pr.py worker pool and its 210 s limit",
+      "file": ".project-toolkit/factory/improvement-loop/prompts/long-job.md",
+      "fix": "say that the retry runs the pre-PR validators serially and removes their 210-second pool deadline.",
+      "id": "S3",
+      "line": 26,
+      "outcome": "fixed",
+      "repro": "read scripts/validation/pre_pr_jobs.py:148 and lefthook.yml:663",
+      "severity": "should",
+      "sol_only": false
+    }
+  ],
+  "head_sha": "ad07455af18c9706c1434b2323fda199e4648320",
+  "key": "fix/improvement-loop-host-limit",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-30T05:12:19Z",
+  "verdict": "CHANGES"
+}
