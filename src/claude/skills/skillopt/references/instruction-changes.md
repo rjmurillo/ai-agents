@@ -104,13 +104,17 @@ check output into the change description.
 - Every key is required. `retired`, `history`, `exclude`, and `live_carriers`
   can be empty lists. `retired` cannot be empty for `ruling-reversal` and
   `superseded-route`.
-- `retired` phrases match without regard to case and across line breaks.
-  Write each wording that the search in step 4 found. A phrase that is too
-  short hits good text. A phrase that is too long misses a reworded copy.
-- A `history` marker needs a date. It excuses a hit only when the marker is in
-  the same paragraph, list item, or table row.
+- `retired` and `must_contain` match without regard to case, line breaks,
+  quotes, or Markdown marks. Write each wording that the search in step 4
+  found. A phrase that is too short hits good text. A phrase that is too long
+  misses a reworded copy.
+- A `history` marker needs a real date. It excuses a hit only when the marker
+  is in the same paragraph, list item, or table row. In a file that is not
+  prose, the marker must be on the same line.
 - `exclude` takes folders or files, not patterns. Each hit there still prints
   as `EXCLUDED`, so a reviewer can see what you left out.
+- Commit first. The check reads the working tree, and `PROPAGATED` prints how
+  many files have uncommitted changes. Only `0` describes the commit.
 - The script never runs `verification.command`. You run it and record both
   results.
 
@@ -125,9 +129,10 @@ cannot be read, and proves nothing.
 |---|---|
 | `retired-text` | Change the line, or mark it as dated history |
 | `carrier-missing`, `carrier-stale` | Edit the named file, or correct the record |
+| `carrier-uncommitted` | Commit the file. If git ignores it, name its tracked source |
 | `live-carrier-unread` | Read the live copy and record what it says |
 | `verification-missing`, `verification-flat` | Run the check on the old and the new text. A check that does not move proves nothing |
-| `unreadable` | Fix the file's access and run again |
+| `unreadable` | The sweep did not read this file, link, or nested repository. Fix the access and run again, or check it yourself and name it in `exclude` |
 
 The sweep finds the words you listed. It cannot find a copy that says the old
 rule in other words, and it does not read open branches. Steps 4 and 6 cover

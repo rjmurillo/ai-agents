@@ -28,7 +28,7 @@ ROOTS = (
     "src/hermes/project-toolkit-authoring",
 )
 REFERENCE = "references/instruction-changes.md"
-ITEM = re.compile(r'found\.append\(\s*f?"([a-z-]+)')
+ITEM = re.compile(r'f?"((?:carrier|live-carrier|retired|verification)-[a-z]+|unreadable)\b')
 
 
 def _skill(root: str) -> Path:
@@ -42,7 +42,7 @@ def _section(text: str, heading: str) -> str:
 
 @pytest.mark.parametrize("root", ROOTS)
 def test_every_root_ships_the_path_and_its_script(root: str) -> None:
-    for name in ("scripts/change_record.py", REFERENCE):
+    for name in ("scripts/change_record.py", "scripts/_change_sweep.py", REFERENCE):
         shipped = (_skill(root) / name).read_bytes()
         assert shipped == (_skill("src/claude") / name).read_bytes(), name
 
@@ -56,6 +56,17 @@ def test_the_skill_names_each_type_the_check_and_the_open_status(root: str) -> N
     assert "change_record.py check --repo . --record" in section
     assert "`CHANGED_NOT_PROPAGATED`" in section
     assert "With no such record, do not edit." in " ".join(section.split())
+
+
+@pytest.mark.parametrize("root", ROOTS)
+def test_the_gate_rules_do_not_forbid_the_path(root: str) -> None:
+    text = (_skill(root) / "SKILL.md").read_text("utf-8")
+    intro = " ".join(text.split("\n> ", 1)[1].split("\n\n", 1)[0].replace("\n> ", " ").split())
+    assert intro.startswith("In the Process, a candidate lands only when")
+    assert intro.endswith("Instruction changes needs evidence on record instead.")
+    preconditions = _section(text, "Preconditions (hard stop if unmet)")
+    assert "Instruction changes needs none of these." in preconditions
+    assert "Instruction changes is exempt." in _section(text, "Limits")
 
 
 def test_a_trigger_row_leads_to_the_section() -> None:
@@ -75,7 +86,8 @@ def test_the_open_item_table_matches_the_script() -> None:
     table = _section((_skill("src/claude") / REFERENCE).read_text("utf-8"), "Open items")
     rows = [line.split("|")[1] for line in table.splitlines() if line.startswith("| `")]
     documented = set(re.findall(r"`([a-z-]+)`", " ".join(rows)))
-    source = (SCRIPTS / "change_record.py").read_text("utf-8")
+    names = ("change_record.py", "_change_sweep.py")
+    source = "".join((SCRIPTS / name).read_text("utf-8") for name in names)
     assert documented == set(ITEM.findall(source))
 
 
@@ -88,7 +100,7 @@ def test_the_example_record_is_valid() -> None:
 def test_the_shipped_copy_runs_from_another_folder(tmp_path: Path) -> None:
     script = _skill(".claude") / "scripts" / "change_record.py"
     done = subprocess.run(
-        [sys.executable, "-I", str(script), "--help"],
+        [sys.executable, str(script), "--help"],
         cwd=tmp_path,
         capture_output=True,
         text=True,

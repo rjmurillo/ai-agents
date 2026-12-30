@@ -6,7 +6,7 @@ Mines a repository's git history, review rounds, and agent sessions, then author
 
 - You want to capture a project's unwritten workflow knowledge as skills.
 - You want to build or refresh a repository's skill library from evidence.
-- Trigger phrases: `bootstrap skills`, `capture project workflow knowledge`, `build this repo's skill library`, `project skill library`, `audit agent reply friction`, `mine our repeated instruction changes`.
+- Trigger phrases: `bootstrap skills`, `capture project workflow knowledge`, `build this repo's skill library`, `project skill library`, `audit agent reply friction`. The skill also takes the request `mine our repeated instruction changes`, which its text names and its trigger list does not.
 - You want to know which kinds of change your team keeps making to its agent instructions.
 - You want rates for where agent replies cost you effort, from your local Claude Code transcripts.
 

@@ -69,7 +69,7 @@ def test_each_factory_document_links_the_route(relative: str) -> None:
     assert _links_to_page(relative)
 
 
-@pytest.mark.parametrize("relative", [*WIRED[:-1], DISPATCHER])
+@pytest.mark.parametrize("relative", [*WIRED, DISPATCHER, f"{FACTORY}/dispatcher/README.md"])
 def test_each_document_that_directs_a_change_names_the_skill(relative: str) -> None:
     assert "`skillopt`" in _read(relative)
 

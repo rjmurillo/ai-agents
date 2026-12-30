@@ -18,7 +18,7 @@ Each type has at least two merged instances, read on 2026-12-30.
 |---|---|---|
 | `ruling-reversal` | A ruling flipped. Text that carried the old ruling had to change everywhere. | #8519 (issue #8514), #8533 |
 | `superseded-route` | A route or value stopped being current. Living docs still stated it. | #8516, #8586, #8519 |
-| `escalation-path` | A label or hand-off sent work to Richard that June or the factory could close. | #8383 (issue #7840), #8630 |
+| `escalation-path` | A label or hand-off sent work to Richard that June or the factory could close, or that nobody could close. | #8383 (issue #7840), #8630 |
 | `failure-rule` | A measured failure led to a new or stricter rule. | #8486 (issues #8339, #8265), #8484 (issue #8338), #8279 (issue #8278) |
 | `gate-threshold` | Measured pass rates moved an eval gate, its cases, or its limits. | Tightened: #8483, #8501. Loosened: #8475 |
 | `schema-drift` | An audit found a state record or contract that no longer matched its reader. | #8624 (issue #8611), #8571, #8577 |

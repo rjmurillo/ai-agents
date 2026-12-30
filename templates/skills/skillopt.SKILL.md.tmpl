@@ -29,11 +29,11 @@ metadata:
 
 {{> always-on-preamble}}
 
-> A candidate lands only when it adds at least one held-out pass and loses
-> none. No scored eval set means no gate, and no gate means no edit.
+> In the Process, a candidate lands only when it adds a held-out pass and
+> loses none. No scored eval set means no gate, and no gate means no edit.
+> Instruction changes needs evidence on record instead.
 
-You run rollouts and reflect on failures. The bundled scripts decide whether
-an edit may exist. Route every candidate edit through them, never by hand.
+The bundled scripts decide whether an edit may exist. Route every candidate edit through them, never by hand.
 
 ## Triggers
 
@@ -50,20 +50,21 @@ an edit may exist. Route every candidate edit through them, never by hand.
 
 | Need | Owner |
 |------|-------|
-| Create a skill, find one, or route a request to one | `skillforge` |
+| Create, find, or route to a skill | `skillforge` |
 | Decide skill vs passive context, or compress markdown with no eval | `context-optimizer` |
 | Measured improvement of an existing skill, agent file, or prompt | this skill |
 | Held-out optimization of agents, rules, and hooks inside the `rjmurillo/ai-agents` checkout | `optimize-artifact.py` in that repo's eval tooling (not shipped) |
 
 ## Preconditions (hard stop if unmet)
 
+Instruction changes needs none of these.
+
 1. **Target artifact.** A `SKILL.md`, agent file, or prompt.
 2. **Scored eval set.** A nonempty held-out `sel` split with per-task pass or
    fail verifiers (`references/eval-set-format.md`). Without one, stop and say
    so. `score` and `pair-gate` exit 2 on a missing or empty split.
 3. **Canonical owner.** Name the versioned source, its generated mirrors, and
-   the live install path before any candidate runs. A file in an eval
-   workspace is not deployed behavior.
+   the live install path before any candidate runs.
 4. **Two isolated runners.** The candidate author and the `sel` runner must
    be separate: a fresh subagent or another session. The `sel` runner writes
    and holds the full `eval.json`. The author gets a train-only copy that
@@ -172,6 +173,7 @@ One optimization step:
    Read train traces and reviewer notes, not only outputs. Propose
    `delete` patches for instructions that cause wasted work or when the gate
    plateaus. Helper code every rollout rewrites becomes a bundled script.
+   Hash the final candidate directory.
 4. **Buffer check.** `skillopt.py buffer-check --buffer rejected.jsonl
    --patches patches.json`. Exit 0, `KNOWN-BAD`: discard and reflect
    again. Exit 1, `NOVEL`: proceed.
@@ -188,7 +190,8 @@ One optimization step:
    --out-dir results/`, then grade tasks with no `command`.
    For an accuracy edit, run `manifesto-verify`.
 7. **Gate.** `skillopt.py pair-gate --eval eval.json --incumbent-results
-   incumbent_results.json --candidate-results candidate_results.json`. For a
+   incumbent_results.json --candidate-results candidate_results.json`. After
+   `run --out-dir`, use the files in that folder. For a
    nondeterministic scorer, add `--null-results null_results.json
    --incumbent-sha256 <sha> --null-sha256 <sha>`; without them the gate exits
    2.
@@ -218,7 +221,7 @@ One optimization step:
 
 Use `pair-gate` as the acceptance decision. Scalar `gate --candidate X
 --incumbent Y` (exit 0 `ACCEPT`, exit 1 `REJECT`, ties reject) is only for a
-single-objective experiment declared before the candidate existed. A resource
+single-objective experiment declared before the candidate. A resource
 objective such as context reduction may be one `sel` task with
 `"kind": "resource"`, declared before candidate creation. It cannot offset a
 semantic regression, because `pair-gate` rejects any regression.
@@ -248,7 +251,7 @@ Plugin targets run through `claude plugin eval` (`run --plugin-root`, always
 3. **Evidence.** Keep incumbent, candidate, patches, every results file, the
    pair report, hashes, `rejected.jsonl`, and one line of evidence per task.
    `skillopt.py report` lays out the evidence, benchmark spread, and case
-   signals (`references/eval-set-format.md`, Run report). It explains, never gates.
+   signals (`references/eval-set-format.md`, Run report).
    Act on a signal with `references/eval-authoring.md`.
 
 ## Promotion
@@ -259,16 +262,16 @@ Plugin targets run through `claude plugin eval` (`run --plugin-root`, always
 3. Hash the canonical source after applying it
    (`skillopt.py hash canonical.md --expect <candidate sha256>`).
 4. Regenerate mirrors, run the owner's tests, and load the skill once.
-5. Commit and push through the owner's repository workflow.
+5. Commit and push by the owner's workflow.
 6. Reload the live skill and confirm its hash matches the canonical file.
 
-Reread `references/anti-patterns.md` before you report. If any step stops
+Before you report, reread `references/anti-patterns.md`. If a step stops
 short, report `ACCEPTED_NOT_DEPLOYED`. Never call an eval-workspace candidate
 installed.
 
 ## Protected sections
 
-Fence guidance that step edits must never touch between
+Fence guidance that edits must never touch between
 `<!-- SLOW_UPDATE_START -->` and `<!-- SLOW_UPDATE_END -->`, each on its own line.
 Contract: `references/slow-section-convention.md`.
 
@@ -292,8 +295,8 @@ report `CHANGED_NOT_PROPAGATED`.
 ## Description changes
 
 Read `references/description-optimization.md` before you edit a `description`
-field or claim a skill triggers better. Output-quality rollouts do not measure
-activation, so score these candidates on trigger rate.
+field or claim a skill triggers better. Output rollouts do not measure activation:
+score these candidates on trigger rate.
 
 When a candidate patch adds or rewrites skill prose, read
 `../skillforge/references/skill-content-rules.md` first.
@@ -302,11 +305,11 @@ When a candidate patch adds or rewrites skill prose, read
 
 The gate needs tasks with checkable pass or fail outcomes. A style guide or
 taste document with no measurable success signal has no `sel` split, so the
-gate cannot run. Say you are flagging, not gating, and do not invent a
-score to make the gate pass.
+gate cannot run. Say you are flagging, not gating. Never invent a
+score.
 
 A harness that cannot run a separate `sel` runner must not run skillopt at
-all, not even to flag. See Precondition 4.
+all, not even to flag. See Precondition 4. Instruction changes is exempt.
 
 ## Anti-Patterns
 

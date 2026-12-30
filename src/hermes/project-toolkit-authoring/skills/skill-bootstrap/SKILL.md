@@ -162,7 +162,7 @@ To improve an existing skill, pass it twice: `--name <skill> --update <skill>`. 
 
 ### Phase 4: Author through skillforge
 
-Share only `train_view.json` from replay. Invoke `skillforge` once per selected skill with the brief in [references/authoring-and-gates.md](references/authoring-and-gates.md). Every `instrument` or `both` item ships its script and tests; every skill ships `reverify.json`. If `skillforge` is unavailable, report `skillforge: UNAVAILABLE` and stop authoring. After authoring, prove the scripts exist and the text is grounded:
+Share only `train_view.json` from replay. Invoke `skillforge` once per selected skill with the brief in [references/authoring-and-gates.md](references/authoring-and-gates.md). Every `instrument` or `both` item ships its script and tests; every skill ships `reverify.json`. Author independent skills in parallel agents. If `skillforge` is unavailable, report `skillforge: UNAVAILABLE` and stop authoring. After authoring, prove the scripts exist and the text is grounded:
 
 ```bash
 ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/skill-bootstrap/scripts/bootstrap_forms.py check --plan "<plan path>" --skills-root <output-root> --require-scripts; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
@@ -220,11 +220,11 @@ Run the drift check on a schedule, after a large merge, or before relying on a l
 ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/skill-bootstrap/scripts/bootstrap_drift.py check --repo . --skills-root <output-root>; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 ```
 
-Exit code 1 lists `update_candidates` and gives `update_args` as a JSON list of argv tokens. Pass those tokens as separate arguments to a new bootstrap run; never paste them into a shell string. A skill directory whose name is not kebab-case is reported `malformed` and is left out of `update_args`. A skill whose checks hit a timeout (a slow command, or the 900 s total deadline) and none failed is `incomplete`: it exits 1 and is listed under `timed_out`, not in `update_candidates`. Re-run the check for it; do not rebuild it. For a library authored before `reverify.json` existed, run `bootstrap_mine.py claims` on it instead.
+Exit code 1 lists `update_candidates` and gives `update_args` as a JSON list of argv tokens. Pass those tokens as separate arguments to a new bootstrap run; never paste them into a shell string. A skill directory with a non-kebab-case name is `malformed` and stays out of `update_args`. A skill whose checks hit a timeout (a slow command, or the 900 s total deadline) and none failed is `incomplete`: it exits 1 and is listed under `timed_out`, not in `update_candidates`. Re-run its check; do not rebuild it. For a library authored before `reverify.json` existed, run `bootstrap_mine.py claims` on it instead.
 
 ## Scripts
 
-Standard-library CLIs print JSON. `bootstrap_adr.py draft` creates a new ADR in write mode. `bootstrap_eval.py freeze` writes inside the repository only with `--allow-in-repo`. Exit code 0 means success and exit code 1 means findings. See [scripts](references/scripts.md) for other codes, writes and PowerShell. Miner modules include `bootstrap_friction.py`, `bootstrap_review.py` and `review_clusters.py`. Replay uses `replay_mine.py`, `replay_split.py`, `replay_snapshot.py`, `replay_score.py` and `replay_aggregate.py`.
+Standard-library CLIs print JSON. `bootstrap_adr.py draft` creates a new ADR in write mode. `bootstrap_eval.py freeze` writes inside the repository only with `--allow-in-repo`. Exit code 0 means success and exit code 1 means findings. See [scripts](references/scripts.md) for other codes, writes and PowerShell. Miner modules: `bootstrap_friction.py`, `bootstrap_review.py` and `review_clusters.py`. Replay uses `replay_mine.py`, `replay_split.py`, `replay_snapshot.py`, `replay_score.py` and `replay_aggregate.py`.
 
 `bootstrap_drift.py` runs a `command` check only with `--allow-commands`, which executes repository code. Never pass it in a job that holds secrets or runs on untrusted pull request content.
 
