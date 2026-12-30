@@ -7,6 +7,7 @@ import copy
 import pytest
 
 from scripts.factory import dispatch_rules as rules
+from scripts.factory.dispatch_owed import owe, unmet
 from tests.factory.dispatch_guard_helpers import (
     LIMITS,
     Value,
@@ -28,6 +29,7 @@ from tests.factory.dispatch_recheck_helpers import (
     clear_row,
     failed_check,
     launch_again,
+    owed_row,
     receipt_of,
     recheck_result,
     recheck_row,
@@ -200,6 +202,74 @@ def test_a_red_receipt_dates_the_check_in_each_row_of_the_issue() -> None:
     expect_equal([recheck_result(state, row) for row in (0, 1)], ["pending", "pending"])
 
 
+def test_a_pass_after_each_repeated_failure_closes_the_row() -> None:
+    state, _ = run_cycle(failed_check(), 2, events=[failure(2, step=CHECK, outcome="odd")])
+    # The run ended in the same second as the last failure that GitHub shows.
+    receipt = receipt_of(state, 3, at=owed_row(state)["failed_at"])
+    state, _ = run_cycle(state, 3, events=[receipt])
+    expect_equal(recheck_result(clear_row(state, 4)), "passed")
+
+
+def test_a_failed_check_does_not_change_a_row_that_passed_for_good() -> None:
+    state = clear_row(failed_check())
+    state, _ = run_cycle(state, 3, events=[receipt_of(state)])
+    state = launch_again(state, 4)
+    state, _ = run_cycle(state, 5, events=[MERGED], workers=[])
+    before = copy.deepcopy(state["exceptions"])
+    state, _ = run_cycle(state, 6, events=[failure("late", step=CHECK)])
+    expect_equal((state["exceptions"], recheck_result(state)), (before, "passed"))
+
+
+def test_a_failed_check_adds_no_step_to_a_row_that_does_not_owe_it() -> None:
+    state, _ = run_cycle(abandoned(), 2, events=[failure(2, step=CHECK)])
+    expect_equal([owed["step"] for owed in state["exceptions"][0]["owed"]], [None])
+
+
+def test_a_step_that_fails_after_its_proof_is_owed_again() -> None:
+    row = failed_check()["exceptions"][0]
+    owe(row, "launch", "launch", {}, at_cycle(1))
+    [_, launch] = row["owed"]
+    launch["proof"] = {"at": at_cycle(2)}
+    expect_equal([owed["step"] for owed in unmet(row)], [CHECK])
+    owe(row, "launch", "launch", {}, at_cycle(3))
+    expect_equal([owed["step"] for owed in unmet(row)], [CHECK, "launch"])
+
+
+def test_a_run_that_an_older_state_names_is_not_a_new_run() -> None:
+    old = failed_check()["exceptions"][0]
+    row = {key: value for key, value in old.items() if key != "owed"}
+    state, _ = run_cycle(new_state(exceptions=[{**row, "evidence": ["note", "run-3"]}]), 2)
+    receipt = receipt_of(state, 3, run="run-3")
+    _, result = run_cycle(state, 3, events=[receipt])
+    expect_equal([decision["action"] for decision in result["decisions"]], ["not a recheck"])
+
+
+def test_a_failure_on_an_open_row_is_no_new_news() -> None:
+    state = failed_check()
+    row = state["exceptions"][0]
+    row["last_reported_at"] = at_cycle(1)
+    again = failure(2, step=CHECK, outcome="odd")
+    state, result = run_cycle(state, 2, events=[again])
+    [row] = state["exceptions"]
+    expect_equal((result["reports"], "reopened_at" in row), ([], False))
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_a_failed_cycle_that_comes_back_is_reported_once_a_day(*, legacy: bool) -> None:
+    lost = {"kind": "cycle_failed", "source": "gh", "error": "HTTP 502"}
+    state, _ = run_cycle(new_state(), events=[lost])
+    state["exceptions"][0]["last_reported_at"] = at_cycle(1)
+    state, _ = run_cycle(run_cycle(state, 2)[0], 3)
+    if legacy:
+        # A row from before the rechecks has neither field.
+        drop = {"recheck", "owed"}
+        row = state["exceptions"][0]
+        state["exceptions"] = [{key: row[key] for key in row if key not in drop}]
+    expect_equal(open_names(state), [])
+    state, result = run_cycle(state, 4, events=[lost])
+    expect_equal((open_names(state), result["reports"]), (["cycle_failed"], []))
+
+
 # Who can drop a recheck, and when.
 
 
@@ -252,6 +322,15 @@ def test_a_red_run_from_before_the_clear_is_not_a_failed_recheck() -> None:
     expect_equal((open_names(news), recheck_row(news)["failed"]), (["unknown"], 0))
 
 
+def test_a_new_worker_is_the_pass_of_an_unguarded_launch() -> None:
+    old = {"issue": 7, "clientRequestId": "r", "launch_cycle": "0"}
+    state, _ = run_cycle(new_state(issue_bounds={}, pending_launch=old))
+    state = clear_row({**state, "pending_launch": None})
+    state = launch_again(state, 3)
+    state, _ = run_cycle(state, 4, workers=[worker_read(7)])
+    expect_equal((open_names(state), recheck_result(state)), ([], "passed"))
+
+
 def test_a_launch_from_before_the_clear_is_not_the_new_launch() -> None:
     # The program finds an unguarded launch, and its worker goes live after June's clear.
     old = {"issue": 7, "clientRequestId": "r", "launch_cycle": "0"}
@@ -262,6 +341,13 @@ def test_a_launch_from_before_the_clear_is_not_the_new_launch() -> None:
     state["active_workers"].append({"issue": 7, "thread_id": "t2", "launch_cycle": "0"})
     state, _ = run_cycle(state, 3, workers=[worker_read(7)])
     expect_equal(recheck_result(state), "pending")
+
+
+def test_a_closed_issue_does_not_take_a_held_slot_from_june() -> None:
+    state, _ = run_cycle(new_state(merge_train={"active": {"issue": 7, "thread_id": "gone"}}))
+    state, _ = run_cycle(state, 2, events=[{"kind": "issue_closed", "issue": 7}])
+    [row] = state["exceptions"]
+    expect_equal((open_names(state), "recheck" in row), (["unknown"], False))
 
 
 def test_a_receipt_for_an_expired_exception_does_not_stop_the_cycle() -> None:

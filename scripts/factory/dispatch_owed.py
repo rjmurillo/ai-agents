@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from scripts.factory.dispatch_kinds import is_unsettled, kind_of, recheck_of
+from scripts.factory.dispatch_kinds import is_unsettled, kind_of
 from scripts.factory.dispatch_rules import read_moment
 
 if TYPE_CHECKING:
@@ -29,7 +29,7 @@ def owe(row: Row, step: str | None, kind: str, source: Row, at: str) -> None:
     found = known[0]
     found["failed_at"] = latest(at, found["failed_at"])
     found.pop("proof", None)
-    named: Json = source.get("runs") or source.get("evidence") or []
+    named: Json = source.get("evidence")
     runs = [*(named if isinstance(named, list) else [named]), source.get("pointer")]
     found["runs"] = list(dict.fromkeys([*found["runs"], *(str(run) for run in runs if run)]))
 
@@ -40,8 +40,6 @@ def fail_check(rows: list[Row], source: Row, at: str) -> None:
     A failure can open another row, or only add to a count. An older pass must not close
     the first row then.
     """
-    if kind_of("failure", source) != "check":
-        return
     for row in rows:
         waits = row["exited_at"] is None or is_unsettled(row)
         if waits and any((o["step"], o["kind"]) == (source["step"], "check") for o in row["owed"]):
@@ -69,12 +67,11 @@ def seed_owed(rows: list[Row]) -> None:
                 owe(row, step, kind, row, row["entered_at"])
 
 
-def reopen(row: Row, evidence: Evidence, stamp: str, *, counts: bool = True) -> None:
+def reopen(row: Row, evidence: Evidence, stamp: str, *, counts: bool) -> None:
     """Give a row back to June. A step that failed again after a clear counts once."""
     if row["exited_at"] is not None:
-        # June has not seen this failure, so an older clear does not cover it. A clear that
-        # came while this cycle ran is later than the stamp of the cycle.
-        row["reopened_at"] = latest(stamp, recheck_of(row).get("since") or stamp)
+        # June has not seen this failure, so an older clear does not cover it.
+        row["reopened_at"] = stamp
         if row["name"] != "cycle_failed":
             row["last_reported_at"] = None
         if "recheck" in row:

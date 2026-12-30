@@ -175,7 +175,6 @@ class Guard(RecheckState):
             "head": event.get("head"),
             "in_run": outcome in IN_RUN,
             "launch": str(outcome).startswith("launch_") or launch,
-            "runs": list(runs),
             "at": event.get("at"),
             "evidence": [f"failure {mark} in {len(runs)} runs", *runs],
         }
