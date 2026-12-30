@@ -13,14 +13,28 @@ The job `Grade with the base tests (blocking)` in
 1. It takes the grader from the base commit, not from the head.
 2. It merges the head into the base in a clone of its own.
 3. It puts the base text back in each existing test, test helper, pytest
-   setting, and frozen eval asset that the pull request touched. New test
-   files, and new files that can steer pytest, stay out.
+   setting, and frozen eval asset that the pull request touched. New files in
+   test folders, new entries in the root, and new files that can steer pytest
+   stay out.
 4. It runs those tests on the base and on the merge.
 5. It writes the run record. `restored` names each file that it put back. The
-   job uploads the record as the artifact `grade-record`.
+   job uploads the record as the artifact `grade-record`. Without a run,
+   `restored` is empty.
 
 A base test that passes on the base must pass on the merge. If it does not, the
-touched file needs a ruling. A file that no run can grade also needs a ruling.
+touched file needs a ruling. These also need one, whatever the tests say:
+
+- A file that no run can grade, such as a frozen eval asset, a `conftest.py`, or
+  a test file whose run stops early.
+- A test that is red or skipped on the base, when code that can act on it
+  changes in its own file or in a touched helper.
+- A new entry in the root, because the grade runs without it.
+- A new file in the folder of an eval that exists, such as `evals/<name>/cases/`.
+  A new result does not, and neither does a new skill or agent case in a folder
+  of its own.
+
+Every file that exists under `evals/` is a frozen asset, except guides, run
+ledgers, and Python code.
 
 ## What a worker does
 
@@ -71,6 +85,7 @@ Exit code 0 passes. Put the head and the verdict in the pull request.
   comments, and cannot prove them.
 - A changed assertion that still passes on the base is restored and listed, but
   needs no ruling. The new text gets its review with the diff.
-- Dependencies come from the lock file of the head.
+- The merge run installs the lock file of the head. The base run installs the
+  lock file of the base.
 - One run has 150 seconds. A slower run shows nothing, and the file needs a
   ruling.
