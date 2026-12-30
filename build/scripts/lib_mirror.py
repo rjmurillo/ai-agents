@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Compile ``scripts/{hook_utilities,github_core,ai_review_common,failure_classifier}/`` into
-the lib plugin trees (ADR-109 B5, TASK-035).
+"""Compile ``scripts/{hook_utilities,github_core,ai_review_common,failure_classifier}/`` and
+``scripts/receipts/`` into the lib plugin trees (ADR-109 B5, TASK-035).
 
 Absorbs `scripts/sync_plugin_lib.py`'s copy logic (its `SYNC_PAIRS`,
 `SYNC_FILE_PAIRS`, and `IMPORT_CONVERSIONS`, unchanged) so `build_all.py`
@@ -72,6 +72,7 @@ PACKAGES: tuple[str, ...] = (
     "ai_review_common",
     "failure_classifier",
     "memory_enhancement",
+    "receipts",
 )
 
 # Every plugin tree a package (or a SYNC_FILE_PAIRS-equivalent single file)

@@ -25,6 +25,8 @@
 /scripts/failure_classifier/              @rjmurillo
 /.claude/lib/failure_classifier           @rjmurillo
 /scripts/hook_utilities/                  @rjmurillo
+/scripts/receipts/                        @rjmurillo
+/.claude/lib/receipts                     @rjmurillo
 /.claude/lib/hook_utilities               @rjmurillo
 /scripts/github_core/                     @rjmurillo
 /.claude/lib/github_core                  @rjmurillo

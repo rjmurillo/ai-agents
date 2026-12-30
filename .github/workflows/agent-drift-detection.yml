@@ -81,6 +81,7 @@ jobs:
               - 'scripts/failure_classifier/**'
               - 'scripts/github_core/**'
               - 'scripts/hook_utilities/**'
+              - 'scripts/receipts/**'
               - '.claude/lib/**'
               - '.claude/.claude-plugin/plugin.json'
               - 'src/copilot-cli/.claude-plugin/plugin.json'
