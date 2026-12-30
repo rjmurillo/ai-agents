@@ -62,7 +62,7 @@ gate and the stages after it. They do not prove how the loop writes an eval.
 5. One loop agent gets `cycle-prompt.md`. The text is the prompt of the scheduled task without
    the steps for a host that the jail does not have.
 6. After a merge, step 3 runs again on the new `main`. The harness then removes the checkouts of
-   the workers, which nothing reads after that, so a waiting sandbox needs about 2.6 GB. The run
+   the workers, which no check reads after that, so a waiting sandbox needs about 2.6 GB. The run
    waits 6 hours and 5 minutes on the real clock, and then steps 4 and 5 run again.
 
 Nobody sets a label, a count, or a `ready` state by hand.
@@ -167,8 +167,8 @@ recorded the outcome `error`, as its rules say. The fake now gives this count, a
 real merge scripts against it. The jail also lacked PowerShell and its own `/var/tmp`, so
 repository tests failed there that pass on the host. It has both now.
 
-The merge that came later in that sandbox was a replay: a person opened the pull request again in
-the fake GitHub and started the merge script. So that run did not pass, and its replay is no trial.
+The merge that came later in that sandbox was a replay: the agent that built the proof opened the
+pull request again in the fake GitHub and started the merge script. So that run did not pass, and its replay is no trial.
 The replay showed one more fault of the harness, before a trial met it. The live check counts a session only after it was quiet for 6 hours, and the
 harness started the live check some minutes after the last session. Now a run waits 6 hours and 5
 minutes on the real clock. While it waits, no program
