@@ -112,6 +112,7 @@ def _attempt(**overrides: Unpack[_AttemptOverrides]) -> Attempt:
         "started": START,
         "ended": END,
         "overlaps": False,
+        "shared": False,
     }
     return cast("Attempt", {**attempt, **overrides})
 
