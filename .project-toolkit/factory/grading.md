@@ -130,7 +130,7 @@ machine. Route it to June.
   with the diff.
 - The merge run installs the lock file of the merge. The base run installs the
   lock file of the base.
-- One run has 150 seconds. A slower run shows nothing, and the file needs a
+- One run has 130 seconds. A slower run shows nothing, and the file needs a
   ruling. One install has 90 seconds. After that the grade stops with exit code
   3, and you run it again.
 - The job has 10 minutes. After that it is red and has no record, so run it again.

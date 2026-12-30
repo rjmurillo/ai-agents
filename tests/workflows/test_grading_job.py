@@ -121,7 +121,8 @@ def test_the_record_is_kept_when_the_grade_is_red(jobs: dict[str, Job]) -> None:
 
 def test_the_job_has_time_for_all_runs(jobs: dict[str, Job]) -> None:
     # The checkout and the setup took 28 to 44 s in 12 jobs of run 52673274024 on 2026-12-30.
-    longest = 60 + tree.SETUP_SECONDS + RUNS * run.RUN_SECONDS
+    # A slow install must not stop the job before the grader writes the record.
+    longest = 120 + tree.SETUP_SECONDS + RUNS * run.RUN_SECONDS
 
     expect(jobs[JOB]["timeout-minutes"] * 60 >= longest, "the job stops first")
 
