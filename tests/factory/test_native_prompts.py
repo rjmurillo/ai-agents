@@ -365,8 +365,7 @@ def test_a_check_that_stops_at_its_time_limit_ships_only_behind_its_required_che
         "Run the job again, once",
         "put `env PYTHON_CPU_COUNT=1` directly before `git push`",
         "Only `Count Ratchets` in `pre_pr.py` can go on, and only when gate conditions 1 to 3 "
-        "hold and the summary ends with `RESULT: 1 validation(s) blocked the gate` and names "
-        "`Count Ratchets` below that line",
+        'hold and both `job-wait` reports say `"only_ratchets_at_limit": true`',
         "`Check whole-tree count ratchets (blocking)`, `Run Python Tests` and `Validate PR`",
         "For each other stopped check, take the host exit",
     )
