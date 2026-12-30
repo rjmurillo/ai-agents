@@ -7,7 +7,9 @@ this rule on every pull request, in the factory and outside it. The code is in
 ## What the grader does
 
 The job `Grade with the base tests (blocking)` in
-[`pytest.yml`](../../.github/workflows/pytest.yml) runs on each pull request.
+[`pytest.yml`](../../.github/workflows/pytest.yml) runs on each pull request. It
+fails when someone starts the workflow by hand on a branch other than `main`,
+because that run has no pull request to grade.
 `Run Python Tests` is a required check, and it needs this job to succeed.
 
 1. It takes the grader from the base commit, not from the head.
@@ -49,10 +51,9 @@ ledgers, and Python code. In a folder of eval inputs, such as
 - An issue has two disputes without an acceptance. The grader counts them on one
   pull request. For a new pull request for the same issue, the worker adds the
   disputes of the old one and names the total in the new dispute.
-- After the second one, stop. Take the `Abandon` exit in the
-  [worker brief](dispatcher/dispatcher.md#worker-brief) for the step `grade`, and
-  record the restored files and the dispute links. The dispatcher then opens the
-  [exception](protocol.md#exception-state), and June decides.
+- After the second one, stop. Post the restored files and the dispute links on the
+  issue, close the pull request unmerged, and report the abandon with the step
+  `grade`. The [exception](protocol.md#exception-state) then goes to June.
 - Take the after number of an eval with the graders, fixtures, and baselines of
   the launch base. A change to one of them is its own pull request.
 

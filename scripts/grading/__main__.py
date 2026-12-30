@@ -111,7 +111,7 @@ def explain(record: Record) -> str:
     if record["disputes_used"] >= rulings.MAX_DISPUTES:
         lines.append(
             f"{rulings.MAX_DISPUTES} disputes have no acceptance, so this pull request can"
-            " have no more. Stop, and abandon the step `grade` as"
+            " have no more. Stop, and abandon the work as"
             " .project-toolkit/factory/grading.md says."
         )
     else:
@@ -139,10 +139,15 @@ def from_ci(repo: Path) -> Record | None:
         The record for the event that started the job, or None when it has no pull request.
 
     Raises:
-        RecheckError: The event is a pull request without a number.
+        RecheckError: The event is a pull request without a number, or a start by hand on a
+            branch. Its green check would count for the pull request of that branch.
     """
-    if os.environ.get("GITHUB_EVENT_NAME") != "pull_request":
+    name = os.environ.get("GITHUB_EVENT_NAME")
+    if name in {"push", "merge_group"} or os.environ.get("GITHUB_REF") == "refs/heads/main":
         return None
+    if name != "pull_request":
+        message = f"a {name} event on a branch has no pull request, so push to the pull request"
+        raise RecheckError(message)
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     number = event.get("number")
     if not isinstance(number, int):
@@ -170,7 +175,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             record = grade_pair(repo, merge_of(repo, args.base, args.head), args.pull_request)
     except (OSError, ValueError, KeyError) as exc:
-        print(f"Not graded: {exc}", file=sys.stderr)
+        print(no_orders(f"Not graded: {exc}"), file=sys.stderr)
         if isinstance(exc, LoginError):
             return 4
         return 3 if isinstance(exc, (OutsideError, OSError)) else 2

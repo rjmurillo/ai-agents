@@ -332,7 +332,8 @@ jobs:
     # rule in .project-toolkit/factory/grading.md covers it.
     #
     # No `needs:` and no `if:`: `test-result` needs this job, and a skipped job
-    # fails it. On an event without a pull request the grader exits 0.
+    # fails it. The grader exits 0 for main and the merge queue, and refuses a
+    # start by hand on another branch.
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 10
     permissions:

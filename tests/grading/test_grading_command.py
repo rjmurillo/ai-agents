@@ -101,7 +101,7 @@ def test_no_dispute_is_offered_after_the_last_one(repo: Repo) -> None:
 
     shown = cli.explain(record)
 
-    expect("Stop, and abandon the step `grade`" in shown, "the way out must be named")
+    expect("Stop, and abandon the work" in shown, "the way out must be named")
     expect(rulings.DISPUTE not in shown, "no third dispute may be offered")
 
 
@@ -159,6 +159,16 @@ def test_ci_finds_the_parents_in_a_checkout_of_one_commit(repo: Repo, tmp_path: 
     repo.git("clone", "-q", "--depth", "1", repo.path.as_uri(), str(shallow))
 
     expect_equal(merge_from_ci(shallow, merge), Pair(base, head, merge))
+
+
+@pytest.mark.parametrize(("ref", "code"), [("refs/heads/work", 2), ("refs/heads/main", 0)])
+def test_a_start_by_hand_on_a_branch_does_not_pass(
+    ref: str, code: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    monkeypatch.setenv("GITHUB_REF", ref)
+
+    expect_equal(cli.main(["--ci"]), code)
 
 
 def test_ci_has_nothing_to_grade_on_a_push(monkeypatch: pytest.MonkeyPatch) -> None:
