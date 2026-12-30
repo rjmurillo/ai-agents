@@ -476,3 +476,17 @@ def test_a_merge_after_the_relaunch_ends_it_when_the_count_is_old() -> None:
     # The runner still reports the count from before the last merge.
     state = clear_row(_reopened_at_the_limit(new_state(), 4)[0], 5)
     expect_equal(_reopened_at_the_limit(state, 8, merged=7)[1], "refuse")
+
+
+@pytest.mark.parametrize(
+    ("disposition", "action"), [("blocked_human", "launch"), ("close", "refuse")]
+)
+def test_a_released_label_lets_a_spent_merge_cap_launch(disposition: str, action: str) -> None:
+    state = clear_row(_reopened_at_the_limit(new_state(), 4)[0], 5)
+    recheck_row(state)["failed"] = LIMITS["failed_rechecks"]
+    state, _ = _reopened_at_the_limit(state, 7, merged=6)
+    state = clear_row(state, 8, disposition=disposition)
+    state, again = _reopened_at_the_limit(state, 9, merged=6)
+    expect_equal(again, action)
+    # The next merge ends it, as it ends a relaunch.
+    expect_equal(_reopened_at_the_limit(state, 12, merged=11)[1], "refuse")

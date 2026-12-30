@@ -92,7 +92,9 @@ class RecheckState(DispatchState):
         was_open = row["exited_at"] is None
         self._close(row, by, str(disposition), evidence)
         row["recheck"].update(since=since, clear_at=since, dropped=drops)
-        row["recheck"]["relaunch_at"] = since if disposition == "relaunch" else None
+        # A row with no rechecks left takes no relaunch, so there only a released label counts.
+        lets = disposition == ("blocked_human" if self._is_spent(row) else "relaunch")
+        row["recheck"]["relaunch_at"] = since if lets else None
         if was_open and row["issue"] is not None:
             # Only June gives an issue a new budget. A worker can edit or close an issue, so
             # neither act does. The launch mark of a live worker stays.

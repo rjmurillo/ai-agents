@@ -98,8 +98,8 @@ All limits are in [`routes.json`](routes.json).
   follows the release of the label can launch again, until the next failed recheck.
 - **Merges.** An issue that opens again after its merge can launch again. At
   `merges_per_issue` merges it goes to June as an `attempt_cap` first, and the
-  row holds the count in `merges`. Only June's `relaunch` of that row lets it pass, and
-  only until its next merge.
+  row holds the count in `merges`. Only June's `relaunch` of that row lets it pass, or
+  the release of its label when no rechecks are left, and only until its next merge.
 - **Launch decision.** A `launch` decision covers one launch in its own cycle. The
   reservation and the worker carry that cycle as `launch_cycle`. A launch with another
   cycle or none opens an `unguarded_launch` exception.
@@ -144,10 +144,10 @@ writes them.
 - `recheck` on an exception, from its first exit: the `result`, the number of `failed`
   rechecks, the time and the cycle of the exit as `since` and `cycle`, and the live
   `launches` at that time. `clear_at` is the time of June's last clear, and `relaunch_at`
-  is that time when June gave a `relaunch`. A later clear of another kind, or a new merge
-  cap on the row, removes it. `refused_at` is the time of the last clear that the guard
-  refused. `dropped` says that June dropped it. `settled` says that no later fact can change the
-  result. After a failed recheck the row also holds `reopened_at`. `held_slot` marks a
+  is that time when June gave a `relaunch`, or a `blocked_human` on a row with no
+  rechecks left. A later clear of another kind, or a new merge cap on the row, removes
+  it. `refused_at` is the time of the last clear that the guard refused. `dropped` says
+  that June dropped it. `settled` says that no later fact can change the result. After a failed recheck the row also holds `reopened_at`. `held_slot` marks a
   cleared row that only a held train slot opened again.
 - The row of the active train slot has `merge_train` as its `step`. Its `pointer` and
   `head` stay from the event that opened the row. Each step that the holder got stuck on
