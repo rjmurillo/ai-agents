@@ -331,10 +331,18 @@ def quoted_in(run_dir: Path, paths: list[Path]) -> dict[str, Any]:
     Returns:
         The number of files read, and each file that quotes a message with that message's id. It
         never returns the quoted words.
+
+    Raises:
+        CorrectionsError: A file is not UTF-8, so a quote in it could not be found.
     """
     turns = json.loads((run_dir / "corrections.json").read_text(encoding="utf-8"))["turns"]
     files = [f for p in paths for f in (sorted(p.rglob("*")) if p.is_dir() else [p])]
-    texts = {str(f): f.read_text("utf-8", "replace") for f in files if not f.is_dir()}
+    texts = {}
+    for path in (f for f in files if not f.is_dir()):
+        try:
+            texts[str(path)] = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError as exc:  # A quote in another encoding would not show.
+            raise CorrectionsError(f"{path}: not UTF-8: {exc}", 2) from exc
     return {
         "files": len(texts),
         "quotes": [

@@ -213,11 +213,8 @@ def test_collect_names_a_source_it_could_not_read_and_writes_a_private_file(tmp_
     store = _store(tmp_path / "s.sqlite", [{"at": "2026-12-20T00:00:00Z", "text": "typed"}])
     result = corrections.collect(tmp_path, store, tmp_path / "no-root", NOW, 30)
     assert result["turns"] == 1
-    assert result["sources"]["t3"] == {
-        "state": "ok",
-        "turns": 1,
-        "first_turn": "2026-12-20T00:00:00Z",
-    }
+    read = {"state": "ok", "turns": 1, "first_turn": "2026-12-20T00:00:00Z"}
+    assert result["sources"]["t3"] == read
     assert result["sources"]["claude"]["state"].startswith("unavailable: ")
     written = tmp_path / "corrections.json"
     assert json.loads(written.read_text("utf-8"))["turns"][0]["id"] == "c1"
@@ -466,6 +463,9 @@ def test_check_text_names_the_file_and_never_the_words(
         assert corrections.main(argv) == 1
         assert json.loads(capsys.readouterr().out)["quotes"] == [f"{case}/graders/g.md: quotes c1"]
     assert corrections.main([*argv, str(tmp_path / "missing.md")]) == 2
+    body.write_text(turn["text"], encoding="utf-16")
+    assert corrections.main(argv) == 2
+    assert f"{body}: not UTF-8" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("ascii_only", [True, False])
