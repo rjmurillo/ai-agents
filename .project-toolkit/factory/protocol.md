@@ -94,13 +94,15 @@ label: very few things hard block, and a real hard block reaches him promptly.
    surfaces it to Richard promptly. The dispatcher reports each labeled issue it
    skips to June when it first sees it and daily until the label clears.
 5. Only June or Richard releases a valid label, with a comment that says what Richard
-   did or decided. An agent never does that step for Richard, and a missing label gives
-   no permission to do it.
+   did or decided. A label that is gone with no such comment, and with no comment from
+   rule 3, is still in force: the dispatcher restores it and skips the issue. No agent
+   does an irreversible step or a step that only Richard can do, whatever the label says.
 6. A removed label is not a pass. After the release, the next worker first runs the
-   check or the step that the block held, and posts the evidence on the issue. After the
-   removal of an invalid label, that is the step that the label skipped. If it fails,
+   check that the block held, and posts the evidence on the issue. After the removal of an
+   invalid label, that is the check or the step that the label skipped. If it fails,
    the worker says so on the issue, and the dispatcher gives it to the guard as a
-   `failure`. If a valid block still holds, the worker stops and tells June.
+   `failure`. If that step is one that rule 5 reserves, or a valid block still holds, the
+   worker stops and tells June.
 
 ## Exception state
 
