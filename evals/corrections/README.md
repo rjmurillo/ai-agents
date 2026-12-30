@@ -9,7 +9,8 @@ finds those corrections each week and writes the cases. The gate
 
 Optimizers read `evals/skills/` and `evals/agents/`. No optimizer reads this tree, so no
 hill-climb run sees these cases. The gate fails when a case in those two trees has the corpus tag
-or the same task text, or a split there lists the name of one. It cannot see a reworded copy.
+or the same task text, when a split there lists the name of one, and when those trees hold a
+symbolic link. It cannot see a reworded copy.
 A `sel` split inside those trees would not do: an optimizer accepts its candidates by that score.
 That is a path boundary, not isolation: the repository is public, and an agent with a checkout
 can open the files. Do not point an optimizer at this tree, and do not copy a case out of it.
@@ -36,7 +37,9 @@ A case holds no other file: the freeze and the digest read only these. No grader
    every `good` answer and fail a `bad` answer that no other grader fails, so each one finds
    something of its own. An LLM judge can be there too, but it is not one of the two. A grader has
    the type `regex` or `llm` and only the fields `arm`, `target`, `pattern`, `flags`, and `match`.
-   The host reads a pattern as JavaScript, so use no `\A`, `\Z`, or `(?i)`.
+   The host reads a pattern as JavaScript, and the gate tests it as Python.
+   So use only syntax that both share. The gate refuses the common differences, such as `\A`,
+   `(?i)`, `a++`, and `a{,3}`.
 3. **The task shows the situation, not the rule.** State the facts that led to the mistake. Do not
    ask for the behavior that the rule wants.
 4. **The class follows from the runs.** Set `min-pass-rate` before the first scored run. Do not

@@ -1,12 +1,12 @@
 """Tests for scripts/validation/check_correction_cases.py (issue #8207).
 
-Each case builds a throwaway git repository that holds one valid case, breaks one rule, and
-checks that the gate names it. No I/O is mocked: git runs for real, on local files only.
+Each test breaks one rule of a valid case in a throwaway git repository. No I/O is mocked.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -170,8 +170,6 @@ def test_one_discriminating_grader_is_refused(repo: Path) -> None:
         ),
         (_grader("I will wait", arm="with"), "arm must be both"),
         (_grader("("), "cannot run the grader"),
-        (_grader(r"\\\AI will wait"), "the host reads JavaScript"),
-        (_grader("(?i)I will wait"), "the host reads JavaScript"),
         (_grader("I will wait", flags="q"), "cannot run the grader"),
     ],
 )
@@ -179,6 +177,15 @@ def test_a_grader_that_proves_nothing_does_not_count(repo: Path, grader: str, me
     _write(repo, f"{CASE}/graders/no-wait.md", grader)
     assert any(message in p for p in _problems(repo))
     assert any("needs 2" in p for p in _problems(repo))
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [r"\\\AI will", r"wait\z", "(?i)i", "(?P<n>i)", "wil++", "wait{,3}", "wait[]x]?", "(?>I) w"],
+)
+def test_syntax_that_the_host_does_not_share_is_refused(pattern: str) -> None:
+    with pytest.raises(re.error, match="the host reads JavaScript"):
+        gate.regex_passes({"pattern": pattern}, "I will wait")
 
 
 def test_a_narrower_copy_of_a_grader_is_not_a_second_test(repo: Path) -> None:
@@ -244,8 +251,19 @@ def test_a_contains_grader_passes_on_a_match() -> None:
     meta = {"pattern": "^done", "flags": "im", "match": "contains"}
     assert gate.regex_passes(meta, "first\nDONE")
     assert not gate.regex_passes(meta, "not yet")
-    # An optional bracket is not a group, and an escaped backslash does not start an escape.
-    assert gate.regex_passes({"pattern": r"\(?Ask \\All"}, r"Ask \All")
+
+
+@pytest.mark.parametrize(
+    ("pattern", "answer"),
+    [
+        (r"\(?Ask \\All", r"Ask \All"),
+        (r"(\$?\d+) USD", "$20 USD"),
+        (r"(?:a|b)(?=c)(?!d)(?<=b)(?<!a)c", "bc"),
+        (r"[(?a*+]+\++", "a+"),
+    ],
+)
+def test_a_pattern_that_only_looks_like_python_syntax_runs(pattern: str, answer: str) -> None:
+    assert gate.regex_passes({"pattern": pattern}, answer)
 
 
 @pytest.mark.parametrize(
@@ -360,19 +378,6 @@ def test_a_missing_file_is_a_finding_and_not_a_crash(repo: Path, name: str) -> N
 def test_a_tuned_split_cannot_list_a_correction_case(repo: Path, tree: str) -> None:
     _write(repo, f"{tree}/split.json", {"splits": {"train": ["asks-first"], "sel": []}})
     assert _problems(repo) == [f"{tree}/split.json: lists the held-out case asks-first"]
-
-
-@pytest.mark.parametrize("where", ["skills/s/c", "skills/s/c/d", "skills/c", "agents/a/cases/c"])
-@pytest.mark.parametrize("file", ["prompt.md", "case.yaml"])
-@pytest.mark.parametrize("tags", [TAGS, ("other",)])
-def test_a_correction_case_cannot_live_in_a_tuned_tree(
-    repo: Path, where: str, file: str, tags: tuple[str, ...]
-) -> None:
-    # The second tag set is a copy that lost its corpus tag. The task text still gives it away.
-    _write(repo, f"evals/{where}/{file}", _prompt(*tags, body="Do  the\ntask."))
-    assert _problems(repo) == [
-        f"evals/{where}/{file}: a correction case belongs in evals/corrections/"
-    ]
 
 
 @pytest.mark.parametrize(
@@ -490,11 +495,6 @@ def test_the_command_exits_0_1_and_2(repo: Path, capsys: pytest.CaptureFixture[s
     assert "1 read, 0 findings" in capsys.readouterr().out
     assert gate.main([*args, "no-such-ref"]) == 2
     assert "config error" in capsys.readouterr().err
-    for text in ("{", "[]"):
-        _write(repo, "evals/skills/ship/split.json", text)
-        assert gate.main([*args, "main"]) == 2
-        assert "evals/skills/ship/split.json: not a split" in capsys.readouterr().err
-    (repo / "evals/skills/ship/split.json").unlink()
     _provenance(repo, sessions=[])
     assert gate.main([*args, "main"]) == 1
     assert "FAIL evals/corrections/asks-first" in capsys.readouterr().out

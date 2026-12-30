@@ -12,8 +12,8 @@ states the rules for an author. This script enforces them without a model call:
 3. **Class from runs.** The ``class:`` tag equals the class that the recorded runs give at the
    ``min-pass-rate:`` threshold. The runs hold their tokens and the digest of the task and
    graders that ran, so the runs of another case, or of an earlier draft, do not count.
-4. **Held out.** No case or split in the trees that optimizers read (``TUNED``) uses a
-   correction case. A case that stays out of them is one no optimizer sees.
+4. **Held out.** No case or split in the trees that optimizers read uses a correction case
+   (``correction_cases_held_out.py``). A case that stays out of them is one no optimizer sees.
 5. **Frozen.** While a case exists, its prompt, graders, and controls do not change after the
    merge base. Only the ``class:`` tag can. To change more, retire the case and add another:
    cases rotate, graders do not. A new case with the runs of a merged one is that case renamed,
@@ -38,14 +38,12 @@ from typing import TYPE_CHECKING, Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from scripts.eval.skill_cases import CaseTreeError, frontmatter_lines, load_case, parse_frontmatter
+from scripts.eval.skill_cases import frontmatter_lines, load_case, parse_frontmatter
+from scripts.validation.correction_cases_held_out import CORPUS_TAG, ROOT, held_out
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-ROOT = "evals/corrections"
-TUNED = ("evals/skills", "evals/agents")
-CORPUS_TAG = "corpus:correction"
 KEY_TAG = "correction:"
 RATE_TAG = "min-pass-rate:"
 CLASS_TAG = "class:"
@@ -56,8 +54,10 @@ MIN_TESTS = 2
 # more in each arm made it 6/13 against 6/13, a both-fail (2026-12-29, issue #8207).
 MIN_RUNS = 10
 _FLAGS = {"i": re.IGNORECASE, "m": re.MULTILINE, "s": re.DOTALL}
-# The host reads JavaScript patterns. There, \A is the letter A, and (?i) is an error.
-_NOT_JS = re.compile(r"\\[AZUN]|\(\?[^:=!<]")
+# The host reads JavaScript patterns. There, \A is the letter A, and (?P<n>x) and a++ are errors.
+# Other escapes and bracket lists read as one plain character, so they cannot look like syntax.
+_PLAIN = re.compile(r"\\[^AZUNaz]|\[(?!\^?\])(?:\\[^AZUNaz]|[^\\\]])+\]")
+_NOT_SHARED = re.compile(r"\\[AZUNaz]|\(\?(?![:=!]|<[=!])|[*+?}]\+|\{,|\[\^?\]")
 # The grader fields that ``digest`` holds. The gate refuses a grader with any other field,
 # because an edit to it would not show in the digest.
 GRADER_TYPES = ("regex", "llm")
@@ -123,8 +123,8 @@ def regex_passes(meta: dict[str, Any], answer: str) -> bool:
     flags = re.RegexFlag(0)
     for letter in str(meta.get("flags") or ""):
         flags |= _FLAGS[letter]
-    if _NOT_JS.search(re.sub(r"\\[^AZUN]", "", str(meta["pattern"]))):
-        raise re.error("the host reads JavaScript patterns, which have no such syntax")
+    if _NOT_SHARED.search(_PLAIN.sub("_", str(meta["pattern"]))):
+        raise re.error("the host reads JavaScript patterns: use only syntax that both share")
     found = re.search(str(meta["pattern"]), answer, flags) is not None
     return found is (meta.get("match", "contains") == "contains")
 
@@ -331,39 +331,6 @@ def check_case(case_dir: Path) -> list[str]:
     """
     rules = (_test_problems, _tag_problems, _source_problems, _run_problems)
     return _each(case_dir, *_SAFE, *rules)
-
-
-def _task(prompt: Path) -> str:
-    return " ".join(parse_frontmatter(prompt.read_text(encoding="utf-8"), str(prompt))[1].split())
-
-
-def held_out(repo: Path, cases: list[Path]) -> list[str]:
-    """Check rule 4: nothing in the trees that optimizers read uses a correction case.
-
-    Returns:
-        The problems found.
-    """
-    problems = []
-    names = {case.name for case in cases}
-    tasks = set()
-    for case in cases:
-        with contextlib.suppress(OSError, CaseTreeError):  # check_case reports it.
-            tasks.add(_task(case / "prompt.md"))
-    files = [p for tree in TUNED for p in sorted((repo / tree).rglob("*"))]
-    # The host runs a case at any depth, from either file.
-    for path in (p for p in files if p.name.lower() in ("prompt.md", "case.yaml")):
-        text = " ".join(path.read_text(encoding="utf-8").split())
-        if CORPUS_TAG in text or any(task and task in text for task in tasks):
-            problems.append(f"{path.relative_to(repo)}: a correction case belongs in {ROOT}/")
-    for split in (p for p in files if p.name == "split.json"):
-        try:
-            members = json.loads(split.read_text(encoding="utf-8")).get("splits", {})
-            used = names & {case for ids in members.values() for case in ids}
-        except (ValueError, AttributeError, TypeError) as exc:
-            raise ValueError(f"{split.relative_to(repo)}: not a split: {exc}") from exc
-        name = split.relative_to(repo)
-        problems += [f"{name}: lists the held-out case {case}" for case in sorted(used)]
-    return problems
 
 
 def _git(repo: Path, *args: str) -> str:
