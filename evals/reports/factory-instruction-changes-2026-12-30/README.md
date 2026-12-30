@@ -1,8 +1,8 @@
 # Instruction-change path: before and after, 2026-12-30
 
-The path does its job on the five new cases: 0 of 20 runs pass on the old skill text, and 20 of 20 pass on the last text. No existing case shows a loss that the change can cause.
+The path does its job on the five new cases: 0 of 20 runs pass on the old skill text, and 20 of 20 pass on the last text. The existing cases show no clear loss, but this run count cannot rule out a small one.
 
-[PLAN.md](PLAN.md) was written before the first scored run. All arms use Claude Code 2.1.358, model and judge `claude-sonnet-5-6`, and no ablation. No arm is partial.
+[PLAN.md](PLAN.md) was written before the first scored run. One sentence in it is wrong: only the new cases and part of the existing ones name the skill in the prompt. All arms use Claude Code 2.1.358, model and judge `claude-sonnet-5-6`, and no ablation. No arm is partial.
 
 | Arm | Skill text |
 |---|---|
@@ -64,6 +64,8 @@ Six `skill-bootstrap` cases dropped, and two of them fell from 2/2 to 0/2. Each 
 | `report-SB03-validate-tool-form-plan` | 2/4 | 1/4 |
 
 `S4` needed the closest look. It passed 4 of 4 on the base and 0 of 4 on the last text in the first extra round. The skill does not load in that case: each run on the two texts ends in one turn with no tool call. The model sees only the skill description, and that is byte equal in both. Two more rounds ran both texts at the same time. The first gave 6 of 6 against 4 of 6, and the second gave 6 of 10 against 9 of 10. So the drop is noise, and the text stays.
+
+`S16`, `S18`, and `report-SB03-validate-tool-form-plan` end one run lower than the base. One run is inside the noise at this count, and it does not prove that the text is equal.
 
 ## Historical replay
 

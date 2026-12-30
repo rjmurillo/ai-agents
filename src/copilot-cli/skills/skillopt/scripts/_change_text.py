@@ -153,9 +153,9 @@ class Phrase:
         if not any(char.isalnum() for word in words for char in word):
             raise RecordError(f"{where} must hold at least one word: {text!r}")
         parts = (_INNER_HYPHEN.sub(lambda _: _HYPHEN, re.escape(word)) for word in words)
-        # `limit is 30` is not in `limit is 300`.
-        start = r"(?<!\d)" if words[0][0].isdigit() else ""
-        end = r"(?!\d)" if words[-1][-1].isdigit() else ""
+        # `limit is 30` is not in `limit is 300`, `limit is 30.5`, or `limit is 30,000`.
+        start = r"(?<!\d)(?<!\d[.,])" if words[0][0].isdigit() else ""
+        end = r"(?![.,]?\d)" if words[-1][-1].isdigit() else ""
         self._pattern = re.compile(start + _GAP.join(parts) + end)
         self._probes = frozenset(re.findall(r"[a-z0-9]+", " ".join(words)))
 

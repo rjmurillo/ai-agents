@@ -69,6 +69,19 @@ def test_a_carrier_must_be_in_the_last_commit(repo: Path, check: Check) -> None:
     assert "OPEN carrier-uncommitted link.md" in item("link.md")
 
 
+def test_the_status_does_not_count_its_own_record(repo: Path) -> None:
+    path = repo / "change.json"
+    path.write_text(json.dumps(make_record()), encoding="utf-8")
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT), "check", "--repo", str(repo), "--record", str(path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert done.stdout.endswith("0 with uncommitted changes\n")
+
+
 def test_the_status_counts_uncommitted_files(repo: Path, check: Check) -> None:
     (repo / "new.md").write_text("Nothing old.", encoding="utf-8")
     assert check(make_record())[1].endswith("2 files swept, 1 with uncommitted changes\n")

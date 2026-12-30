@@ -406,7 +406,11 @@ def test_a_marker_must_stand_in_each_reading_of_an_unknown_encoding(
     [
         ("limit is 30", "The limit is 300.", 0),
         ("limit is 30", "The limit is 30.", 1),
+        ("limit is 0", "The limit is 0.45.", 0),
+        ("limit is 30", "The limit is 30,000.", 0),
+        ("limit is 30", "The limit is 30, not 40.", 1),
         ("30 workers", "Use 130 workers.", 0),
+        ("5 workers", "Use 2.5 workers.", 0),
         ("the route is https://x.test/old", "The route is <https://x.test/old>.", 1),
     ],
 )

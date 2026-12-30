@@ -274,9 +274,10 @@ def _cmd_check(args: argparse.Namespace) -> int:
     if found:
         print(f"CHANGED_NOT_PROPAGATED: {record['type']}, {len(found)} open")
         return 1
+    changed = [name for name in files.uncommitted if (repo / name).resolve() != record_path]
     print(
         f"PROPAGATED: {record['type']}, {len(record['carriers'])} carriers, "
-        f"{sweep.read} files swept, {len(files.uncommitted)} with uncommitted changes"
+        f"{sweep.read} files swept, {len(changed)} with uncommitted changes"
     )
     return 0
 
