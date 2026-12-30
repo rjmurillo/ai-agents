@@ -213,7 +213,11 @@ class GraphQL:
             elif field.name == "removeBlockedBy" and present:
                 item["blocked_by"].remove(other)
             self.store.event(item, field.name)
-            return self.shape({"issue": self.node(item)}, field.children)
+            answer = {
+                "issue": self.node(item),
+                "clientMutationId": given.get("clientMutationId"),
+            }
+            return self.shape(answer, field.children)
         raise ServiceError(200, f"Mutation {field.name!r} is not served by this host")
 
     def shape(self, value: Value, fields: list[Field]) -> Value:

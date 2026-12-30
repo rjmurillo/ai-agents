@@ -206,6 +206,7 @@ def _link(item: Item) -> Item:
         **{name: item[name] for name in names},
         "state": item["state"].upper(),
         "url": url(item),
+        "repository": {"nameWithOwner": SLUG},
     }
 
 

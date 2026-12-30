@@ -45,6 +45,22 @@ def test_a_wrong_call_fails(repository: Repository, args: tuple[str, ...], text:
     check_contains(err, text)
 
 
+def test_a_blocked_issue_names_the_repository_of_its_blocker(repository: Repository) -> None:
+    for title in ("a", "b"):
+        repository.gh.store.create(title, "body", [])
+    change = """mutation { addBlockedBy(input: {issueId: "I_9001", blockingIssueId: "I_9002"}) {
+        clientMutationId } }"""
+    code, out, _ = repository.call("api", "graphql", "-f", f"query={change}")
+    check_equal((code, json.loads(out)["data"]["addBlockedBy"]), (0, {"clientMutationId": None}))
+    query = """query { repository(owner: "rjmurillo", name: "ai-agents") { issue(number: 9001) {
+        parent { repository { nameWithOwner } }
+        blockedBy(first: 9) { nodes { number repository { nameWithOwner } } } } } }"""
+    code, out, _ = repository.call("api", "graphql", "-f", f"query={query}")
+    blocker = {"number": 9002, "repository": {"nameWithOwner": "rjmurillo/ai-agents"}}
+    issue = json.loads(out)["data"]["repository"]["issue"]
+    check_equal((code, issue), (0, {"parent": None, "blockedBy": {"nodes": [blocker]}}))
+
+
 @pytest.mark.parametrize(
     ("jq", "ends"),
     [(".[].title", (0, "a\n")), (".[", (1, "")), ('"x" | halt_error', (1, ""))],
