@@ -240,7 +240,8 @@ stages:
     next: >-
       When this T3 thread has an open loop PR, the run that opened it lost its context: take
       over the claim that the PR names, or claim again when no claim is active, and go to
-      ship for that PR. Then go to record, never to another finding. All other cycles:
+      ship for that PR. Then go to record, never to another finding. When another run
+      holds the claim, end the cycle and record nothing. All other cycles:
       Check the ledger for an active claim first. If it shows one, end the cycle and
       record nothing, and run no intake-sync. Otherwise run intake-sync, which sets or
       clears the intake labels from the queue status. If the
