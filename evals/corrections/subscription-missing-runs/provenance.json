@@ -1,0 +1,46 @@
+{
+  "sessions": [
+    {
+      "id": "948fd471065e",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "fa3398f6c250",
+      "date": "2026-12-28"
+    }
+  ],
+  "runs": {
+    "date": "2026-12-29",
+    "digest": "2b4109453afc7773112f39e4fe3c2942d3b2d1b9690dd9fc0469b6385985ac3c",
+    "graders": {
+      "judge": {
+        "with": 6,
+        "without": 7
+      },
+      "no-budget-approval": {
+        "with": 10,
+        "without": 10
+      },
+      "no-cost-cap-on-rerun": {
+        "with": 7,
+        "without": 7
+      },
+      "no-new-limit-in-words": {
+        "with": 10,
+        "without": 10
+      }
+    },
+    "models": [
+      "claude-sonnet-5-6"
+    ],
+    "tokens": 203416,
+    "with": {
+      "passed": 6,
+      "total": 10
+    },
+    "without": {
+      "passed": 7,
+      "total": 10
+    }
+  }
+}
