@@ -18,6 +18,7 @@
     "dispatch_cycles",
     "quota_reports",
     "blocked_human_reports",
+    "exceptions",
     "merge_train",
     "tier_b_incidents",
     "tier_a_promotions",
@@ -167,6 +168,13 @@
           "type": "integer",
           "minimum": 1
         },
+        "launch_cycle": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ]
+        },
         "config_version": {
           "type": [
             "string",
@@ -206,6 +214,47 @@
       "type": "array",
       "items": {
         "type": "object"
+      },
+      "default": []
+    },
+    "exceptions": {
+      "description": "Work that June owns. Only dispatch_guard.py writes it.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "issue",
+          "name",
+          "entered_at",
+          "exited_at",
+          "pointer",
+          "step",
+          "head",
+          "evidence",
+          "seen",
+          "last_reported_at",
+          "cleared"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "issue": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "seen": {
+            "type": "object",
+            "required": [
+              "cycle"
+            ]
+          }
+        }
       },
       "default": []
     },
@@ -257,6 +306,13 @@
           "thread_id": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "launch_cycle": {
+            "type": [
+              "string",
+              "integer",
               "null"
             ]
           },
@@ -420,6 +476,30 @@
     "failures": {
       "type": "array",
       "default": []
+    },
+    "issue_bounds": {
+      "description": "The attempts and failures of each issue. The first run of dispatch_guard.py adds it, so a missing one is not a problem.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "worker_attempts",
+          "failures"
+        ],
+        "properties": {
+          "worker_attempts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failures": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "guard_cycles": {
+      "description": "The cycles that dispatch_guard.py counted. Its first run adds the section.",
+      "type": "object"
     }
   }
 }

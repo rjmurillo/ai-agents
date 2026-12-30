@@ -25,6 +25,7 @@ The schema name is `factory-dispatcher-state/v1`:
   "dispatch_cycles": [],
   "quota_reports": [],
   "blocked_human_reports": [],
+  "exceptions": [],
   "merge_train": {"waiting": [], "active": null},
   "tier_b_incidents": {},
   "tier_a_promotions": {},
@@ -58,6 +59,12 @@ The schema name is `factory-dispatcher-state/v1`:
 - `would_launch` is the standalone dispatcher's proposed-pick field. Director
   observations report proposed picks in the task thread.
 - `cutover` records who lifted observe-only and when.
+- `exceptions` holds the work that June owns. Only the
+  [dispatch guard](dispatch-guard.md#state-fields) writes its rows. An older
+  record without it has no open exception.
+- The guard also adds `issue_bounds` and `guard_cycles` in its first run, so the
+  shape above leaves them out. Never add `issue_bounds` by hand: an empty one
+  hides the attempts that the first run counts.
 - `config` and `config_changes` hold the [config version](#config-version). An
   older record without them has no pin yet.
 
@@ -103,8 +110,8 @@ git show "<commit from the output>:.project-toolkit/factory/dispatcher/dispatche
   [trust check](README.md#state): stop, and report it in the task receipt.
 
 Copy `config.version` to `config_version` in each new `pending_launch`, then to
-the worker entry, then to the finished entry. The finished entry also keeps the
-worker's `thread_id` and `launch_base_sha`. The version says which rules
+the worker entry. The [dispatch guard](dispatch-guard.md) copies it to the finished
+entry, with the worker's `thread_id` and `launch_base_sha`. The version says which rules
 launched a worker. It does not freeze them: each cycle applies its own pinned
 rules, while [saved routes](dispatcher.md#saved-routes) and saved request
 arguments stay as they are.

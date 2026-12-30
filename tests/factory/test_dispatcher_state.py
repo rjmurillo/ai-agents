@@ -10,8 +10,10 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from scripts.factory import dispatcher_state as ds
+from scripts.factory.dispatch_rules import EXCEPTION_FIELDS
 from scripts.factory.loop_core import LoopError
 from scripts.friction_judge import attempts
+from tests.factory.dispatch_guard_helpers import failure, run_cycle, worker_read
 from tests.factory.dispatcher_state_helpers import DISPATCHER, NOW, record_example, run
 from tests.lib.expectations import expect, expect_equal
 
@@ -21,6 +23,8 @@ if TYPE_CHECKING:
     from scripts.friction_judge.schema import JsonObject, JsonValue
 
 A = "a" * 40
+# The first run of the guard adds these, so a record without them is valid.
+GUARD_SECTIONS = ("issue_bounds", "guard_cycles")
 
 
 def test_a_compact_file_stays_compact(state_file: Path) -> None:
@@ -62,7 +66,32 @@ def test_the_record_example_meets_the_schema_in_full() -> None:
     expect_equal(ds.check(example), ([], []))
     schema: Any = ds.load_schema()
     expect_equal(list(example), schema["required"])
-    expect_equal(list(example), list(schema["properties"]))
+    expect_equal([*example, *GUARD_SECTIONS], list(schema["properties"]))
+
+
+def test_a_record_that_the_guard_wrote_meets_the_schema() -> None:
+    launch = {"config_version": A, "launch_cycle": 1}
+    workers = [{"issue": n, "thread_id": f"t{n}", **launch} for n in (7, 8)]
+    before = {**record_example(), "active_workers": workers}
+    end = {"kind": "ended", "issue": 7, "thread_id": "t7", "outcome": "abandoned"}
+    reads = [worker_read(7), worker_read(8)]
+    state, _ = run_cycle(before, events=[end, failure(1, issue=8)], workers=reads)
+    expect_equal(ds.check(state), ([], []))
+    expect_equal([name for name in GUARD_SECTIONS if name not in state], [])
+    expect_equal([row["issue"] for row in state["exceptions"]], [7])
+
+
+def test_the_schema_and_the_guard_agree_on_an_exception_row() -> None:
+    fields: Any = ds.load_schema()["properties"]
+    expect_equal(set(fields["exceptions"]["items"]["required"]), EXCEPTION_FIELDS)
+
+
+def test_upgrade_leaves_the_counts_to_the_guard() -> None:
+    """An empty ``issue_bounds`` hides the attempts that the first guard run counts."""
+    state: Any = {"schema": "factory-dispatcher-state/v1"}
+    added, left = ds.upgrade(state, history_checked=True)
+    expect("exceptions" in added, repr(added))
+    expect_equal(set(GUARD_SECTIONS) & {*added, *left, *state}, set())
 
 
 def test_each_schema_default_is_the_record_shape_value() -> None:
