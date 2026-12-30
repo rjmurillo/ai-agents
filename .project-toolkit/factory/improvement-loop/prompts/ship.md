@@ -14,7 +14,8 @@ Run every `git push` as a job (`prompts/long-job.md`): its hooks can wait for ho
    A non-zero exit blocks the PR: take the check-paths exit below.
 3. Open the PR with the `github` skill (`new_pr.py`). The body carries the eval
    name, the before and after numbers, the run counts, the noise floor, the eval
-   commit, `Refs #<issue>`, and the line `Loop claim: <started_at>` with the time that
+   commit, what the baseline registered (the exact eval command, the case set, the held-out
+   cases, the model pin, and the repetitions), `Refs #<issue>`, and the line `Loop claim: <started_at>` with the time that
    `claim` printed. Give the PR the label `config.ledger_label`
    (`factory-loop`) and put this marker on its own line in the body:
    `<!-- factory-loop:ship {"issue": <number>, "friction_key": "<key or empty>",

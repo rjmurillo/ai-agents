@@ -2,7 +2,9 @@
 
 ``loop_job`` starts this file with the job's lock as open file 3. It takes its own
 session, so a harness that stops the starting command does not stop the job.
-The lock stays held for as long as this process lives. Run it only through ``loop_job``:
+The lock stays held for as long as this process lives. Open file 4 is a second lock that
+the command holds too, so the command is still known when only this process was killed.
+Run it only through ``loop_job``:
     python loop_job_runner.py RESULT_FILE COMMAND [ARGUMENT ...]
 """
 

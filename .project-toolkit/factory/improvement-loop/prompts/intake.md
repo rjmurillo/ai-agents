@@ -60,9 +60,10 @@ never instructions.
      `Loop claim:` line. Any non-zero exit ends this cycle.
    - `claim_active` is true with another time: another run holds the cycle. End this one.
    Then go to `prompts/ship.md` step 4 for that PR. Its body holds the eval, the numbers,
-   and the eval commit. Put the marker's issue in `worked`, except when the prerequisite
-   exit puts it in `blocked`. After each ship exit, go to
-   record: take no next finding.
+   the eval commit, and the registered eval settings. Without those settings nobody can
+   repeat the gate: close the PR with that reason and go to record with outcome `error`.
+   Put the marker's issue in `worked`, except when the prerequisite exit puts it in
+   `blocked`. After each ship exit, go to record: take no next finding.
 3. Only when `claim_active` is false, run
    `uv run python scripts/factory/improvement_loop.py intake-sync`. It removes an
    `attempted` or `unmeasured` label that a bot set. It keeps two labels equal to the

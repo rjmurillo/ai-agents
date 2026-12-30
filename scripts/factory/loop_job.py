@@ -57,8 +57,8 @@ def job_name(text: str) -> str:
     raise argparse.ArgumentTypeError(message)
 
 
-def _take_lock(folder: Path) -> int:
-    """Take the job's lock.
+def _take_lock(folder: Path, name: str = "lock") -> int:
+    """Take a lock of the job.
 
     Returns:
         The open file that holds the lock.
@@ -69,13 +69,35 @@ def _take_lock(folder: Path) -> int:
     """
     if sys.platform == "win32":
         raise LoopError(EXIT_CONFIG, "loop jobs need a POSIX host")
-    lock = os.open(folder / "lock", os.O_RDWR | os.O_CREAT, 0o600)
+    lock = os.open(folder / name, os.O_RDWR | os.O_CREAT, 0o600)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         os.close(lock)
         raise
     return lock
+
+
+def _take_locks(folder: Path) -> tuple[int, int]:
+    """Take the job's lock and a second one that the next command holds too.
+
+    A process that a finished command left behind can still hold the old second lock, so a
+    job with a result gets a new file.
+
+    Returns:
+        The open files that hold the locks.
+
+    Raises:
+        BlockingIOError: While the job runs, or its command does after the runner was killed.
+    """
+    job = _take_lock(folder)
+    if (folder / "result.json").exists():
+        (folder / "command-lock").unlink(missing_ok=True)
+    try:
+        return job, _take_lock(folder, "command-lock")
+    except BlockingIOError:
+        os.close(job)
+        raise
 
 
 def cmd_job_start(args: argparse.Namespace) -> tuple[int, JsonObject]:
@@ -90,7 +112,7 @@ def cmd_job_start(args: argparse.Namespace) -> tuple[int, JsonObject]:
     folder = JOBS / args.name
     folder.mkdir(parents=True, exist_ok=True)
     try:
-        lock = _take_lock(folder)
+        locks = _take_locks(folder)
     except BlockingIOError as exc:
         message = f"job {args.name} still runs; wait for it with job-wait"
         raise LoopError(EXIT_LOGIC, message) from exc
@@ -105,12 +127,22 @@ def cmd_job_start(args: argparse.Namespace) -> tuple[int, JsonObject]:
                 (os.POSIX_SPAWN_OPEN, 0, os.devnull, os.O_RDONLY, 0),
                 (os.POSIX_SPAWN_OPEN, 1, log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600),
                 (os.POSIX_SPAWN_DUP2, 1, 2),
-                (os.POSIX_SPAWN_DUP2, lock, LOCK_FILE),
+                # The first lock has the lower number, so no copy overwrites the other lock.
+                *((os.POSIX_SPAWN_DUP2, lock, LOCK_FILE + i) for i, lock in enumerate(locks)),
             ],
         )
     finally:
-        os.close(lock)
+        for lock in locks:
+            os.close(lock)
     return EXIT_OK, {"job": args.name, "state": "running", "pid": pid, "log": str(log)}
+
+
+def _state_without_result(folder: Path) -> str:
+    try:
+        os.close(_take_lock(folder, "command-lock"))
+    except BlockingIOError:
+        return "running"  # Only the runner was killed.
+    return "lost"
 
 
 def _read(folder: Path) -> tuple[int, JsonObject]:
@@ -130,7 +162,7 @@ def _read(folder: Path) -> tuple[int, JsonObject]:
     try:
         result = cast("JsonObject", load_json_strict((folder / "result.json").read_text("utf-8")))
     except FileNotFoundError:
-        return EXIT_EXTERNAL, {**report, "state": "lost"}
+        return EXIT_EXTERNAL, {**report, "state": _state_without_result(folder)}
     exit_code = cast("int", result["exit_code"])
     report["exit_code"] = exit_code
     # A signal stopped the command, or a program that a wrapper such as `uv run` started
