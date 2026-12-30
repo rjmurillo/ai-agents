@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from .model import JsonObject, JsonValue
 
 MAX_LINE_CHARS = 2_000
+MAX_JSON_CHARS = 200_000
 _MAX_DOCUMENTS = 40
 _MAX_NODES = 20_000
 _MAX_CHECKS = 2_000
@@ -35,7 +36,8 @@ _MOCHA_FAIL = re.compile(r"[ \t]{0,12}(\d{1,7}) failing\b")
 _CARGO = re.compile(r"test result: (?:ok|FAILED)\. ")
 _KEYED_ROW = re.compile(r"[ \t]{0,12}(?:(?:Passed|Failed|Skipped)!|Tests Passed:)")
 _KEYED = re.compile(r"\b(Passed|Failed|Skipped): {1,12}(\d{1,7})\b")
-_NODE = re.compile(r"[#\u2139] (pass|fail|skipped) (\d{1,7})$")
+_SUITE_FAIL = re.compile(r"[ \t]{0,12}Test (?:Suites:|Files)[ \t]{1,12}[1-9]\d{0,6} failed\b")
+_NODE = re.compile(r"[#\u2139] (pass|fail|skipped|cancelled) (\d{1,7})$")
 _UNITTEST = re.compile(r"Ran (\d{1,7}) tests? in \d")
 _UNITTEST_FAIL = re.compile(r"FAILED \(")
 _UNITTEST_COUNT = re.compile(r"\b(expected failures|failures|errors|skipped)=(\d{1,7})")
@@ -69,7 +71,7 @@ _CHECK_ROW = re.compile(r"^([^\t]{1,300})\t(pass|fail|pending|skipping|cancel)\t
 _TALLY_ROW = re.compile(r"[ \t]{0,12}(\d{1,4}) (pass|fail|pending|skipping|cancel)$")
 
 _PASSED = {"passed", "passing", "pass"}
-_FAILED = {"failed", "failing", "error", "errors", "fail", "failures"}
+_FAILED = {"failed", "failing", "error", "errors", "fail", "failures", "cancelled"}
 
 
 class RunTotal(NamedTuple):
@@ -112,9 +114,9 @@ class Push(NamedTuple):
 
 
 # The output's lines with text, of a bounded length and without terminal colors.
-def lines(output: str) -> list[str]:
+def lines(output: str, limit: int = MAX_LINE_CHARS) -> list[str]:
     text = _ANSI.sub("", output) if "\x1b" in output else output
-    cut = (line[:MAX_LINE_CHARS].rstrip() for line in text.split("\n") if line)
+    cut = (line[:limit].rstrip() for line in text.split("\n") if line)
     return [line for line in cut if line]
 
 
@@ -136,6 +138,19 @@ def _line_total(line: str) -> RunTotal | None:
     elif _KEYED_ROW.match(line) and "Passed:" in line and "Failed:" in line:
         pairs = _KEYED.findall(line)
     return _tally(pairs) if pairs else None
+
+
+# The totals of one line. Jest and Vitest name a file that did not load only in the row before,
+# so without the ``whole`` output their total counts only with a failure.
+def _line_totals(rows: list[str], *, whole: bool) -> Iterator[tuple[int, RunTotal]]:
+    for place, row in enumerate(rows):
+        total = _line_total(row)
+        if total and _JEST.match(row):
+            broken = any(map(_SUITE_FAIL.match, rows[max(place - 2, 0) : place]))
+            total = total._replace(failed=max(total.failed, int(broken)))
+            total = total if whole or total.failed else None
+        if total:
+            yield place, total
 
 
 def _cargo_total(rows: list[str]) -> RunTotal | None:
@@ -179,9 +194,11 @@ def _unittest_totals(rows: list[str]) -> Iterator[tuple[int, RunTotal]]:
 # Every test-run total in the output, in output order. Mocha and Cargo can print a failure on a
 # row after the passes, so without the ``whole`` output their totals count only with a failure.
 def run_totals(rows: list[str], *, whole: bool = True) -> list[RunTotal]:
-    found = [*enumerate(map(_line_total, rows)), *_unittest_totals(rows)]
+    found: list[tuple[int, RunTotal | None]] = [*_line_totals(rows, whole=whole)]
+    found += _unittest_totals(rows)
     cargo = [place for place, row in enumerate(rows) if _CARGO.match(row)]
-    split = [*_mocha_totals(rows), *((place, _cargo_total(rows)) for place in cargo[-1:])]
+    split: list[tuple[int, RunTotal | None]] = [*_mocha_totals(rows)]
+    split += [(place, _cargo_total(rows)) for place in cargo[-1:]]
     found += [(place, total) for place, total in split if whole or (total and total.failed)]
     nodes = [place for place, row in enumerate(rows) if _NODE.match(row)]
     found += [(place, _node_total(rows)) for place in nodes[-1:]]
@@ -255,8 +272,17 @@ def objects(documents: list[JsonValue]) -> list[JsonObject]:
     return found
 
 
+# Whether the object is a file, a tree or a tag, which has a ``sha`` that is no commit.
+def _is_no_commit(node: JsonObject) -> bool:
+    kinds = {"blob", "tree", "tag", "file", "dir", "symlink", "submodule"}
+    return node.get("type") in kinds or "filename" in node
+
+
 def _keyed_shas(nodes: list[JsonObject]) -> Iterator[str]:
+    trees = {id(node.get("tree")) for node in nodes if isinstance(node.get("tree"), dict)}
     for node in nodes:
+        if _is_no_commit(node) or id(node) in trees:
+            continue
         for key, value in node.items():
             named = any(part in key.lower() for part in ("sha", "oid", "commit", "head"))
             if named and isinstance(value, str) and _HEX.fullmatch(value):

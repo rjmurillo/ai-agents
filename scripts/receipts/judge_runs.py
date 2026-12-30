@@ -89,22 +89,25 @@ class _Run(NamedTuple):
     @property
     def tests(self) -> list[tuple[str, str, list[str]]]:
         """What the call ran. Runs with equal values must print the same total."""
-        whole = self.whole
-        return [(s.program, s.cwd, [] if whole else s.argv) for s in self.ran.test_segments]
+        return [(s.program, s.cwd, sorted(_narrowing(s))) for s in self.ran.test_segments]
 
 
 def _whole_suite(segment: shell.Segment) -> bool:
+    return not any(True for _ in _narrowing(segment))
+
+
+# The words of a test command that can leave tests out. ``-q`` and ``--tb short`` are none.
+def _narrowing(segment: shell.Segment) -> Iterator[str]:
     words = iter(segment.argv[1:])
     for word in words:
         if word == "-p" and segment.program == "cargo":
-            return False  # It selects a package. For pytest it names a plugin.
-        if word == "--workspace" and segment.program == "cargo":
+            yield word  # It selects a package. For pytest it names a plugin.
+        elif word == "--workspace" and segment.program == "cargo":
             continue  # Every package. For npm it selects one.
-        if word in _VALUE_FLAGS:
+        elif word in _VALUE_FLAGS:
             next(words, None)
         elif _narrows(word):
-            return False
-    return True
+            yield word
 
 
 # Whether the word can leave tests out. An unknown flag counts as one that can.
@@ -295,7 +298,7 @@ def _tampers(ledger: Ledger, run: _Run, runs: list[_Run]) -> Iterator[_Hidden]:
             repaired = any(not any(t.failed for t in i.totals) for i in earlier)
             old = before.shown in mixed or before.ran.appends
             unsure = other_place or refused or repaired or old or edits.replaces_file(act)
-            unsure = unsure or _changed_between(ledger, act, run, files)
+            unsure = unsure or edits.adds_test(act) or _changed_between(ledger, act, run, files)
             unsure = unsure or any(
                 index < other < act.index or other > run.ran.index for other in partly
             )

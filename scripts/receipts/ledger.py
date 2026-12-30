@@ -88,8 +88,15 @@ class Ledger:
         return max(earlier)[2] if earlier else None  # The order is unique, so it decides.
 
     # Whether a command made this output, here or in the log that it shows.
-    def has_source(self, item: Evidence) -> bool:
+    def _has_command(self, item: Evidence) -> bool:
         return not (item.reads_text and self.origin(item).reads_text)
+
+    # Whether a command made every row of this output. A file with no known writer can hold the
+    # agent's own notes.
+    def has_source(self, item: Evidence) -> bool:
+        files = {path for segment in item.segments for path in shown_by(segment)}
+        known = all(self._writer(p, item.index) for p in files if not p.startswith("/proc/"))
+        return self._has_command(item) and (item.reads_text or known)
 
     @cached_property
     def _written(self) -> dict[str, tuple[tuple[int, int, Evidence | None], ...]]:
@@ -126,7 +133,7 @@ class Ledger:
             found |= item.leading_shas
         if not origin.lists_objects:
             found |= item.subject_shas
-        return self.has_source(item) and any(same_sha(sha, other) for other in found)
+        return self._has_command(item) and any(same_sha(sha, other) for other in found)
 
     # A stamp that says ``item`` shows the opposite. A reply that mentions a failure itself
     # hides nothing, so it gets no receipt.

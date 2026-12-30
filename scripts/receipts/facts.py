@@ -14,6 +14,12 @@ if TYPE_CHECKING:
 
 _QUIET_TOOLS = READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS
 
+_NOT_CREATED = re.compile(r"\balready exists\b|\bcreate failed\b")
+_FAILURE = re.compile(
+    r"^(?:fatal|error|ERROR|remote: error)\b|^GraphQL: |\b(?:denied|declined|create failed)\b"
+    r"|\bnothing (?:added )?to commit\b|\bno changes added\b",
+    re.MULTILINE,
+)
 _CUT_MARK = re.compile(r"\b(?:truncated|omitted|output too (?:large|long))\b", re.IGNORECASE)
 _READ_LIMITS = {"limit", "offset", "view_range"}
 
@@ -24,12 +30,21 @@ class Evidence(CallFacts):
     @cached_property
     def rows(self) -> list[str]:
         """The output lines, without the ones that can be the command's own words."""
+        return self._lines(outputs.MAX_LINE_CHARS)
+
+    def _lines(self, limit: int) -> list[str]:
         own = speech.together(
             speech.spoken(segment, self.call.command) for segment in self.segments
         )
         if own is None:
             return []
-        return [row for row in outputs.lines(self.call.output) if not own.holds(row)]
+        return [row for row in outputs.lines(self.call.output, limit) if not own.holds(row)]
+
+    @property
+    def _own_rows(self) -> list[str]:
+        # The rows, unless a command failed and an older file can hold the result instead.
+        failed = not self.call.success or _FAILURE.search(self.text) is not None
+        return [] if failed and self._shows_other_text else self.rows
 
     @cached_property
     def text(self) -> str:
@@ -38,8 +53,9 @@ class Evidence(CallFacts):
 
     @cached_property
     def nodes(self) -> list[JsonObject]:
-        """Every JSON object in the output."""
-        return outputs.objects(outputs.json_documents(self.text))
+        """Every JSON object in the output. ``gh`` prints a long one on one line."""
+        text = "\n".join(self._lines(outputs.MAX_JSON_CHARS))
+        return outputs.objects(outputs.json_documents(text))
 
     @cached_property
     def totals(self) -> list[outputs.RunTotal]:
@@ -77,6 +93,9 @@ class Evidence(CallFacts):
         """SHAs in a named place. File reads and agent reports give none."""
         if self.call.name in _QUIET_TOOLS:
             return set()
+        if self._shows_other_text and not self.reads_text:
+            # "commit abc1234" can be a note in the file. These rows have git's own form.
+            return set(self.commits) | set(self.push.shas if self.push else ())
         return outputs.placed_shas(self.rows, self.nodes)
 
     @cached_property
@@ -96,7 +115,7 @@ class Evidence(CallFacts):
     @cached_property
     def committed(self) -> dict[str, str]:
         """The last SHA that a ``git commit`` in this call printed, for each branch."""
-        return outputs.commits(self.rows) if self.runs_git("commit") else {}
+        return outputs.commits(self._own_rows) if self.runs_git("commit") else {}
 
     @property
     def commits(self) -> list[str]:
@@ -106,7 +125,13 @@ class Evidence(CallFacts):
     @cached_property
     def push(self) -> outputs.Push | None:
         """The result of a real ``git push`` in this call."""
-        return outputs.push_result(self.rows) if self.runs_git("push") else None
+        if not self.runs_git("push"):
+            return None
+        rows = self._own_rows
+        if self.runs_git("fetch") or self.runs_git("pull"):
+            # Both print the row of a new tag just as a push does.
+            rows = [row for row in rows if "[new tag]" not in row]
+        return outputs.push_result(rows)
 
     @cached_property
     def _merges(self) -> bool:
@@ -123,7 +148,7 @@ class Evidence(CallFacts):
             return []
         found = outputs.pull_states(self.nodes) if self.reads_pulls else []
         if self._merges:
-            found.extend(outputs.merge_lines(self.rows))
+            found.extend(outputs.merge_lines(self._own_rows))
         named = self.named_pull
         found = [outputs.PullState(item.number or named, item.state, item.shas) for item in found]
         return [item for item in [*found, *self.logged_merges] if item.number]
@@ -131,9 +156,8 @@ class Evidence(CallFacts):
     @cached_property
     def logged_merges(self) -> list[outputs.PullState]:
         """The pull requests that a log of the remote default branch names."""
-        # A file can hold an old log. A status file of the kernel holds none.
-        files = any(not path.startswith("/proc/") for path in self._shown_files)
-        return outputs.logged_merges(self.rows) if self.logged_branch and not files else []
+        known = self.logged_branch and not self._shows_other_text
+        return outputs.logged_merges(self.rows) if known else []
 
     # Whether an output that proves no state still speaks against "``ref`` is ``state``".
     def doubts(self, ref: int, state: str) -> bool:
@@ -152,7 +176,8 @@ class Evidence(CallFacts):
             for segment in self.segments
         )
         tool = self.call.name.endswith(("pull_request_create", "create_pull_request"))
-        return outputs.pull_numbers(self.rows) if made or tool else []
+        refused = _NOT_CREATED.search(self.text) is not None
+        return outputs.pull_numbers(self._own_rows) if (made or tool) and not refused else []
 
     @cached_property
     def checks(self) -> list[outputs.CheckRow]:

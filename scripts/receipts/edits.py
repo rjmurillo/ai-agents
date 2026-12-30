@@ -64,6 +64,8 @@ _KEYWORD_TERM = re.compile(
     r"\s{0,4}(?:not(?:\s{1,4}|(?=\()))?(?:\w{1,200}|\(\w{1,200}(?: or \w{1,200}){0,50}\))\s{0,4}"
 )
 _WORD = re.compile(r"\w{1,200}")
+# ``#[test]`` is code in Rust.
+_COMMENT = re.compile(r"#(?!\[)|//|/?\*")
 _TEST_DEF = re.compile(r"\bdef (test_\w{1,200})|\b(?:it|test)\(['\"]([^'\"\n]{1,200})")
 
 
@@ -84,7 +86,9 @@ def _segment_paths(segment: shell.Segment) -> list[str]:
         folder = shell.git_folder(segment)
         return [shell.resolve(w, folder) or EVERYTHING for w in _plain(argv[argv.index(verb) :])]
     if segment.program in _COPY_PROGRAMS:
-        return _plain(argv)
+        # ``--target-directory=src`` names the target in an option.
+        target = copy_sides(segment)[1] if segment.program in _COPIES else ""
+        return [*_plain(argv), *([target] if target else [])]
     if edited := edited_in_place(segment):
         return edited
     return [segment.cwd or EVERYTHING] if _writes_somewhere(segment) else []
@@ -175,7 +179,8 @@ def _touches_tree(path: str, root: str) -> bool:
     # A Windows path can name the same file in several ways, so it counts as a change.
     unknown = path == EVERYTHING or not root or "\\" in path + root
     scratch = _SCRATCH.search(path[len(root.rstrip("/")) :]) or path.endswith(".log")
-    holds_root = inside(root, path) and posixpath.dirname(path) != "/"
+    shared = posixpath.dirname(path) == "/" and _SHARED.fullmatch(path)
+    holds_root = inside(root, path) and not shared
     return unknown or holds_root or (inside(path, root) and not scratch)
 
 
@@ -205,7 +210,7 @@ def test_files(failed: list[str], cwd: str) -> set[str]:
     if not cwd:
         return names
     parts = cwd.split("/")
-    roots = ["/".join(parts[:count]) for count in range(len(parts), _HOME_DEPTH, -1)]
+    roots = [cwd, *("/".join(parts[:count]) for count in range(len(parts), _HOME_DEPTH, -1))]
     return {path for name in names for root in roots if (path := shell.resolve(name, root))}
 
 
@@ -223,7 +228,7 @@ def hides_failure(evidence: Evidence, failed: list[str], files: set[str]) -> boo
         if not evidence.call.success or not _names_one_of(_tool_paths(evidence), files):
             return False
         if replaces_file(evidence):
-            text = str(evidence.call.args.get("content", ""))
+            text = _code(str(evidence.call.args.get("content", "")))
             return _SKIP_MARK.search(text) is not None or any(name not in text for name in names)
         return any(_hides(old, new, names) for old, new in _pairs(evidence))
     return _names_one_of(removed_paths(evidence), files)
@@ -243,12 +248,25 @@ def removed_paths(evidence: Evidence) -> list[str]:
     ]
 
 
+# The text without its comment lines. A test in a comment does not run.
+def _code(text: str) -> str:
+    return "\n".join(line for line in text.split("\n") if not _COMMENT.match(line.lstrip()))
+
+
+def _defined(text: str) -> set[str]:
+    return {name for pair in _TEST_DEF.findall(text) for name in pair if name}
+
+
+# Whether an edit brings a test name that its old text lacks. It can be the new name of a test.
+def adds_test(evidence: Evidence) -> bool:
+    return any(_defined(_code(new)) - _defined(_code(old)) for old, new in _pairs(evidence))
+
+
 def _hides(old: str, new: str, names: set[str]) -> bool:
+    old, new = _code(old), _code(new)
     marked = len(_SKIP_MARK.findall(new)) > len(_SKIP_MARK.findall(old))
     skipped = marked and (not names or any(name in new for name in names))
-    before = {name for pair in _TEST_DEF.findall(old) for name in pair if name}
-    after = {name for pair in _TEST_DEF.findall(new) for name in pair if name}
-    return skipped or not names.isdisjoint(before - after)
+    return skipped or not names.isdisjoint(_defined(old) - _defined(new))
 
 
 # Whether a test command leaves out one of the ``failed`` tests by name.

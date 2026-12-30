@@ -144,6 +144,13 @@ class CallFacts:
     def _shown_files(self) -> set[str]:
         return {path for segment in self.segments for path in shown_by(segment)}
 
+    # Whether the output can hold rows of a file that this call did not write. A status file of
+    # the kernel holds no command result.
+    @cached_property
+    def _shows_other_text(self) -> bool:
+        files = {path for path in self._shown_files if not path.startswith("/proc/")}
+        return self.shows_appended or not files <= self.written_files
+
     @property
     def one_source(self) -> bool:
         """Whether the runs of this call, or one file, are the only source of a result line.
@@ -181,8 +188,12 @@ class CallFacts:
         """The PR number in the arguments. It only labels a state the output shows."""
         keys = ("pull_number", "pullNumber", "number", "pull_request")
         values = filter(None, (whole_number(self.call.args.get(key)) for key in keys))
-        words = {number for segment in self.segments for number in _pull_words(segment.argv)}
-        return next(values, words.pop() if len(words) == 1 else 0)
+        asked = [s for s in self.segments if commands.reads_pulls(s) or s.argv[1:2] == ["pr"]]
+        words = [set(_pull_words(segment.argv)) for segment in self.segments]
+        known = set[int]().union(*words)
+        # One command without a number can print the state of any pull request.
+        unnamed = any(not _pull_words(segment.argv) for segment in asked)
+        return next(values, known.pop() if len(known) == 1 and not unnamed else 0)
 
 
 def _pull_words(argv: list[str]) -> list[int]:

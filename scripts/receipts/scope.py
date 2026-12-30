@@ -178,7 +178,9 @@ def _home_repositories(cited: Evidence, ledger: Ledger) -> set[str]:
     found: set[str] = set()
     folders = _git_folders(cited)
     for item in ledger.newest(whole_session=True):
-        if len(folders) != 1 or _git_folders(item) != folders:
+        # A folder can get another remote after the cited call.
+        later = item.index > cited.index
+        if later or len(folders) != 1 or _git_folders(item) != folders:
             continue
         if any(map(item.runs_git, _REMOTE_VERBS)):
             found.update(_REMOTE.findall(item.text))
@@ -196,7 +198,8 @@ def _same_target(claim: Claim, item: Evidence) -> bool:
     names = [*into, *code_tokens(part)]
     if claim.kind != "committed":
         names += _PLAIN_PATH.findall(_NOT_WORDS.sub(" ", part))
-    names = [name for name in names if _is_place(name)]
+    # A year can be a branch. Only the word after "to" is known to be one.
+    names = [name for name in names if _is_place(name) or (name in into and name.isdecimal())]
     bases = [name for name in names if name in _MAIN or name in into]
     if claim.kind == "merged" and not all(_shows_base(claim, name, item) for name in bases):
         return False
@@ -245,7 +248,7 @@ def _pushed_to(claim: Claim, item: Evidence) -> str:
     if claim.values.shas and sum("->" in row for row in rows) > 1:
         words = [word for word in words if word == "origin"]
         rows = [row for row in rows if "->" not in row or _moves_to(row, claim.values.shas)]
-    return " ".join([*words, *(_MOVED_REF.sub("", row) for row in rows)])
+    return "\n".join([*words, *(_MOVED_REF.sub("", row) for row in rows)])
 
 
 def _moves_to(row: str, shas: tuple[str, ...]) -> bool:
@@ -255,7 +258,11 @@ def _moves_to(row: str, shas: tuple[str, ...]) -> bool:
 
 def _is_destination(target: str, shown: str) -> bool:
     name = target.removeprefix("origin/")
-    return _holds(shown, name) and (name == target or _holds(shown, "origin"))
+    whole = rf"(?<![\w./-])(?:refs/(?:heads|tags)/|origin/)?{re.escape(name)}(?![\w/-]|\.\w)"
+    # The address of the remote can hold the name of the repository.
+    address = "\n".join(row for row in shown.split("\n") if row.startswith("To "))
+    found = re.search(whole, shown) is not None or _holds(address, name)
+    return found and (name == target or _holds(shown, "origin"))
 
 
 def _holds(text: str, name: str) -> bool:
@@ -383,6 +390,7 @@ def covers_build(claim: Claim, segments: Iterable[Segment]) -> bool:
 
 
 _TOKEN = re.compile(r"[\w./:\[\]-]{1,400}")
+_DROP_FLAGS = {"--deselect", "--ignore", "--ignore-glob"}
 
 
 def _names_test(word: str) -> bool:
@@ -398,7 +406,8 @@ def _picks(argv: list[str]) -> bool:
 
 # Whether the arguments select the test, the file or the area that ``name`` names.
 def _selects(argv: list[str], name: str) -> bool:
-    exact = any(word == "-k" and value == name for word, value in pairwise(argv))
+    dropped = any(word.partition("=")[0] in _DROP_FLAGS for word in argv)
+    exact = not dropped and any(w == "-k" and value == name for w, value in pairwise(argv))
     file, _, _ = name.partition("::")
     wanted = {name, file} if "::" in name else {name}
     ends = (*(f"/{word}" for word in wanted), f"::{name}")
