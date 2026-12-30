@@ -18,11 +18,12 @@ import json
 import os
 import shlex
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from evals.workflow_value.forge.runner import CommandResult, run_command
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 HOOKS_DIR = REPO_ROOT / ".claude" / "hooks"
@@ -122,7 +123,7 @@ def _run(
     payload: dict,
     cwd: Path,
     project_dir: Path = REPO_ROOT,
-) -> subprocess.CompletedProcess:
+) -> CommandResult:
     """Run one invoker exactly as registered, from an arbitrary cwd."""
     return _run_command(
         _registered_command(event, invoker),
@@ -137,18 +138,13 @@ def _run_command(
     payload: dict,
     cwd: Path,
     project_dir: Path = REPO_ROOT,
-) -> subprocess.CompletedProcess:
+) -> CommandResult:
     """Run one settings command under the Claude Code shell contract."""
-    env = _harness_env(project_dir)
-    return subprocess.run(
+    return run_command(
         ["sh", "-c", command],
-        input=json.dumps(payload),
-        capture_output=True,
-        encoding="utf-8",
-        cwd=str(cwd),
-        env=env,
-        timeout=60,
-        check=False,
+        stdin_text=json.dumps(payload),
+        cwd=cwd,
+        env=_harness_env(project_dir),
     )
 
 
@@ -213,15 +209,10 @@ class TestRegistration:
     @pytest.mark.unit
     @pytest.mark.parametrize("command", ALL_REGISTERED_COMMANDS)
     def test_every_hook_launcher_resolves_from_foreign_cwd(self, command, tmp_path):
-        result = subprocess.run(
+        result = run_command(
             ["sh", "-c", _launcher_probe(command)],
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            cwd=str(tmp_path),
+            cwd=tmp_path,
             env=_harness_env(),
-            timeout=60,
-            check=False,
         )
 
         assert result.returncode == 0, result.stderr
@@ -245,16 +236,12 @@ class TestInvokerExitCodes:
         note.write_text(original, encoding="utf-8")
 
         recall, reflection = (
-            subprocess.run(
+            run_command(
                 [sys.executable, str(HOOKS_DIR / invoker)],
-                input=json.dumps({"prompt": "how do dispatch groups work"}),
-                capture_output=True,
-                encoding="utf-8",
-                errors="replace",
+                stdin_text=json.dumps({"prompt": "how do dispatch groups work"}),
                 cwd=repo,
                 env=_harness_env(repo),
                 timeout=10,
-                check=False,
             )
             for _, invoker in REGISTERED_HOOKS
         )
@@ -267,18 +254,14 @@ class TestInvokerExitCodes:
         copilot_env = _harness_env(repo)
         copilot_env.pop("COPILOT_AGENT_PROMPT", None)
         copilot_env.pop("GITHUB_COPILOT_API_TOKEN", None)
-        transformed = subprocess.run(
+        transformed = run_command(
             [sys.executable, str(HOOKS_DIR / REGISTERED_HOOKS[0][1]), "--copilot-transformed"],
-            input=json.dumps(
+            stdin_text=json.dumps(
                 {"prompt": "how do dispatch groups work", "transformedPrompt": "Model prompt"}
             ),
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
             cwd=repo,
             env=copilot_env,
             timeout=10,
-            check=False,
         )
         assert transformed.returncode == 0, transformed.stderr
         modified = json.loads(transformed.stdout)["modifiedTransformedPrompt"]
@@ -358,18 +341,14 @@ class TestFailOpenWithoutTheScriptsTree:
         env["CLAUDE_PROJECT_DIR"] = str(tmp_path)
         env["PYTHONPATH"] = ""
 
-        result = subprocess.run(
+        result = run_command(
             [
                 *(_registered_argv(event, invoker)[:2]),
                 str(HOOKS_DIR / invoker),
             ],
-            input="{}",
-            capture_output=True,
-            encoding="utf-8",
-            cwd=str(tmp_path),
+            stdin_text="{}",
+            cwd=tmp_path,
             env=env,
-            timeout=60,
-            check=False,
         )
 
         assert result.returncode == 0, result.stderr
