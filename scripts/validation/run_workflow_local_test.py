@@ -630,7 +630,7 @@ def _make_tree_writable(root: Path) -> None:
 
 _GITDIR_COPY_PREFIX = "act-gitdir-"
 # The runner image act uses for the ubuntu labels in the repository ``.actrc``,
-# conformance-tested in test_cleanup_image_is_an_act_runner_image. The job runs
+# conformance-tested in test_runner_image_is_the_only_act_ubuntu_image. The job runs
 # as uid 1001 in that image, so the files it creates in the mounted copy belong
 # to a user the host cannot delete (#6792). Root in the same image can.
 _ACT_RUNNER_IMAGE = "catthehacker/ubuntu:full-latest"

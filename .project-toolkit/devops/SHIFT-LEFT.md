@@ -890,8 +890,10 @@ remote container the gap degrades to exit 0 with a logged warning, because the
 tools cannot be provisioned there (issues #2548 and #3064).
 
 The full run also yields exit 3, in every environment, when the runner image is
-missing and the container storage has less than 80 GB free. Free up space, or
-set `SKIP_WORKFLOW_LOCAL_TEST=true` to skip the local run.
+missing and a pull is not known to fit: the container storage has less than
+80 GB free, podman's staging directory has less than 25 GB free, or the free
+space cannot be measured. The message names the cause and the remedy. Set
+`SKIP_WORKFLOW_LOCAL_TEST=true` to skip the local run.
 
 ## YAML Style
 
