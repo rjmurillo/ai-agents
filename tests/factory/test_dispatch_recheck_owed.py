@@ -462,13 +462,16 @@ def test_an_older_relaunch_on_the_row_does_not_pass_the_merge_cap() -> None:
         ({"disposition": "close"}, 6, "refuse"),
         ({"disposition": "blocked_human"}, 6, "refuse"),
         ({"disposition": "close"}, 4.5, "launch"),
+        ({"disposition": "relaunch"}, 6, "launch"),
+        # Without a time, the guard cannot tell that the clear is newer.
+        ({"disposition": "close", "at": None}, 6, "launch"),
     ],
 )
 def test_only_a_later_clear_ends_the_relaunch_of_the_merge_cap(
     later: dict, at: float, action: str
 ) -> None:
     state = clear_row(_reopened_at_the_limit(new_state(), 4)[0], 5)
-    state = clear_row(state, 6, at=at_cycle(at), **later)
+    state = clear_row(state, 6, **{"at": at_cycle(at), **later})
     expect_equal(_reopened_at_the_limit(state, 8)[1], action)
 
 
