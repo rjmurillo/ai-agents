@@ -37,7 +37,8 @@ transcripts also prints a `no transcripts under PATH` warning to stderr. Skill
 names lose a `<plugin>:` prefix, so `project-toolkit:ship` and `ship` are one
 row. Harness-injected user turns never count as corrections: records with
 `isMeta: true`, compaction summaries, `<task-notification>` blocks, PR-watch
-updates (`Update on pull request #N`), `<system-reminder>`-only turns, and
+updates (`Update on pull request #N`), messages an agent sent through T3 Code,
+`<system-reminder>`-only turns, and
 resume prompts such as "Continue where you left off". Each invocation earns at most
 one correction, so corrections never exceed invocations. Each Claude transcript file and each Copilot session is one session; a
 correction in one session never counts against a skill invoked in another.

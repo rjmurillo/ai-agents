@@ -20,7 +20,7 @@ Subcommands:
     score    Score the arms on a labeled corpus and report the gap with a bootstrap CI.
 
 Usage:
-    ANTHROPIC_API_KEY=... uv run python scripts/eval/actionability_arms.py predict \\
+    EVAL_PROVIDER=claude-cli uv run python scripts/eval/actionability_arms.py predict \\
         --corpus corpus.jsonl --split dev --model MODEL --output predictions.jsonl
 
 Exit codes (ADR-035):

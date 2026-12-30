@@ -171,8 +171,19 @@ class DispatchState:
         issue = active["issue"] if is_count(active.get("issue"), 1) else None
         live = issue is not None and self._worker(issue) is not None
         if issue is None or not (live and self._is_current(issue, active.get("thread_id"))):
-            evidence, source = "the train slot names no live worker", {"step": "merge_train"}
-            self._raise(issue, "unknown", evidence, source)
+            self._raise_train(issue, "the train slot names no live worker", {})
+
+    def _raise_train(self, issue: int | None, evidence: str, source: Row) -> None:
+        """Open the exception of the train slot with the failed step that last stuck its holder.
+
+        The step of the row is its key, so the failed step has its own field. A source
+        with no ``step`` key keeps the name that the row has, and a null step clears it. A
+        failure below its bound does not reach this row.
+        """
+        row = self._raise(issue, "unknown", evidence, {**source, "step": "merge_train"})
+        row["failed_step"] = source.get("step", row.get("failed_step"))
+        if row["failed_step"]:
+            row["evidence"] = f"{evidence}, last stuck on failed step: {row['failed_step']}"
 
     def _waits_for_train(self, issue: int) -> bool:
         waiting = any(row.get("issue") == issue for row in read_rows(self.train, "waiting"))
@@ -194,8 +205,12 @@ class DispatchState:
             {"issue": issue, "outcome": outcome, "route": route["route"], "to": route["to"], **more}
         )
 
-    def _raise(self, issue: int | None, name: str, evidence: Evidence, source: Row) -> None:
-        """Open an exception, or count it again when the same one is already open."""
+    def _raise(self, issue: int | None, name: str, evidence: Evidence, source: Row) -> Row:
+        """Open an exception, or count it again when the same one is already open.
+
+        Returns:
+            The open row.
+        """
         key = (issue, name, source.get("step"))
         rows: list[Row] = self.state["exceptions"]
         same = [row for row in rows if (row["issue"], row["name"], row["step"]) == key]
@@ -204,7 +219,7 @@ class DispatchState:
             row.update(evidence=evidence, exited_at=None, cleared=None)
             self._tick(row["seen"])
             self._decide(issue, name, exception=row["id"])
-            return
+            return row
         label = f"{name}:{issue if issue is not None else source.get('step')}:{self.stamp}"
         taken = sum(str(row["id"]).startswith(label) for row in rows)
         row = {
@@ -223,6 +238,7 @@ class DispatchState:
         }
         rows.append(row)
         self._decide(issue, name, exception=row["id"])
+        return row
 
     def _flaps(self, row: Row) -> bool:
         # A failed cycle that comes back within a day opens its row again.
@@ -285,8 +301,7 @@ class DispatchState:
         """
         held = self._holds_train(issue)
         if held:
-            evidence = f"{reason} while the worker holds the train"
-            self._raise(issue, "unknown", evidence, {**source, "step": "merge_train"})
+            self._raise_train(issue, f"{reason} while the worker holds the train", source)
         return held
 
     def _stall(self, issue: int, reason: str, source: Row) -> None:

@@ -70,6 +70,12 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> Calls:
     return seen
 
 
+@pytest.fixture(autouse=True)
+def _no_bot_label(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(github, "bot_set_labels", lambda _o, _r, _n: set())
+    monkeypatch.setattr(github, "fetch_issue", lambda _o, _r, n: _labeled(n, READY_BODY))
+
+
 def _serve(monkeypatch: pytest.MonkeyPatch, issues: list[Issue]) -> None:
     monkeypatch.setattr(github, "fetch_issues", lambda _o, _r, _label, _state: issues)
 
@@ -163,7 +169,7 @@ def test_a_status_change_swaps_the_label(
 # Never touched.
 
 
-def test_the_attempted_and_unmeasured_labels_are_never_touched(
+def test_attempted_and_unmeasured_labels_that_no_bot_set_are_never_touched(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], calls: Calls
 ) -> None:
     issues = [

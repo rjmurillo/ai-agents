@@ -1783,7 +1783,9 @@ class TestMainCLI:
             eval_mod.main()
         return exc.value.code
 
-    def test_billing_failure_exits_4_and_says_to_fund_the_key(self, tmp_path, monkeypatch, capsys):
+    def test_billing_failure_exits_4_and_names_the_subscription_route(
+        self, tmp_path, monkeypatch, capsys
+    ):
         """Issue #6138: a depleted credit balance is a distinct exit, not exit 3."""
         code = self._run_with_error(
             tmp_path,
@@ -1794,7 +1796,7 @@ class TestMainCLI:
 
         assert code == 4
         err = capsys.readouterr().err
-        assert "Fund the API key" in err
+        assert "Pass --provider claude-subscription" in err
         assert "error=billing" in err
 
     @pytest.mark.parametrize(
@@ -1847,7 +1849,7 @@ class TestMainCLI:
         )
 
         assert code == 4
-        assert "Fund the API key" in capsys.readouterr().err
+        assert "Pass --provider claude-subscription" in capsys.readouterr().err
 
     def test_other_400_still_exits_3(self, tmp_path, monkeypatch):
         code = self._run_with_error(
