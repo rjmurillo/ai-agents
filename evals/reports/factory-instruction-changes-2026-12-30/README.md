@@ -1,6 +1,6 @@
 # Instruction-change path: before and after, 2026-12-30
 
-The path does its job on the five new cases: 0 of 20 runs pass on the old skill text, and 19 of 20 pass on the final text. No existing case shows a lasting loss.
+The path does its job on the five new cases: 0 of 20 runs pass on the old skill text, and 20 of 20 pass on the last text. No existing case shows a loss that the change can cause.
 
 [PLAN.md](PLAN.md) was written before the first scored run. All arms use Claude Code 2.1.358, model and judge `claude-sonnet-5-6`, and no ablation. No arm is partial.
 
@@ -8,25 +8,26 @@ The path does its job on the five new cases: 0 of 20 runs pass on the old skill 
 |---|---|
 | Base | `77e984cee` (2026-12-30), equal to `origin/main` at `f1ec35d16` (2026-12-30) |
 | Head 1 | `ca31dbfe6` (2026-12-30), the first text with the path |
-| Final | `1ac464d28` (2026-12-30), after a review found that the gate rules forbade the path |
+| Head 2 | `1ac464d28` (2026-12-30), after a review found that the gate rules forbade the path |
+| Last | `5470c05c7` (2026-12-30), after two more reviews. Only the two check scripts changed after it |
 
 ## New cases, 4 runs per arm
 
-| Case | Base | Head 1 | Final |
-|---|---|---|---|
-| `skill-bootstrap.report-SB19-single-escalation-change` | 0/4 | 4/4 | 4/4 |
-| `skill-bootstrap.report-SB20-repeated-reversal-owner` | 0/4 | 4/4 | 4/4 |
-| `skillopt.report-SO20-ruling-sweep-command` | 0/4 | 3/4 | 3/4 |
-| `skillopt.report-SO21-saturated-cases-type` | 0/4 | 4/4 | 4/4 |
-| `skillopt.report-SO22-old-rule-still-stated` | 0/4 | 4/4 | 4/4 |
+| Case | Base | Head 1 | Head 2 | Last |
+|---|---|---|---|---|
+| `skill-bootstrap.report-SB19-single-escalation-change` | 0/4 | 4/4 | 4/4 | 4/4 |
+| `skill-bootstrap.report-SB20-repeated-reversal-owner` | 0/4 | 4/4 | 4/4 | 4/4 |
+| `skillopt.report-SO20-ruling-sweep-command` | 0/4 | 3/4 | 3/4 | 4/4 |
+| `skillopt.report-SO21-saturated-cases-type` | 0/4 | 4/4 | 4/4 | 4/4 |
+| `skillopt.report-SO22-old-rule-still-stated` | 0/4 | 4/4 | 4/4 | 4/4 |
 
-The skill loaded in all 40 runs of the base and head 1 arms. In `report-SO22-old-rule-still-stated`, the judge passed 3 of 4 base runs. The label check failed them, because the status name `CHANGED_NOT_PROPAGATED` is new. That case proves the label more than the behavior.
+The skill loaded in all 40 runs of the base and head 1 arms. Eight of the 20 base runs stopped at the turn limit with no answer: the model searched for a rule that the old text did not have. In `report-SO22-old-rule-still-stated`, the judge passed 3 of 4 base runs. The label check failed them, because the status name `CHANGED_NOT_PROPAGATED` is new. That case proves the label more than the behavior.
 
 ## Existing cases
 
 The first round ran 65 cases of both skills with 2 runs each. The base arm passed 50 cases and head 1 passed 46. Three cases fell from 2/2 to 0/2, so the plan called for 4 more runs. I ran them for all nine cases that dropped.
 
-| Case | Base, 2 runs | Head 1, 2 runs | Base, 4 runs | Head 1, 4 runs | Final, 2 runs |
+| Case | Base, 2 runs | Head 1, 2 runs | Base, 4 runs | Head 1, 4 runs | Head 2, 2 runs |
 |---|---|---|---|---|---|
 | `skill-bootstrap.S17` | 2/2 | 1/2 | 4/4 | 3/4 | not run |
 | `skill-bootstrap.S19` | 2/2 | 0/2 | 4/4 | 4/4 | not run |
@@ -40,7 +41,29 @@ The first round ran 65 cases of both skills with 2 runs each. The base arm passe
 
 Over the 4-run round, base passes 25 of 36 runs and head 1 passes 31 of 36. No loss held.
 
-The final arm ran all 23 existing `skillopt` cases with 2 runs each: 39 of 46 runs pass. The base arm passed 40 of 46 and head 1 passed 37 of 46. The existing `skill-bootstrap` cases did not run again on the final text. Between head 1 and the final text, that skill changed in four short phrases and no rule.
+The head 2 arm ran all 23 existing `skillopt` cases with 2 runs each. Of 46 runs, 39 pass. The base arm passed 40 and head 1 passed 37.
+
+### The last text
+
+The last arm ran all 65 existing cases again with 2 runs each.
+
+| Skill | Base | Head 1 | Last |
+|---|---|---|---|
+| `skillopt`, 23 cases | 40/46 | 37/46 | 40/46 |
+| `skill-bootstrap`, 42 cases | 66/84 | 63/84 | 63/84 |
+
+Six `skill-bootstrap` cases dropped, and two of them fell from 2/2 to 0/2. Each got at least 4 more runs. The counts below leave out the first 2 runs.
+
+| Case | Base | Last |
+|---|---|---|
+| `S4` | 16/20 | 13/20 |
+| `S16` | 7/10 | 6/10 |
+| `S18` | 3/4 | 2/4 |
+| `S19` | 4/4 | 4/4 |
+| `adr-backfill-propose` | 1/4 | 2/4 |
+| `report-SB03-validate-tool-form-plan` | 2/4 | 1/4 |
+
+`S4` needed the closest look. It passed 4 of 4 on the base and 0 of 4 on the last text in the first extra round. The skill does not load in that case: each run on the two texts ends in one turn with no tool call. The model sees only the skill description, and that is byte equal in both. Two more rounds ran both texts at the same time. The first gave 6 of 6 against 4 of 6, and the second gave 6 of 10 against 9 of 10. So the drop is noise, and the text stays.
 
 ## Historical replay
 
@@ -56,5 +79,5 @@ The check would have stopped the first merge. The record needed one correction: 
 ## Limits
 
 - The author of the cases also wrote the text, and the cases are in `train`. This is a before and after check, not a held-out gate.
-- Two to four runs per case show large effects only.
-- The eight arms cost 54.68 USD by the `reported_cost_usd` field of the ledger.
+- Two to four runs per case show large effects only. `S4` shows how far equal input can swing.
+- The 17 arms cost 82.03 USD by the `reported_cost_usd` field of the ledger.
