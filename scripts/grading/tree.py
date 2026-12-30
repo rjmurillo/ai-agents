@@ -102,13 +102,13 @@ def bare_env(scratch: Path) -> dict[str, str]:
     public data.
 
     Returns:
-        An environment with an empty home folder, and with no variable that can hold a login.
+        An environment with a new home folder, and with no variable that can hold a login.
     """
     home, temporary = scratch / "home", scratch / "tmp"
     for folder in (home, temporary):
         folder.mkdir(exist_ok=True)
     kept = {name: os.environ[name] for name in KEPT if name in os.environ}
-    # Without these two, each install downloads every package again.
+    # Without these two, uv downloads every package again for each install.
     kept["UV_CACHE_DIR"] = call("uv", "cache", "dir").strip()
     kept["UV_PYTHON_INSTALL_DIR"] = call("uv", "python", "dir").strip()
     return step_environment(home) | kept | {"TMPDIR": str(temporary)}

@@ -13,7 +13,7 @@ A pull request that must change a grading file needs a ruling: a dispute comment
 worker, and an accepting comment from another agent. After a new edit, or a change of the
 same file on the base, the ruling no longer counts.
 
-The install and the tests run as you, with an empty home folder but in no sandbox. Do not
+The install and the tests run as you, with a new home folder but in no sandbox. Do not
 grade the pull request of a person you do not trust on your own machine.
 
 Exit codes: 0 pass, 1 a touched grading file needs a ruling, 2 bad input or a merge conflict,
