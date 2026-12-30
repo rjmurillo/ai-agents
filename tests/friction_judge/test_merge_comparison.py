@@ -127,6 +127,21 @@ def test_a_session_with_only_an_api_error_does_not_test_the_fix(host: Host) -> N
     expect_equal((seen["after"]["total_runs"], seen["measurable"]), (0, False))
 
 
+@pytest.mark.parametrize(
+    ("hours_quiet", "marks", "after"),
+    [(5, "...", (0, 0)), (7, "...", (0, 3)), (5, "x..", (1, 1))],
+)
+def test_an_open_session_counts_after_the_merge_only_when_it_failed(
+    host: Host, hours_quiet: int, marks: str, after: tuple[int, int]
+) -> None:
+    host.sessions("a", DAY, "xx.")
+    for index, mark in enumerate(marks):
+        last = datetime.fromisoformat(NOW) - timedelta(hours=hours_quiet)
+        host.session(f"b{index}", last, failed=mark == "x")
+    new = host.compare(KEY, MERGE)["after"]
+    expect_equal((new["failed_runs"], new["total_runs"]), after)
+
+
 def test_a_copied_call_that_fails_again_counts(host: Host) -> None:
     host.sessions("a", DAY, "x..")
     host.sessions("b", MERGE, "x..")

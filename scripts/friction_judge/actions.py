@@ -53,17 +53,18 @@ def fetch_runs_since(fetch_page: Callable[[int], list[RunRow]], start: datetime)
     happen, so the caller does not rate them.
 
     Returns:
-        Every run on the pages read, and ``capped`` when the page cap stopped
+        Every run on the pages read, once each, and ``capped`` when the page cap stopped
         the read before it reached the horizon, so the history is incomplete.
     """
     horizon = start - RUN_COMPLETION_SLACK
-    runs: list[RunRow] = []
+    # A run that ends during the read moves the rows, so one run can be on two pages.
+    runs: dict[int | str, RunRow] = {}
     for page in range(1, MAX_RUN_PAGES + 1):
         rows = fetch_page(page)
-        runs += rows
+        runs.update((r["id"], r) for r in rows)
         if len(rows) < RUN_PAGE_SIZE or min(_created(r) for r in rows) < horizon:
-            return RunHistory(runs, capped=False)
-    return RunHistory(runs, capped=True)
+            return RunHistory(list(runs.values()), capped=False)
+    return RunHistory(list(runs.values()), capped=True)
 
 
 def outlasts_slack(runs: list[RunRow]) -> bool:

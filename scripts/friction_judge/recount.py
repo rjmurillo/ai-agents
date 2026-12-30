@@ -47,6 +47,8 @@ _WORKFLOW_PATH = re.compile(
     r"^codebase: (\.github/workflows/[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml)$", re.MULTILINE
 )
 _NO_END = "9999-12-31T00:00:00Z"
+# A session that was quiet for this long has ended. Agents wait hours for a host queue.
+_SESSION_QUIET = timedelta(hours=6)
 
 
 class SourceError(RuntimeError):
@@ -234,6 +236,10 @@ def _session_runs(
     except (transcripts.TranscriptsUnavailableError, OSError) as exc:
         message = f"transcripts unavailable: {exc}"
         raise SourceError(message) from exc
+    if whole and worked:
+        # A session that is still open can still show the failure, so it is no pass yet.
+        quiet = iso_z(datetime.fromisoformat(end) - _SESSION_QUIET)[:-1]
+        rows = [row for row in rows if row.failed or row.last_seen < quiet]
     return [_Run(row.session_id, row.failed) for row in rows]
 
 
