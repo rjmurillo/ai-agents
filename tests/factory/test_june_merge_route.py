@@ -33,10 +33,14 @@ ROUTE_PHRASES = (
     "do not report the request as seen until June answers.",
     "Only a comment in the form from step 1 is a ruling, and it covers only the head SHA it names.",
     "Never post a ruling comment yourself, through any client,",
+    "cite the comment ID when you act on a ruling.",
+    "If HOLD and MERGE both name the head SHA, HOLD wins.",
     "report the request as pending and put the item ID in your handoff",
     "After a new push, close the item as in step 5 and send a new request.",
-    "Only the assignee can close it, so first call `beads_reassign` with "
-    "`expected_assignee: muse` and your agent name as `assignee`.",
+    (
+        "Only the assignee can close it, so first call `beads_reassign` with "
+        "`expected_assignee: muse` and your agent name as `assignee`."
+    ),
     "call `beads_close` with the outcome in a `reason` of at most 255 characters.",
     "report the ruling as not routed, with the error and any item ID.",
     "Do not ask Richard instead.",
@@ -51,7 +55,7 @@ LINKING_SURFACES = (
 
 
 def _escalation_section() -> str:
-    """Return the escalation section with its whitespace collapsed, so a rewrap keeps a phrase."""
+    # Collapse whitespace so a rewrap of the prose keeps a phrase whole.
     text = (ROOT / PROTOCOL).read_text(encoding="utf-8")
     expect_equal(text.count(f"{HEADING}\n"), 1)
     section = text.split(f"{HEADING}\n")[1].split("\n## ")[0]
