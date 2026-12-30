@@ -17,9 +17,10 @@ from scripts.friction_judge.merge_verdict import (
     most_failures,
     shows_drop,
 )
+from scripts.utils.resampling import sample_stream
 from tests.lib.expectations import expect, expect_equal
 
-HIGHEST_ERROR_RATE = 0.08
+CLUSTER_SHARE = 0.5
 
 
 @pytest.mark.parametrize(
@@ -60,9 +61,24 @@ def test_a_result_exactly_at_the_level_shows_a_drop() -> None:
 def test_the_verdict_and_its_reason(
     before: Group, after: Group, verdict: tuple[bool, bool | None, int | None], words: str
 ) -> None:
-    seen = judge(before, after)
+    seen = judge(before, after, settled=True)
     expect_equal((seen.measurable, seen.moved, seen.most_failures), verdict)
     expect(words in seen.reason, seen.reason)
+
+
+def test_a_rare_finding_waits_until_the_runs_before_the_merge_are_settled() -> None:
+    seen = judge(Group(12, 299), Group(0, 0), settled=False)
+    expect_equal((seen.measurable, seen.moved, seen.most_failures), (False, None, None))
+    expect("can still be open" in seen.reason, seen.reason)
+
+
+def test_the_cluster_case_puts_the_merge_in_a_bad_period() -> None:
+    shares = []
+    for case in drop_simulation.CASES[:2]:
+        stream = sample_stream(1)
+        trials = [drop_simulation.draw(case, stream) for _ in range(200)]
+        shares.append(sum(sum(trial.before[-10:]) for trial in trials) / 2000)
+    expect(shares[1] >= CLUSTER_SHARE > shares[0] * 2, str(shares))
 
 
 def test_the_simulation_repeats_and_keeps_its_order(
@@ -75,6 +91,6 @@ def test_the_simulation_repeats_and_keeps_its_order(
         outputs.append(json.loads(capsys.readouterr().out))
     expect_equal(outputs[0], outputs[1])
     shares = outputs[0]["drop_shown"]
-    useless = [shares[case.name] for case in drop_simulation.CASES if case.failures_left == 1]
-    half, quarter = (shares[case.name] for case in drop_simulation.CASES[2:])
-    expect(max(useless) < HIGHEST_ERROR_RATE < half < quarter, str(shares))
+    order = [drop_simulation.CASES[index].name for index in (0, 2, 6, 7)]
+    calm, recent, half, quarter = (shares[name] for name in order)
+    expect(float(LEVEL) < calm < recent < half < quarter, str(shares))

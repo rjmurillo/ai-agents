@@ -32,6 +32,16 @@ def test_only_record_closes_a_moved_issue_after_the_append() -> None:
     check_contains(_next("live-check"), "record closes a moved entry's issue after")
 
 
+def test_a_drop_is_never_called_the_effect_of_the_fix() -> None:
+    check_contains(
+        _prompt("record"),
+        'Write "failures went down after the merge"',
+        "Never write that the fix worked or caused it, here or in the ledger record",
+    )
+    check_contains(_prompt("live-check"), "It does not say that the fix caused it")
+    check_contains(_prompt("live-check"), "When `most_failures` is null", "file no issue")
+
+
 def test_record_finds_the_issue_and_pre_count_from_the_pending_entry() -> None:
     check_contains(
         _prompt("record"),

@@ -47,7 +47,7 @@ def _outcome(seen: MergeReport) -> tuple[int, int, bool, bool | None]:
         # A quiet period of fewer runs is no fix yet, and a bad one is no verdict yet.
         ("x." * 10, QUIET[1:], (0, 99, False, None)),
         ("x." * 10, "x" * 99, (99, 99, False, None)),
-        # Too rare: the verdict comes with no run after the merge.
+        # Too rare: the verdict comes with no run after the merge, once that is a day old.
         ("x" + "." * 49, "", (0, 0, True, False)),
         ("." * 5, "", (0, 0, True, False)),
         # The source does not cover the time before the merge.
@@ -117,6 +117,23 @@ def test_a_run_created_before_the_merge_does_not_test_the_fix(host: Host) -> Non
     old, new = seen["before"], seen["after"]
     expect_equal((old["failed_runs"], old["total_runs"]), (3, 4))
     expect_equal((new["failed_runs"], new["total_runs"]), (0, 4))
+
+
+def test_a_run_created_before_the_7_days_does_not_count_when_it_ends_in_them(host: Host) -> None:
+    _open_red_issue(host)
+    host.gh.add_runs(MERGE - timedelta(days=7, minutes=5), "x..")
+    expect_equal(host.compare(RED, MERGE)["before"]["total_runs"], 2)
+
+
+@pytest.mark.parametrize("key", [KEY, RED])
+def test_a_rare_finding_gets_its_verdict_one_day_after_the_merge(host: Host, key: str) -> None:
+    _open_red_issue(host)
+    add = host.gh.add_runs if key == RED else partial(host.sessions, "a")
+    add(DAY, "x" + "." * 49)
+    early = host.compare(key, MERGE, iso_z(MERGE + timedelta(hours=23)))
+    expect_equal(_outcome(early), (0, 0, False, None))
+    late = host.compare(key, MERGE, iso_z(MERGE + timedelta(hours=24)))
+    expect_equal(_outcome(late), (0, 0, True, False))
 
 
 def test_a_workflow_run_of_the_last_day_has_not_ended(host: Host) -> None:

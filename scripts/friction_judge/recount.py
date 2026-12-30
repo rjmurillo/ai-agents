@@ -260,7 +260,7 @@ def _action_runs(
         rows = [row for row in rows if row["created_at"] < end]
     else:
         rows = _workflow_runs(host, path, window)
-    if whole:
+    if whole or for_merge:
         rows = [row for row in rows if row["created_at"] >= start]
     rows.sort(key=lambda row: (row["created_at"], str(row["id"])))
     # The history holds only completed runs. An older run can still be open for this long.
@@ -307,6 +307,7 @@ def compare(host: Host, now: datetime, key: str, merged_at: str) -> MergeReport:
     verdict = merge_verdict.judge(
         merge_verdict.Group(old["failed_runs"], old["total_runs"]),
         merge_verdict.Group(new["failed_runs"], new["total_runs"]),
+        settled=now - datetime.fromisoformat(merged_at) >= actions.RUN_COMPLETION_SLACK,
     )
     return {
         "key": key,

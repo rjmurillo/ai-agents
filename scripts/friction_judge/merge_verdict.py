@@ -74,12 +74,13 @@ def most_failures(before: Group) -> int | None:
     return limit
 
 
-def judge(before: Group, after: Group) -> Verdict:
+def judge(before: Group, after: Group, *, settled: bool) -> Verdict:
     """Decide on the ended runs among the first ``AFTER_RUNS`` after the merge.
 
-    A finding that is too rare for a drop to show gets its verdict at once: more runs
-    cannot change it. No run at all before the merge gives no verdict, because the source
-    then does not cover that period.
+    A finding that is too rare for a drop to show gets its verdict without 100 runs, but
+    only when the runs from before the merge are ``settled``: one of them that still runs can
+    fail, and then a drop can show. No run at all before the merge gives no verdict. A finding
+    has failures, so this host does not hold that period, and another host can.
 
     Returns:
         The verdict and its reason.
@@ -89,6 +90,9 @@ def judge(before: Group, after: Group) -> Verdict:
         return Verdict(measurable=False, moved=None, most_failures=None, reason=reason)
     old = f"{before.failed} of {before.total} runs failed before the merge"
     limit = most_failures(before)
+    if limit is None and not settled:
+        reason = f"Too early: {old}, and a run from before the merge can still be open."
+        return Verdict(measurable=False, moved=None, most_failures=None, reason=reason)
     if limit is None:
         reason = (
             f"No drop can be shown: {old}, and chance alone can give 0 failures in the "
