@@ -100,6 +100,7 @@ class TestReexecUnderProjectVenv:
         return calls
 
     @pytest.mark.unit
+    @pytest.mark.skipif(os.name != "posix", reason="POSIX execv contract")
     def test_execs_the_venv_interpreter_when_the_dependency_is_missing(self, tmp_path, monkeypatch):
         interpreter = _make_venv(tmp_path)
         monkeypatch.setenv(REENTRY_GUARD, "0")
@@ -111,6 +112,7 @@ class TestReexecUnderProjectVenv:
         assert calls == [(str(interpreter), [str(interpreter), "-u", "hook.py"])]
 
     @pytest.mark.unit
+    @pytest.mark.skipif(os.name != "posix", reason="POSIX execv contract")
     def test_sets_the_guard_so_the_child_cannot_loop(self, tmp_path, monkeypatch):
         _make_venv(tmp_path)
         monkeypatch.setenv(REENTRY_GUARD, "0")
@@ -174,6 +176,7 @@ class TestReexecUnderProjectVenv:
         assert calls == []
 
     @pytest.mark.unit
+    @pytest.mark.skipif(os.name != "posix", reason="POSIX interpreter symlinks")
     def test_execs_when_the_venv_interpreter_symlinks_to_the_running_one(
         self, tmp_path, monkeypatch
     ):
@@ -198,6 +201,7 @@ class TestReexecUnderProjectVenv:
         assert calls == [(str(interpreter), [str(interpreter), "-u", "hook.py"])]
 
     @pytest.mark.unit
+    @pytest.mark.skipif(os.name != "posix", reason="POSIX interpreter symlinks")
     def test_the_symlinked_fixture_really_does_collide_under_realpath(self, tmp_path):
         """Negative control for the regression above.
 
