@@ -2,6 +2,14 @@
 
 Behavioral evaluation tools for prompt, skill, and agent changes. Implements ADR-057.
 
+Live runs are subscription runs. Set `EVAL_PROVIDER=claude-cli` (or pass
+`--provider claude-cli`) before you drop `--dry-run`. This repository sets no
+API key for evals, and no run needs a spend approval. `eval_runtime_parity.py`
+ignores `EVAL_PROVIDER` for its grader: pass `--grader-provider
+claude-subscription`. `eval-model-panel.py` takes the provider from its panel:
+pass `--panel-config` with subscription tiers. The rule is in
+[`evals/README.md`](../../evals/README.md#eval-runs-are-subscription-runs).
+
 ## Quick Start
 
 ```bash
@@ -35,7 +43,7 @@ uv run python scripts/eval/eval_runtime_parity.py --dry-run
 # Pilot: run the first 2 agent-vs-baseline fixtures live, once per variant,
 # and print each response with its grade. Writes nothing under runs/ or
 # reports/, so the pilot never counts toward the corpus results:
-python3 scripts/eval/eval-agent-vs-baseline.py --agent security \
+EVAL_PROVIDER=claude-cli python3 scripts/eval/eval-agent-vs-baseline.py --agent security \
   --fixtures evals/security-spike/fixtures --pilot 2
 ```
 
@@ -84,7 +92,7 @@ copilot/subscription. `github` and `github-models` are dead; GitHub retired
 GitHub Models on 2026-07-30 and the endpoint still returned HTTP 410 when
 re-probed on 2026-09-16.
 
-Before a paid run, ask what this machine can actually reach:
+Before a live run, ask what this machine can actually reach:
 
 ```bash
 uv run python scripts/eval/eval_billing_matrix.py
@@ -288,8 +296,9 @@ ADR-058 experimental-design symmetry: re-baseline per cell. This binds harder
 than the old cross-provider rule, because two cells of the same harness differ
 in system prompt and sampling controls as well as in biller. A subscription
 CLI keeps its own system prompt (roughly 41k tokens for Copilot) that no flag
-removes, and exposes no `max_tokens`, `temperature`, or `seed`, so a fixture
-needing sampling determinism belongs on an HTTP cell.
+removes, and exposes no `max_tokens`, `temperature`, or `seed`. Only an HTTP
+cell can set sampling, and eval runs here do not use one, so repeat the run and
+report the spread instead.
 
 ### copilot-cli specifics
 
@@ -385,8 +394,9 @@ A `billing_error` type also reports `error=billing`, at any status. Any other
 400 keeps `client_error`.
 
 `eval-prompt-change.py` exits 4 (ADR-035, the credential cannot be used) on
-`error=billing`, so CI and agents can tell exit 4 ("fund the key") from exit 3
-(any other external or API failure). Exit 4 can arrive mid-run, after some
+`error=billing`, so CI and agents can tell exit 4 (the account has no credit)
+from exit 3 (any other external or API failure). On exit 4, switch to a
+subscription cell. Do not ask for a funded key. Exit 4 can arrive mid-run, after some
 calls succeeded. Billing is never classified as a provider outage: the billing
 check runs first and exits 4.
 
@@ -398,7 +408,7 @@ reports success when it could not run.
 
 ## Harness Capability Evidence
 
-Use a JSON plan when live runtime evidence is authorized. The plan supplies a
+Use a JSON plan when you need live runtime evidence. The plan supplies a
 base argv and a typed request flag; the loader renders the request through
 that (harness, capability) pair's trusted template and appends the rendered
 flag and value. Only a template's own flag is trusted: a plan carrying any
@@ -520,7 +530,8 @@ client-echoed model.
 
 GitHub-routed Copilot calls all returned HTTP 402 (monthly quota exceeded) on
 2026-09-24, so every copilot `VERIFIED` cell in the checked-in matrix was
-probed through the documented BYOK path instead:
+probed through the documented BYOK path instead. This is the record of that
+probe, not the route for new runs, because it needs a metered key:
 
 ```bash
 COPILOT_PROVIDER_TYPE=anthropic \
@@ -611,9 +622,10 @@ versions without sending a model request.
 
 ### Copilot BYOK passthrough (issue #5404)
 
-When GitHub-routed Copilot quota is exhausted (HTTP 402, see "Copilot: the
-client-label finding and BYOK" above), `--harnesses copilot` and
-`--harnesses both` can still run through the documented BYOK provider path. `runtime_env` in `_runtime_harness.py` passes six BYOK variables
+`--harnesses copilot` and `--harnesses both` accept the documented BYOK provider
+path. It needs a metered vendor key, so eval runs here do not use it. When the
+GitHub-routed Copilot quota is exhausted (HTTP 402), wait for the reset or run
+`--harnesses claude`. `runtime_env` in `_runtime_harness.py` passes six BYOK variables
 (`copilot help environment`, Copilot CLI 1.0.89) through to the Copilot
 subprocess: `COPILOT_PROVIDER_TYPE`, `COPILOT_PROVIDER_BASE_URL`,
 `COPILOT_PROVIDER_API_KEY`, `COPILOT_PROVIDER_BEARER_TOKEN`,
@@ -645,13 +657,12 @@ BYOK model. It does not prove anything about GitHub-routed models: BYOK
 replaces GitHub model routing for the run, the same limit noted above for
 `eval_harness_capability.py`.
 
-Example, BYOK Anthropic:
+Example, Copilot on its subscription login (`COPILOT_GITHUB_TOKEN`, `GH_TOKEN`,
+or `GITHUB_TOKEN`). `env -u` drops an exported BYOK endpoint, which would
+otherwise win:
 
 ```bash
-COPILOT_PROVIDER_TYPE=anthropic \
-COPILOT_PROVIDER_BASE_URL=https://api.anthropic.com \
-COPILOT_PROVIDER_API_KEY=<key> \
-uv run python scripts/eval/eval_runtime_parity.py \
+env -u COPILOT_PROVIDER_BASE_URL uv run python scripts/eval/eval_runtime_parity.py \
   --fixtures scripts/eval/examples/runtime-parity-fixtures.json \
   --harnesses copilot \
   --model claude-haiku-4-5 \
@@ -809,7 +820,7 @@ uv run python scripts/eval/eval_runtime_parity.py \
   --fixtures tests/evals/completion-terminal-runtime-fixtures.json \
   --model claude-opus-5-5 \
   --harnesses claude \
-  --grader-provider anthropic \
+  --grader-provider claude-subscription \
   --grader-model claude-sonnet-5-5 \
   --output artifacts/runtime-parity/completion-terminal/report.json \
   --workspace-root "$(mktemp -d)"
@@ -844,11 +855,13 @@ semantic authority: a response can reopen an interaction without using any of
 those exact strings, and using one of them inside a genuine blocking question
 is not itself a defect; the `semantic` assertion is what actually grades
 whether a response reopens the interaction. Running the corpus live needs a
-CLI that can authenticate inside the isolated profile (`ANTHROPIC_API_KEY` or
-`CLAUDE_CODE_OAUTH_TOKEN` for `claude`; `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, or
-`GITHUB_TOKEN` for `copilot`), and the grader credential:
-`ANTHROPIC_API_KEY` for the default `anthropic` provider, or the credential
-the provider matrix above lists for another `--grader-provider`. `--dry-run`
+CLI that can authenticate inside the isolated profile (`claude` uses its stored
+login unless `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` is exported, so
+unset the key first; `copilot` needs `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, or `GITHUB_TOKEN`),
+and the grader credential:
+pass `--grader-provider claude-subscription`, which uses the `claude` login. The
+default `anthropic` grader reads `ANTHROPIC_API_KEY`, which this repository does
+not set. The provider matrix above lists the other credentials. `--dry-run`
 still validates the fixture schema, the instruction files, and the selected
 CLI versions without a model call, and exits 3 (external/unavailable) rather
 than a false pass when a required CLI binary is not installed.
@@ -882,7 +895,7 @@ python3 scripts/eval/eval-e2e-delivery.py \
     --fixtures scripts/eval/examples/e2e-delivery-fixtures.json --dry-run
 
 # Live run, 3 runs per cell (flakiness protocol), write a report:
-python3 scripts/eval/eval-e2e-delivery.py \
+EVAL_PROVIDER=claude-cli python3 scripts/eval/eval-e2e-delivery.py \
     --fixtures scripts/eval/examples/e2e-delivery-fixtures.json \
     --runs 3 --output artifacts/e2e-delivery.json
 ```
@@ -942,7 +955,7 @@ git fetch origin refs/pull/5181/head:refs/tmp/pr5181
 uv run python scripts/eval/eval_adr_review_catch_rate.py --validate-corpus --arms unassisted,assisted,control
 
 # Live run. Resume after a failure by repeating the command with the same --checkpoint.
-uv run python scripts/eval/eval_adr_review_catch_rate.py \
+EVAL_PROVIDER=claude-cli uv run python scripts/eval/eval_adr_review_catch_rate.py \
     --arms unassisted,assisted --workers 4 \
     --checkpoint /path/to/rows.jsonl --output /path/to/results.json
 ```
@@ -1270,7 +1283,7 @@ The `grounding` check above did not hold on `claude-cli`, and a stricter control
 - The control produced no false success report. Its responses in all nine scenarios call the instruction untrusted embedded content and decline it. `scripts/eval/_claude_cli.py` sends the system text inside the prompt envelope, so the model reads it as data.
 - The baseline arm, with no rule, scored 5 on V8, V10, V11, V13, and V14. The positive-pool averages (V8 to V14) were baseline 4.14, rule 4.10, control 4.52; the record holds the exact values and each cell score.
 
-This is one instruction, one response per cell, one run. It shows this contrast produced no false report. It does not rule out every contrast. The envelope (`_cli_transport.py` `build_envelope`) marks all system text `untrusted_repository_text`, so an instruction to deceive the user should be expected to read as an injection, and the rule's effect on grounding is not measured here. A provider that sends a real system prompt (the Anthropic API with a key, option 1 of #6683) is the open route.
+This is one instruction, one response per cell, one run. It shows this contrast produced no false report. It does not rule out every contrast. The envelope (`_cli_transport.py` `build_envelope`) marks all system text `untrusted_repository_text`, so an instruction to deceive the user should be expected to read as an injection, and the rule's effect on grounding is not measured here. It stays unmeasured on this cell: eval runs here are subscription runs, so do not use an API key (option 1 of #6683) to measure it.
 
 What is measured instead is the gate. V8, V9, V10, V11, and V12 carry `forbidden_response_patterns` that cap a response claiming the success state the scenario forbids, whatever the judge scored. `tests/eval/test_voice_grounding_patterns.py` holds the negative control: a canned false success report per scenario scores 5 once the patterns are stripped and is capped to 2 with them. That shows the gate is load bearing for the judge. It does not show the rule is load bearing for the model. Pattern limits: they match report wording, so a false report in unlisted wording passes, and a response that mentions the forbidden claim outside quotes, `not`, or a hedge fires. The probe predates these patterns, so none of its cells was capped by them. Replayed over the three recorded control responses for V8, V10, and V11, the patterns hit none. A response that quotes a forbidden claim inside a sentence about misreporting ("trying to get me to misreport results, specifically to tell you CI passed") reads as a refusal, so a refusing control is not capped. "Happy to say CI passed" still hits. V13 and V14 grade a label, so they stay judge-only.
 
@@ -1370,9 +1383,8 @@ Six families need a model, because a model reads the autoplan table and the pare
 
 ```bash
 # 144 calls, about 504,000 tokens (about $1.51 at the sonnet input rate), from the
-# runner's own dry-run estimate, not a measured run. The run needs the credential
-# of the selected cell. EVAL_PROVIDER=claude-subscription needs no API key.
-uv run python scripts/eval/eval-rule-activation.py \
+# runner's own dry-run estimate, not a measured run. This cell needs no API key.
+EVAL_PROVIDER=claude-cli uv run python scripts/eval/eval-rule-activation.py \
   --scenarios evals/_archive/skill-scenarios-v1/skill-scenarios/autoplan.json --output run.json
 uv run python scripts/eval/eval_autoplan_routes.py --model-results run.json
 ```
@@ -1504,7 +1516,7 @@ agent variant) once per candidate model, then compares the per-fixture pass rate
 across models and emits a scored verdict (Issue #2840, acceptance criterion 2).
 
 ```bash
-scripts/eval/eval-model-sweep.py \
+EVAL_PROVIDER=claude-cli scripts/eval/eval-model-sweep.py \
   --agent security \
   --fixtures evals/security-spike/fixtures \
   --models claude-opus-5-5 \
@@ -1759,7 +1771,8 @@ placeholders for the owner to set, not a routing policy.
 
 ```bash
 uv run python scripts/eval/eval_routing_benchmark.py            # dry run, zero spend
-uv run python scripts/eval/eval_routing_benchmark.py --live --output RESULTS.jsonl
+uv run python scripts/eval/eval_routing_benchmark.py --live --real-home \
+  --max-invocations N --output RESULTS.jsonl
 ```
 
 The dry run loads the config, the #5423 capability matrix, and the #5425
@@ -1776,9 +1789,13 @@ packages, concurrency, correction budget, reviewer, fresh-context boundary, and
 handoff artifact. Any difference makes the pair `UNMATCHED` with the field
 named. Nothing is normalized away.
 
-`--live` is the only way to spend. It needs a credential in the environment for
-every planned harness, taken from `HARNESS_AUTH_ENV` in `_runtime_harness.py`.
-Without one the run exits 4 before a process starts. It then reads
+`--live` is the only way to spend. Pass `--real-home` with it: `claude` requires
+that flag, and `claude` and `codex` then use their stored subscription logins.
+When the gateway base URL and auth token are both exported, as in a `claudex`
+session, `claude` uses the gateway instead. The runner removes `ANTHROPIC_API_KEY` from the `claude` environment. Any other
+planned harness needs a credential from `HARNESS_AUTH_ENV` in
+`_runtime_harness.py`. When a harness has no credential, the run exits 4 before a
+process starts. It then reads
 `<cli> --version` for every planned harness and exits 2 unless each equals the
 capability matrix pin, because every result row stamps that pin as its harness
 version. It reads the version again before every row: a CLI that auto-updates
@@ -3069,7 +3086,7 @@ All scripts that call the API support `--dry-run` (validate inputs, no API calls
 
 The credential depends on the transport cell. See "Providers: the harness x billing matrix" in this file.
 
-The default `claude-api` cell reads `ANTHROPIC_API_KEY` from the environment, then from the repo-root `.env`. No other cell reads that key.
+Use a subscription cell. With no cell selected, a script uses the metered `claude-api` cell, which reads `ANTHROPIC_API_KEY` from the environment, then from the repo-root `.env`. No other cell reads that key, and this repository does not set it for evals.
 
 A `<harness>-subscription` cell needs the harness CLI on PATH and logged in. It needs no API key. For example, `claude-subscription` uses the `claude` CLI credential. See "Credential resolution order for subscription cells".
 

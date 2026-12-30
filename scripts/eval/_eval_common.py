@@ -177,7 +177,7 @@ PROVIDER_ERROR_TYPES: frozenset[str] = frozenset(
 _CREDIT_BALANCE_RE = re.compile(r"credit\s+balance\s+(?:is\s+)?too\s+low", re.IGNORECASE)
 
 # Token that marks a billing failure in a `safe_http_error_message` result, so a
-# caller can tell "fund the key" from "fix the request" without a second parse.
+# caller can tell "no credit" from "fix the request" without a second parse.
 BILLING_ERROR_MARKER = "error=billing"
 
 _MAX_BODY_CHARS = 65536
