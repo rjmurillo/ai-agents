@@ -633,12 +633,12 @@ _GITDIR_COPY_PREFIX = "act-gitdir-"
 # conformance-tested in test_cleanup_image_is_an_act_runner_image. The job runs
 # as uid 1001 in that image, so the files it creates in the mounted copy belong
 # to a user the host cannot delete (#6792). Root in the same image can.
-_ACT_CLEANUP_IMAGE = "catthehacker/ubuntu:full-latest"
+_ACT_RUNNER_IMAGE = "catthehacker/ubuntu:full-latest"
 _CLEANUP_TIMEOUT = 120
 
 
 _GB = 10**9
-# The space one pull of ``_ACT_CLEANUP_IMAGE`` needs, in decimal GB. The amd64
+# The space one pull of ``_ACT_RUNNER_IMAGE`` needs, in decimal GB. The amd64
 # manifest listed 19.9 GB of compressed layers on 2026-12-30, and ``docker
 # images`` showed 54.8 GB unpacked on 2026-12-29. The two add up: podman keeps
 # the compressed layers until it commits the image. The headroom is a choice. It
@@ -675,7 +675,9 @@ def _image_storage_needs() -> dict[Path, int]:
     """Return the free bytes that one pull needs in each directory it fills.
 
     Each need stands alone, so two directories on one filesystem are not added
-    up. The storage need already includes the download.
+    up. The storage root always carries the whole need, also when podman stages
+    the download, or containerd keeps the images, on another filesystem. That is
+    stricter than the pull. A false stop has a bypass, and a full disk does not.
 
     Raises:
         ValueError: the storage directory is unknown. A path that does not exist
@@ -699,7 +701,8 @@ def _image_storage_needs() -> dict[Path, int]:
     if not Path(root).is_dir():
         raise ValueError(f"{root} is not a directory on this host")
     needs = {Path(root): _IMAGE_SPACE_NEEDED}
-    if _CONTAINERD_STORE in (info.get("DriverStatus") or []) and _CONTAINERD_ROOT.is_dir():
+    status = info.get("DriverStatus")
+    if isinstance(status, list) and _CONTAINERD_STORE in status and _CONTAINERD_ROOT.is_dir():
         needs[_CONTAINERD_ROOT] = _IMAGE_SPACE_NEEDED
     staging = store.get("imageCopyTmpDir")
     if isinstance(staging, str) and staging and Path(staging).is_dir():
@@ -715,14 +718,15 @@ def _image_space_problem() -> _SpaceProblem | None:
             if free < needed:
                 return _SpaceProblem(
                     f"{path} has {free / _GB:.1f} GB free, and a pull of "
-                    f"{_ACT_CLEANUP_IMAGE} needs {needed / _GB:.1f} GB there.",
+                    f"{_ACT_RUNNER_IMAGE} needs {needed / _GB:.1f} GB there.",
                     "Free up space there",
                 )
     except (OSError, ValueError) as exc:
         return _SpaceProblem(
             f"cannot measure the free space of the container storage ({exc}), and a pull "
-            f"of {_ACT_CLEANUP_IMAGE} needs {_IMAGE_SPACE_NEEDED / _GB:.1f} GB.",
-            f"Run 'docker pull {_ACT_CLEANUP_IMAGE}' yourself if you know that it fits",
+            f"of {_ACT_RUNNER_IMAGE} needs {_IMAGE_SPACE_NEEDED / _GB:.1f} GB.",
+            f"Run 'docker pull --platform {_ACT_PLATFORM} {_ACT_RUNNER_IMAGE}' yourself if "
+            "you know that it fits",
         )
     return None
 
@@ -730,7 +734,7 @@ def _image_space_problem() -> _SpaceProblem | None:
 def _runner_image_present() -> bool:
     """True when act can use the local image. It pulls one of another platform again."""
     rc, out, _ = _run(
-        ["docker", "image", "inspect", _ACT_CLEANUP_IMAGE, "--format", "{{.Os}}/{{.Architecture}}"],
+        ["docker", "image", "inspect", _ACT_RUNNER_IMAGE, "--format", "{{.Os}}/{{.Architecture}}"],
         timeout=20,
     )
     return rc == 0 and out.strip() == _ACT_PLATFORM
@@ -754,7 +758,7 @@ def _container_cleanup_command(root: Path) -> list[str]:
         "0",
         "-v",
         f"{root}:/cleanup",
-        _ACT_CLEANUP_IMAGE,
+        _ACT_RUNNER_IMAGE,
         "find",
         "/cleanup",
         "-mindepth",

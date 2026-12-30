@@ -188,7 +188,7 @@ def test_cleanup_image_is_an_act_runner_image():
         for line in actrc.splitlines()
         if line.startswith("-P ubuntu") and "=" in line
     }
-    assert w._ACT_CLEANUP_IMAGE in images
+    assert w._ACT_RUNNER_IMAGE in images
 
 
 def test_mount_leaves_no_copy_behind_when_the_job_made_files_the_host_cannot_delete(

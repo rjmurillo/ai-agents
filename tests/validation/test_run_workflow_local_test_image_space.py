@@ -42,7 +42,7 @@ class Host:
         if cmd[:2] == ["docker", "info"]:
             return self.info
         if cmd[:3] == ["docker", "image", "inspect"]:
-            assert cmd[3] == w._ACT_CLEANUP_IMAGE
+            assert cmd[3] == w._ACT_RUNNER_IMAGE
             return self.image_rc, "" if self.image_rc else f"{self.image_platform}\n", ""
         assert cmd[:2] == ["gh", "act"], f"unexpected command {cmd}"
         return self.act_rc, "", "boom" if self.act_rc else ""
@@ -90,7 +90,7 @@ def test_short_space_without_the_image_stops_before_act(host, tmp_path):
     assert "50.0 GB free" in r.note
     assert "80.0 GB" in r.note
     assert str(tmp_path) in r.note
-    assert w._ACT_CLEANUP_IMAGE in r.note
+    assert w._ACT_RUNNER_IMAGE in r.note
     assert "Free up space there" in r.note
     assert "docker pull" not in r.note
     assert f"{w._BYPASS_ENV}=true" in r.note
@@ -193,7 +193,7 @@ def test_unknown_storage_path_without_the_image_stops_before_act(host, tmp_path,
     assert reason in r.note
     assert "Free up space" not in r.note
     assert "80.0 GB" in r.note
-    assert f"docker pull {w._ACT_CLEANUP_IMAGE}" in r.note
+    assert f"docker pull --platform linux/amd64 {w._ACT_RUNNER_IMAGE}" in r.note
     assert f"{w._BYPASS_ENV}=true" in r.note
 
 
@@ -229,6 +229,7 @@ def test_unknown_storage_path_with_the_image_runs_act_without_a_pull(host, tmp_p
 
     assert r.exit_code == 0
     assert "--pull=false" in host.full_runs[0]
+    assert r.stages[-1].detail.startswith("[WARN] cannot measure")
 
 
 def test_podman_storage_path_is_measured(host, tmp_path):
@@ -257,6 +258,22 @@ def test_podman_staging_directory_needs_room_for_the_download(
 
     assert r.exit_code == exit_code
     assert (str(staging) in r.note) is (exit_code == 3)
+
+
+def test_staging_inside_the_storage_root_does_not_lower_its_need(host, tmp_path):
+    store = {"graphRoot": str(tmp_path), "imageCopyTmpDir": str(tmp_path)}
+    host.info = (0, json.dumps({"store": store}), "")
+    host.free = 50 * GB
+
+    assert w.run_local_test([WF], tmp_path).exit_code == 3
+
+
+@pytest.mark.parametrize("status", ["io.containerd.snapshotter.v1", 1, None])
+def test_an_odd_driver_status_is_not_a_containerd_store(host, tmp_path, status):
+    info = {"DockerRootDir": str(tmp_path), "DriverStatus": status}
+    host.info = (0, json.dumps(info), "")
+
+    assert w.run_local_test([WF], tmp_path).exit_code == 0
 
 
 @pytest.mark.parametrize(
