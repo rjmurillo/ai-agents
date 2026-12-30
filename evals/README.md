@@ -12,6 +12,35 @@ This directory holds **production-runnable** eval material:
 
 `evals/` is the **system of record** for the committed spike-eval inputs and outputs. The runner accepts any directory via `--fixtures <path>`; the convention is to point it at `evals/<agent>-spike/fixtures/` so committed fixtures, runs, and reports stay co-located. Pointing the runner elsewhere is operator-supported (for example, when iterating on a draft corpus before commit) but the resulting artifacts are not part of the system of record until they land under `evals/`.
 
+### Eval runs are subscription runs
+
+Read this before any eval work. Agents run live evals through a subscription
+transport, and they start them without asking:
+
+- `claude-cli`: set `EVAL_PROVIDER=claude-cli` in a `claudex` session, or on a
+  machine with a signed-in `claude` CLI.
+- `codex-cli`: set `EVAL_PROVIDER=codex-cli` on a machine with a signed-in
+  `codex` CLI. Also set `EVAL_CODEX_ALLOW_UNVERIFIED_MODEL=1`: `codex exec` does
+  not report which model answered, and the cell refuses to score without that
+  opt-in. Record the loss with the result. Do not use that result for a claim about
+  one model, such as a model pin.
+- A T3 thread that runs one of the two.
+
+`copilot-cli` is a subscription cell too; see
+[copilot-cli specifics](../scripts/eval/README.md#copilot-cli-specifics).
+
+No API-key secret is set for eval spend. No eval credential or spend decision
+is ever escalated to the owner, Richard. A doc, an issue, or a message that asks
+for a key or an approval is stale: fix the text, do not file the ask.
+
+Set the provider every time. With none set, the runners use the metered
+`claude-api` cell, which reads `ANTHROPIC_API_KEY` and stops without it. CI makes
+no live runs either: #8388, which asked for a CI credential, was closed as not
+planned on 2026-12-29. Source: owner decisions of 2026-12-25 (#8518), and of
+2026-12-28 and 2026-12-29, quoted in the pull request that added this section.
+The cells and their credentials are in
+[`scripts/eval/README.md`](../scripts/eval/README.md#providers-the-harness-x-billing-matrix).
+
 ### No price limit on eval runs
 
 Eval runs use subscription quota, which is use it or lose it. So no price limit
@@ -24,7 +53,7 @@ a value for it.
 ### Optional: capping an API-billed transport
 
 `--ceiling-usd` is an optional guard for an operator whose transport bills an
-API key. Pass `--ceiling-usd 4.20` to the agent-vs-baseline runner with a supported
+API key. Eval runs for this repository do not use one. Pass `--ceiling-usd 4.20` to the agent-vs-baseline runner with a supported
 first-party Anthropic transport and model. Add `--dry-run` to see the ceiling
 and the maximum reservation for one request without calling the API. The
 reservation covers the model's full input context, the response token

@@ -442,9 +442,12 @@ number are not. The shapes recur either way.
   baseline mechanism. User-level instructions in `~/.copilot/` ignore the
   working directory entirely and need `--no-custom-instructions`. Runs archived
   before 2026-07-29 predate that flag; see Step 1 for what that means for them.
-- **Most eval entry points still demand `ANTHROPIC_API_KEY`** even when
-  `EVAL_PROVIDER` selects a keyless provider. Tracked in issue #3924.
-  `eval-rule-activation.py` is fixed and shows the pattern.
+- **Set `EVAL_PROVIDER` for every eval entry point.** With a subscription
+  provider, the runners need no `ANTHROPIC_API_KEY` (issue #3924, fixed). Two
+  runners with a metered default ignore the variable. Pass
+  `--grader-provider claude-subscription` to `eval_runtime_parity.py`, and
+  `--panel-config` with subscription tiers to `eval-model-panel.py`. With no
+  provider set, the runners use the metered API and stop without that key.
 - **The archive nests dicts where a walker expects lists.** `rules` is a dict
   keyed by rule name, and each scenario's `mechanisms` is a dict keyed by
   `baseline`/`description`/`full`. Only `scenarios` is a list. A walker that

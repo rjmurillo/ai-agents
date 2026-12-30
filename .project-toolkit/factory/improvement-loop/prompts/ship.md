@@ -6,19 +6,29 @@ The user is out of the loop. The end state is a merged PR. Full-send rules
 apply: merge at the exact reviewed head, no admin bypass, no weakened CI, no
 merge queue, no force-push, no `--no-verify`.
 
+Run every `git push` as a job (`prompts/long-job.md`): its hooks can wait for hours.
+When the gate went on after `Count Ratchets` stopped at its time limit, the PR body names it
+as `NOT RUN`. Merge only after each of the three required checks that `prompts/long-job.md`
+names passed at the merged head.
+
 1. Run `git fetch origin`, then merge the latest `origin/main` into the branch.
-   Rerun the eval if the merge changed any file the eval reads.
+   Rerun the eval if the merge changed any file the eval reads, and apply the gate
+   decision rule in `prompts/gate.md` to the new numbers. On a fail, take the gate exit
+   below and open no PR.
 2. Run `uv run python scripts/factory/improvement_loop.py check-paths --base <eval-commit>`.
    A non-zero exit blocks the PR: take the check-paths exit below.
 3. Open the PR with the `github` skill (`new_pr.py`). The body carries the eval
    name, the before and after numbers, the run counts, the noise floor, the eval
-   commit, and `Refs #<issue>`. Give the PR the label `config.ledger_label`
+   commit, what the baseline registered (the exact eval command, the case set, the held-out
+   cases, the model pin, and the repetitions), `Refs #<issue>`, and the line `Loop claim: <started_at>` with the time that
+   `claim` printed. Give the PR the label `config.ledger_label`
    (`factory-loop`) and put this marker on its own line in the body:
    `<!-- factory-loop:ship {"issue": <number>, "friction_key": "<key or empty>",
    "pre_count": <failed_runs>} -->`. The marker and the label let a later cycle
-   find the merge if this one loses its record. Never write `Closes` or `Fixes`: the issue stays
+   find the merge if this one loses its record. In T3, link the PR as your next call: a
+   later cycle finds an open PR only by this link. Never write `Closes` or `Fixes`: the issue stays
    open until live-check measures the fix.
-4. Link and watch the PR in T3. Run a fresh `review`. Fix real findings and red
+4. Watch the PR in T3. Run a fresh `review`. Fix real findings and red
    checks. After every fix you push during review:
    - Merge the latest `origin/main` first, then rerun `check-paths` as in step 2.
      A non-zero exit blocks the merge: take the check-paths exit below. When that
@@ -48,9 +58,10 @@ merge queue, no force-push, no `--no-verify`.
    failed_runs>, "merged_at": <the PR's merge time, UTC ISO 8601>}`. Go to record
    with outcome `pr`. A later cycle runs live-check for this entry.
 
-Exits. Never record outcome `pr` without a verified merge on `origin/main`.
+Exits. Never record outcome `pr` without a verified merge on `origin/main`. A run that
+took a PR over goes to record at each exit, also where an exit names the next ready finding.
 
-- Gate exit: when a re-run eval fails the gate, close the PR, mark the finding attempted with the new numbers, then take the next ready finding, or go to record with outcome `no-pr`
+- Gate exit: when a re-run eval fails the gate, close the PR if one is open, mark the finding attempted with the new numbers, then take the next ready finding, or go to record with outcome `no-pr`
   when no ready finding is left.
 - Check-paths exit: when `check-paths` exits non-zero in step 2, 4, or 5, do not
   merge. Read the `reason` field of its JSON and the `offending` list. Do not parse
@@ -86,4 +97,5 @@ The `friction:attempted` label is the state. No comment text decides it.
 Missing prerequisite: when this stage finds that the finding cannot proceed without
 something that does not exist yet, follow `prompts/prerequisite.md`. It reuses a
 prerequisite that already exists, files one only when none does, and links it with a
-blocked-by dependency. Never mark the finding attempted.
+blocked-by dependency. Never mark the finding attempted. Before you go to record, close an
+open PR with a comment that names the prerequisite: a later cycle takes an open one over.

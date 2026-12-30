@@ -32,6 +32,7 @@ ENFORCEMENT_PATTERNS: frozenset[str] = frozenset(
         "/scripts/workflows/",
         "/scripts/testing/",
         "/scripts/recheck/",
+        "/scripts/grading/",
         "/scripts/__init__.py",
         "/scripts/cli_exec.py",
         "/scripts/redact_secrets.py",

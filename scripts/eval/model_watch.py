@@ -12,8 +12,9 @@ MAX_LIVE_MODELS_PER_RUN model per run: the live slot goes to the first model
 that reaches a live run, so a model failing its free steps does not use it.
 Both caps take the oldest release first; the rest report DEFERRED and the next
 run picks them up.
-`MODEL_WATCH_LIVE=true` has the same effect as `--live` on a by-hand run; the
-workflow sets neither (#8388). Without either, the re-run reports NOT RUN.
+`MODEL_WATCH_LIVE=true` has the same effect as `--live` on a by-hand run. The
+workflow sets neither: CI makes no live runs, and a live run is a subscription
+run (`EVAL_PROVIDER=claude-cli`). Without either, the re-run reports NOT RUN.
 
 The catalog is third-party data. A model id must match a strict pattern before
 it reaches an argv, and nothing runs through a shell. A catalog that cannot be
@@ -76,9 +77,7 @@ EXIT_FAILED = 1
 LIVE_ENV = "MODEL_WATCH_LIVE"
 REF_ENV, EVENT_ENV = "GITHUB_REF", "GITHUB_EVENT_NAME"
 CREDENTIAL_WARNING = (
-    "::warning title=model-watch::live run needs EVAL_PROVIDER=claude-cli, or "
-    "ANTHROPIC_API_KEY in the environment; "
-    "new models were deferred"
+    "::warning title=model-watch::live run needs EVAL_PROVIDER=claude-cli; new models were deferred"
 )
 
 

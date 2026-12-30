@@ -34,7 +34,7 @@ python3 scripts/eval/eval-agent-vs-baseline.py \
     --dry-run
 
 # Live (default 3 runs/variant; 18 * 3 * 2 = 108 calls)
-python3 scripts/eval/eval-agent-vs-baseline.py \
+EVAL_PROVIDER=claude-cli python3 scripts/eval/eval-agent-vs-baseline.py \
     --agent analyst \
     --fixtures evals/analyst-spike/fixtures
 ```

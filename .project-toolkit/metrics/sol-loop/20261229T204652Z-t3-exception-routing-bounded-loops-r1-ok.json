@@ -1,0 +1,100 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/exception-routing-bounded-loops",
+  "completes": "20261229T204106Z-t3-exception-routing-bounded-loops-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 5,
+    "overlap": 0,
+    "raw": 6,
+    "sol_only": 5
+  },
+  "critic_sha256": "088f5bdf1844c6a67ef56c6854a7947d7eddf614e3372ebbc44b6b65bf33288d",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The exact-phrase test can pass while the runbook's guard call fails",
+        "file": "tests/factory/test_dispatch_guard_exceptions.py",
+        "fix": "Replace the prose assertions with a test that runs the documented facts through the CLI.",
+        "id": "S6",
+        "line": 373,
+        "repro": "The test passes with the GitHub failure path in S3",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The first guarded cycle counts only current finished entries, so archiving prior stalls can let an issue exceed its attempt cap",
+      "evidence": "4eca618ad: history fact in _seed_bounds; test_the_first_run_counts_archived_attempts_once",
+      "file": "scripts/factory/dispatch_state.py",
+      "fix": "Seed the counters from deduplicated current and verified archived history.",
+      "id": "S1",
+      "line": 68,
+      "outcome": "fixed",
+      "repro": "Give issue 7 one current stall and two trusted archived stalls, omit `issue_bounds`, and submit a `pick`. The guard counts one attempt and returns `launch`",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The public ledger contract still directs the runner to store raw error lines",
+      "evidence": "4eca618ad: _hide_errors and README item 4; test_a_live_state_holds_no_error_text",
+      "file": ".project-toolkit/factory/dispatcher/README.md",
+      "fix": "Store a signature and structured failure metadata. Remove existing raw error fields when preparing the next public write.",
+      "id": "S2",
+      "line": 51,
+      "outcome": "fixed",
+      "repro": "Record a synthetic rejected-launch error in the top-level `failures` list as documented, then run the guard. The exact error survives in the state to publish",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "A GitHub failure before the first worker snapshot prevents the guard from persisting the cycle exception",
+      "evidence": "4eca618ad: _stopped_early and dispatcher.md step 7; test_a_cycle_that_fails_before_the_worker_read_still_reaches_june",
+      "file": "scripts/factory/dispatch_guard.py",
+      "fix": "Let the runner record an aborted cycle without a worker snapshot or a false relay status.",
+      "id": "S3",
+      "line": 424,
+      "outcome": "fixed",
+      "repro": "Use one active worker, `relay_ok: true`, no `workers`, and a `cycle_failed` event with source `gh`. The guard exits 2. Setting `relay_ok: false` instead also opens a false T3 exception",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "An unused pick can authorize an unrelated launch indefinitely",
+      "evidence": "4eca618ad: _check_launches drops an unused decision; test_a_launch_decision_that_nobody_used_ends_with_its_cycle",
+      "file": "scripts/factory/dispatch_guard.py",
+      "fix": "Bind the approval to the persisted launch request and expire approvals that never become reservations.",
+      "id": "S4",
+      "line": 268,
+      "outcome": "fixed",
+      "repro": "Approve issue 7 in cycle 1 without writing a reservation. Run cycle 2 with no worker, then add a worker in cycle 3 without a pick or reservation. The guard opens no `unguarded_launch` exception",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "Closed issues retain failure history indefinitely in the size-limited live comment",
+      "evidence": "4eca618ad: _on_issue_closed drops failures, attempts stay; test_an_issue_that_closes_loses_its_failures_and_keeps_its_attempts",
+      "file": "scripts/factory/dispatch_state.py",
+      "fix": "Archive closed-issue bounds and restore them before picking a reopened issue.",
+      "id": "S5",
+      "line": 306,
+      "outcome": "fixed",
+      "repro": "Process 110 issues with six distinct failed checks each, then abandon and close them. After removing all finished entries, compact `issue_bounds` alone is 60,061 characters, above the runner's write ceiling",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "ccab21e6d337713c35112ac1bd83e1a947950d24",
+  "key": "t3/exception-routing-bounded-loops",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T20:46:52Z",
+  "verdict": "CHANGES"
+}

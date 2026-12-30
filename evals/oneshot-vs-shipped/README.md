@@ -10,10 +10,7 @@ broken because the ground truth here is a human-merged, released fix.
 # Validate fixtures and print the call plan with ZERO API spend:
 uv run python scripts/eval/eval-oneshot-vs-shipped.py --dry-run
 
-# Live run on the default claude-api cell (reads ANTHROPIC_API_KEY; two model calls per fixture):
-uv run python scripts/eval/eval-oneshot-vs-shipped.py --hardest-n 5 --report evals/oneshot-vs-shipped/reports/run.json
-
-# The same run works with no API key on the claude CLI login:
+# Live run on the claude CLI login (no API key; two model calls per fixture):
 EVAL_PROVIDER=claude-subscription uv run python scripts/eval/eval-oneshot-vs-shipped.py --hardest-n 5 --report evals/oneshot-vs-shipped/reports/run.json
 ```
 
@@ -49,5 +46,6 @@ agent-vs-baseline fixture schema.
 The corpus has 21 curated `rjmurillo/moq.analyzers` issue->fix fixtures:
 the seed fixture (`moq1208-1091.json`) named in #2788 plus 20 remaining
 released issue->fix pairs from the follow-up sweep. Corpus authoring is
-complete. The calibrated live run still requires API spend and remains the
-one owner-gated follow-up step.
+complete. The calibrated live run is the one step left. It is a subscription run,
+so an agent can start it with the live command above, with no API key and no
+approval (see "Eval runs are subscription runs" in `evals/README.md`).

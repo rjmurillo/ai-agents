@@ -11,7 +11,7 @@ You know it worked when you have:
 - Rebuilt the v0.7.0 gate 6 non-inferiority interval from raw counts.
 - Computed cost and wall time per accepted task from a metrics file.
 
-This page is for contributors who change prompts, skills, or model pins. Every command in Steps 1 to 8 makes zero model calls. Paid runs are named as paid.
+This page is for contributors who change prompts, skills, or model pins. Every command in Steps 1 to 8 makes zero model calls. Live runs are named as live.
 
 ## Before you start
 
@@ -61,9 +61,9 @@ Pick the tool that answers your question:
 
    It planned 60 rows, rejected 48, and made 0 model calls. The rejected rows are Copilot (unsupported) and the Claude arms whose effort setting was never verified.
 
-   A live run spends real credits. It needs `--live`, `--output`, `--max-invocations`, and `--real-home` (Claude requires it). Claude Code became a harness in #6880. The Codex live path came from #6161. Results are per harness and are never pooled.
+   A live run uses subscription quota. It needs no API key and no spend approval (see [Eval runs are subscription runs](../../evals/README.md#eval-runs-are-subscription-runs)). It needs `--live`, `--output`, `--max-invocations`, and `--real-home` (Claude requires it). Claude Code became a harness in #6880. The Codex live path came from #6161. Results are per harness and are never pooled.
 
-   Before any paid run, ask what your machine can reach. The command prints `READY`, `NOT_READY`, or `UNKNOWN` for each harness and billing cell. It reads variables and PATH only, so `UNKNOWN` means a login on disk may still work. See the [billing matrix](../../scripts/eval/README.md#providers-the-harness-x-billing-matrix).
+   Before any live run, ask what your machine can reach. The command prints `READY`, `NOT_READY`, or `UNKNOWN` for each harness and billing cell. It reads variables and PATH only, so `UNKNOWN` means a login on disk may still work. See the [billing matrix](../../scripts/eval/README.md#providers-the-harness-x-billing-matrix).
 
    ```bash
    uv run python scripts/eval/eval_billing_matrix.py
@@ -326,10 +326,10 @@ If a step fails, start here:
 | `uv: command not found` | `uv` is not installed | Follow [CONTRIBUTING](../../CONTRIBUTING.md) setup, then rerun. |
 | Step 1 prints `failed` above 0 | A fixture or grader changed | Read the failing check name in the JSON. Do not loosen the grader to make it pass. |
 | The verdict script refuses to run | You mixed `results-2026-10-03/` with later runs | Score each attempt alone. The scorer refuses to pool them. |
-| The billing matrix shows `UNKNOWN` | The CLI may log in from disk | Run one live call with a low `--max-invocations` cap to find out. That call is paid. |
+| The billing matrix shows `UNKNOWN` | The CLI may log in from disk | Run one live call with a low `--max-invocations` cap to find out. That call uses quota. |
 | `eval_durable_outcome.py` exits 2 | The two files disagree on config or task set | Compare `config` and `task_id` in both files. |
 | `check_model_pins.py` fails | A pin has no cited sweep | Add the sweep to `.agents/governance/model-pin-evidence.json`, or drop the pin. |
-| A live run stops at a credit error | The workspace hit its cap | Stop. Score what exists and report `INSUFFICIENT_EVIDENCE` unless it clears the floor. Rerun only on a funded workspace, into a new results folder. |
+| A live run stops at a credit or quota error | The run used a metered key, or the subscription quota ran out | Stop. Score what exists and report `INSUFFICIENT_EVIDENCE` unless it clears the floor. Rerun on a subscription transport after its quota resets, into a new results folder. Do not ask for a funded key. |
 
 ## Next
 
