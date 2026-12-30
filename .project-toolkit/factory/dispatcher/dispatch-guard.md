@@ -121,7 +121,7 @@ writes them.
 - `exceptions`: work that June owns. Each row holds `id`, `issue` (null for a failed
   cycle), `name`, `entered_at`, `exited_at`, `pointer`, `step`, `head`, `evidence`,
   `seen`, `last_reported_at`, and `cleared`. A closed row stays for 14 days. The row
-  of a stuck train holder has `merge_train` as its `step`. Its `failed_step` and its
+  of the active train slot has `merge_train` as its `step`. Its `failed_step` and its
   `evidence` name the last step that failed, when the guard knows one.
 - `guard_cycles`: this cycle, the cycle before it, and the last cycle that read every
   active worker.

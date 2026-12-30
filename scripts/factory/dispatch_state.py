@@ -167,8 +167,18 @@ class DispatchState:
         issue = active["issue"] if is_count(active.get("issue"), 1) else None
         live = issue is not None and self._worker(issue) is not None
         if issue is None or not (live and self._is_current(issue, active.get("thread_id"))):
-            evidence, source = "the train slot names no live worker", {"step": "merge_train"}
-            self._raise(issue, "unknown", evidence, source)
+            self._raise_train(issue, "the train slot names no live worker", {})
+
+    def _raise_train(self, issue: int | None, evidence: str, source: Row) -> None:
+        """Open the exception of the train slot, and name the last failed step of its holder.
+
+        The step of the row is its key, so the failed step has its own field. A later raise
+        can know no failed step, and it keeps the one that the row has.
+        """
+        row = self._raise(issue, "unknown", evidence, {**source, "step": "merge_train"})
+        row["failed_step"] = source.get("step") or row.get("failed_step")
+        if row["failed_step"]:
+            row["evidence"] = f"{evidence}, last failed step: {row['failed_step']}"
 
     def _waits_for_train(self, issue: int) -> bool:
         waiting = any(row.get("issue") == issue for row in read_rows(self.train, "waiting"))
@@ -286,12 +296,7 @@ class DispatchState:
         """
         held = self._holds_train(issue)
         if held:
-            evidence = f"{reason} while the worker holds the train"
-            row = self._raise(issue, "unknown", evidence, {**source, "step": "merge_train"})
-            # The step of the row is its key, and a later stall can have no failed step.
-            row["failed_step"] = source.get("step") or row.get("failed_step")
-            if row["failed_step"]:
-                row["evidence"] = f"{evidence}, last failed step: {row['failed_step']}"
+            self._raise_train(issue, f"{reason} while the worker holds the train", source)
         return held
 
     def _stall(self, issue: int, reason: str, source: Row) -> None:

@@ -182,6 +182,16 @@ def test_a_failure_of_a_still_holder_names_the_step_in_the_same_cycle() -> None:
     )
 
 
+def test_a_stuck_holder_that_loses_its_worker_keeps_the_failed_step() -> None:
+    state, _, last = _fail_until_stuck(_stuck_holder(), step="lint")
+    state["active_workers"] = []
+    state, _ = run_cycle(state, last + 1, workers=[])
+    expect_equal(
+        [row["evidence"] for row in state["exceptions"]],
+        ["the train slot names no live worker, last failed step: lint"],
+    )
+
+
 def test_a_new_failed_step_replaces_the_old_one() -> None:
     state, _, last = _fail_until_stuck(_stuck_holder(), step="lint")
     state, _, _ = _fail_until_stuck(state, last + 1, step="build")
