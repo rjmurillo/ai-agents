@@ -56,7 +56,6 @@ def test_an_edit_that_no_run_can_grade_needs_a_ruling(repo: Repo, path: str, rea
         "docs/test_plan.md",
         "packages/a/src/samples/pytest.ini",
         "evals/a/README.md",
-        "evals/a/reports/one.md",
     ],
 )
 def test_other_files_are_not_grading_files(repo: Repo, path: str) -> None:

@@ -261,13 +261,13 @@ def test_the_set_up_reads_the_restored_settings(
     expect_equal(settings, [PROJECT, PROJECT])
 
 
-def test_a_record_without_a_run_names_no_restored_file(repo: Repo) -> None:
+def test_a_record_without_a_run_names_no_file_as_restored_or_kept_out(repo: Repo) -> None:
     on_main(repo, {"tests/conftest.py": "X = 1\n"})
-    repo.commit({"tests/conftest.py": "X = 2\n"})
+    repo.commit({"tests/conftest.py": "X = 2\n", "tests/test_new.py": ""})
 
     record = graded(repo)
 
-    expect_equal((record["runs"], record["restored"]), ({}, []))
+    expect_equal((record["runs"], record["restored"], record["left_out"]), ({}, [], []))
     expect_equal(record["needs_ruling"].keys(), {"tests/conftest.py"})
 
 

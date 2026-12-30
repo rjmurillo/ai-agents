@@ -38,6 +38,10 @@ if TYPE_CHECKING:
         "evals/value/tasks.json",
         "evals/value/an-input-of-a-new-kind.csv",
         "evals/rate/fixtures/README.md",
+        "evals/rate/results/one.jsonl",
+        "evals/rate/runs/one.jsonl",
+        "evals/reports/a/changed.json",
+        "evals/_archive/a/old.json",
         ".project-toolkit/factory/cradle/scenarios/a.json",
     ],
 )
@@ -54,16 +58,13 @@ def test_an_edit_of_a_frozen_asset_needs_a_ruling(repo: Repo, path: str) -> None
 @pytest.mark.parametrize(
     "path",
     [
-        "evals/_archive/a/old.json",
         "evals/agents/run.py",
         "evals/rate/README.md",
-        "evals/rate/results/one.json",
-        "evals/rate/runs/one.jsonl",
-        "evals/reports/a/summary.json",
+        "evals/reports/a/REPORT.md",
         "evals/skills/ledger.jsonl",
     ],
 )
-def test_what_an_eval_writes_or_runs_is_not_frozen(repo: Repo, path: str) -> None:
+def test_a_guide_a_log_and_code_are_not_frozen(repo: Repo, path: str) -> None:
     on_main(repo, {path: "one\n"})
     repo.commit({path: "two\n"})
 
@@ -80,13 +81,22 @@ def test_what_an_eval_writes_or_runs_is_not_frozen(repo: Repo, path: str) -> Non
         ("evals/pilot/corpus/more/scenario.json", True),
         ("evals/skills/a/S2/graders/one.md", False),
         ("evals/skills/a/S2/prompt.md", False),
-        ("evals/reports/later/report.md", False),
+        ("evals/reports/one/later.json", False),
+        ("evals/pilot/results/later.json", False),
+        ("evals/pilot/later.json", True),
+        ("evals/pilot/corpus/runs/later.json", True),
     ],
 )
 def test_a_new_frozen_asset_in_an_eval_that_exists_needs_a_ruling(
     repo: Repo, path: str, *, joins: bool
 ) -> None:
-    old = ["skills/a/S1/graders/one.md", "pilot/fixtures/old/task.json", "pilot/corpus/old.json"]
+    old = [
+        "skills/a/S1/graders/one.md",
+        "pilot/fixtures/old/task.json",
+        "pilot/corpus/old.json",
+        "pilot/results/old.json",
+        "reports/one/old.json",
+    ]
     on_main(repo, {f"evals/{name}": "x\n" for name in old})
     repo.commit({path: "x\n"})
 

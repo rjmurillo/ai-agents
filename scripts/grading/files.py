@@ -41,19 +41,22 @@ FROZEN = (
     ".project-toolkit/factory/cradle/fixtures/*",
     ".project-toolkit/factory/cradle/scenarios/*",
 )
-#: What an eval writes, guides for a reader, and code that has tests of its own. All else under
-#: ``evals/`` is frozen, so a new kind of input needs no entry here.
+#: Guides for a reader, logs of the runs, and code that has tests of its own. All else that
+#: exists under ``evals/`` is frozen, so a new kind of input needs no entry here.
 NOT_FROZEN = (
     "*.py",
     "*/README.md",
     "*/REPORT.md",
     "*/report.md",
+    "evals/*ledger.jsonl",
+)
+#: Where evals write. A new file there is a new result. An old one can be the input of a test.
+RESULTS = (
     "evals/_archive/*",
     "evals/reports/*",
     "evals/*/reports/*",
     "evals/*/results/*",
     "evals/*/runs/*",
-    "evals/*ledger.jsonl",
 )
 #: The parts of a pyproject.toml that steer pytest.
 STEERING = ("pytest", "coverage")
@@ -121,7 +124,7 @@ def is_in(path: str, patterns: Collection[str]) -> bool:
 def is_frozen(path: str) -> bool:
     """
     Returns:
-        Whether the file is an input of an eval that grades an agent.
+        Whether a change to the file can change how an eval grades an agent.
     """
     an_input = path.startswith("evals/") and not is_in(path, NOT_FROZEN)
     return an_input or is_in(path, FROZEN)
@@ -282,11 +285,12 @@ def plan_added(path: str, base: Collection[str], tops: Collection[str], plan: Pl
 
     A new entry in the root can stand in for pytest, and one in a test folder for a helper. A
     new frozen asset in the folder of old ones changes an eval that exists. A whole new case in
-    a folder of its own only adds to an eval.
+    a folder of its own, or a new result, only adds to an eval.
     """
     folder = path[: path.rfind("/") + 1]
     evals = collection(path)
-    joins = is_frozen(path) and any(name.startswith(evals) for name in base)
+    adds = is_in(path, RESULTS) and not is_in(path, FROZEN)
+    joins = is_frozen(path) and not adds and any(name.startswith(evals) for name in base)
     steering = steers(path) and any(is_test(name) and name.startswith(folder) for name in base)
     if steering:
         plan.reasons[path].append("it is new and steers existing tests")
