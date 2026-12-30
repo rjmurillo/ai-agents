@@ -21,8 +21,15 @@ cycle as a job. A job does not stop with the command that started it.
    - `lost` (exit 3): the host stopped the job. Start it again, once. When it is lost
      again, take the host exit.
 
-A check that stops only at its own time limit says nothing about the fix. Run it again,
-once. When it stops there again, take the host exit.
+A check that stops only at its own time limit says nothing about the fix. Run the job
+again, once. For a `git push`, put `env PYTHON_CPU_COUNT=1` directly before `git push`: the
+hook then runs every gate one at a time, without the time limit of its parallel mode. When
+the same check stops at its limit again:
+
+- In `pre_pr.py`, when every other check passed and a required check of the PR covers the
+  stopped one, go on. `Check whole-tree count ratchets (blocking)` covers `Count Ratchets`.
+  `prompts/ship.md` says what the PR body names and what the merge waits for.
+- In each other case, take the host exit.
 
 Host exit: when this run has an open PR, close it with a comment that names the cause. Go
 to record with outcome `error` and mark nothing: never mark a finding attempted for a busy
