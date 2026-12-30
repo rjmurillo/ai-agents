@@ -133,12 +133,10 @@ class RecheckState(DispatchState):
         at, failed_at = read_moment(event["at"], "rechecked 'at'"), _failed_at(row)
         if at >= read_moment(_last_proof(row), "recheck 'since'"):
             return False
-        if "proof" in row["recheck"] or event["result"] == "failed":
-            return True
-        if at < read_moment(failed_at, "exception 'failed_at'"):
-            return True
         merge = self._merge_of(row["issue"], failed_at)
-        return merge is not None and merge.get("head") != event["head"]
+        elsewhere = merge is not None and merge.get("head") != event["head"]
+        too_early = at < read_moment(failed_at, "exception 'failed_at'")
+        return "proof" in row["recheck"] or event["result"] == "failed" or elsewhere or too_early
 
     def _settle_abandon(self, issue: int, event: Row) -> None:
         """Close the abandon after a body edit, or make sure that June owns it."""
