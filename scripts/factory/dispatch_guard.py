@@ -132,6 +132,8 @@ class Guard(DispatchState):
     def _on_ended(self, event: Row) -> None:
         issue, outcome = read_issue(event, "event ended"), event.get("outcome")
         source = read_end(event)
+        if outcome == "merged":
+            self._release_train(issue, source["thread_id"])
         if not self._is_current(issue, read_text(event, "thread_id", "event ended")):
             self._on_stale_end(issue, outcome, source)
         elif outcome == "merged":
@@ -242,9 +244,6 @@ class Guard(DispatchState):
         if capped and not self._open_rows(issue):
             self._raise(issue, "attempt_cap", "the issue is at its attempt cap", {})
         owned = any(row["issue"] == issue for row in self._launched())
-        if self._holds_train(issue) and not owned:
-            evidence = "the issue holds the merge train and has no worker"
-            self._raise(issue, "unknown", evidence, {"step": "merge_train"})
         blocked = [row["id"] for row in self._open_rows(issue)]
         frozen = self.state.get("quota_outage") or not self.facts["relay_ok"]
         launch = not blocked and not owned and not frozen
@@ -431,6 +430,8 @@ class Guard(DispatchState):
                 else:
                     held = not self._needs_read() or self._stopped_early(events)
                     InputError.unless(held, "the first call of a cycle needs 'workers'")
+            if kind == "pick":
+                self._watch_train()
             for event in events:
                 if event["kind"] == kind:
                     getattr(self, f"_on_{kind}")(event)

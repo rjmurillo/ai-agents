@@ -94,12 +94,16 @@ All limits are in [`routes.json`](routes.json).
   cycle or none opens an `unguarded_launch` exception.
 - **Unresolved launch.** The third lost reply moves `pending_launch` into an
   exception. The queue continues, and that issue stays closed to new launches.
+- **Active train slot.** A `merged` event from the thread that holds the slot frees
+  it in the same write. No other event frees it, because the grant can still act: the
+  guard keeps the worker and opens an exception. A slot that names no live worker
+  opens one too. Its clear holds only after the runner
+  [releases the slot](dispatcher.md#merge-train).
 
 The guard counts cycles in which T3 answered, so an outage or a paused schedule
-ends no worker. It ends no worker in quota outage mode. It never frees the active
-train slot, and opens an exception instead. An event that names an earlier thread
-never ends the worker that owns the issue now. A late `merged` from an ended thread
-changes its finished entry to `merged`. An ended worker leaves
+ends no worker. It ends no worker in quota outage mode. An event that names an
+earlier thread never ends the worker that owns the issue now. A late `merged` from
+an ended thread changes its finished entry to `merged`. An ended worker leaves
 `active_workers` in the same write that opens its exception. If the runner removes
 a worker without the guard, the guard still counts it as an attempt. If the state
 holds two workers for one issue, the guard keeps the one that it knew. It ends the

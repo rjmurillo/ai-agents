@@ -152,6 +152,23 @@ class DispatchState:
     def _holds_train(self, issue: int) -> bool:
         return read_section(self.train, "active").get("issue") == issue
 
+    def _release_train(self, issue: int, thread: str) -> None:
+        """Free the active train slot when the merged thread is the one that holds it."""
+        active = read_section(self.train, "active")
+        named = active.get("thread_id")
+        owns = self._worker(issue) is not None and self._is_current(issue, thread)
+        if active.get("issue") == issue and (named == thread if named else owns):
+            self.train["active"] = None
+
+    def _watch_train(self) -> None:
+        """Tell June about an active train slot with no live worker, because it stops the train."""
+        active = read_section(self.train, "active")
+        issue = active.get("issue", 0)
+        held = self._worker(issue) is not None and self._is_current(issue, active.get("thread_id"))
+        if active and not held:
+            evidence = "the active train slot names no live worker"
+            self._raise(active.get("issue"), "unknown", evidence, {"step": "merge_train"})
+
     def _waits_for_train(self, issue: int) -> bool:
         waiting = any(row.get("issue") == issue for row in read_rows(self.train, "waiting"))
         return waiting and not self._holds_train(issue)

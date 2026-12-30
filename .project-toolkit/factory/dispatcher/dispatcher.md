@@ -319,13 +319,14 @@ target between the final read and merge call. Check the resulting merge's
 first parent against the verified target SHA. On a mismatch, record the actual
 merge and base, exclude it from the verified metering cohort, and run the
 tier's verification on the landed change.
-Release the slot after a verified merge, confirmed closure or documented
-abandonment only when its grant can no longer run.
+The [dispatch guard](#dispatch-guard) releases the slot when it gets the `merged`
+event of its holder. After a confirmed closure or documented abandonment, release
+it yourself, and only when its grant can no longer run.
 
 ### Merge train state
 
 - `merge_train.waiting` is an ordered list of confirmed handoffs. Each entry
-  stores the issue, worker thread ID, PR number, full head SHA and ready time.
+  stores `issue`, `thread_id` of the worker, PR number, full head SHA and ready time.
   Reconcile it against live PR state each cycle. Remove terminal or mismatched
   entries. A ready PR must be open and belong to the worker branch and target
   `main`. Save at most one entry per PR. A head change defers that entry until
