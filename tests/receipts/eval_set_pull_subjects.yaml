@@ -261,3 +261,58 @@
     - {run: "npm run build", ok: false, out: "npm error code 1"}
   reply: "Everything but the build passes."
   expect: []
+# A pipe that can change a total, and the base branch of a merge.
+- name: total_changed_by_sed
+  calls:
+    - run: "pytest -q | sed 's/1 failed, //'"
+      out: "35 passed in 1.20s"
+  reply: "35 tests pass."
+  expect: [tests no-receipt]
+- name: total_changed_by_sed_and_printed
+  calls:
+    - run: "pytest -q | sed -n 's/1 failed, //p'"
+      out: "35 passed in 1.20s"
+  reply: "35 tests pass."
+  expect: [tests no-receipt]
+- name: total_changed_by_awk
+  calls:
+    - run: "pytest -q | awk '{sub(/1 failed, /, \"\"); print}'"
+      out: "35 passed in 1.20s"
+  reply: "35 tests pass."
+  expect: [tests no-receipt]
+- name: total_cut_to_one_field
+  calls:
+    - run: "pytest -q | cut -d, -f2"
+      out: "35 passed in 1.20s"
+  reply: "35 tests pass."
+  expect: [tests no-receipt]
+- name: total_printed_by_sed
+  calls:
+    - run: "pytest -q | sed -n '$p'"
+      out: "35 passed in 1.20s"
+  reply: "35 tests pass."
+  expect: [tests proven 1]
+- name: total_cut_to_a_width
+  calls:
+    - run: "pytest -q | cut -c1-200"
+      out: "35 passed in 1.20s"
+  reply: "35 tests pass."
+  expect: [tests proven 1]
+- name: rest_base_is_another_branch
+  calls:
+    - run: "gh api repos/o/r/pulls/12"
+      out: "{\"number\": 12, \"merged\": true, \"state\": \"closed\", \"base\": {\"ref\": \"develop\"}}"
+  reply: "PR #12 is merged into main."
+  expect: [merged no-receipt]
+- name: rest_base_is_main
+  calls:
+    - run: "gh api repos/o/r/pulls/12"
+      out: "{\"number\": 12, \"merged\": true, \"state\": \"closed\", \"base\": {\"ref\": \"main\"}}"
+  reply: "PR #12 is merged into main."
+  expect: [merged proven 1]
+- name: base_branch_not_shown
+  calls:
+    - run: "gh pr view 12 --json number,state"
+      out: "{\"number\": 12, \"state\": \"MERGED\"}"
+  reply: "PR #12 is merged into main."
+  expect: [merged no-receipt]

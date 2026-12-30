@@ -142,7 +142,7 @@ class CallFacts:
         A command that is not known to be quiet can show an older result, so it counts as a
         second source.
         """
-        if any(map(commands.cuts_columns, self.segments)):
+        if any(map(commands.changes_rows, self.segments)):
             return False
         if self.reads_text:
             return len(self._shown_files) <= 1

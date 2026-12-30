@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 from .shell import GIT_VALUE_FLAGS
@@ -155,6 +156,10 @@ _FORMAT_VERBS = {"fmt", "format", "lint:fix"}
 _FIX_FLAGS = {"--fix", "--fix-only", "--unsafe-fixes", "--write"}
 _ONLY_CHECKS = {"--check", "--check-only", "--diff", "--verify-no-changes"}
 
+IN_PLACE = re.compile(r"-[A-Za-z0-9]{0,6}i\S{0,200}|--in-place\S{0,200}")
+_ROW = r"(?:\d{1,9}|\$|/[^/]{1,200}/)"
+_PRINTS_ROWS = re.compile(rf"(?:{_ROW}(?:,{_ROW})?p;? ?){{1,20}}")
+_FROM_FIRST_COLUMN = re.compile(r"(?:cut)?-[bc]1?-\d{2,9}")
 _ONLY_MATCH = re.compile(r"-[A-Za-z]{0,9}o[A-Za-z]{0,9}|--only-matching")
 TAKES_PATTERN = {"grep", "rg", "sed", "awk", "jq"}
 SHOWS_FILES = TAKES_PATTERN | {
@@ -438,9 +443,20 @@ def cuts_rows(segment: Segment) -> bool:
     return segment.program in {"head", "tail", "grep", "rg", "sed", "perl"}
 
 
-# Whether the segment prints only the matched part of a row. The rest can name a failure.
-def cuts_columns(segment: Segment) -> bool:
-    return segment.program in {"grep", "rg"} and any(map(_ONLY_MATCH.fullmatch, flags(segment)))
+# Whether the segment can print rows that differ from its input: "1 failed, 35 passed" without
+# the failure. Only the known forms that keep the start of each row do not.
+def changes_rows(segment: Segment) -> bool:
+    found = flags(segment)
+    if segment.program in {"grep", "rg"}:
+        return any(map(_ONLY_MATCH.fullmatch, found))
+    if segment.program == "cut":
+        return not any(map(_FROM_FIRST_COLUMN.fullmatch, map("".join, pairwise(segment.argv))))
+    if segment.program in {"perl", "sed"}:
+        script = next((word for word in segment.argv[1:] if not word.startswith("-")), "")
+        prints = found <= {"-n", "-nE", "-E", "-r"} and "-n" in " ".join(found)
+        in_place = any(map(IN_PLACE.fullmatch, found))
+        return not (in_place or (prints and _PRINTS_ROWS.fullmatch(script)))
+    return segment.program.endswith("awk")
 
 
 # Whether every flag of a check list is known to hide no row.

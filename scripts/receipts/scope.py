@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from .facts import Evidence
-    from .model import Claim, Stamp
+    from .model import Claim, JsonObject, Stamp
     from .outputs import CheckRow
     from .shell import Segment
 
@@ -190,10 +190,17 @@ def _is_place(word: str) -> bool:
     return not (word.lower() in _PLAIN_TARGETS or SHA.fullmatch(word) or word.isdecimal())
 
 
+# The branch that a pull request merges into: "baseRefName", or "ref" in the "base" of REST.
+def _base(node: JsonObject) -> str:
+    base = node.get("baseRefName", node.get("base"))
+    name = base.get("ref") if isinstance(base, dict) else base
+    return name if isinstance(name, str) else ""
+
+
 def _shows_target(kind: str, target: str, item: Evidence) -> bool:
     if kind == "merged" and target in _MAIN:
-        bases = {node.get("baseRefName", node.get("base")) for node in item.nodes}
-        return not {base for base in bases if isinstance(base, str)} - {target}
+        bases = {base for node in item.nodes if (base := _base(node))}
+        return bases == {target} if bases else _holds(f"{item.call.command}\n{item.text}", target)
     name = target.removeprefix("origin/")
     if kind != "pushed":
         return _holds(f"{item.call.command}\n{item.text}", name)

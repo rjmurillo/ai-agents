@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from . import shell
 from .calls import WHOLE_FILE_TOOLS, WRITE_TOOLS
-from .commands import git_verb, rewrites_tree
+from .commands import IN_PLACE, git_verb, rewrites_tree
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -35,7 +35,6 @@ _TREE_VERBS = {
 _COPY_PROGRAMS = {"mv", "cp", "rm", "trash", "install", "truncate", "touch", "tee"}
 _REMOVES = {"rm", "trash"}
 _COPIES = {"cp", "install", "mv"}
-_IN_PLACE = re.compile(r"-[A-Za-z0-9]{0,6}i\S{0,200}|--in-place\S{0,200}")
 _SCRATCH = re.compile(
     r"/(?:\.git|node_modules|__pycache__|\.[a-z]{1,20}_cache|\.cache|\.venv)(?:/|$)"
     r"|^(?:/\.[\w.-]{1,40})?/(?:scratch|coverage)/"
@@ -82,7 +81,7 @@ def _segment_paths(segment: shell.Segment) -> list[str]:
         return [shell.resolve(w, folder) or EVERYTHING for w in _plain(argv[argv.index(verb) :])]
     if segment.program in _COPY_PROGRAMS:
         return _plain(argv)
-    if segment.program in {"sed", "perl"} and any(map(_IN_PLACE.fullmatch, argv)):
+    if segment.program in {"sed", "perl"} and any(map(IN_PLACE.fullmatch, argv)):
         return _plain(argv)[1:]
     return [segment.cwd or EVERYTHING] if _writes_somewhere(segment) else []
 
