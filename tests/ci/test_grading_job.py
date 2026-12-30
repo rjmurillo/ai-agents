@@ -19,7 +19,13 @@ ROOT = Path(__file__).resolve().parents[2]
 FACTORY = ROOT / ".project-toolkit" / "factory"
 WORKFLOW = ROOT / ".github" / "workflows" / "pytest.yml"
 JOB = "grading-restore-guard"
-RECORD = "grade-record.json"
+STEPS = [
+    "step-security/harden-runner",
+    "actions/checkout",
+    "./.github/actions/setup-code-env",
+    "scripts.grading",
+    "actions/upload-artifact",
+]
 RUNS = 3
 
 Step = TypedDict(
@@ -70,6 +76,14 @@ def test_the_job_has_no_gate_of_its_own(jobs: dict[str, Job]) -> None:
     expect_equal({"needs", "if", "continue-on-error"} & jobs[JOB].keys(), set())
 
 
+def test_no_other_step_can_replace_the_grader(jobs: dict[str, Job]) -> None:
+    steps = jobs[JOB]["steps"]
+    expect_equal(len(steps), len(STEPS))
+
+    for step, name in zip(steps, STEPS, strict=True):
+        expect(name in step.get("uses", step.get("run", "")), f"{name} is not at its place")
+
+
 def test_the_grader_comes_from_main(jobs: dict[str, Job]) -> None:
     options = _step(jobs[JOB], "uses", "actions/checkout@")["with"]
 
@@ -89,16 +103,18 @@ def test_the_job_blocks_on_the_grade(jobs: dict[str, Job]) -> None:
     step = _step(jobs[JOB], "run", "scripts.grading")
 
     command = "uv run --frozen --extra dev python -m scripts.grading --ci"
-    expect_equal(step["run"], f'{command} --record "$RUNNER_TEMP/{RECORD}"')
+    expected = f"mkdir -p artifacts && {command} --record artifacts/grade-record.json"
+    expect_equal(step["run"], expected)
     expect_equal(step["env"], {"GH_TOKEN": "${{ github.token }}"})
-    expect_equal({"if", "continue-on-error"} & step.keys(), set())
+    # Another key, such as `shell`, can hide the exit status.
+    expect_equal(set(step), {"name", "env", "run"})
 
 
 def test_the_record_is_kept_when_the_grade_is_red(jobs: dict[str, Job]) -> None:
     step = _step(jobs[JOB], "uses", "actions/upload-artifact@")
 
     expect_equal(step["if"], "always()")
-    expect_equal(step["with"]["path"], f"${{{{ runner.temp }}}}/{RECORD}")
+    expect_equal(step["with"]["path"], "artifacts/")
 
 
 def test_the_job_has_time_for_all_runs(jobs: dict[str, Job]) -> None:
