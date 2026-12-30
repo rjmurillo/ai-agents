@@ -112,6 +112,8 @@ def test_the_job_blocks_on_the_grade(jobs: dict[str, Job]) -> None:
 
 def test_the_record_is_kept_when_the_grade_is_red(jobs: dict[str, Job]) -> None:
     step = _step(jobs[JOB], "uses", "actions/upload-artifact@")
+    # A retry after a ruling uploads again, and one name must not come twice in a run.
+    expect_equal(step["with"]["name"], "grade-record-${{ github.run_attempt }}")
 
     expect_equal(step["if"], "always()")
     expect_equal(step["with"]["path"], "artifacts/")

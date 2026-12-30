@@ -22,8 +22,8 @@ because that run has no pull request to grade.
    A test counts when it is in `tests/` or `packages/<name>/tests/`.
 4. It runs those tests on the base and on the merge.
 5. It writes the run record. `restored` names each file that it put back. The
-   job uploads the record as the artifact `grade-record`. Without a run,
-   `restored` is empty.
+   job uploads the record as the artifact `grade-record-<attempt>`. Without a
+   run, `restored` is empty.
 
 A base test that passes on the base must pass on the merge. A test that fails
 runs one more time, and one pass is enough. If it fails both times, the touched
@@ -54,7 +54,7 @@ ledgers, and Python code. In a folder of eval inputs, such as
 - An issue gets at most two disputes without an acceptance. The grader counts them on one
   pull request. For a new pull request for the same issue, the worker adds the
   disputes of the old one and names the total in the new dispute.
-- After the second one, stop. Post the restored files and the dispute links on the
+- Wait for the ruling on the second one. After a rejection, stop. Post the restored files and the dispute links on the
   issue, close the pull request unmerged, and report the abandon with the step
   `grade`. The [exception](protocol.md#exception-state) then goes to June.
 - Take the after number of an eval with the graders, fixtures, and baselines of

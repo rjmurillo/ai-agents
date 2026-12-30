@@ -121,7 +121,8 @@ def explain(record: Record) -> str:
     if record["disputes_used"] >= rulings.MAX_DISPUTES:
         lines.append(
             f"{rulings.MAX_DISPUTES} disputes have no acceptance, so this pull request can"
-            " have no more. Stop, and abandon the work as"
+            " have no more. If the last one has no ruling yet, wait for the ruling and grade"
+            " again. After a rejection, the work ends here. Stop, and abandon the work as"
             " .project-toolkit/factory/grading.md says."
         )
     else:

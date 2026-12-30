@@ -6,9 +6,9 @@ import json
 from typing import TYPE_CHECKING
 
 from scripts.grading import __main__ as cli
-from scripts.grading import run
+from scripts.grading import rulings, run
 from scripts.recheck.tools import Done
-from tests.grading.conftest import TEST_FILE
+from tests.grading.conftest import GATE_FILE, NEVER, TEST_FILE, graded
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -46,3 +46,14 @@ def test_the_record_file_holds_no_token_and_stays_valid(
     shown = [facts["output"] for facts in record["runs"].values()]
     expect(shown and all("password=" in text for text in shown), str(shown))
     expect("hunter2" not in str(shown), str(shown))
+
+
+def test_the_last_dispute_waits_for_its_ruling_before_the_work_ends(repo: Repo) -> None:
+    repo.commit({TEST_FILE: "", GATE_FILE: NEVER})
+    record = graded(repo)
+    record["disputes_used"] = rulings.MAX_DISPUTES
+
+    shown = cli.explain(record)
+
+    wait, stop = shown.find("wait for the ruling"), shown.find("After a rejection")
+    expect(0 < wait < stop < shown.find("Stop, and abandon the work"), shown)
