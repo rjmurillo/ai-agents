@@ -154,6 +154,27 @@ def test_a_body_edit_closes_an_abandon_also_after_a_late_merge(edited: float, ac
     expect_equal(decision["action"], action)
 
 
+@pytest.mark.parametrize("cause", ["merge", "recheck"])
+@pytest.mark.parametrize(("edited", "action"), [(1.5, "refuse"), (6, "launch")])
+def test_a_body_edit_counts_once(cause: str, edited: float, action: str) -> None:
+    ticket = {"issue": 7, "thread_id": "t"}
+    first = {**ABANDONED, "abandoned_at": at_cycle(1), "step": CHECK, "head": HEAD}
+    state, _ = run_cycle(new_state(ticket), events=[first], workers=[])
+    state, decision = pick(state, 2, body_edited_at=at_cycle(1.5), abandoned_at=at_cycle(1))
+    expect_equal(decision["action"], "launch")
+    # The work comes back to June: a merge with no pass, or a failed recheck.
+    news: dict = receipt_of(state, 4, result="failed")
+    if cause == "merge":
+        news = {**MERGED, "finished_at": at_cycle(4)}
+        state["active_workers"].append({**ticket, "thread_id": "t2", "launch_cycle": "2"})
+    state, _ = run_cycle(state, 4, events=[news], workers=[])
+    expect_equal(open_names(state), ["abandoned"])
+    again: dict = {"merged_at": at_cycle(4), "reopened_at": at_cycle(5), "merges": 1}
+    fields = {"abandoned_at": at_cycle(1), **(again if cause == "merge" else {})}
+    _, decision = pick(state, 9, body_edited_at=at_cycle(edited), **fields)
+    expect_equal(decision["action"], action)
+
+
 def test_an_abandon_that_a_merge_settled_does_not_stop_a_reopened_issue() -> None:
     fields: dict = {"merged_at": at_cycle(3), "reopened_at": at_cycle(4), "merges": 1}
     kept = {
