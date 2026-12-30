@@ -16,6 +16,7 @@ import pytest
 import yaml
 
 from scripts.ci import workflow_failure_alert as alert
+from scripts.ci.ruleset_required_contexts import BRANCH
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
@@ -240,6 +241,13 @@ def test_workflow_lists_exactly_the_watched_names() -> None:
     listed = _triggers(_load_yaml(ALERT_WORKFLOW))["workflow_run"]["workflows"]
 
     assert sorted(listed) == sorted(alert.WATCHED)
+
+
+def test_workflow_starts_for_the_alert_branch_only() -> None:
+    trigger = _triggers(_load_yaml(ALERT_WORKFLOW))["workflow_run"]
+
+    assert trigger["branches"] == [BRANCH]
+    assert "branches-ignore" not in trigger
 
 
 def test_every_scheduled_workflow_is_watched_or_self_alerting() -> None:
