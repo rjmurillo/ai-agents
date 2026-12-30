@@ -439,10 +439,10 @@ def test_a_red_run_does_not_open_a_settled_row_again() -> None:
     expect_equal([recheck_result(state, row) for row in (0, 1)], ["passed", "failed"])
 
 
-def _reopened_at_the_limit(state: dict, cycle: int) -> tuple[dict, str]:
-    # The last merge came in cycle 2, before any clear of June.
-    merges, merged, opened = LIMITS["merges_per_issue"], at_cycle(2), at_cycle(cycle - 0.5)
-    state, decision = pick(state, cycle, merges=merges, merged_at=merged, reopened_at=opened)
+def _reopened_at_the_limit(state: dict, cycle: int, merged: int = 2) -> tuple[dict, str]:
+    merges, opened = LIMITS["merges_per_issue"], at_cycle(cycle - 0.5)
+    at = at_cycle(merged)
+    state, decision = pick(state, cycle, merges=merges, merged_at=at, reopened_at=opened)
     return state, decision["action"]
 
 
@@ -459,3 +459,9 @@ def test_a_later_drop_ends_the_relaunch_of_the_merge_cap() -> None:
     state = clear_row(_reopened_at_the_limit(new_state(), 4)[0], 5)
     state = clear_row(state, 6, disposition="close", reason="not_planned")
     expect_equal(_reopened_at_the_limit(state, 8)[1], "refuse")
+
+
+def test_a_merge_after_the_relaunch_ends_it_when_the_count_is_old() -> None:
+    # The runner still reports the count from before the last merge.
+    state = clear_row(_reopened_at_the_limit(new_state(), 4)[0], 5)
+    expect_equal(_reopened_at_the_limit(state, 8, merged=7)[1], "refuse")

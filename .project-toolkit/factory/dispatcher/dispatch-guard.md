@@ -140,12 +140,13 @@ writes them.
   of its last failure, and the newest 20 `runs` that failed. A check also holds its `passes` by
   head. Any other step holds its `proof`. The guard never removes an entry.
 - `merge` on an exception: the newest merge of the issue since the first failure.
+- `merges` on an exception that the merge cap opened: the number of merges at that time.
 - `recheck` on an exception, from its first exit: the `result`, the number of `failed`
   rechecks, the time and the cycle of the exit as `since` and `cycle`, and the live
   `launches` at that time. `clear_at` is the time of June's last clear, and `relaunch_at`
-  is that time when June gave a `relaunch`. `refused_at` is the time of the last clear
-  that the guard refused.
-  `dropped` says that June dropped it. `settled` says that no later fact can change the
+  is that time when June gave a `relaunch`. A later clear of another kind, or a new merge
+  cap on the row, removes it. `refused_at` is the time of the last clear that the guard
+  refused. `dropped` says that June dropped it. `settled` says that no later fact can change the
   result. After a failed recheck the row also holds `reopened_at`. `held_slot` marks a
   cleared row that only a held train slot opened again.
 - The row of the active train slot has `merge_train` as its `step`. Its `pointer` and
@@ -174,7 +175,8 @@ message at once gives the event at once.
 ## Rechecks
 
 June's clear lets the work continue. It does not show that the step now works, and
-neither does a closed issue, a body edit, or a merge. The row lists each step that
+neither does a closed issue or a body edit. A merge proves a launch or the whole
+attempt, but never a check. The row lists each step that
 failed in `owed`, and a cleared row holds a `recheck` with the result `pending`. The
 exception is closed only when each of those steps runs again and passes.
 [`routes.json`](routes.json) names the action for each kind of step under `rechecks`:

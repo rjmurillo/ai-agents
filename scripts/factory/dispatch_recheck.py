@@ -3,7 +3,8 @@
 June's clear lets the work continue. The row then holds a pending ``recheck``. The guard
 sees some steps pass by itself: a healthy cycle, a free train slot, a live launch, and the
 merge of the work. For a check, the runner gives a ``rechecked`` event that names the step,
-the head, and a new run. A closed issue, a body edit, and a merge are not proof.
+the head, and a new run. A closed issue and a body edit prove nothing, and a merge never
+proves a check.
 """
 
 from __future__ import annotations
