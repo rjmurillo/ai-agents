@@ -21,6 +21,7 @@ from scripts.factory.dispatch_rules import (
     check_bounds,
     check_exceptions,
     check_routes,
+    is_count,
     public_failure,
     read_issue,
     read_moment,
@@ -153,21 +154,21 @@ class DispatchState:
         return read_section(self.train, "active").get("issue") == issue
 
     def _release_train(self, issue: int, thread: str) -> None:
-        """Free the active train slot when the merged thread is the one that holds it."""
+        """Free the active train slot when it names the merged thread."""
         active = read_section(self.train, "active")
-        named = active.get("thread_id")
-        owns = self._worker(issue) is not None and self._is_current(issue, thread)
-        if active.get("issue") == issue and (named == thread if named else owns):
+        if (active.get("issue"), active.get("thread_id")) == (issue, thread):
             self.train["active"] = None
 
     def _watch_train(self) -> None:
         """Tell June about an active train slot with no live worker, because it stops the train."""
         active = read_section(self.train, "active")
-        issue = active.get("issue", 0)
-        held = self._worker(issue) is not None and self._is_current(issue, active.get("thread_id"))
-        if active and not held:
-            evidence = "the active train slot names no live worker"
-            self._raise(active.get("issue"), "unknown", evidence, {"step": "merge_train"})
+        if not active:
+            return
+        issue = active["issue"] if is_count(active.get("issue"), 1) else None
+        live = issue is not None and self._worker(issue) is not None
+        if issue is None or not (live and self._is_current(issue, active.get("thread_id"))):
+            evidence, source = "the train slot names no live worker", {"step": "merge_train"}
+            self._raise(issue, "unknown", evidence, source)
 
     def _waits_for_train(self, issue: int) -> bool:
         waiting = any(row.get("issue") == issue for row in read_rows(self.train, "waiting"))

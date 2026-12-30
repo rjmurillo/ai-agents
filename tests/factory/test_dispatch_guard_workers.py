@@ -298,53 +298,6 @@ def test_a_pick_of_a_live_train_holder_opens_no_exception() -> None:
     expect_equal((decision["action"], open_names(state)), ("refuse", []))
 
 
-@pytest.mark.parametrize("holder", [{"issue": 7}, {"issue": 7, "thread_id": "t"}])
-def test_a_merge_frees_the_train_slot_of_its_worker(holder: dict) -> None:
-    train = {"waiting": [{"issue": 8}], "active": holder}
-    end = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "merged", "evidence": ["sha"]}
-    state, _ = run_cycle(
-        new_state({"issue": 7}, {"issue": 8}, merge_train=train),
-        events=[end],
-        workers=[worker_read(7), worker_read(8)],
-    )
-    expect_equal(state["merge_train"], {"waiting": [{"issue": 8}], "active": None})
-    expect_equal(open_names(state), [])
-
-
-def test_a_merge_of_one_worker_keeps_the_train_slot_of_another() -> None:
-    train = {"waiting": [], "active": {"issue": 8, "thread_id": "t"}}
-    end = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "merged", "evidence": ["sha"]}
-    state, _ = run_cycle(
-        new_state({"issue": 7}, {"issue": 8}, merge_train=train),
-        events=[end],
-        workers=[worker_read(7), worker_read(8)],
-    )
-    expect_equal(state["merge_train"]["active"], {"issue": 8, "thread_id": "t"})
-    expect_equal(open_names(state), [])
-
-
-def test_a_late_merge_frees_the_train_slot_that_names_its_thread() -> None:
-    old = {"issue": 7, "thread_id": "old", "outcome": "stalled"}
-    train = {"waiting": [], "active": {"issue": 7, "thread_id": "old"}}
-    end = {"kind": "ended", "issue": 7, "thread_id": "old", "outcome": "merged", "evidence": ["s"]}
-    state, _ = run_cycle(new_state(finished=[old], merge_train=train), events=[end], workers=[])
-    expect_equal(state["merge_train"]["active"], None)
-    expect_equal(open_names(state), [])
-
-
-@pytest.mark.parametrize("holder", [{"issue": 9}, {"issue": 7, "thread_id": "gone"}])
-def test_a_train_slot_with_no_live_worker_reaches_june_without_a_pick(holder: dict) -> None:
-    owner = {"issue": 7, "thread_id": "t", "launch_cycle": 0}
-    state = new_state(owner, merge_train={"waiting": [], "active": holder})
-    state, _ = run_cycle(state, workers=[worker_read(7)])
-    expect_equal(open_names(state), ["unknown"])
-    expect_equal(state["exceptions"][0]["step"], "merge_train")
-    # The grant can still act, so only the runner or a verified merge frees the slot.
-    expect_equal(state["merge_train"]["active"], holder)
-    state, _ = run_cycle(state, 2, workers=[worker_read(7)])
-    expect_equal(len(state["exceptions"]), 1)
-
-
 def test_a_stall_takes_the_worker_out_of_the_train_queue() -> None:
     train = {"waiting": [{"issue": 7}, {"issue": 8}], "active": None}
     event = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "stalled"}

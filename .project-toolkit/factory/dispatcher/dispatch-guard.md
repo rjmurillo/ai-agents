@@ -94,8 +94,8 @@ All limits are in [`routes.json`](routes.json).
   cycle or none opens an `unguarded_launch` exception.
 - **Unresolved launch.** The third lost reply moves `pending_launch` into an
   exception. The queue continues, and that issue stays closed to new launches.
-- **Active train slot.** A `merged` event from the thread that holds the slot frees
-  it in the same write. No other event frees it, because the grant can still act: the
+- **Active train slot.** A `merged` event from the `thread_id` in the slot frees it
+  in the same write. No other event frees it, because the grant can still act: the
   guard keeps the worker and opens an exception. A slot that names no live worker
   opens one too. Its clear holds only after the runner
   [releases the slot](dispatcher.md#merge-train).

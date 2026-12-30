@@ -131,10 +131,10 @@ class Guard(DispatchState):
 
     def _on_ended(self, event: Row) -> None:
         issue, outcome = read_issue(event, "event ended"), event.get("outcome")
-        source = read_end(event)
+        source, thread = read_end(event), read_text(event, "thread_id", "event ended")
         if outcome == "merged":
-            self._release_train(issue, source["thread_id"])
-        if not self._is_current(issue, read_text(event, "thread_id", "event ended")):
+            self._release_train(issue, thread)
+        if not self._is_current(issue, thread):
             self._on_stale_end(issue, outcome, source)
         elif outcome == "merged":
             if self._finish(issue, "merged", "merged", source):
@@ -209,7 +209,9 @@ class Guard(DispatchState):
     def _on_issue_closed(self, event: Row) -> None:
         issue = read_issue(event, "event issue_closed")
         for row in self._open_rows(issue):
-            self._close(row, "issue closed", "close", event.get("evidence"))
+            # A held train slot stops the queue, also after its issue closes.
+            if not (row["step"] == "merge_train" and self._holds_train(issue)):
+                self._close(row, "issue closed", "close", event.get("evidence"))
         if not any(row["issue"] == issue for row in self._launched()):
             # The attempts stay, so a worker that closes its issue gains no budget. A lost
             # launch keeps its count, because its reservation still holds the queue.

@@ -320,8 +320,9 @@ first parent against the verified target SHA. On a mismatch, record the actual
 merge and base, exclude it from the verified metering cohort, and run the
 tier's verification on the landed change.
 The [dispatch guard](#dispatch-guard) releases the slot when it gets the `merged`
-event of its holder. After a confirmed closure or documented abandonment, release
-it yourself, and only when its grant can no longer run.
+event of the `thread_id` in the slot. Release it yourself after a confirmed closure,
+a documented abandonment, or a verified merge that left it held, and only when its
+grant can no longer run.
 
 ### Merge train state
 
