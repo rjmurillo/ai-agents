@@ -54,8 +54,8 @@ and the filesystem. A container that sets neither env marker keeps the hard exit
 3 like any other host, because a tool it can install is not an environment gap.
 Issue #5479 has why the two questions stopped sharing one answer.
 
-The full act stage starts only when the container storage has room for the
-runner image. On 2026-12-29 a pull without this check took the free space of a
+The full act stage pulls the runner image only when the container storage has
+room for it. On 2026-12-29 a pull without this check took the free space of a
 host from 50 GB to 16 GB. When the free space is short or unknown, a missing
 image is exit 3 in every environment, and a present image runs without a new
 pull.
@@ -104,6 +104,7 @@ import tempfile
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(_REPO_ROOT) not in sys.path:
@@ -646,6 +647,8 @@ _IMAGE_DOWNLOAD_BYTES = 20 * _GB
 _IMAGE_UNPACKED_BYTES = 55 * _GB
 _IMAGE_HEADROOM_BYTES = 5 * _GB
 _IMAGE_SPACE_NEEDED = _IMAGE_DOWNLOAD_BYTES + _IMAGE_UNPACKED_BYTES + _IMAGE_HEADROOM_BYTES
+# Podman stages the compressed layers here before it unpacks them.
+_IMAGE_STAGING_NEEDED = _IMAGE_DOWNLOAD_BYTES + _IMAGE_HEADROOM_BYTES
 # The ``--container-architecture`` in the repository ``.actrc``, conformance-tested
 # in test_act_platform_is_the_actrc_architecture.
 _ACT_PLATFORM = "linux/amd64"
@@ -655,50 +658,72 @@ class ImageSpaceError(RuntimeError):
     """The runner image is missing and there is no proven room to pull it."""
 
 
-def _container_storage_root() -> Path | None:
-    """Return the directory that holds container images, or None when unknown.
+# Docker's containerd image store keeps image data here, and ``data-root`` does
+# not move it: https://docs.docker.com/engine/daemon/#daemon-data-directory
+_CONTAINERD_ROOT = Path("/var/lib/containerd")
+_CONTAINERD_STORE = ["driver-type", "io.containerd.snapshotter.v1"]
 
-    Docker reports ``DockerRootDir``. Podman's docker shim reports
-    ``store.graphRoot``. A path that does not exist here belongs to a daemon in
-    a VM or on another host. Its parent is on a different filesystem, so it is
-    unknown, not approximated.
+
+class _SpaceProblem(NamedTuple):
+    """Why a pull of the runner image is unsafe, and what the developer can do."""
+
+    cause: str
+    remedy: str
+
+
+def _image_storage_needs() -> dict[Path, int]:
+    """Return the free bytes that one pull needs in each directory it fills.
+
+    Each need stands alone, so two directories on one filesystem are not added
+    up. The storage need already includes the download.
+
+    Raises:
+        ValueError: the storage directory is unknown. A path that does not exist
+            here belongs to a daemon in a VM or on another host. Its parent is on
+            a different filesystem, so it is unknown, not approximated.
     """
     rc, out, _ = _run(["docker", "info", "--format", "{{json .}}"], timeout=20)
     if rc != 0:
-        return None
+        raise ValueError(f"'docker info' failed with exit code {rc}")
     try:
         info = json.loads(out)
-    except ValueError:
-        return None
-    if not isinstance(info, dict):
-        return None
+    except ValueError as exc:
+        raise ValueError("'docker info' did not return JSON") from exc
+    info = info if isinstance(info, dict) else {}
+    # Podman's docker shim has ``store`` in place of ``DockerRootDir``.
     store = info.get("store")
-    root = info.get("DockerRootDir") or (
-        store.get("graphRoot") if isinstance(store, dict) else None
-    )
+    store = store if isinstance(store, dict) else {}
+    root = info.get("DockerRootDir") or store.get("graphRoot")
     if not isinstance(root, str) or not root:
-        return None
-    path = Path(root)
-    return path if path.is_dir() else None
+        raise ValueError("'docker info' names no storage directory")
+    if not Path(root).is_dir():
+        raise ValueError(f"{root} is not a directory on this host")
+    needs = {Path(root): _IMAGE_SPACE_NEEDED}
+    if _CONTAINERD_STORE in (info.get("DriverStatus") or []) and _CONTAINERD_ROOT.is_dir():
+        needs[_CONTAINERD_ROOT] = _IMAGE_SPACE_NEEDED
+    staging = store.get("imageCopyTmpDir")
+    if isinstance(staging, str) and staging and Path(staging).is_dir():
+        needs.setdefault(Path(staging), _IMAGE_STAGING_NEEDED)
+    return needs
 
 
-def _image_space_problem() -> str | None:
-    """Return why a pull of the runner image is unsafe, or None when it has room.
-
-    The whole need is charged to the storage filesystem. Podman stages the
-    download in its image copy directory, by default ``/var/tmp``. When that is a
-    separate filesystem, its free space is not checked.
-    """
-    needed = f"a pull of {_ACT_CLEANUP_IMAGE} needs {_IMAGE_SPACE_NEEDED / _GB:.1f} GB"
-    root = _container_storage_root()
+def _image_space_problem() -> _SpaceProblem | None:
+    """Return why a pull of the runner image is unsafe, or None when it has room."""
     try:
-        free = None if root is None else shutil.disk_usage(root).free
-    except OSError:
-        free = None
-    if free is None:
-        return f"cannot measure the free space of the container storage, and {needed}."
-    if free < _IMAGE_SPACE_NEEDED:
-        return f"{root} has {free / _GB:.1f} GB free, and {needed}."
+        for path, needed in _image_storage_needs().items():
+            free = shutil.disk_usage(path).free
+            if free < needed:
+                return _SpaceProblem(
+                    f"{path} has {free / _GB:.1f} GB free, and a pull of "
+                    f"{_ACT_CLEANUP_IMAGE} needs {needed / _GB:.1f} GB there.",
+                    "Free up space there",
+                )
+    except (OSError, ValueError) as exc:
+        return _SpaceProblem(
+            f"cannot measure the free space of the container storage ({exc}), and a pull "
+            f"of {_ACT_CLEANUP_IMAGE} needs {_IMAGE_SPACE_NEEDED / _GB:.1f} GB.",
+            f"Run 'docker pull {_ACT_CLEANUP_IMAGE}' yourself if you know that it fits",
+        )
     return None
 
 
@@ -714,7 +739,7 @@ def _runner_image_present() -> bool:
 def _container_cleanup_command(root: Path) -> list[str]:
     """Return the docker command that empties ``root`` as root.
 
-    ``--pull=never`` keeps a missing image from starting an 18 GB pull in a
+    ``--pull=never`` keeps a missing image from starting a pull in a
     cleanup path. ``find -delete`` removes the contents; the host user owns
     ``root`` itself and removes that last.
     """
@@ -2465,19 +2490,21 @@ def _space_checked_full_stage(files: Sequence[str], repo_root: Path) -> StageRes
     downloads it again. Without proven room, a present image runs with
     ``--pull=false`` and a ``[WARN]``, and a missing image raises
     :class:`ImageSpaceError`. The check covers the runner image, not an image
-    that a workflow names in ``container:`` or ``services:``.
+    that a workflow names in ``container:`` or ``services:``. A run with no job
+    left for act pulls nothing, so it needs no space.
     """
-    problem = _image_space_problem()
+    has_job = any(_act_job_filters(repo_root, wf, [], full_stage=True) for wf in files)
+    problem = _image_space_problem() if has_job else None
     if problem is None:
         return _act_full_stage(files, repo_root)
     if not _runner_image_present():
         raise ImageSpaceError(
-            f"{problem} The pull was not started. Free up space there, or "
-            f"run 'docker pull {_ACT_CLEANUP_IMAGE}' yourself if you know that it fits, or "
-            f"set {_BYPASS_ENV}=true to skip the local run."
+            f"{problem.cause} No {_ACT_PLATFORM} copy of the image was found, and the pull "
+            f"was not started. {problem.remedy}, or set {_BYPASS_ENV}=true to skip the "
+            "local run."
         )
     result = _act_full_stage(files, repo_root, act_args=["--pull=false"])
-    warning = f"[WARN] {problem} Ran with the image already on this host, without a pull."
+    warning = f"[WARN] {problem.cause} Ran with the image already on this host, without a pull."
     detail = f"{warning}\n{result.detail}" if result.detail else warning
     return StageResult(result.stage, result.ok, detail)
 

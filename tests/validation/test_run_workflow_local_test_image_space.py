@@ -32,6 +32,7 @@ class Host:
         self.image_rc = 1
         self.image_platform = "linux/amd64"
         self.free = 500 * GB
+        self.free_at: dict[str, int] = {}
         self.act_rc = 0
         self.measured: list[str] = []
         self.commands: list[list[str]] = []
@@ -48,7 +49,8 @@ class Host:
 
     def disk_usage(self, path):
         self.measured.append(str(path))
-        return Usage(1000 * GB, 1000 * GB - self.free, self.free)
+        free = self.free_at.get(str(path), self.free)
+        return Usage(1000 * GB, 1000 * GB - free, free)
 
     @property
     def full_runs(self) -> list[list[str]]:
@@ -72,6 +74,7 @@ def host(monkeypatch, tmp_path):
     monkeypatch.setattr(w, "_act_dryrun_stage", lambda f, r: w.StageResult("gh act -n", True))
     monkeypatch.setattr(w, "_run", fake.run)
     monkeypatch.setattr(w.shutil, "disk_usage", fake.disk_usage)
+    monkeypatch.setattr(w, "_CONTAINERD_ROOT", tmp_path / "containerd")
     for name in (w._BYPASS_ENV, "ACT", "CI", "CLAUDECODE", "CODESPACES"):
         monkeypatch.delenv(name, raising=False)
     return fake
@@ -89,6 +92,7 @@ def test_short_space_without_the_image_stops_before_act(host, tmp_path):
     assert str(tmp_path) in r.note
     assert w._ACT_CLEANUP_IMAGE in r.note
     assert "Free up space there" in r.note
+    assert "docker pull" not in r.note
     assert f"{w._BYPASS_ENV}=true" in r.note
 
 
@@ -167,18 +171,18 @@ def test_a_failed_run_without_a_pull_keeps_its_failure_detail(host, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "info",
+    ("info", "reason"),
     [
-        (-1, "", "TimeoutExpired: docker info"),
-        (0, "not json", ""),
-        (0, "[]", ""),
-        (0, "{}", ""),
-        (0, json.dumps({"DockerRootDir": ""}), ""),
-        (0, json.dumps({"store": None}), ""),
-        (0, json.dumps({"store": {"graphRoot": 7}}), ""),
+        ((-1, "", "TimeoutExpired: docker info"), "failed with exit code -1"),
+        ((0, "not json", ""), "did not return JSON"),
+        ((0, "[]", ""), "names no storage directory"),
+        ((0, "{}", ""), "names no storage directory"),
+        ((0, json.dumps({"DockerRootDir": ""}), ""), "names no storage directory"),
+        ((0, json.dumps({"store": None}), ""), "names no storage directory"),
+        ((0, json.dumps({"store": {"graphRoot": 7}}), ""), "names no storage directory"),
     ],
 )
-def test_unknown_storage_path_without_the_image_stops_before_act(host, tmp_path, info):
+def test_unknown_storage_path_without_the_image_stops_before_act(host, tmp_path, info, reason):
     host.info = info
 
     r = w.run_local_test([WF], tmp_path)
@@ -186,6 +190,8 @@ def test_unknown_storage_path_without_the_image_stops_before_act(host, tmp_path,
     assert r.exit_code == 3
     assert host.full_runs == []
     assert "cannot measure" in r.note
+    assert reason in r.note
+    assert "Free up space" not in r.note
     assert "80.0 GB" in r.note
     assert f"docker pull {w._ACT_CLEANUP_IMAGE}" in r.note
     assert f"{w._BYPASS_ENV}=true" in r.note
@@ -233,6 +239,56 @@ def test_podman_storage_path_is_measured(host, tmp_path):
 
     assert w.run_local_test([WF], tmp_path).exit_code == 0
     assert host.measured == [str(graph)]
+
+
+@pytest.mark.parametrize(("staging_free", "exit_code"), [(25 * GB - 1, 3), (25 * GB, 0)])
+def test_podman_staging_directory_needs_room_for_the_download(
+    host, tmp_path, staging_free, exit_code
+):
+    # Podman stages the download outside its storage, by default in /var/tmp.
+    graph, staging = tmp_path / "graph", tmp_path / "staging"
+    graph.mkdir()
+    staging.mkdir()
+    store = {"graphRoot": str(graph), "imageCopyTmpDir": str(staging)}
+    host.info = (0, json.dumps({"store": store}), "")
+    host.free_at[str(staging)] = staging_free
+
+    r = w.run_local_test([WF], tmp_path)
+
+    assert r.exit_code == exit_code
+    assert (str(staging) in r.note) is (exit_code == 3)
+
+
+@pytest.mark.parametrize(
+    ("driver_type", "exit_code"),
+    [("io.containerd.snapshotter.v1", 3), ("overlay2", 0)],
+)
+def test_containerd_image_store_is_measured_when_docker_uses_it(
+    host, tmp_path, driver_type, exit_code
+):
+    # data-root on a large disk does not move the containerd image store.
+    w._CONTAINERD_ROOT.mkdir()
+    host.free_at[str(w._CONTAINERD_ROOT)] = 50 * GB
+    info = {"DockerRootDir": str(tmp_path), "DriverStatus": [["driver-type", driver_type]]}
+    host.info = (0, json.dumps(info), "")
+
+    r = w.run_local_test([WF], tmp_path)
+
+    assert r.exit_code == exit_code
+    assert len(host.full_runs) == (1 if exit_code == 0 else 0)
+
+
+def test_a_workflow_with_no_job_for_act_needs_no_space(host, tmp_path):
+    (tmp_path / WF).write_text(
+        "on: push\njobs:\n  a:\n    runs-on: windows-latest\n    steps:\n      - run: 'true'\n",
+        encoding="utf-8",
+    )
+    host.free = 0
+
+    r = w.run_local_test([WF], tmp_path)
+
+    assert r.exit_code == 0
+    assert host.commands == []
 
 
 def test_no_full_does_not_check_space(host, tmp_path):
