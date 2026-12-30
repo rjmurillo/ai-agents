@@ -359,6 +359,19 @@ def test_the_gate_installs_the_locked_tools_that_its_checks_need() -> None:
     )
 
 
+def test_a_failed_tool_installation_takes_the_host_exit_and_marks_nothing() -> None:
+    check_contains(
+        _prompt("gate"),
+        "When it fails again, take the host exit of `prompts/long-job.md` and do not run the "
+        "checks: a dead network or registry says nothing about the fix",
+    )
+    check_contains(
+        _prompt("long-job"),
+        "A failed `npm ci` takes it too",
+        "to record with outcome `error` and mark nothing",
+    )
+
+
 def test_a_check_that_stops_at_its_time_limit_ships_only_behind_its_required_check() -> None:
     check_contains(
         _prompt("long-job"),
