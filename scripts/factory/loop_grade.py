@@ -77,27 +77,33 @@ class Answer(NamedTuple):
         return self.ruling is not None and self.ruling.data.get("verdict") == "accept"
 
 
+def _data(body: str) -> JsonObject | None:
+    block = BLOCK.search(body)
+    try:
+        data = json.loads(block[1]) if block else None
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _note(row: Row) -> Note | None:
+    if row["author_association"] not in MEMBERS or row["created_at"] != row["updated_at"]:
+        return None
+    body = (row["body"] or "").strip()
+    data = _data(body)
+    if data is None:
+        return None
+    kinds = [mark for mark in (DISPUTE, RULING) if body.startswith(mark)]
+    return Note(row["id"], kinds[0], data, row["created_at"]) if kinds else None
+
+
 def read_notes(rows: Iterable[Row]) -> list[Note]:
     """Leave out a comment that somebody edited, and one from outside the project.
 
     Returns:
         The disputes and the rulings, oldest first.
     """
-    found = []
-    for row in rows:
-        body = (row["body"] or "").strip()
-        kind = next((mark for mark in (DISPUTE, RULING) if body.startswith(mark)), None)
-        block = BLOCK.search(body)
-        trusted = row["author_association"] in MEMBERS and row["created_at"] == row["updated_at"]
-        if not (kind and block and trusted):
-            continue
-        try:
-            data = json.loads(block[1])
-        except json.JSONDecodeError:
-            continue
-        if isinstance(data, dict):
-            found.append(Note(row["id"], kind, data, row["created_at"]))
-    return sorted(found, key=lambda note: note.number)
+    return sorted(filter(None, map(_note, rows)), key=lambda note: note.number)
 
 
 def _names_another_agent(dispute: Note, ruling: Note) -> bool:
