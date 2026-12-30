@@ -154,6 +154,15 @@ def test_a_draw_writes_private_files_and_a_separate_key(
     expect_equal([key["id"] for key in keys], ["p001", "p002"])
 
 
+def test_a_sheet_hides_a_token_and_keeps_a_commit_sha(tmp_path: Path) -> None:
+    token, sha = "ghp_" + "a1B2" * 9, "0a1b2c3d" * 5
+    item = gate.Item("run", "claude", "sha", 1, "identity", f"{token} {sha}")
+    gate.write_sample([item], "precision", SEED, tmp_path / "out")
+    sheet = (tmp_path / "out" / "sheet.md").read_text("utf-8")
+    expect(token not in sheet, "the sheet shows a token")
+    expect(sha in sheet, "the sheet lost the SHA")
+
+
 def _label(out: Path, labels: list[str]) -> None:
     with (out / "labels.csv").open(encoding="utf-8", newline="") as handle:
         names = [row["id"] for row in csv.DictReader(handle)]

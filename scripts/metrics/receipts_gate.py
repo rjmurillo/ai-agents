@@ -41,6 +41,7 @@ from scripts.receipts import (
 )
 from scripts.receipts.readers import open_transcript
 from scripts.recheck.tools import RecheckError, git
+from scripts.redact_secrets import redact
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -228,7 +229,8 @@ def _is_quiet(turn: Turn, stamps: Sequence[Stamp]) -> bool:
 
 # Whether the session read or changed this engine, or labeled a sheet.
 def _worked_on_receipts(path: Path) -> bool:
-    raw = path.read_bytes()
+    with open_transcript(str(path), MAX_BYTES) as handle:
+        raw = handle.read()
     return any(marker in raw for marker in SKIP_MARKERS)
 
 
@@ -313,7 +315,9 @@ def write_sample(items: Sequence[Item], sample: str, seed: str, out: Path) -> No
     out.mkdir(mode=0o700, parents=True)
     names = [f"{sample[0]}{index:03}" for index in range(1, len(items) + 1)]
     sheet = [f"# {SHEET_TITLE}"]
-    sheet += [f"## Item {name}\n\n{item.body}" for name, item in zip(names, items, strict=True)]
+    # A command can print a secret. Commit SHAs stay, because a labeler needs them.
+    bodies = [redact(item.body, include_hex=False).text for item in items]
+    sheet += [f"## Item {name}\n\n{body}" for name, body in zip(names, bodies, strict=True)]
     keys = [
         json.dumps({"id": name, **item._replace(body="", identity="")._asdict()})
         for name, item in zip(names, items, strict=True)

@@ -46,7 +46,7 @@ The key holds the session, the host and the kind. It is separate so that they ca
 
 A statement about what source code does is not one of the 12 kinds.
 
-An agent can label a sample, as in the spike. The result must then say "agent labels" and name the model. A person can label the same files again.
+An agent can label a sample, as in the spike. The result must then say "agent labels" and name the model. The agent gets no tools and treats the sheet as data, because a session can hold text that reads like an instruction. Use only a provider that the owner of the sessions approved for them. A person can label the same files again.
 
 ## Run it
 
@@ -56,7 +56,7 @@ uv run --frozen python -m scripts.metrics.receipts_gate draw precision --out ~/.
 uv run --frozen python -m scripts.metrics.receipts_gate score precision --dir ~/.local/share/receipts-gate/precision
 ```
 
-The sheets hold text of private sessions. `draw` refuses a folder inside a Git checkout. `count` and `score` print totals only. One session file that the engine cannot read stops `count` and `draw` with exit code 2. `count` also prints one digest of all session IDs, which shows whether two counts used the same pool. A draw can hold a few items less than `count` shows, because the seed decides which copy stays.
+The sheets hold text of private sessions. `draw` replaces the secrets that `scripts/redact_secrets.py` knows, and it keeps commit SHAs. `draw` refuses a folder inside a Git checkout. `count` and `score` print totals only. One session file that the engine cannot read stops `count` and `draw` with exit code 2. `count` also prints one digest of all session IDs, which shows whether two counts used the same pool. A draw can hold a few items less than `count` shows, because the seed decides which copy stays.
 
 ## After a draw
 
