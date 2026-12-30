@@ -7,15 +7,17 @@ Issue #8207: how does a correction that the owner repeats across sessions become
 ## Conventional answer
 
 Use the cue list in skillopt `mine_sessions.py rank` to find corrections. Then screen a new case
-with 3 runs in each arm (`evals/README.md`, rule 6 for a new case set).
+with 3 runs in each arm (`evals/README.md`, rule 6 for a new case set), and read its class from
+those runs. Rule 6 calls its result a proxy. It does not say how many runs a class needs.
 
 ## What I measured (2026-12-29)
 
 - The cue list matched 0 of the 22 messages the owner typed from 2026-12-26 to 2026-12-29. A judge
   that read the same messages, with no hint, labeled 4 as corrections. One repeated in 2 sessions.
 - The first case, `evals/corrections/subscription-missing-runs`, read 3 of 3 passes with the plugin
-  and 1 of 3 without it. That is a discriminator. Ten more runs in each arm, same case and model,
-  made it 6 of 13 against 6 of 13. That is a both-fail.
+  and 1 of 3 without it. At a 0.75 threshold that reads as a discriminator. Rule 6 itself would
+  drop the case, because one run without the plugin passed. Ten more runs in each arm, same case
+  and model, made it 6 of 13 against 6 of 13. That is a both-fail.
 - A fresh pass with corrected graders gave 6 of 10 against 5 of 10: both-fail again. Two more
   passes, each after the review changed the graders, gave 7 of 10 against 7 of 10, and 6 of 10
   against 7 of 10: both-fail each time.
