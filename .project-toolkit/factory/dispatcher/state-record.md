@@ -73,9 +73,10 @@ The schema name is `factory-dispatcher-state/v1`:
 
 The dispatcher config is the set of checked-in files that a cycle reads as its
 rules: the [charter](../director.md), the [protocol](../protocol.md), the
-[standing rulings](../threads.md), this folder, and `router.yaml`,
-[`QUOTA.md`](../router/QUOTA.md) and [`ANALYSIS.md`](../router/ANALYSIS.md) in
-`router/`, and the `scripts/factory/dispatch_*.py` files of the
+[standing rulings](../threads.md), the [grading](../grading.md) rules, this
+folder, and `router.yaml`, [`QUOTA.md`](../router/QUOTA.md) and
+[`ANALYSIS.md`](../router/ANALYSIS.md) in `router/`, and the
+`scripts/factory/dispatch_*.py` files of the
 [dispatch guard](dispatch-guard.md). Its version is the last commit on the
 first-parent line of `main` that changed one of them. A `*.schema.json` file is
 not a rule. A change on `main` takes effect at the next cycle, never inside a

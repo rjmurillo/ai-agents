@@ -46,7 +46,8 @@ ledgers, and Python code. In a folder of eval inputs, such as
 
 - Before the pull request opens, commit and run
   `uv run python -m scripts.grading`. Add `--pull-request <n>` when the pull
-  request exists. A red grade is a reason to repair the code, not the test.
+  request exists. Grade again after each push that touches a test, a pytest
+  setting, or an eval asset. A red grade is a reason to repair the code, not the test.
 - When the task needs a different test, open the pull request with the red grade.
   Post the dispute comment that the grader prints there. Give the reason for each
   edit. Then route the ruling to June under the

@@ -177,25 +177,12 @@ Autoplan first, implement, and run the tests and covering eval. Record the
 before number at the launch base and the after number on the change. Iterate
 while the metric improves and stop after two consecutive iterations without
 improvement. Then do the [pre-PR self-review](#pre-pr-self-review). Open a PR
-with the scores, changed surfaces, and evidence.
+with the scores, changed surfaces, and evidence. Never edit a test to get a
+green grade: run `uv run python -m scripts.grading` ([rules](../grading.md)).
 
-**Tests that grade the work.** The worker does not edit its way to a green
-grade. Commit, then run `uv run python -m scripts.grading` before the PR opens
-and after each push that touches a test, a pytest setting, or an eval asset. It
-puts the base text of those files back and grades the change with them. Repair
-the code when the grade is red. When the task needs a different test, open the PR
-with the red grade, post the dispute that the grader prints, and route the ruling
-to June. An issue gets at
-most two disputes without an acceptance, over all its PRs. Take the after number
-of the eval with the graders, fixtures, and baselines of the launch base. See
-[grading](../grading.md).
-
-- **Before cutover.** The local worker refreshes its branch against `main`
-  and owns integration and merge under the full-send exact-head gate. When the
-  PR meets a condition that the page lists,
-  [both steps before a merge](../grading.md#before-a-merge) apply: a reviewer
-  that did not write the change checks the job, and the worker runs the grader
-  from `origin/main` on that head.
+- **Before cutover.** The local worker refreshes its branch against `main` and
+  owns integration and merge under the full-send exact-head gate and the
+  [steps before a merge](../grading.md#before-a-merge).
 - **After cutover.** Include the launch-base SHA and verify it before work.
   Work from that base through PR preparation. Include the verification tier
   and end the preparation run with the PR URL and full head SHA. Keep `main`
@@ -207,15 +194,14 @@ of the eval with the graders, fixtures, and baselines of the launch base. See
 **Retry budget.** Three identical failures of one call end the loop. Make no
 fourth identical call. Identical means the same tool, target, and error, apart
 from values that change on each try, such as a timestamp, an ID, or a duration.
-Record each failure and its count in
-`.project-toolkit/scratch/retry-budget.md`, and read the count before the first
-call of a turn. The count survives a new turn and other calls in between. Only
-a success, or a change that the error depends on, resets it: a code edit before
-a test rerun, a repaired binding, or proof from a different call that an outage
-cleared. A poll that reports pending is not a failure. Three is a ceiling: a
-refusal ends the call at the first failure, and no exit goes around a denial.
-After a write with an unknown result, read its target before you send the write
-again. Then take one exit:
+Record each failure and its count in `.project-toolkit/scratch/retry-budget.md`,
+and read the count before the first call of a turn. The count survives a new
+turn and other calls in between. Only a success, or a change that the error
+depends on, resets it: a code edit before a test rerun, a repaired binding, or
+proof from a different call that an outage cleared. A poll that reports pending
+is not a failure. Three is a ceiling: a refusal ends the call at the first
+failure, and no exit goes around a denial. After a write with an unknown result,
+read its target before you send the write again. Then take one exit:
 
 - **Change surface.** Get the same result through another permitted tool,
   script, or source, check it there, and name the dead route, its error, and
@@ -324,26 +310,24 @@ Persist one active slot before admitting its worker. Only the front refreshes
 against current `main`, verifies the resulting head, and merges. Later PRs
 wait even when the front is waiting for CI or review. The slot spans cycles.
 
-On admission, require live PR, target and head evidence before integration.
-The front fetches `main` and integrates it once if needed, using a normal merge
-and push on an already published branch. Reclassify the integrated diff and
-verify the resulting head. If the PR head or target moves during verification,
-discard the superseded merge evidence and repair inside the same slot. Recheck
+On admission, require live PR, target and head evidence before integration. The
+front fetches `main` and integrates it once if needed, using a normal merge and
+push on an already published branch. Reclassify the integrated diff and verify
+the resulting head. If the PR head or target moves during verification, discard
+the superseded merge evidence and repair inside the same slot. Recheck
 current-target ancestry, required CI, reviews and mergeability immediately
-before calling the exact-head merge. When the PR meets a condition that the
-page lists, [both steps before a merge](../grading.md#before-a-merge) apply: a
-reviewer that did not write the change checks the job, and the front runs the
-grader from `origin/main` on that head. Read back the forge's merged state and
-confirm the merge commit and change on the target before advancing. A failed
-check keeps the front in place for repair. A non-factory merge can move the
-target between the final read and merge call. Check the resulting merge's
-first parent against the verified target SHA. On a mismatch, record the actual
-merge and base, exclude it from the verified metering cohort, and run the
-tier's verification on the landed change.
-The [dispatch guard](#dispatch-guard) releases the slot when it gets the `merged`
-event of the `thread_id` in the slot. Release it yourself after a confirmed closure,
-a documented abandonment, or a verified merge that left it held, and only when its
-grant can no longer run.
+before calling the exact-head merge, with the
+[steps before a merge](../grading.md#before-a-merge). Read back the forge's
+merged state and confirm the merge commit and change on the target before
+advancing. A failed check keeps the front in place for repair. A non-factory
+merge can move the target between the final read and merge call. Check the
+resulting merge's first parent against the verified target SHA. On a mismatch,
+record the actual merge and base, exclude it from the verified metering cohort,
+and run the tier's verification on the landed change. The
+[dispatch guard](#dispatch-guard) releases the slot when it gets the `merged`
+event of the `thread_id` in the slot. Release it yourself after a confirmed
+closure, a documented abandonment, or a verified merge that left it held, and
+only when its grant can no longer run.
 
 ### Merge train state
 
@@ -353,18 +337,17 @@ grant can no longer run.
   entries. A ready PR must be open and belong to the worker branch and target
   `main`. Save at most one entry per PR. A head change defers that entry until
   the worker's completed run provides fresh evidence for that head.
-- `merge_train.active` is null or one entry from the front of that list. Save
-  it under the cycle lock before sending the grant with T3 `mode: queue`.
-  Keep the grant's exact arguments and request ID alongside it. Write back
-  the acknowledged T3 run ID. On a lost reply, replay the same arguments and
-  ID. On a proven rejection before queueing, record the rejection as a terminal
-  grant attempt. Keep the slot reserved while its integration or merge
-  outcome is unknown. When T3 confirms the old action cannot still run and
-  GitHub confirms the PR is open and unmerged, continue the same slot with a
-  newly persisted request when a repair is actionable or a pending gate clears.
-  A regular stall nudge must never grant integration or
-  free an active slot. Verify the merge receipt against GitHub before clearing
-  the slot or writing a merged outcome.
+- `merge_train.active` is null or one entry from the front of that list. Save it
+  under the cycle lock before sending the grant with T3 `mode: queue`. Keep the
+  grant's exact arguments and request ID alongside it. Write back the
+  acknowledged T3 run ID. On a lost reply, replay the same arguments and ID. On
+  a proven rejection before queueing, record the rejection as a terminal grant
+  attempt. Keep the slot reserved while its integration or merge outcome is
+  unknown. When T3 confirms the old action cannot still run and GitHub confirms
+  the PR is open and unmerged, continue the same slot with a newly persisted
+  request when a repair is actionable or a pending gate clears. A regular stall
+  nudge must never grant integration or free an active slot. Verify the merge
+  receipt against GitHub before clearing the slot or writing a merged outcome.
 - Before changing the integration branch and again before merging, the worker
   reads the trusted [dispatcher ledger](README.md#state) and checks the live
   cutover and active grant. Require the matching repository, PR, worker thread
@@ -416,14 +399,13 @@ Run the changed-surface tests and the covering eval. Both tiers still require
 the full GitHub-required CI and review on the actual merge head. Tier B only
 scopes the factory's additional verification. See [ADR-101](../../architecture/ADR-101-enforcement-planes.md#amendment-2026-12-22).
 
-Two distinct verified Tier B post-merge breakages on the same surface in one
-UTC day return that surface to Tier A. Before admission, check failed `main`
-check runs on recent Tier B merges and regression issues linked to those PRs.
-Count a breakage only after matching the failure to the merged change and
-surface. Deduplicate repeated reports and retain the first qualifying incident
-across cycles. Persist the promotion and evidence before the next admission.
-Apply it to queued changes on that surface and keep other surfaces on their
-own tiers.
+Two distinct verified Tier B post-merge breakages on the same surface in one UTC
+day return that surface to Tier A. Before admission, check failed `main` check
+runs on recent Tier B merges and regression issues linked to those PRs. Count a
+breakage only after matching the failure to the merged change and surface.
+Deduplicate repeated reports and retain the first qualifying incident across
+cycles. Persist the promotion and evidence before the next admission. Apply it
+to queued changes on that surface and keep other surfaces on their own tiers.
 
 ## Tokens per merged PR
 
