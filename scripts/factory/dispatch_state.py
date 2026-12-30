@@ -170,15 +170,16 @@ class DispatchState:
             self._raise_train(issue, "the train slot names no live worker", {})
 
     def _raise_train(self, issue: int | None, evidence: str, source: Row) -> None:
-        """Open the exception of the train slot, and name the last failed step of its holder.
+        """Open the exception of the train slot, and name the failed step that stuck its holder.
 
-        The step of the row is its key, so the failed step has its own field. A later raise
-        can know no failed step, and it keeps the one that the row has.
+        The step of the row is its key, so the failed step has its own field. A stall has no
+        step, so it keeps the one that the row has. A failure that stays below its bound
+        raises nothing, so it does not change the name.
         """
         row = self._raise(issue, "unknown", evidence, {**source, "step": "merge_train"})
-        row["failed_step"] = source.get("step") or row.get("failed_step")
+        row["failed_step"] = source.get("step", row.get("failed_step"))
         if row["failed_step"]:
-            row["evidence"] = f"{evidence}, last failed step: {row['failed_step']}"
+            row["evidence"] = f"{evidence}, stuck on failed step: {row['failed_step']}"
 
     def _waits_for_train(self, issue: int) -> bool:
         waiting = any(row.get("issue") == issue for row in read_rows(self.train, "waiting"))
