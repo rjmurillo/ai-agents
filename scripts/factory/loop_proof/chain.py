@@ -211,7 +211,7 @@ class Chain:
     def remove_task_folders(self) -> None:
         """Free the disk space of the workers' checkouts, a third of the sandbox.
 
-        The judge reads the copied transcripts, and the loop has its own checkout.
+        The judge reads the transcripts, and the loop has its own checkout.
         """
         remove = ["git", "worktree", "remove", "--force"]
         folders = [str(WORKTREES / f"task-{number}") for number in range(AT_ONCE)]

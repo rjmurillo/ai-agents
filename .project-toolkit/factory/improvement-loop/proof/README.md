@@ -126,6 +126,7 @@ the queue of the host, and their gates used all processors.
 | `fixable`, 2026-12-30 07:57Z to 07:59Z | `f2d4d7a4c` | Crashed: stopped by hand while the sandbox was built, to start again on a newer commit |
 | `fixable`, 2026-12-30 08:00Z to 10:57Z | `2f3f753f1` | Failed at "ship" |
 | `fixable`, 2026-12-30 11:25Z to 11:30Z | `84caf505f` | Stopped by hand, because the harness still had to remove the checkouts of the workers |
+| `fixable`, 2026-12-30 11:35Z to 11:56Z | `b342e9f40` | Stopped by hand in its loop cycle, because `main` changed a file in `scripts/validation/` |
 
 The first failed run had two causes, and both were faults of the harness:
 

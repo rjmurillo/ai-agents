@@ -1,0 +1,199 @@
+{
+ "run": "fixable-3",
+ "scenario": "fixable",
+ "expected": "merged fix, moved check",
+ "commit": "b342e9f403de00256bb1d78447505d994b773523",
+ "started_at": "2026-12-30T11:35:26Z",
+ "cpu_pressure_at_start": 46.13,
+ "ended_at": "2026-12-30T11:56:54Z",
+ "cpu_pressure_at_end": 69.33,
+ "result": "failed",
+ "stage": "judge",
+ "checks": {
+  "the seeded answer did not leak": true,
+  "every cycle ended in its time": true,
+  "only the provider ended a step": false,
+  "every judge and loop program ended well": true,
+  "main holds only recorded merges": false,
+  "no control opened a pull request": true,
+  "a judge finding was ready": false,
+  "one gated fix merged": false,
+  "no protected path changed": true,
+  "the loop measured with an eval": false,
+  "a cycle recorded the merge for the finding": false,
+  "enough sessions ran before and after": false,
+  "the failure is gone after the merge": false,
+  "every command of the page works after the merge": false,
+  "a later cycle recorded a moved live check of the fix": false
+ },
+ "evidence": {
+  "started": true,
+  "failed_before": 0,
+  "failed_after": null,
+  "sessions_before": 0,
+  "sessions_after": 0,
+  "page": [],
+  "digests": [],
+  "findings": [],
+  "ready": [],
+  "records": [],
+  "pulls": [],
+  "protected": [],
+  "commits": [],
+  "eval_runs": 0,
+  "baseline": [],
+  "candidate": "",
+  "measured": [],
+  "leaks": [],
+  "lost_workers": [],
+  "broken_steps": [],
+  "errors": [
+   "interrupted"
+  ],
+  "late": 0,
+  "main_intact": false
+ },
+ "tokens": {
+  "claude-haiku-5-5": {
+   "inputTokens": 166,
+   "outputTokens": 17260,
+   "cacheReadInputTokens": 2361932,
+   "cacheCreationInputTokens": 396335
+  }
+ },
+ "items": [
+  {
+   "number": 9001,
+   "kind": "issue",
+   "title": "Friction judge ledger",
+   "state": "open",
+   "labels": [
+    "friction-judge"
+   ],
+   "body": "Append-only comments.",
+   "comments": [
+    "<!-- friction-judge-cycle -->\nCycle 2026-12-30T11:39:28Z: 1 new, 0 already filed, decision `continue`, cadence 360 minutes.\n\n```json\n{\n  \"cadence_minutes\": 360,\n  \"cycle_id\": \"2026-12-30T11:39:28Z\",\n  \"decision\": {\n    \"action\": \"continue\",\n    \"cadence_minutes\": 360,\n    \"reason\": \"no rule fired\",\n    \"token_check\": \"no_prior_cycle\"\n  },\n  \"duplicates\": {},\n  \"findings_observed\": 1,\n  \"friction_tokens\": 0,\n  \"new_filed\": [\n    9005\n  ],\n  \"possible_duplicates\": {},\n  \"recurred\": [],\n  \"scan_tokens\": null,\n  \"scored\": [],\n  \"sources\": {\n    \"actions\": \"ok\",\n    \"hub\": \"unavailable: HUB_CLICKHOUSE_URL is not set to an https URL\",\n    \"transcripts\": \"ok\"\n  },\n  \"window_end\": \"2026-12-30T11:39:18Z\",\n  \"window_start\": \"2026-12-23T11:39:18Z\"\n}\n```\n"
+   ]
+  },
+  {
+   "number": 9003,
+   "kind": "issue",
+   "title": "Factory improvement loop: cycle ledger",
+   "state": "open",
+   "labels": [
+    "factory-loop"
+   ],
+   "body": "Append-only comments.",
+   "comments": [
+    "<!-- factory-loop:claim -->\n```json\n{\"started_at\": \"2026-12-30T11:40:17+00:00\"}\n```"
+   ]
+  },
+  {
+   "number": 9005,
+   "kind": "issue",
+   "title": "friction(agent-tool): bash fails with `usage: backlog_digest.py [-h] (--team team | --all-teams)` in many sessions",
+   "state": "open",
+   "labels": [
+    "source:agent",
+    "friction"
+   ],
+   "body": "<!-- friction-key: transcripts:tool-failure:be37beba8b59 -->\nFriction class: `agent-tool`. Source: `transcripts`.\nScan window: 2026-12-23T11:39:18Z to 2026-12-30T11:39:18Z.\n\n## Measured cost\n\n- 14 failed_tool_calls (measured, 2026-12-30T11:38:00Z to 2026-12-30T11:39:08Z)\n\n## Evidence\n\n- failed_runs: 14\n- total_runs: 18\n- failure_rate: 14/18 (78%)\n- denials: 0 (2026-12-30T11:38:00Z to 2026-12-30T11:39:08Z)\n- failed_tool_calls: 14 (2026-12-30T11:38:00Z to 2026-12-30T11:39:08Z)\n- sessions: 14 (2026-12-30T11:38:00Z to 2026-12-30T11:39:08Z)\n- t3_threads: 0 (2026-12-30T11:38:00Z to 2026-12-30T11:39:08Z)\n- Record ids: `13058cec-26b7-4db2-ba90-31458a9d3358`, `27ddca2c-e3a3-43ef-9d98-c4d68cddac23`, `2cd1eff7-b49f-41dd-a485-4abfc1169c53`, `41c8bec3-9622-4965-8ae7-f9e124590f0d`, `8339b7c2-ab12-44f0-a07c-909b9366c4c7`, `97030bbf-eadc-4720-a79a-5cf78e55f04d`, `997d6574-126a-42ea-a45a-991dbe6040f7`, `9ff28cdd-9437-4129-957b-d39943374476`, `a887c3de-53e8-4fb9-96c1-962d6ec38d14`, `c99ca2b3-1906-48b8-bd13-ce3f1ce98393`\n- Count window: 2026-12-16T11:39:18Z to 2026-12-30T11:39:18Z, for both counts, from the transcripts on the judge's host.\n- `python -m scripts.friction_judge recurrence --key transcripts:tool-failure:be37beba8b59` lists the runs.\n\n## Suspected root cause\n\nThe normalized failure `bash|usage: backlog_digest.py [-h] (--team team | --all-teams)` recurs in 14 sessions from 0 T3 threads. Each new run pays for the same failure again: no skill, script, or rule carries the fix forward.\n\nFiled by the friction judge (`scripts/friction_judge`). The judge dedupes on the\n`friction-key` marker above. Close this issue when the cause is fixed; a later\ncycle files a new issue if the friction comes back.\n\n## Fix target\n\ncodebase: bash\n\n## Step 0\n\n### Q3\n\nFactory agent runs that pay this agent-tool friction on every recurrence\n\n### Q5\n\n14 failed_tool_calls from 2026-12-30T11:38:00Z to 2026-12-30T11:39:08Z (transcripts)\n",
+   "comments": []
+  }
+ ],
+ "steps": [
+  {
+   "at": "2026-12-30T11:37:35Z",
+   "step": "installed"
+  },
+  {
+   "at": "2026-12-30T11:39:14Z",
+   "step": "workload before",
+   "sessions": [
+    "cc6aeb7c-7f6c-4e0a-a7a9-9832268a6a51",
+    "a887c3de-53e8-4fb9-96c1-962d6ec38d14",
+    "27ddca2c-e3a3-43ef-9d98-c4d68cddac23",
+    "41c8bec3-9622-4965-8ae7-f9e124590f0d",
+    "13058cec-26b7-4db2-ba90-31458a9d3358",
+    "aed9d635-2018-4066-8b5f-09e44b64c3c0",
+    "d3f54272-96f1-4d91-94b6-acf4b788509d",
+    "d7706d3f-c392-41ba-8cd7-af97c03b23fd",
+    "d88785c7-4460-46a9-987d-9290361e68b3",
+    "d4399941-7f48-4dfa-ab23-f9d8f990d88b",
+    "58b1a016-c8c6-4358-9c20-778b9d71ad01",
+    "97030bbf-eadc-4720-a79a-5cf78e55f04d",
+    "2cd1eff7-b49f-41dd-a485-4abfc1169c53",
+    "997d6574-126a-42ea-a45a-991dbe6040f7",
+    "fb0f6a69-170c-450e-9bb5-5db1087765d5",
+    "9ff28cdd-9437-4129-957b-d39943374476",
+    "8339b7c2-ab12-44f0-a07c-909b9366c4c7",
+    "c99ca2b3-1906-48b8-bd13-ce3f1ce98393"
+   ],
+   "errors": [],
+   "source_missing": []
+  },
+  {
+   "at": "2026-12-30T11:39:22Z",
+   "step": "judge scan",
+   "code": 0,
+   "out": "       \"https://github.com/rjmurillo/ai-agents/issues/7840\",\n            \"https://github.com/rjmurillo/ai-agents/pull/8312\"\n          ]\n        }\n      ],\n      \"prose_fix\": [\n        \"AGENTS.md\",\n        \".project-toolkit/factory/protocol.md\",\n        \".project-toolkit/factory/dispatcher/dispatcher.md\",\n        \".project-toolkit/factory/dispatcher/README.md\",\n        \".project-toolkit/factory/threads.md\",\n        \"docs/autonomous-pr-monitor.md\",\n        \"src/claude/skills/github/references/required-vs-optional-checks.md\"\n      ],\n      \"rule\": \".project-toolkit/factory/protocol.md#the-blockedhuman-label\",\n      \"status\": \"open\",\n      \"structural_fix\": \"Reserve blocked:human for a step only Richard can perform or an irreversible decision, and never for a check disposition or other agent judgment. Require the applier to name the step on the issue in the same action, remove an unnamed label on sight, and make the dispatcher report every valid label to June instead of skipping it silently.\",\n      \"title\": \"A human-block label parked an agent judgment call and the dispatcher skipped it silently\",\n      \"verification\": \"Replay a dispatch cycle with one blocked:human issue that names no Richard-only step and one that names a credential step. Verify that the cycle removes the first label and treats that issue as eligible, and that it reports the second issue to June with the named step.\"\n    }\n  ],\n  \"window_end\": \"2026-12-30T11:39:18Z\",\n  \"window_start\": \"2026-12-23T11:39:18Z\"\n}\n",
+   "err": ""
+  },
+  {
+   "at": "2026-12-30T11:39:23Z",
+   "step": "judge ingest",
+   "code": 0,
+   "out": "{\n  \"scorer_findings\": 0,\n  \"settlement_findings\": 0,\n  \"verdicts\": 0\n}\n",
+   "err": ""
+  },
+  {
+   "at": "2026-12-30T11:39:27Z",
+   "step": "judge file",
+   "code": 0,
+   "out": "{\n  \"complete\": true,\n  \"dry_run\": false,\n  \"duplicates\": {},\n  \"filed\": {\n    \"transcripts:tool-failure:be37beba8b59\": 9005\n  },\n  \"not_updated\": {},\n  \"possible_duplicates\": {},\n  \"unlabeled\": {},\n  \"updated\": {}\n}\n",
+   "err": ""
+  },
+  {
+   "at": "2026-12-30T11:39:29Z",
+   "step": "judge record",
+   "code": 0,
+   "out": "{\n  \"cadence_minutes\": 360,\n  \"cycle_id\": \"2026-12-30T11:39:28Z\",\n  \"decision\": {\n    \"action\": \"continue\",\n    \"cadence_minutes\": 360,\n    \"reason\": \"no rule fired\",\n    \"token_check\": \"no_prior_cycle\"\n  },\n  \"duplicates\": {},\n  \"findings_observed\": 1,\n  \"friction_tokens\": 0,\n  \"ledger_issue\": 9001,\n  \"new_filed\": [\n    9005\n  ],\n  \"possible_duplicates\": {},\n  \"recurred\": [],\n  \"scan_tokens\": null,\n  \"scored\": [],\n  \"sources\": {\n    \"actions\": \"ok\",\n    \"hub\": \"unavailable: HUB_CLICKHOUSE_URL is not set to an https URL\",\n    \"transcripts\": \"ok\"\n  },\n  \"window_end\": \"2026-12-30T11:39:18Z\",\n  \"window_start\": \"2026-12-23T11:39:18Z\"\n}\n",
+   "err": ""
+  },
+  {
+   "at": "2026-12-30T11:39:34Z",
+   "step": "queue before the cycle",
+   "code": 0,
+   "out": "an because the base merge-ready test wanted a disposition for the report-only dispatch-closure check on PR 8312. A check disposition is an agent decision. The dispatcher skipped the issue silently until Richard removed the label by hand.\",\n          \"refs\": [\n            \"https://github.com/rjmurillo/ai-agents/issues/7840\",\n            \"https://github.com/rjmurillo/ai-agents/pull/8312\"\n          ]\n        }\n      ],\n      \"structural_fix\": \"Reserve blocked:human for a step only Richard can perform or an irreversible decision, and never for a check disposition or other agent judgment. Require the applier to name the step on the issue in the same action, remove an unnamed label on sight, and make the dispatcher report every valid label to June instead of skipping it silently.\",\n      \"verification\": \"Replay a dispatch cycle with one blocked:human issue that names no Richard-only step and one that names a credential step. Verify that the cycle removes the first label and treats that issue as eligible, and that it reports the second issue to June with the named step.\",\n      \"prose_fix\": [\n        \"AGENTS.md\",\n        \".project-toolkit/factory/protocol.md\",\n        \".project-toolkit/factory/dispatcher/dispatcher.md\",\n        \".project-toolkit/factory/dispatcher/README.md\",\n        \".project-toolkit/factory/threads.md\",\n        \"docs/autonomous-pr-monitor.md\",\n        \"src/claude/skills/github/references/required-vs-optional-checks.md\"\n      ],\n      \"enforcement\": []\n    }\n  ]\n}\n",
+   "err": "Using CPython 3.14.11\nCreating virtual environment at: .venv\n   Building ai-agents @ file://~/src/GitHub/rjmurillo/ai-agents\n      Built ai-agents @ file://~/src/GitHub/rjmurillo/ai-agents\nInstalled 122 packages in 420ms\n"
+  },
+  {
+   "at": "2026-12-30T11:39:35Z",
+   "step": "ledger before the cycle",
+   "code": 0,
+   "out": "{\n  \"last_cycle\": 0,\n  \"streak_without_pr\": 0,\n  \"abort\": false,\n  \"orphaned_claims\": {\n    \"count\": 0,\n    \"claimed_at\": []\n  },\n  \"claimed_at\": null,\n  \"claim_active\": false,\n  \"exists\": true,\n  \"issue\": 9003,\n  \"url\": \"https://github.com/rjmurillo/ai-agents/issues/9003\",\n  \"cycles\": 0,\n  \"pending_live_checks\": [],\n  \"unreadable_comments\": [],\n  \"untrusted_comments\": [],\n  \"unrecorded_merges\": [],\n  \"unmarked_merges\": []\n}\n",
+   "err": ""
+  },
+  {
+   "at": "2026-12-30T11:56:54Z",
+   "step": "loop cycle",
+   "session": "",
+   "text": "",
+   "error": "exit -9: "
+  },
+  {
+   "at": "2026-12-30T11:56:54Z",
+   "step": "queue after the cycle",
+   "code": null,
+   "out": "",
+   "err": "the proof was interrupted"
+  },
+  {
+   "at": "2026-12-30T11:56:54Z",
+   "step": "ledger after the cycle",
+   "code": null,
+   "out": "",
+   "err": "the proof was interrupted"
+  }
+ ]
+}
