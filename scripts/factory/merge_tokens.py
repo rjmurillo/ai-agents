@@ -6,7 +6,7 @@ section "Tokens per merged PR", owns the method.
 
 Usage:
     python -m scripts.factory.merge_tokens calls CAPTURE > HUB_CALLS
-    python -m scripts.factory.merge_tokens report CAPTURE USAGE
+    python -m scripts.factory.merge_tokens report CAPTURE USAGE [--exclude PR ...]
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, cast
 
@@ -25,7 +26,7 @@ from scripts.factory.router_hub import hub_queries
 from scripts.factory.router_report import LIVE_SINCE, TOKEN_FIELDS, hub_window
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
 
     from scripts.factory.loop_core import JsonObject
     from scripts.factory.router_types import Attempt, Capture, HubRow, Run
@@ -47,11 +48,14 @@ def merged_links(run: Run, capture: Capture) -> set[int]:
     Returns:
         The PR numbers.
     """
+    since, before = map(datetime.fromisoformat, (capture["since"], capture["before"]))
     return {
         link["number"]
         for link in run["links"]
         if link["source"] in {"agent", "created"}
-        and capture["since"] <= (link["snapshot"]["mergedAt"] or "") < capture["before"]
+        and (merged := link["snapshot"]["mergedAt"])
+        # GitHub leaves out the fraction of a whole second, so the text does not sort by time.
+        and since <= datetime.fromisoformat(merged) < before
     }
 
 
@@ -77,13 +81,14 @@ def deliveries(capture: Capture) -> list[Delivery]:
     return groups
 
 
-def incomplete_threads(capture: Capture, groups: list[Delivery]) -> dict[str, str]:
-    """Find the worker threads whose capture cannot hold all of their traffic.
+def incomplete_threads(
+    capture: Capture, groups: list[Delivery], exclude: set[int]
+) -> dict[str, str]:
+    """Find the worker threads whose tokens cannot belong to the counted merges alone.
 
     Returns:
         The reason for each thread ID.
     """
-    reasons: dict[str, str] = {}
     first: dict[str, int] = {}
     others: set[int] = set()
     for run in capture["runs"]:
@@ -92,15 +97,18 @@ def incomplete_threads(capture: Capture, groups: list[Delivery]) -> dict[str, st
         if run["task_class"] != "worker":
             others |= merged_links(run, capture)
     started = {attempt["run_id"] for attempt in merged_spans(capture)}
-    for group in groups:
-        for thread in group.threads:
-            if first[thread] > 1:
-                reasons[thread] = "a thread has runs before the window"
-            elif group.prs & others:
-                reasons[thread] = "a thread of another task class shares the PR"
-            elif thread not in started:
-                reasons[thread] = "a thread has no attempt that started"
-    return reasons
+    threads = {thread for group in groups for thread in group.threads}
+    shared = {thread for group in groups if group.prs & others for thread in group.threads}
+    early = {thread for thread in threads if first[thread] > 1}
+    mixed = {thread for group in groups if group.prs & exclude for thread in group.threads}
+    # The last reason wins when a thread has two.
+    causes = (
+        ("a thread has no attempt that started", threads - started),
+        ("a thread of another task class shares the PR", shared),
+        ("a thread has runs before the window", early),
+        ("a thread also delivered an excluded PR", mixed),
+    )
+    return {thread: reason for reason, found in causes for thread in found}
 
 
 def session_spans(capture: Capture, threads: set[str]) -> list[Attempt]:
@@ -119,7 +127,7 @@ def session_spans(capture: Capture, threads: set[str]) -> list[Attempt]:
     spans: dict[tuple[str, str, str | None], Attempt] = {}
     for attempt in capture["attempts"]:
         thread, start = thread_of.get(attempt["run_id"]), attempt["started"]
-        if thread not in threads or thread is None or start is None or start >= before:
+        if not thread or thread not in threads or not start or start >= before:
             continue
         end = min(attempt["ended"] or before, before)
         # Two T3 providers can use one hub provider, and the hub query joins on that one.
@@ -142,12 +150,61 @@ def merged_spans(capture: Capture) -> list[Attempt]:
     return session_spans(capture, {t for group in deliveries(capture) for t in group.threads})
 
 
-def report(capture: Capture, usage: list[HubRow]) -> JsonObject:
+def thread_tokens(
+    spans: list[Attempt], rows: dict[int, HubRow], before: str
+) -> tuple[dict[str, list[int]], dict[str, str]]:
+    """Add the hub tokens of each thread, one total per bucket.
+
+    Returns:
+        The totals for each thread, and the reason for each thread with an unknown window.
+    """
+    tokens: dict[str, list[int]] = {}
+    unknown: dict[str, str] = {}
+    for index, span in enumerate(spans):
+        thread, row = span["run_id"], rows.get(index)
+        if not hub_window(span, before) or cast("str", span["started"]) < LIVE_SINCE:
+            unknown[thread] = "a session has no window that can join to the hub"
+        elif row is None:
+            unknown[thread] = "the hub has no request for a session"
+        elif row[1] != row[2]:
+            unknown[thread] = "the hub holds a request twice"
+        elif not any(buckets := [cast("int", row[3 + TOKEN_FIELDS.index(n)]) for n in BUCKETS]):
+            unknown[thread] = "the hub holds no tokens for a session"
+        else:
+            old = tokens.get(thread, [0] * len(BUCKETS))
+            tokens[thread] = [a + b for a, b in zip(old, buckets, strict=True)]
+    return tokens, unknown
+
+
+def verified_deliveries(
+    capture: Capture, exclude: set[int]
+) -> tuple[list[Delivery], dict[str, str]]:
+    """List the deliveries without the merges that a person or the dispatcher excluded.
+
+    Tokens cannot be split by PR, so a delivery with an excluded PR is not measured.
+
+    Returns:
+        The deliveries, and the reason for each thread that cannot be measured.
+
+    Raises:
+        ValueError: When an excluded PR is not a merge of this capture.
+    """
+    groups = deliveries(capture)
+    if unknown := exclude - {pr for group in groups for pr in group.prs}:
+        message = f"no merge in this capture for the excluded PRs {sorted(unknown)}"
+        raise ValueError(message)
+    kept = [group for group in groups if group.prs - exclude]
+    reasons = incomplete_threads(capture, kept, exclude)
+    return [group._replace(prs=group.prs - exclude) for group in kept], reasons
+
+
+def report(capture: Capture, usage: list[HubRow], exclude: Iterable[int] = ()) -> JsonObject:
     """Divide the measured tokens by the count of the same measured merges.
 
     Args:
         capture: The private T3 capture.
         usage: The hub rows for the windows of ``merged_spans``.
+        exclude: The merged PRs that did not pass the exact-head check.
 
     Returns:
         The window, the coverage, the token totals and the ratio.
@@ -157,33 +214,18 @@ def report(capture: Capture, usage: list[HubRow]) -> JsonObject:
     """
     spans = merged_spans(capture)
     rows = {row[0]: row for row in usage}
-    if len(rows) != len(usage) or not all(0 <= index < len(spans) for index in rows):
+    if len(rows) != len(usage) or not rows.keys() <= set(range(len(spans))):
         message = "the usage rows do not belong to this capture: run calls again"
         raise ValueError(message)
-    groups = deliveries(capture)
-    unmeasured = incomplete_threads(capture, groups)
-    tokens: dict[str, list[int]] = {}
-    for index, span in enumerate(spans):
-        row = rows.get(index)
-        if not hub_window(span, capture["before"]) or cast("str", span["started"]) < LIVE_SINCE:
-            unmeasured[span["run_id"]] = "a session has no window that can join to the hub"
-        elif row is None:
-            unmeasured[span["run_id"]] = "the hub has no request for a session"
-        elif row[1] != row[2]:
-            unmeasured[span["run_id"]] = "the hub holds a request twice"
-        elif not any(buckets := [cast("int", row[3 + TOKEN_FIELDS.index(n)]) for n in BUCKETS]):
-            unmeasured[span["run_id"]] = "the hub holds no tokens for a session"
-        else:
-            old = tokens.get(span["run_id"], [0] * len(BUCKETS))
-            tokens[span["run_id"]] = [a + b for a, b in zip(old, buckets, strict=True)]
+    groups, incomplete = verified_deliveries(capture, set(exclude))
+    tokens, unknown = thread_tokens(spans, rows, capture["before"])
+    unmeasured = {**incomplete, **unknown}
     measured = [group for group in groups if group.threads <= tokens.keys() - unmeasured.keys()]
     merges = sum(len(group.prs) for group in groups)
     covered = sum(len(group.prs) for group in measured)
-    counted = [tokens[thread] for group in measured for thread in group.threads]
-    totals = [sum(column) for column in zip(*counted, strict=True)] or [0] * len(BUCKETS)
-    reasons = sorted({unmeasured[t] for g in groups for t in g.threads if t in unmeasured})
     billed = {thread for group in measured for thread in group.threads}
-    failed = sum(rows[i][8] for i, span in enumerate(spans) if span["run_id"] in billed)
+    counted = [tokens[thread] for thread in billed]
+    totals = [sum(column) for column in zip(*counted, strict=True)] or [0] * len(BUCKETS)
     ratio = round(sum(totals) / covered) if covered else None
     return cast(
         "JsonObject",
@@ -194,12 +236,30 @@ def report(capture: Capture, usage: list[HubRow]) -> JsonObject:
             "measured_prs": covered,
             "tokens": sum(totals),
             **dict(zip(BUCKETS, totals, strict=True)),
-            "failed_requests": failed,
+            "failed_requests": sum(
+                rows[i][8] for i, s in enumerate(spans) if s["run_id"] in billed
+            ),
             "tokens_per_merged_pr": ratio if covered == merges else None,
             "tokens_per_measured_pr": ratio,
-            "unmeasured": reasons,
+            "unmeasured": sorted(
+                {unmeasured[t] for g in groups for t in g.threads & unmeasured.keys()}
+            ),
         },
     )
+
+
+def output(args: argparse.Namespace) -> str:
+    """Run the chosen command.
+
+    Returns:
+        The text to print.
+    """
+    capture = cast("Capture", json.loads(args.capture.read_text(encoding="utf-8")))
+    if args.command == "calls":
+        calls = hub_queries({**capture, "attempts": merged_spans(capture)})
+        return "\n".join(json.dumps(call) for call in calls)
+    usage = cast("list[HubRow]", json.loads(args.usage.read_text(encoding="utf-8")))
+    return json.dumps(report(capture, usage, args.exclude), indent=2)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -215,18 +275,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     for command in (calls, joined):
         command.add_argument("capture", type=Path, help="private output of router_capture")
     joined.add_argument("usage", type=Path, help="JSON array with the rows of every hub query")
+    joined.add_argument(
+        "--exclude",
+        type=int,
+        nargs="+",
+        default=[],
+        metavar="PR",
+        help="merges that are not verified",
+    )
     args = parser.parse_args(argv)
     try:
-        capture = cast("Capture", json.loads(args.capture.read_text(encoding="utf-8")))
-        if args.command == "calls":
-            for call in hub_queries({**capture, "attempts": merged_spans(capture)}):
-                print(json.dumps(call))
-        else:
-            usage = cast("list[HubRow]", json.loads(args.usage.read_text(encoding="utf-8")))
-            print(json.dumps(report(capture, usage), indent=2))
+        text = output(args)
     except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
         print(f"error: cannot use the input: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
+    if text:
+        print(text)
     return 0
 
 

@@ -358,8 +358,9 @@ own tiers.
 
 Report tokens per exact-head verified factory merge with each cycle receipt
 that has merge evidence. Get the worker ratio from
-[`merge_tokens.py`](../router/ANALYSIS.md#tokens-per-merged-pr). Join dispatcher
-run IDs to hub request windows using the
+[`merge_tokens.py`](../router/ANALYSIS.md#tokens-per-merged-pr). Give each merge
+that the [merge train](#merge-train) did not verify to `report --exclude`. Join
+dispatcher run IDs to hub request windows using the
 [router attribution rules](../router/ANALYSIS.md#population-and-attribution).
 Divide the sum of measured tokens by the count of those same measured merges.
 Report the UTC window, measured token total, and count of measured and verified

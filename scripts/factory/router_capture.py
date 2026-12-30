@@ -278,7 +278,7 @@ def attempt_windows(
         cast(
             "Attempt",
             {
-                **{key: row[key] for key in row.keys() if key != "thread_id"},
+                **{key: value for key, value in dict(row).items() if key != "thread_id"},
                 "overlaps": False,
                 "shared": len(users.get(row["session"], ())) > 1,
             },

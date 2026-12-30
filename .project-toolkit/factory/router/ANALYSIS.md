@@ -69,12 +69,15 @@ thread with no run in the window leaves no trace in the report.
 python3 -m scripts.factory.merge_tokens calls "$capture" > "$merge_calls"
 # Send each line to gateway hub_logs_run_query. Put all returned rows in one JSON array.
 python3 -m scripts.factory.merge_tokens report "$capture" "$merge_usage"
+# Add --exclude with the PR numbers that failed the exact-head check.
 ```
 
 - **Merge.** A PR counts when an agent or created link of a captured worker
   thread records its merge inside the window. The merge time comes from the T3
-  snapshot of the PR, so check each merged head on GitHub before you call the
-  merge verified. A PR counts once, also when two threads link it.
+  snapshot of the PR, so check each merged head on GitHub, and give each PR that
+  fails to `report --exclude`. An excluded PR leaves the count. A thread that also
+  delivered a verified PR is then unmeasured, because its tokens cannot be split.
+  A PR counts once, also when two threads link it.
 - **Tokens.** One window for each thread, hub provider and session goes from the
   first attempt start to the last attempt end. It holds the work that the same
   native session did between two runs. The total adds input, output, cache-read and
