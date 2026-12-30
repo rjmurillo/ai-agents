@@ -29,8 +29,16 @@ _HEDGE = re.compile(
     r"|must|can|cannot|needs?|needed|requires?|after|before|pending|todo|expect(?:s|ed)?"
     r"|claim(?:s|ed)?|says?|said|reports?|reported|according|previously|earlier|whether|unable"
     r"|wait(?:s|ing)?|let|let's|please|want|plan|next|yet|to be|failed to|nothing|none|neither"
-    r"|instead|already|every time|used to|supposed|assumes?|example|e\.g)\b"
+    r"|instead|already|every time|used to|supposed|assumes?|example|e\.g|nobody|goals?|unverified"
+    r"|unconfirmed|preconditions?|prerequisites?|definition of done|criteria|acceptance)\b"
     r"|n't\b|n\u2019t\b|\bNOT RUN\b",
+    re.IGNORECASE,
+)
+# "All but one of the tests pass", "every PR but #13 is merged".
+_EXCEPTION = re.compile(
+    r"\b(?:all|any|each|every|none|\w{2,5}(?:body|one|thing))"
+    r"(?: (?:builds?|checks?|commits?|files?|jobs?|of|our|PRs?|pull|requests?|suites?|tests?|the"
+    r"|them|these|those)){0,4} (?:but|except)\b",
     re.IGNORECASE,
 )
 _CONDITION = re.compile(
@@ -301,7 +309,7 @@ def _merge_claims(clause: Clause) -> Iterator[Claim]:
         return
     part = own_part(clause.text, match)
     numbers = list(PULL.finditer(clause.text))
-    refs = merged_pulls(clause.text, match, numbers) if numbers else _refs(clause)
+    refs = merged_pulls(clause.text, match, numbers)
     shas = (shas_in(part) or shas_in(clause.text)) if len(refs) <= 1 else ()
     if not refs:
         yield _claim(clause, "merged", match.start(), match.end(), Values(shas=shas))
@@ -372,7 +380,9 @@ _FINDERS: tuple[_Finder, ...] = (
 
 # Whether the clause states a finished fact in the writer's own voice.
 def _asserts(clause: Clause) -> bool:
-    if _HEDGE.search(URL.sub(" ", clause.text)) or _CONDITION.match(clause.sentence):
+    if _EXCEPTION.search(clause.sentence) or _CONDITION.match(clause.sentence):
+        return False
+    if _HEDGE.search(URL.sub(" ", clause.text)):
         return False
     return not clause.sentence.rstrip("*_`) \"'\u201d\u2019").endswith("?")
 
