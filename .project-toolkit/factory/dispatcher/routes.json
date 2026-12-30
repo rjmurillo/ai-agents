@@ -1,0 +1,32 @@
+{
+  "schema": "factory-dispatch-routes/v1",
+  "limits": {
+    "worker_attempts_per_issue": 3,
+    "same_failure": 3,
+    "runs_without_handoff": 60,
+    "cycles_without_progress": 96,
+    "unreadable_cycles": 12,
+    "all_unreadable_cycles": 48,
+    "report_hours": 24,
+    "closed_exception_days": 14
+  },
+  "outcomes": {
+    "merged": {"route": "done", "to": "dispatcher.md#attempts-per-merged-pr"},
+    "stalled": {"route": "fresh_worker", "to": "dispatcher.md#dispatch-guard"},
+    "same_failure": {"route": "fresh_worker", "to": "dispatcher.md#dispatch-guard"},
+    "unreadable": {"route": "fresh_worker", "to": "dispatcher.md#dispatch-guard"},
+    "unreadable_open_pr": {"route": "takeover", "to": "dispatcher.md#dispatch-guard"},
+    "failed": {"route": "retry", "to": "dispatcher.md#retry-budget"},
+    "never_started": {"route": "retry", "to": "dispatcher.md#openai-fallback"},
+    "provider_failure": {"route": "retry", "to": "dispatcher.md#openai-fallback"},
+    "launch_rejected": {"route": "retry", "to": "README.md#why-the-t3-task-keeps-state-on-github-not-in-a-file"},
+    "launch_unresolved": {"route": "retry", "to": "README.md#why-the-t3-task-keeps-state-on-github-not-in-a-file"},
+    "abandoned": {"route": "exception", "to": "../protocol.md#exception-state"},
+    "no_handoff": {"route": "exception", "to": "../protocol.md#exception-state"},
+    "attempt_cap": {"route": "exception", "to": "../protocol.md#exception-state"},
+    "repeat_failure": {"route": "exception", "to": "../protocol.md#exception-state"},
+    "unguarded_launch": {"route": "exception", "to": "../protocol.md#exception-state"},
+    "cycle_failed": {"route": "exception", "to": "../protocol.md#exception-state"},
+    "unknown": {"route": "exception", "to": "../protocol.md#exception-state"}
+  }
+}
