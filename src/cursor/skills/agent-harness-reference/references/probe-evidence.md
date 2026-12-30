@@ -487,7 +487,7 @@ reverify: tests/hooks/test_settings_powershell_twins.py
 
 ## 12. Logged agentStop payload and output keys
 
-All 19,518 `agentStop` runs in the `events.jsonl` logs of Copilot CLI 1.0.37 to 1.0.105 (2026-11-25) carried `cwd`, `sessionId`, `stopReason`, `timestamp` and `transcriptPath`; 17,632 carried `stop_hook_active`. `transcriptPath` named the session's `events.jsonl` in 10,977 runs, all 436 on 1.0.87 and later among them, and was empty in 8,541: treat empty as normal input.
+All 19,518 `agentStop` runs in the `hook.start` and `hook.end` records of the `events.jsonl` logs of Copilot CLI 1.0.37 to 1.0.105 (2026-11-25) carried `cwd`, `sessionId`, `stopReason`, `timestamp` and `transcriptPath`; 17,632 carried `stop_hook_active`. `transcriptPath` named the session's `events.jsonl` in 10,977 runs, all 436 on 1.0.87 and later among them, and was empty in 8,541: treat empty as normal input.
 Output: empty in 13,922 runs, `decision: block` with `reason` in 3,897 (none on 1.0.87 or later), `reason` alone in 1,699, and no other field. These are logs, not a live probe: the probe on 1.0.116 fired `sessionEnd` only, because the account was over its monthly quota.
 
 ```external-contract

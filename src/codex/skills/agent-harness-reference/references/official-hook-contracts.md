@@ -460,7 +460,7 @@ Source: Claude Code hooks reference, Stop decision control.
 Claude Code documents the top-level `systemMessage` for every event: it shows
 text to the user without a block. For Copilot `agentStop` a display field is
 DOCS SILENT. The reference names only `decision` and `reason`, and no probe
-tested another field. Do not rely on one.
+tested another field. Do not rely on one. See section 12 of [probe-evidence.md](probe-evidence.md).
 
 The Claude Code Stop payload carries `last_assistant_message`, the text of the
 reply. Prefer it to the last transcript record: Claude Code writes the
