@@ -180,8 +180,9 @@ with the scores, changed surfaces, and evidence.
 grade. Commit, then run `uv run python -m scripts.grading` before the PR opens
 and after each push that touches a test, a pytest setting, or an eval asset. It
 puts the base text of those files back and grades the change with them. Repair
-the code when the grade is red. When the task needs a different test, post the
-dispute that the grader prints, and route the ruling to June. An issue gets at
+the code when the grade is red. When the task needs a different test, open the PR
+with the red grade, post the dispute that the grader prints, and route the ruling
+to June. An issue gets at
 most two disputes without an acceptance, over all its PRs. Take the after number
 of the eval with the graders, fixtures, and baselines of the launch base. See
 [grading](../grading.md).

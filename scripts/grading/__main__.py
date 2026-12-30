@@ -100,6 +100,10 @@ def explain(record: Record) -> str:
     if record["left_out"]:
         lines += ["New files kept out of the run:", *(f"  {path}" for path in record["left_out"])]
     lines += [
+        f"Base tests that the head no longer has in {path}: {', '.join(names)}"
+        for path, names in record["dropped_tests"].items()
+    ]
+    lines += [
         f"Accepted by a ruling: {path}: {'; '.join(reasons)}"
         for path, reasons in record["accepted"].items()
     ]
@@ -189,8 +193,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if record is None:
         print("Nothing to grade: this event is not a pull request.")
         return 0
-    text = json.dumps(record, indent=2)
-    print(no_orders(redacted(f"Run record:\n{text}\n\n{explain(record)}")))
+    text = redacted(json.dumps(record, indent=2))
+    print(no_orders(f"Run record:\n{text}\n\n{redacted(explain(record))}"))
     if args.record:
         try:
             args.record.write_text(f"{text}\n", encoding="utf-8")

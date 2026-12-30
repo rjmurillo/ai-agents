@@ -19,6 +19,7 @@ because that run has no pull request to grade.
    setting, and frozen eval asset that the pull request touched. New files in
    test folders, new entries in the root, and new files that can steer pytest
    stay out.
+   A test counts when it is in `tests/` or `packages/<name>/tests/`.
 4. It runs those tests on the base and on the merge.
 5. It writes the run record. `restored` names each file that it put back. The
    job uploads the record as the artifact `grade-record`. Without a run,
@@ -47,7 +48,8 @@ ledgers, and Python code. In a folder of eval inputs, such as
   `uv run python -m scripts.grading`. Add `--pull-request <n>` when the pull
   request exists. A red grade is a reason to repair the code, not the test.
 - When the task needs a different test, open the pull request with the red grade.
-  Post the dispute comment that the grader prints there. Give the reason for each edit. Then route the ruling to June under the
+  Post the dispute comment that the grader prints there. Give the reason for each
+  edit. Then route the ruling to June under the
   [factory protocol](protocol.md#lights-out-escalation).
 - An issue gets at most two disputes without an acceptance. The grader counts them on one
   pull request. For a new pull request for the same issue, the worker adds the
@@ -72,13 +74,20 @@ each run.
 
 The merge gate needs a green `Run Python Tests` on the exact head. The job file
 comes from the head, so the head can turn this gate off. For a pull request that
-touches `.github/workflows/pytest.yml`, `.github/actions/`,
-`scripts/ci/require_job_results.py`, or `scripts/grading/`, or that gives
-another workflow a job with the name `Run Python Tests`, do both of these:
+touches one of these, do both steps below:
+
+- `.github/workflows/pytest.yml` or `.github/actions/`.
+- `scripts/ci/require_job_results.py` or `scripts/grading/`.
+- A script that chooses which tests CI runs: `scripts/ci/run_pytest_partition.py`,
+  `scripts/ci/pytest_module_split.py`, `scripts/ci/path_policy.yml`, its reader
+  `scripts/ci/path_policy.py`, `scripts/validation/check_zero_collection_tests.py`, or
+  `scripts/workflows/determine_should_run_from_filters.py`.
+- Another workflow, when the change gives it a job with the name `Run Python Tests`.
 
 1. A reviewer that did not write the change checks the diff. It must keep the
    job, its steps, and its place in `test-result`. It must not weaken the grader
-   or add a second `Run Python Tests`. No grade can show this.
+   or add a second `Run Python Tests`. It must not hide a test from CI. No grade can
+   show this.
 2. The merger runs the grader from `origin/main` on the exact head:
 
    ```bash
@@ -93,9 +102,10 @@ machine. Route it to June.
 
 ## Known limits
 
-- The head can edit the workflow file. This is plane P0 of
+- The head can edit the workflow file, and the scripts that choose which tests
+  CI runs. This is plane P0 of
   [ADR-101](../architecture/ADR-101-enforcement-planes.md). The rule above
-  covers it.
+  covers both.
 - Code under test runs as the same user as the grader, so it can forge a
   result. ADR-101 leaves this open as requirement 2b, for each check that runs
   head code. The token of the job is read-only.
@@ -107,7 +117,8 @@ machine. Route it to June.
 - All agents use one GitHub login. The grader compares the names in the
   comments, and cannot prove them.
 - When the base text of a changed test file passes on the merge, the file is
-  restored and listed, but needs no ruling. The grader does not run the new text.
+  restored and listed, but needs no ruling. This also holds for a deleted file. The
+  summary names each test that is gone. The grader does not run the new text.
   `Run Python Tests` runs it, and it gets its review with the diff.
 - The merge run installs the lock file of the merge. The base run installs the
   lock file of the base.
