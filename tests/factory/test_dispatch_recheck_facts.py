@@ -175,6 +175,20 @@ def test_a_body_edit_counts_once(cause: str, edited: float, action: str) -> None
     expect_equal(decision["action"], action)
 
 
+@pytest.mark.parametrize(("edited", "action"), [(4, "refuse"), (7, "launch")])
+def test_the_row_keeps_the_time_of_its_abandon(edited: float, action: str) -> None:
+    # The pick gives the time of an older abandon from the archive.
+    ticket = {"issue": 7, "thread_id": "t"}
+    second = {**ABANDONED, "abandoned_at": at_cycle(6), "step": CHECK, "head": HEAD}
+    state, _ = run_cycle(new_state(ticket), 8, events=[second], workers=[])
+    late = {**MERGED, "thread_id": "t", "finished_at": at_cycle(8.5)}
+    state, _ = run_cycle(state, 9, events=[late], workers=[])
+    times: dict = {"merged_at": at_cycle(8.5), "reopened_at": at_cycle(9.5), "merges": 1}
+    times.update(abandoned_at=at_cycle(1), body_edited_at=at_cycle(edited))
+    _, decision = pick(state, 11, **times)
+    expect_equal(decision["action"], action)
+
+
 def test_an_abandon_that_a_merge_settled_does_not_stop_a_reopened_issue() -> None:
     fields: dict = {"merged_at": at_cycle(3), "reopened_at": at_cycle(4), "merges": 1}
     kept = {

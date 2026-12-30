@@ -149,9 +149,9 @@ class RecheckState(DispatchState):
         settled = bool(since and merged and since <= merged)
         if edited_at and since and edited_at > since:
             for row in abandoned:
-                # An edit from before the row came back to June is no new decision.
-                back = row.get("reopened_at")
-                used = back and edited_at <= read_moment(back, "exception time")
+                # An edit from before the row came to June is no new decision.
+                came = [row[key] for key in ("abandoned_at", "reopened_at") if row.get(key)]
+                used = any(edited_at <= read_moment(at, "exception time") for at in came)
                 if not (used or self._is_spent(row)):
                     self._close(row, "issue body edit", "rewrite", edited)
         elif (last.get("outcome") == "abandoned" or since) and not (

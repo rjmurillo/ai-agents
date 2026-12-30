@@ -132,7 +132,7 @@ writes them.
 - `exceptions`: work that June owns. Each row holds `id`, `issue` (null for a failed
   cycle), `name`, `entered_at`, `exited_at`, `pointer`, `step`, `head`, `evidence`,
   `seen`, `last_reported_at`, `cleared`, `failed_at` with the time of its first failure,
-  and `owed`. A closed row stays for 14 days. A row with a pending recheck stays until
+  and `owed`. A row for an abandon also holds the time of the abandon as `abandoned_at`. A closed row stays for 14 days. A row with a pending recheck stays until
   the recheck has a result. For a row that passed on a head that did not merge, the 14
   days start again as `kept_at` while the issue has a live worker. A row that June dropped expires, so an issue that
   opens again later than that starts with no rechecks.
@@ -179,7 +179,8 @@ neither does a closed issue or a body edit. A merge proves a launch or the whole
 attempt, but never a check. The row lists each step that
 failed in `owed`, and a cleared row holds a `recheck` with the result `pending`. The
 exception is closed only when each of those steps runs again and passes. A body edit counts
-once: the guard ignores an edit from before the last time that the row came back to June.
+once: the guard ignores an edit from before the abandon, or from before the last time that
+the row came back to June.
 [`routes.json`](routes.json) names the action for each kind of step under `rechecks`:
 
 | Kind | Step that failed | What the guard takes as a pass |

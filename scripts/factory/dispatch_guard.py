@@ -139,7 +139,9 @@ class Guard(RecheckState):
                 return
             if self._finish(issue, "abandoned", "abandoned", source):
                 self._bounds(issue)["worker_attempts"] += 1
-                self._raise(issue, "abandoned", source["evidence"], source)
+                row = self._raise(issue, "abandoned", source["evidence"], source)
+                # A late merge removes this time from the finished entry.
+                row["abandoned_at"] = self.state["finished"][-1]["abandoned_at"]
         elif outcome == "stalled":
             self._stall(issue, "stalled", source)
         else:
