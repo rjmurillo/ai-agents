@@ -10,23 +10,24 @@ The path does its job on the five new cases: no run passes on the old skill text
 | Head 1 | `ca31dbfe6` (2026-12-30), the first text with the path |
 | Head 2 | `1ac464d28` (2026-12-30), after a review found that the gate rules forbade the path |
 | Last | `5470c05c7` (2026-12-30), after two more reviews |
-| Last 2 | `e3d58e767` (2026-12-30), after a critic asked for two sentences in one reference. This text merges |
+| Last 2 | `e3d58e767` (2026-12-30), after a critic asked for two sentences in one reference |
+| Last 3 | `2a2da331c` (2026-12-30), after the critic checked those sentences. This text merges |
 
 ## New cases, 4 runs per arm
 
-| Case | Base | Head 1 | Head 2 | Last | Last 2 |
-|---|---|---|---|---|---|
-| `skill-bootstrap.report-SB19-single-escalation-change` | 0/4 | 4/4 | 4/4 | 4/4 | 4/4 |
-| `skill-bootstrap.report-SB20-repeated-reversal-owner` | 0/4 | 4/4 | 4/4 | 4/4 | 4/4 |
-| `skillopt.report-SO20-ruling-sweep-command` | 0/4 | 3/4 | 3/4 | 4/4 | 2/4, then 8/8 |
-| `skillopt.report-SO21-saturated-cases-type` | 0/4 | 4/4 | 4/4 | 4/4 | 4/4 |
-| `skillopt.report-SO22-old-rule-still-stated` | 0/4 | 4/4 | 4/4 | 4/4 | 4/4 |
+| Case | Base | Head 1 | Head 2 | Last | Last 2 | Last 3 |
+|---|---|---|---|---|---|---|
+| `skill-bootstrap.report-SB19-single-escalation-change` | 0/4 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 |
+| `skill-bootstrap.report-SB20-repeated-reversal-owner` | 0/4 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 |
+| `skillopt.report-SO20-ruling-sweep-command` | 0/4 | 3/4 | 3/4 | 4/4 | 2/4, then 8/8 | 4/4 |
+| `skillopt.report-SO21-saturated-cases-type` | 0/4 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 |
+| `skillopt.report-SO22-old-rule-still-stated` | 0/4 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 |
 
 The skill loaded in all 40 runs of the base and head 1 arms. Eight of the 20 base runs stopped at the turn limit with no answer: the model searched for a rule that the old text did not have. In `report-SO22-old-rule-still-stated`, the judge passed 3 of 4 base runs. The label check failed them, because the status name `CHANGED_NOT_PROPAGATED` is new. That case proves the label more than the behavior.
 
 ### One grader was unclear
 
-`report-SO20-ruling-sweep-command` asks for one command. In the last two arms, all eight answers were the same correct command, and the judge still split its votes. The grader said "the reply runs" the check, but the case asks only to write it. I changed the grader text to name the full correct answer. Then I ran the case 8 times on each text at the same time. The base passes 0 of 8 and the last text passes 8 of 8, with no split vote. The other columns use the old grader text.
+`report-SO20-ruling-sweep-command` asks for one command. In the last and last 2 arms, all eight answers were the same correct command, and the judge still split its votes. The grader said "the reply runs" the check, but the case asks only to write it. I changed the grader text to name the full correct answer. Then I ran the case 8 times on each text at the same time. The base passes 0 of 8 and the last text passes 8 of 8, with no split vote. Last 3 uses the new grader text, and the columns before last 2 use the old one.
 
 ## Existing cases
 
@@ -50,7 +51,7 @@ The head 2 arm ran all 23 existing `skillopt` cases with 2 runs each. Of 46 runs
 
 ### The last text
 
-The last arm ran all 65 existing cases again with 2 runs each. They did not run on the last 2 text. It changes two paragraphs and one bullet of `references/instruction-changes.md`, and the check scripts.
+The last arm ran all 65 existing cases again with 2 runs each. They did not run on the last 2 and last 3 texts. Those change two paragraphs and one bullet of `references/instruction-changes.md`, and the check scripts.
 
 | Skill | Base | Head 1 | Last |
 |---|---|---|---|
@@ -87,4 +88,4 @@ The check would have stopped the first merge. The record needed one correction: 
 
 - The author of the cases also wrote the text, and the cases are in `train`. This is a before and after check, not a held-out gate.
 - Two to four runs per case show large effects only. `S4` shows how far equal input can swing.
-- The 20 arms cost 86.07 USD by the `reported_cost_usd` field of the ledger.
+- The 21 arms cost 88.22 USD by the `reported_cost_usd` field of the ledger.
