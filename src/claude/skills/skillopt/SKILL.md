@@ -314,8 +314,8 @@ When a candidate patch adds or rewrites skill prose, read
 
 ## Limits
 
-The gate needs tasks with checkable pass or fail outcomes. A style guide or
-taste document with no measurable success signal has no `sel` split, so the
+The gate needs tasks with pass or fail outcomes. A style or
+taste document with no measurable signal has no `sel` split, so the
 gate cannot run. Say you are flagging, not gating. Never invent a
 score.
 
@@ -327,6 +327,8 @@ all, not even to flag. See Precondition 4. Instruction changes is exempt outside
 See `references/anti-patterns.md`.
 
 ## Verification
+
+For the Process only:
 
 - [ ] `eval.json` has a nonempty `sel` split frozen before the candidate.
 - [ ] A runner other than the candidate author wrote and ran the `sel` tasks,
@@ -341,8 +343,8 @@ See `references/anti-patterns.md`.
 
 ## Close-out
 
-After each run, look for a reusable lesson in user corrections, failed
-verifiers, and tool discoveries. Patch the class-level guidance; add no
+After each run, look for a reusable lesson in corrections, failed
+verifiers, and discoveries. Patch the class-level guidance; add no
 incident-named reference.
 
 ## References

@@ -62,11 +62,41 @@ def test_a_carrier_must_be_in_the_last_commit(repo: Path, check: Check) -> None:
         (repo / name).write_text("Local workers go first", encoding="utf-8")
         assert f"OPEN carrier-uncommitted {name}" in item(name)
     (repo / "link.md").symlink_to("rule.md")
+    assert "OPEN carrier-uncommitted link.md" in item("link.md")
+    commit(repo)
     assert "OPEN" not in item("link.md")
     with (repo / "rule.md").open("a", encoding="utf-8") as handle:
         handle.write("One more line.\n")
     assert "OPEN carrier-uncommitted rule.md" in item("rule.md")
     assert "OPEN carrier-uncommitted link.md" in item("link.md")
+
+
+def _relink(link: Path, target: str) -> None:
+    link.unlink()
+    link.symlink_to(target)
+
+
+def test_each_link_to_a_carrier_must_be_in_the_last_commit(repo: Path, check: Check) -> None:
+    def item(name: str) -> str:
+        carriers = [{"path": name, "must_contain": "Local workers go first"}]
+        return check(make_record(carriers=carriers))[1]
+
+    (repo / "old.md").write_text("Another rule.", encoding="utf-8")
+    for folder in ("docs", "past"):
+        (repo / folder).mkdir()
+        (repo / folder / "a.md").write_text("Local workers go first", encoding="utf-8")
+    (repo / "link.md").symlink_to("old.md")
+    (repo / "outer.md").symlink_to("link.md")
+    (repo / "folder").symlink_to("past")
+    commit(repo)
+    assert "OPEN" not in item("folder/a.md")
+    _relink(repo / "link.md", "rule.md")
+    _relink(repo / "folder", "docs")
+    for name in ("link.md", "outer.md", "folder/a.md"):
+        assert f"OPEN carrier-uncommitted {name}" in item(name)
+    commit(repo)
+    for name in ("link.md", "outer.md", "folder/a.md"):
+        assert "OPEN" not in item(name)
 
 
 def test_the_status_does_not_count_its_own_record(repo: Path) -> None:
@@ -175,6 +205,8 @@ def test_a_new_rule_may_retire_no_text(check: Check, change_type: str) -> None:
         {"carriers": [{"path": "rule.md", "must_contain": ""}]},
         {"retired": []},
         {"retired": [" "]},
+        {"retired": ["Open [the guide](docs/old.md) first"]},
+        {"retired": ["Open [the guide][old] first"]},
         {"retired": ["** ... **"]},
         {"retired": ["hosted\0workers"]},
         {"retired": ["hosted \ud800"]},

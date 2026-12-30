@@ -199,8 +199,12 @@ class Sweep:
             if not target.is_relative_to(self.repo):
                 raise OSError("the link leaves the repository")
             inside = target.relative_to(self.repo).as_posix()
-            if inside in self._names or inside in self._folders:
+            listed = inside in self._names or inside in self._folders
+            # An excluded target does not excuse a link to it that is not excluded.
+            if listed and (under(name, self.exclude) or not under(inside, self.exclude)):
                 return None
+            if inside in self._folders:
+                raise OSError("the link leads to an excluded folder")
         if path.is_dir():
             raise OSError("a nested repository or an unlisted folder is not swept")
         if path.exists() and not path.is_file():

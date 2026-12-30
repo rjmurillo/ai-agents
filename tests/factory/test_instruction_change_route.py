@@ -76,7 +76,7 @@ def test_each_document_that_directs_a_change_names_the_skill(relative: str) -> N
 
 def test_the_dispatcher_sends_a_rule_defect_down_the_route() -> None:
     section = " ".join(_section(DISPATCHER, "Retry budget").split())
-    assert "changes this rule by the `skillopt` skill, Instruction changes." in section
+    assert "`skillopt` skill, Instruction changes" in section
 
 
 @pytest.mark.parametrize(

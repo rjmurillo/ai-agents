@@ -79,8 +79,9 @@ def test_a_phrase_is_found_however_the_file_writes_it(
     ("phrase", "text", "hit"),
     [
         ("docs/old-route.md", "Read [the route](docs/old-route.md).", True),
-        ("use [the route](docs/old.md)", "Use [the route](docs/old.md) now", True),
-        ("use [the route](docs/old.md)", "Use [the route](docs/new.md) now", False),
+        ("use the route", "Use [the route](docs/new.md) now", True),
+        ("docs/old.md", "Use [the route](docs/new.md) now", False),
+        ("rules[old][0]", "Read rules[old][0] now", True),
         ("--strict mode", "Run --strict mode", True),
         ("--strict mode", "--strict mode is on", True),
         ("--strict mode", "In restrict mode", False),
@@ -179,6 +180,27 @@ def test_a_link_to_an_ignored_file_is_read(repo: Path, check: Check) -> None:
     (repo / "scratch.md").write_text("hosted workers go first", encoding="utf-8")
     (repo / "link.md").symlink_to("scratch.md")
     assert "OPEN retired-text link.md:1" in check(make_record())[1]
+
+
+def test_a_link_to_an_excluded_file_is_read(repo: Path, check: Check) -> None:
+    (repo / "archive").mkdir()
+    (repo / "archive" / "previous.md").write_text("hosted workers go first", encoding="utf-8")
+    (repo / "live.md").symlink_to("archive/previous.md")
+    code, out, _ = check(make_record(exclude=["archive"]))
+    assert code == 1
+    assert "OPEN retired-text live.md:1" in out
+    assert "EXCLUDED retired-text archive/previous.md:1" in out
+    assert check(make_record(exclude=["archive", "live.md"]))[0] == 0
+
+
+def test_a_link_to_an_excluded_folder_is_open(repo: Path, check: Check) -> None:
+    (repo / "archive").mkdir()
+    (repo / "archive" / "previous.md").write_text("hosted workers go first", encoding="utf-8")
+    (repo / "live").symlink_to("archive")
+    code, out, _ = check(make_record(exclude=["archive"]))
+    assert code == 1
+    assert "OPEN unreadable live: the link leads to an excluded folder" in out
+    assert check(make_record(exclude=["archive", "live"]))[0] == 0
 
 
 def _outside_link(repo: Path) -> str:

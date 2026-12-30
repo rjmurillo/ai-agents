@@ -29,7 +29,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, TextIO
 
 from _change_sweep import Files, Sweep, list_files, under
-from _change_text import Phrase, RecordError
+from _change_text import Phrase, RecordError, has_link
 
 SCHEMA = "instruction-change/1"
 # Each type names the evidence kinds that can settle it.
@@ -141,6 +141,11 @@ def _check_carriers(record: dict[str, Any]) -> None:
 def _check_retired(record: dict[str, Any]) -> None:
     for index, phrase in enumerate(_items(record["retired"], "retired")):
         Phrase(_text(phrase, f"retired[{index}]"), f"retired[{index}]")
+        if has_link(phrase):
+            # A copy can hold the same words with no link, or with another path.
+            raise RecordError(
+                f"retired[{index}] must hold the words or the link target, not a link: {phrase!r}"
+            )
     if record["type"] in NEEDS_RETIRED and not record["retired"]:
         raise RecordError(f"{record['type']} must name at least one retired phrase")
 
@@ -188,8 +193,21 @@ def validate(record: Any) -> dict[str, Any]:
     return record
 
 
+def _steps(repo: Path, name: str) -> list[Path]:
+    """Each link on the way to a file, and the file. Git records each one on its own."""
+    path = repo / name
+    steps = []
+    while links := [
+        step for step in (path, *path.parents) if repo in step.parents and step.is_symlink()
+    ]:
+        link = links[-1]
+        steps.append(link)
+        path = Path(os.path.normpath(link.parent / os.readlink(link) / path.relative_to(link)))
+    return [*steps, path]
+
+
 def _carriers(repo: Path, files: Files, record: dict[str, Any]) -> list[str]:
-    committed = frozenset(files.names) - files.uncommitted
+    committed = {repo / name for name in frozenset(files.names) - files.uncommitted}
     found = []
     for entry in record["carriers"]:
         name = entry["path"]
@@ -208,7 +226,7 @@ def _carriers(repo: Path, files: Files, record: dict[str, Any]) -> list[str]:
             continue
         if not Phrase(entry["must_contain"], "must_contain").found_in(data):
             found.append(f"carrier-stale {name}: no text {entry['must_contain']!r}")
-        elif path.relative_to(repo).as_posix() not in committed:
+        elif not committed.issuperset(_steps(repo, name)):
             found.append(f"carrier-uncommitted {name}")
     return found
 

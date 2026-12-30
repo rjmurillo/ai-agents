@@ -117,12 +117,17 @@ check output into the change description.
   found. A phrase that is too short hits good text. A phrase that is too long
   misses a reworded copy. A whole number at the end of a phrase does not find a
   decimal: `limit is 0` does not find `limit is 0.45`, and `Python 3` does not
-  find `Python 3.13`. List both when both are old.
+  find `Python 3.13`. List both when both are old. A comma ends a number, so
+  `limit is 30` also finds `limit is 30,000`.
+- A `retired` phrase cannot hold a Markdown link. A copy can have the same words
+  with no link, or with another path. Write the words, the link target, or both
+  as two phrases.
 - A `history` marker needs a real date. It excuses a hit only when the marker
   is in the same paragraph, list item, or table row. In a file that is not
   prose, the marker must be on the same line.
 - `exclude` takes folders or files, not patterns. Each hit there still prints
-  as `EXCLUDED`, so a reviewer can see what you left out.
+  as `EXCLUDED`, so a reviewer can see what you left out. It does not cover a
+  link from another place. Exclude the link too when its text can stay.
 - Commit first. The check reads the working tree, and `PROPAGATED` prints how
   many files have uncommitted changes. Only `0` describes the commit.
 - The script never runs `verification.command`. You run it and record both

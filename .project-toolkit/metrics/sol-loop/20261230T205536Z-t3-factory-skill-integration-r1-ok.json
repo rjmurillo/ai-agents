@@ -1,0 +1,106 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/factory-skill-integration",
+  "completes": "20261230T205107Z-t3-factory-skill-integration-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 6,
+    "overlap": 0,
+    "raw": 7,
+    "sol_only": 6
+  },
+  "critic_sha256": "50e7b5a5b957bded1c06ab0574a146cb96f95000233faa690839b0f7cd56c812",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The retry-budget test pins a full prose sentence already covered by the route checks",
+        "file": "tests/factory/test_instruction_change_route.py",
+        "fix": "Assert the referral within the retry-budget section.",
+        "id": "S7",
+        "line": 77,
+        "repro": "Reword the sentence while preserving the `skillopt` referral. The test fails",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "An excluded target hides retired instructions behind a tracked, non-excluded symlink",
+      "file": "src/claude/skills/skillopt/scripts/_change_sweep.py",
+      "fix": "Apply exclusions to each carrier path before deduplicating reads.",
+      "id": "S1",
+      "line": 202,
+      "outcome": "open",
+      "repro": "Commit `AGENTS.md -> archive/previous.md`, put `Hosted workers go first.` in the target, and set `exclude` to `[\"archive\"]`. The checker prints one `EXCLUDED` hit and exits 0",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The carrier check treats a retargeted symlink as committed when its new target is committed",
+      "file": "src/claude/skills/skillopt/scripts/change_record.py",
+      "fix": "Check the named symlink and its resolved target.",
+      "id": "S2",
+      "line": 211,
+      "outcome": "open",
+      "repro": "Commit `AGENTS.md -> previous.md`, then retarget it to a committed `new.md` containing the required phrase. Name `AGENTS.md` as the carrier. The checker exits 0 with one uncommitted change",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "A retired phrase copied from Markdown can miss the same visible wording in another file",
+      "file": "src/claude/skills/skillopt/scripts/_change_text.py",
+      "fix": "Match the visible text variant as well as the variant containing the link target.",
+      "id": "S3",
+      "line": 165,
+      "outcome": "open",
+      "repro": "Retire `Open [the guide](https://example.invalid/guide) first` and commit `Open the guide first.` in a brief. The checker exits 0. Replacing the record phrase with plain text yields exit 1",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "The closing checklist requires `ACCEPT_PARETO` even for instruction changes that the new route exempts from the Process",
+      "file": "templates/skills/skillopt.SKILL.md.tmpl",
+      "fix": "Scope that checklist to the Process and point instruction changes to their record check.",
+      "id": "S4",
+      "line": 317,
+      "outcome": "open",
+      "repro": "Follow a recorded `ruling-reversal` with a guard that fails before and passes after, no existing eval set, and a clean record check. The route completes, but its closing checklist still requires a frozen `sel` split and a passing pair gate",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "The mining rule requires a later repair to classify a ruling reversal",
+      "file": "src/claude/skills/skill-bootstrap/references/instruction-changes.md",
+      "fix": "Count the replacement decision as the instance and treat a later repair as evidence of a missed sweep.",
+      "id": "S5",
+      "line": 34,
+      "outcome": "open",
+      "repro": "Read two merged changes that each cite and replace a prior ruling and update every carrier in the same PR. Neither meets the classification row, so the recurring type can be missed",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "The prompt tells the worker to copy measurement values into a record whose checker expects strings",
+      "file": ".project-toolkit/factory/improvement-loop/prompts/candidate.md",
+      "fix": "Tell the worker to record both values as strings.",
+      "id": "S6",
+      "line": 33,
+      "outcome": "open",
+      "repro": "Set `verification.before` to `0.2` and `verification.after` to `0.1`. The checker prints `verification-missing before, after` and exits 1",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "03f9699df747912452c9a334c05a0759dbd7485f",
+  "key": "t3/factory-skill-integration",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-30T20:55:36Z",
+  "verdict": "CHANGES"
+}

@@ -30,8 +30,8 @@ Goal: apply the fix and measure it with the frozen eval.
    and the `offending` list, not the message, and take the check-paths exit below.
 4. Run the same eval command, case set, model pin, and repetitions as the
    baseline. Record the commit SHA, the value, and the run count.
-5. For an instruction change, put both values in the change record and run the
-   check in [factory instruction changes](../../instruction-changes.md#change-record-here).
+5. For an instruction change, put both values in the change record as text, such
+   as `"0.2"`, and run the check in [factory instruction changes](../../instruction-changes.md#change-record-here).
    Fix each open item that you can. When a fix changes text that the eval reads,
    commit it and go back to step 3, so the value belongs to the final text. Put the record, the output, and any item left
    in the PR description. This check is evidence. It does not replace the merge gate.
