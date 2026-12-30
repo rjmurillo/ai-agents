@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import signal
 import sys
+import time
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -97,13 +98,19 @@ def test_a_new_start_drops_the_old_result(cli: Cli, tmp_path: Path) -> None:
     check_equal(cli.wait()[1]["exit_code"], 4)
 
 
-def test_a_killed_job_is_lost_and_never_a_pass(cli: Cli, tmp_path: Path) -> None:
-    go = tmp_path / "go"
-    pid = cast("int", cli.start(UNTIL.format(str(go)))[1]["pid"])
+def test_a_killed_job_is_lost_only_after_its_command_ended(cli: Cli, tmp_path: Path) -> None:
+    go, begun = tmp_path / "go", tmp_path / "begun"
+    code = f"open('{begun}', 'w').close()\n{UNTIL.format(str(go))}"
+    pid = cast("int", cli.start(code)[1]["pid"])
+    while not begun.exists():
+        time.sleep(0.02)
     os.kill(pid, signal.SIGKILL)
-    code, report = cli.wait()
+    check_equal(cli.wait("0.005")[1]["state"], "running", "the command still runs")
+    check_equal(cli.start("pass")[0], 1, "a second start")
     go.touch()
-    check_equal((code, report["state"]), (3, "lost"))
+    exit_code, report = cli.wait()
+    check_equal((exit_code, report["state"]), (3, "lost"))
+    check_equal(cli.start("pass")[0], 0, "a start after the command ended")
 
 
 def test_a_command_that_a_signal_stopped_gives_no_verdict(cli: Cli) -> None:
@@ -125,8 +132,9 @@ def test_a_process_that_the_command_leaves_does_not_hold_the_job(cli: Cli, tmp_p
     left = f"[{sys.executable!r}, '-c', {UNTIL.format(str(go))!r}]"
     cli.start(f"import os, sys\nos.posix_spawn(sys.executable, {left}, os.environ)")
     report = cli.wait()[1]
+    again = cli.start("pass")[0]
     go.touch()
-    check_equal(report["state"], "finished")
+    check_equal((report["state"], again), ("finished", 0))
 
 
 def test_a_command_that_cannot_start_fails(cli: Cli) -> None:
