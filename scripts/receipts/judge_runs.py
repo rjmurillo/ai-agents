@@ -236,11 +236,23 @@ def _doubt(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> str:
         return "a later output shows failed tests"
     if _claims_whole_suite(claim) and not run.whole:
         return "the last run covered part of the suite"
-    if _may_hide(ledger, run, runs) or _ran_fewer(run, runs):
+    # "18 tests pass" stays true beside a folder that failed in an earlier turn.
+    counted = claim.values.counted("passed") is not None
+    near = [r for r in runs if ledger.is_current(r.ran)] if counted else runs
+    if _fails_elsewhere(run, near) or _may_hide(ledger, run, runs) or _ran_fewer(run, runs):
         return "the run can leave out a test that failed before"
     if any(ledger.edited_after(run.ran, segment) for segment in run.ran.test_segments):
         return "files changed after the run"
     return ""
+
+
+# Whether the newest run of another folder shows failed tests.
+def _fails_elsewhere(run: _Run, runs: list[_Run]) -> bool:
+    newest: dict[str, int] = {}
+    for item in runs:
+        newest.setdefault(item.folder, item.ran.index)
+    failing = [r for r in runs if r.total.failed and r.ran.index == newest[r.folder]]
+    return any(r.folder != run.folder for r in failing)
 
 
 # Whether a test that failed since the last whole green run can be missing from ``run``. An
@@ -455,8 +467,14 @@ def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
 def _build_doubt(ledger: Ledger, item: Evidence) -> str:
     if not all(_succeeded(item, build) for build in item.build_segments):
         return "the last build shows no result"
-    edited = any(ledger.edited_after(item, build) for build in item.build_segments)
-    return "files changed after the build" if edited else ""
+    if any(ledger.edited_after(item, build) for build in item.build_segments):
+        return "files changed after the build"
+    newest: dict[str, Evidence] = {}
+    for other in ledger.newest():
+        for build in other.build_segments:
+            newest.setdefault(build.cwd, other)
+    red = any(not other.call.success for other in newest.values())
+    return "the last build in another folder failed" if red else ""
 
 
 # A deploy claim against the exit status and the success line of the last deploy command.
