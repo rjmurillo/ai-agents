@@ -1,7 +1,7 @@
 # .claude
 
-## Delegate To Cheaper Models
+Push non-trivial work to `Agent` or `Workflow`, not inline. Set `model` (`sonnet`/`haiku`) on each `Agent`; unset inherits yours. Reserve Opus for review. Prefer `SendMessage` to a new spawn.
 
-Push non-trivial work to subagents (`Agent`) or `Workflow`, not inline. Set `model` on every `Agent` call (`sonnet`/`haiku`); unset inherits the session's. Reserve Opus for review. Prefer `SendMessage` to a new spawn.
+Read `.claude/README.md` before editing its rules, lib, agents, or `settings.json`.
 
-Editing `.claude/rules`, `.claude/lib`, `.claude/agents`, or `.claude/settings.json`: read `.claude/README.md` first.
+End a shell call at `git commit`. Deny rule `git commit * -n *` can match a later `sed -n`.
