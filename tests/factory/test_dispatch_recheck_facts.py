@@ -185,8 +185,12 @@ def test_the_row_keeps_the_time_of_its_abandon(edited: float, action: str) -> No
     state, _ = run_cycle(state, 9, events=[late], workers=[])
     times: dict = {"merged_at": at_cycle(8.5), "reopened_at": at_cycle(9.5), "merges": 1}
     times.update(abandoned_at=at_cycle(1), body_edited_at=at_cycle(edited))
-    _, decision = pick(state, 11, **times)
+    _, decision = pick(copy.deepcopy(state), 11, **times)
     expect_equal(decision["action"], action)
+    # A row from an older state has no such time, so its opening at 8 counts.
+    del state["exceptions"][0]["abandoned_at"]
+    _, decision = pick(state, 11, **times)
+    expect_equal(decision["action"], "refuse")
 
 
 def test_an_abandon_that_a_merge_settled_does_not_stop_a_reopened_issue() -> None:

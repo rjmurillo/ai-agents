@@ -150,8 +150,9 @@ class RecheckState(DispatchState):
         if edited_at and since and edited_at > since:
             for row in abandoned:
                 # An edit from before the row came to June is no new decision.
-                came = [row[key] for key in ("abandoned_at", "reopened_at") if row.get(key)]
-                used = any(edited_at <= read_moment(at, "exception time") for at in came)
+                came = row.get("abandoned_at") or row["entered_at"]
+                came = latest(came, row.get("reopened_at") or came)
+                used = edited_at <= read_moment(came, "exception time")
                 if not (used or self._is_spent(row)):
                     self._close(row, "issue body edit", "rewrite", edited)
         elif (last.get("outcome") == "abandoned" or since) and not (
