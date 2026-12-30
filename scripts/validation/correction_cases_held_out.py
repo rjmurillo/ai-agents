@@ -5,9 +5,7 @@ from __future__ import annotations
 import contextlib
 from typing import TYPE_CHECKING
 
-import yaml
-
-from scripts.eval.skill_cases import CaseTreeError, parse_frontmatter
+from scripts.eval.skill_cases import parse_frontmatter
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,7 +28,11 @@ def _strings(value: object) -> str:
 def _content(path: Path) -> str:
     text = path.read_text(encoding="utf-8", errors="replace")
     if path.name.lower() == "case.yaml":  # A quoted value escapes its line ends.
-        with contextlib.suppress(yaml.YAMLError):
+        # evals/corrections/run.py loads this module with a python3 that can lack PyYAML.
+        import yaml
+
+        # A date that does not exist is a ValueError. An alias to itself never ends.
+        with contextlib.suppress(yaml.YAMLError, ValueError, RecursionError):
             text += f" {_strings(yaml.safe_load(text))}"
     return " ".join(text.split())
 
@@ -45,7 +47,7 @@ def held_out(repo: Path, cases: list[Path]) -> list[str]:
     names = {case.name for case in cases}
     tasks = set()
     for case in cases:
-        with contextlib.suppress(OSError, CaseTreeError):  # check_case reports it.
+        with contextlib.suppress(OSError, ValueError):  # check_case reports it.
             tasks.add(_task(case / "prompt.md"))
     trees = [repo / tree for tree in TUNED]
     for path in (p for tree in trees for p in (tree, *sorted(tree.rglob("*")))):

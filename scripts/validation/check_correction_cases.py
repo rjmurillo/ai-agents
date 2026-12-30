@@ -391,7 +391,11 @@ def frozen(repo: Path, base: str) -> list[str]:
     for name in sorted(n for n, case in before.items() if case in kept):
         path = repo / name
         old = _frozen_part(name, _git(repo, "show", f"{base}:{name}"))
-        if not path.is_file() or _frozen_part(name, path.read_text(encoding="utf-8")) != old:
+        try:
+            same = _frozen_part(name, path.read_text(encoding="utf-8")) == old
+        except (OSError, ValueError):  # Gone, or no longer a prompt.
+            same = False
+        if not same:
             problems.append(f"{name}: frozen since it merged; retire the case and add a new one")
     for case in sorted(kept):
         for path in sorted((repo / ROOT / case / "graders").glob("*.md")):

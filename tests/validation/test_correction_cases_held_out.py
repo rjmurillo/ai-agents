@@ -79,17 +79,19 @@ def test_a_link_in_a_tuned_tree_is_refused(repo: Path, link: str, target: str) -
     assert problem in _problems(repo)
 
 
-def test_files_of_other_cases_are_accepted(repo: Path) -> None:
+@pytest.mark.parametrize("text", ["a: [not yaml", "a: 2026-02-30", "a: &a [*a]"])
+def test_files_of_other_cases_are_accepted(repo: Path, text: str) -> None:
     _write(repo, "evals/skills/s/c/prompt.md", _prompt("other", "Another task."))
     _write(repo, "evals/skills/s/split.json", '{"splits": {"train": ["c", "asks-first-v2"]}}')
     _write(repo, "evals/skills/s/c/scaffold/split.json", "[1, 2]")
-    _write(repo, "evals/skills/s/c/scaffold/case.yaml", "a: [not yaml")
+    _write(repo, "evals/skills/s/c/scaffold/case.yaml", text)
     (repo / "evals/skills/s/c/scaffold/prompt.md").write_bytes(b"\xff")
     assert _problems(repo) == []
 
 
-def test_a_case_with_no_readable_task_still_has_its_name_checked(repo: Path) -> None:
-    _write(repo, f"{CASE}/prompt.md", "no frontmatter")
+@pytest.mark.parametrize("prompt", [b"no frontmatter", b"\xff"])
+def test_a_case_with_no_readable_task_still_has_its_name_checked(repo: Path, prompt: bytes) -> None:
+    (repo / CASE / "prompt.md").write_bytes(prompt)
     _write(repo, "evals/skills/s/c/prompt.md", _prompt("other"))
     _write(repo, "evals/skills/s/split.json", '["asks-first"]')
     assert _problems(repo) == ["evals/skills/s/split.json: lists the held-out case asks-first"]

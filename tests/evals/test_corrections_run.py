@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -133,6 +134,23 @@ def test_only_names_a_case_of_this_tree(
     argv = ["--out", str(tmp_path / "work"), *OPTIONS, "--dry-run", "--only", name]
     assert _run().main(argv, cases) == 2
     assert "--only names no case" in capsys.readouterr().err
+
+
+def test_the_documented_command_needs_no_yaml_library(tmp_path: Path) -> None:
+    # The README says `python3`, and that interpreter can lack PyYAML.
+    path = str(REPO / "evals/corrections/run.py")
+    start = "import runpy, sys; sys.modules['yaml'] = None; sys.argv = sys.argv[1:]; "
+    argv = [path, "--out", str(tmp_path / "work"), *OPTIONS, "--dry-run"]
+    done = subprocess.run(
+        [sys.executable, "-c", f"{start}runpy.run_path(sys.argv[0], run_name='__main__')", *argv],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
+    assert (done.returncode, done.stderr) == (0, "")
 
 
 def test_no_optimizer_names_the_correction_tree() -> None:

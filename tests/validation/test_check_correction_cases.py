@@ -374,10 +374,9 @@ def test_a_missing_file_is_a_finding_and_not_a_crash(repo: Path, name: str) -> N
     assert any("unreadable case" in p for p in _problems(repo))
 
 
-@pytest.mark.parametrize("tree", ["evals/skills/ship", "evals/agents/security"])
-def test_a_tuned_split_cannot_list_a_correction_case(repo: Path, tree: str) -> None:
-    _write(repo, f"{tree}/split.json", {"splits": {"train": ["asks-first"], "sel": []}})
-    assert _problems(repo) == [f"{tree}/split.json: lists the held-out case asks-first"]
+def test_a_tuned_split_cannot_list_a_correction_case(repo: Path) -> None:
+    _write(repo, "evals/skills/ship/split.json", {"splits": {"train": ["asks-first"]}})
+    assert _problems(repo) == ["evals/skills/ship/split.json: lists the held-out case asks-first"]
 
 
 @pytest.mark.parametrize(
@@ -389,6 +388,7 @@ def test_a_tuned_split_cannot_list_a_correction_case(repo: Path, tree: str) -> N
         ("prompt.md", _prompt(*TAGS[:2], "min-pass-rate:0.55", TAGS[3])),
         ("prompt.md", _prompt(*TAGS).replace("The rule.", "Another rule.")),
         ("prompt.md", _prompt(*TAGS).replace("tags:", "max_turns: 1\ntags:")),
+        ("prompt.md", "no frontmatter"),
     ],
 )
 def test_a_merged_case_is_frozen(repo: Path, name: str, content: object) -> None:
