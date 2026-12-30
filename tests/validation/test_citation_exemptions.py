@@ -25,6 +25,11 @@ POLICED = (1, "not tracked at HEAD")
         (".project-toolkit/factory/cradle/scenarios/issue-7037-example.json", EXEMPT),
         (".project-toolkit/factory/cradle/scenarios/nested/issue.json", POLICED),
         (".project-toolkit/factory/cradle/registrations/run.json", POLICED),
+        # The record of a loop proof run quotes files of its own throwaway repository.
+        (".project-toolkit/factory/improvement-loop/proof/pilots/noise-1.json", EXEMPT),
+        (".project-toolkit/factory/improvement-loop/proof/runs/noise-1.json", EXEMPT),
+        (".project-toolkit/factory/improvement-loop/proof/runs/nested/noise-1.json", POLICED),
+        (".project-toolkit/factory/improvement-loop/proof/README.md", POLICED),
         # Issue #5768: raw replies in a live run report quote invented paths.
         ("evals/durable-outcome-live/run-1/cont-a/report.json", EXEMPT),
         # Issue #8325: a scored row copies the model's finding text, which can

@@ -39,6 +39,9 @@ _EVAL_RUN_RECORD = re.compile(
     # commit. The quoted lines are lines of that commit, and a changed quote
     # would change the measured task.
     r"|^\.project-toolkit/factory/cradle/scenarios/[^/]+\.json$"
+    # The record of a loop proof run quotes files of its own throwaway
+    # repository. A changed quote would change the evidence.
+    r"|^\.project-toolkit/factory/improvement-loop/proof/(?:pilots|runs)/[^/]+\.json$"
 )
 
 # Historical trees this gate exempts beyond stale_script_refs's tuple:
