@@ -284,7 +284,7 @@ def leading_shas(rows: list[str]) -> set[str]:
     return {match.group(1) for match in map(_LEADING_SHA.match, rows) if match}
 
 
-def _number(node: JsonObject) -> int:
+def pull_number(node: JsonObject) -> int:
     keys = ("number", "Number", "pull_request", "PullRequest", "pr")
     named = next(filter(None, (whole_number(node.get(key)) for key in keys)), 0)
     url = node.get("url")
@@ -328,7 +328,7 @@ def pull_states(nodes: list[JsonObject]) -> list[PullState]:
     for node in nodes:
         state = _state(node)
         if state:
-            found.append(PullState(_number(node), state, _merge_shas(node)))
+            found.append(PullState(pull_number(node), state, _merge_shas(node)))
     return found
 
 

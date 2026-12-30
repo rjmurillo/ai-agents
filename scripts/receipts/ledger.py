@@ -10,11 +10,10 @@ from typing import TYPE_CHECKING
 
 from . import speech
 from .calls import WRITE_TOOLS, shown_by
-from .commands import git_verb
 from .edits import edits_tree, edits_tree_after, tree_root
 from .facts import Evidence
 from .model import Claim, Session, Stamp, Turn, Verdict
-from .shell import git_folder, resolve
+from .shell import resolve
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -39,12 +38,6 @@ class Ledger:
         self._directories = session.directories
         self.all = [Evidence(call) for item in session.turns[: turn.number] for call in item.calls]
         self.current = [item for item in self.all if item.call.turn == turn.number]
-
-    # The known trees that the git and ``gh`` commands of the call ran in.
-    def trees(self, item: Evidence) -> set[str]:
-        ran = [s for s in item.segments if git_verb(s) or s.program == "gh"]
-        folders = [git_folder(segment) for segment in ran] or [item.call.cwd]
-        return {tree_root(folder, self._directories) for folder in folders} - {""}
 
     # Evidence from newest to oldest, with a budget check for each call.
     def newest(self, *, whole_session: bool = False) -> Iterator[Evidence]:
@@ -116,10 +109,12 @@ class Ledger:
 
     # Whether a file of the tree that ``segment`` of ``item`` ran in changed later.
     def edited_after(self, item: Evidence, segment: Segment) -> bool:
-        root = tree_root(segment.cwd, self._directories)
-        later = (other for other in self.newest(whole_session=True) if other.index > item.index)
-        return edits_tree_after(item, segment, root) or any(
-            edits_tree(other, root) for other in later
+        # The folder of the run counts apart: below the root it can look like a scratch folder.
+        roots = {tree_root(segment.cwd, self._directories), segment.cwd}
+        later = [other for other in self.newest(whole_session=True) if other.index > item.index]
+        return any(
+            edits_tree_after(item, segment, root) or any(edits_tree(other, root) for other in later)
+            for root in roots
         )
 
     # Whether a command, and not the agent's words, shows ``sha`` as a commit here.

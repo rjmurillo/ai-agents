@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 _QUIET_TOOLS = READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS
 
-_CUT_MARK = re.compile(r"\btruncated\b", re.IGNORECASE)
+_CUT_MARK = re.compile(r"\b(?:truncated|omitted|output too (?:large|long))\b", re.IGNORECASE)
 _READ_LIMITS = {"limit", "offset", "view_range"}
 
 
@@ -131,7 +131,9 @@ class Evidence(CallFacts):
     @cached_property
     def logged_merges(self) -> list[outputs.PullState]:
         """The pull requests that a log of the remote default branch names."""
-        return outputs.logged_merges(self.rows) if self.logged_branch else []
+        # A file can hold an old log. A status file of the kernel holds none.
+        files = any(not path.startswith("/proc/") for path in self._shown_files)
+        return outputs.logged_merges(self.rows) if self.logged_branch and not files else []
 
     # Whether an output that proves no state still speaks against "``ref`` is ``state``".
     def doubts(self, ref: int, state: str) -> bool:

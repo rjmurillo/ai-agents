@@ -10,10 +10,12 @@ import re
 from itertools import pairwise, takewhile
 from typing import TYPE_CHECKING
 
+from . import outputs
 from .calls import basename
 from .claims import SHA, code_tokens, pull_links
 from .commands import git_verb
 from .ledger import Ledger, no_receipt, same_sha
+from .shell import git_folder
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -164,12 +166,19 @@ def _same_repository(claim: Claim, item: Evidence, ledger: Ledger) -> bool:
     return len(wanted) == 1 and shown == wanted
 
 
-# The repositories that git talked to, without one in the command, in the tree of ``cited``.
+# The folders that the git and ``gh`` commands of the call ran in. Two repositories can lie below
+# one session folder, so only the same folder is known to be the same repository.
+def _git_folders(item: Evidence) -> set[str]:
+    ran = [s for s in item.segments if git_verb(s) or s.program == "gh"]
+    return set([git_folder(segment) for segment in ran] or [item.call.cwd]) - {""}
+
+
+# The repositories that git talked to, without one in the command, in the folder of ``cited``.
 def _home_repositories(cited: Evidence, ledger: Ledger) -> set[str]:
     found: set[str] = set()
-    trees = ledger.trees(cited)
+    folders = _git_folders(cited)
     for item in ledger.newest(whole_session=True):
-        if len(trees) != 1 or ledger.trees(item) != trees:
+        if len(folders) != 1 or _git_folders(item) != folders:
             continue
         if any(map(item.runs_git, _REMOTE_VERBS)):
             found.update(_REMOTE.findall(item.text))
@@ -182,7 +191,8 @@ def _home_repositories(cited: Evidence, ledger: Ledger) -> set[str]:
 def _same_target(claim: Claim, item: Evidence) -> bool:
     before, _, after = claim.clause.partition(claim.text)
     part = _PART_END.split(before)[-1] + claim.text + _PART_END.split(after)[0]
-    into = [name.rstrip(".*_") for name in _TARGET.findall(part)[:1]]
+    target = _TARGET.search(part)
+    into = [_branch_name(part, target)] if target else []
     names = [*into, *code_tokens(part)]
     if claim.kind != "committed":
         names += _PLAIN_PATH.findall(_NOT_WORDS.sub(" ", part))
@@ -195,6 +205,12 @@ def _same_target(claim: Claim, item: Evidence) -> bool:
         return all(_is_destination(name, shown) for name in names)
     text = f"{item.call.command}\n{item.text}"
     return all(_holds(text, name.removeprefix("origin/")) for name in names)
+
+
+# The name without the full stop and the Markdown marks around it. "release_" keeps its last mark.
+def _branch_name(text: str, target: re.Match[str]) -> str:
+    name = target.group(1).rstrip(".*")
+    return name.rstrip("_") if text[target.start(1) - 1] == "_" else name
 
 
 # Whether the word names one place. "The remote", a commit and a PR number do not.
@@ -212,8 +228,10 @@ def _base(node: JsonObject) -> str:
 # Whether the evidence shows that the pull request went into ``name``. Other text cannot show it:
 # "git checkout main" and the title "Fix main menu" also hold the word.
 def _shows_base(claim: Claim, name: str, item: Evidence) -> bool:
-    bases = {base for node in item.nodes if (base := _base(node))}
-    if not bases and {pull.number for pull in item.logged_merges} & set(claim.values.refs):
+    refs = set(claim.values.refs)
+    own = [node for node in item.nodes if outputs.pull_number(node) in {0, *refs}]
+    bases = {base for node in own if (base := _base(node))}
+    if not bases and {pull.number for pull in item.logged_merges} & refs:
         bases = {item.logged_branch.removeprefix("origin/")}
     return bases == {name.removeprefix("origin/")}
 

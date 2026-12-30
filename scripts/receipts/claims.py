@@ -338,9 +338,12 @@ def _merged_by(clause: Clause, match: re.Match[str], refs: tuple[int, ...]) -> I
         return
     numbers = list(PULL.finditer(clause.text))
     own = {int(m.group(1)): m for m in reversed(numbers)}
-    ends = [m.end() for m in numbers if m.start() >= match.end() and int(m.group(1)) in refs]
+    mentions = [m for m in numbers if int(m.group(1)) in refs]
+    # A number in front of the verb is its subject. The same number behind it says nothing new.
+    subject = any(m.end() <= match.start() for m in mentions)
+    ends = [] if subject else [m.end() for m in mentions]
     settled = _PULL_MERGE_END.match(clause.text, max(ends, default=match.end()))
-    unsure = settled is None or _LOCAL_PLACE.search(clause.text)
+    unsure = settled is None or _LOCAL_PLACE.search(clause.sentence)
     flags = frozenset({"unsure"} if unsure else ())
     for ref in refs:
         place = own.get(ref, match)

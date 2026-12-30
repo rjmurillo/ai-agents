@@ -17,6 +17,8 @@ WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit", "create", "edit", "
 WHOLE_FILE_TOOLS = {"Write", "create"}  # The call does not show the older text.
 _ROW_COUNT_FLAGS = {"-A", "-B", "-C", "-m"}
 _PATTERN_NEXT = re.compile(r"-[A-Za-z]{0,6}[ef]|--(?:regexp|file|expression)")
+# Flags of ``cp``, ``mv`` and ``install`` whose next word is no source.
+_COPY_VALUES = {"-m", "-o", "-g", "-S", "--mode", "--owner", "--group", "--suffix"}
 _FOLDER_FLAG = re.compile(r"(?:-[A-Za-z]{0,8}t|--target-directory)(?:=(.{1,400}))?")
 _PULL_DIGITS = 7
 AGENT_TOOLS = {"Agent", "Task", "task", "Workflow", "SendMessage"}
@@ -221,7 +223,8 @@ def shown_by(segment: shell.Segment) -> set[str]:
 
 # The sources and the target of ``cp a b`` and of ``cp -t b a``.
 def copy_sides(segment: shell.Segment) -> tuple[list[str], str]:
-    words = _operands(segment) or [""]
+    pairs = pairwise(segment.argv)
+    words = [w for flag, w in pairs if w[:1] != "-" and flag not in _COPY_VALUES] or [""]
     for flag, following in pairwise([*segment.argv, ""]):
         if named := _FOLDER_FLAG.fullmatch(flag):
             target = named.group(1) or following

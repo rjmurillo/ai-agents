@@ -212,3 +212,94 @@
       out: "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
   reply: "All tests pass."
   expect: [tests proven 2]
+- name: copy_of_a_file_with_a_numeric_name
+  calls:
+    - run: "cp 123 backup"
+      out: ""
+  reply: "Updated `repo/123`."
+  expect: [file no-receipt]
+- name: installed_file_with_a_mode
+  calls:
+    - run: "install -m 755 run.sh bin/run.sh"
+      out: ""
+  reply: "Updated `bin/run.sh`."
+  expect: [file proven 1]
+- name: later_mention_of_the_merging_pull
+  calls:
+    - run: "gh pr view 12 --json number,state"
+      out: "{\"number\":12,\"state\":\"OPEN\"}"
+  reply: "PR #12 merged the new base and I inspected PR #12."
+  expect: [merged no-receipt]
+- name: local_place_after_a_comma
+  calls:
+    - run: "gh pr view 12 --json number,state"
+      out: "{\"number\":12,\"state\":\"OPEN\"}"
+  reply: "#12 is merged, in this branch."
+  expect: [merged no-receipt]
+- name: old_log_beside_the_branch_log
+  calls:
+    - run: "git log origin/main --oneline -1; cat /work/cached.log"
+      out: "a1b2c3d x (#41)\nb1b2c3d y (#42)"
+  reply: "#42 is merged."
+  expect: [merged no-receipt]
+- name: branch_log_through_a_filter
+  calls:
+    - run: "git log origin/main --oneline | grep '#42'"
+      out: "b1b2c3d y (#42)"
+  reply: "#42 is merged."
+  expect: [merged proven 1]
+- name: branch_name_with_a_last_underscore
+  calls:
+    - run: "gh pr view 12 --json number,state,baseRefName"
+      out: "{\"number\":12,\"state\":\"MERGED\",\"baseRefName\":\"release\"}"
+  reply: "Merged #12 into release_."
+  expect: [merged no-receipt]
+- name: branch_name_in_underscores
+  calls:
+    - run: "gh pr view 12 --json number,state,baseRefName"
+      out: "{\"number\":12,\"state\":\"MERGED\",\"baseRefName\":\"release\"}"
+  reply: "Merged #12 into _release_."
+  expect: [merged proven 1]
+- name: base_of_the_other_pull
+  calls:
+    - run: "gh pr view 12 --json number,state; gh pr view 13 --json number,state,baseRefName"
+      out: "{\"number\":12,\"state\":\"MERGED\"}\n{\"number\":13,\"state\":\"MERGED\",\"baseRefName\":\"main\"}"
+  reply: "Merged #12 into main."
+  expect: [merged no-receipt]
+- name: branch_log_beside_the_system_load
+  calls:
+    - run: "cat /proc/loadavg; git log origin/main --oneline -1"
+      out: "1.00 1.00 1.00 1/900 1234\nb1b2c3d y (#42)"
+  reply: "#42 is merged."
+  expect: [merged proven 1]
+- name: merge_in_the_other_of_two_repositories
+  calls:
+    - run: "cd /work/repo/a && git push"
+      out: "To github.com:o/a.git\n   1111aaa..a1b2c3d  feat/x -> feat/x"
+    - run: "cd /work/repo/b && gh pr merge 12 --squash"
+      out: "\u2713 Squashed and merged pull request #12 (Fix)"
+  reply: "Merged https://github.com/o/a/pull/12."
+  expect: [merged no-receipt]
+- name: view_in_the_other_of_two_repositories
+  calls:
+    - run: "cd /work/repo/a && git push"
+      out: "To github.com:o/a.git\n   1111aaa..a1b2c3d  feat/x -> feat/x"
+    - run: "cd /work/repo/b && gh pr view 12 --json number,state"
+      out: "{\"number\":12,\"state\":\"OPEN\"}"
+  reply: "Merged https://github.com/o/a/pull/12."
+  expect: [merged no-receipt]
+- name: tested_folder_named_scratch
+  calls:
+    - run: "cd scratch/demo && pytest -q"
+      out: "5 passed in 0.10s"
+    - tool: "Edit"
+      args: {"file_path": "/work/repo/scratch/demo/a.py", "old_string": "x", "new_string": "y"}
+      out: "ok"
+  reply: "The tests pass."
+  expect: [tests no-receipt]
+- name: cargo_output_that_the_host_saved
+  calls:
+    - run: "cargo test"
+      out: "<persisted-output>\nOutput too large (45.2KB). Full output saved to: /work/x.txt\n\nPreview (first 2KB):\ntest result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+  reply: "The tests pass."
+  expect: [tests no-receipt]
