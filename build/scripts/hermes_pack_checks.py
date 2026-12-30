@@ -85,6 +85,13 @@ def skill_files(skill_dir: Path) -> list[Path]:
     return found
 
 
+_BINARY_SUFFIXES = frozenset({
+    ".bin", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf",
+    ".zip", ".gz", ".tar", ".woff", ".woff2", ".ttf", ".otf",
+    ".mp3", ".mp4", ".exe", ".dll", ".so", ".dylib",
+})
+
+
 def find_references(
     source_root: Path,
     skills: list[str],
@@ -102,8 +109,12 @@ def find_references(
                 continue
             try:
                 text = path.read_text(encoding="utf-8")
-            except UnicodeDecodeError:
-                continue
+            except UnicodeDecodeError as exc:
+                if path.suffix.lower() in _BINARY_SUFFIXES:
+                    continue
+                raise HermesPackError(
+                    [f"{name}/{where}: could not decode as UTF-8: {exc}"]
+                ) from exc
             for pattern in REFERENCE_PATTERNS:
                 for match in pattern.finditer(text):
                     target = match.group(1)

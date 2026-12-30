@@ -219,6 +219,15 @@ def test_find_references_skips_binary_files(tmp_path: Path) -> None:
     assert checks.find_references(tmp_path, ["alpha", "beta"]) == {}
 
 
+def test_find_references_fails_on_non_utf8_text_file(tmp_path: Path) -> None:
+    write_skill(tmp_path, "alpha")
+    write_skill(tmp_path, "beta")
+    (tmp_path / "alpha" / "bad.md").write_bytes(b"\xff\xfe skills/beta/scripts/x")
+
+    with pytest.raises(cfg.HermesPackError, match="UTF-8"):
+        checks.find_references(tmp_path, ["alpha", "beta"])
+
+
 def test_skill_files_refuses_a_symlink(tmp_path: Path) -> None:
     write_skill(tmp_path, "alpha")
     outside = tmp_path / "outside.txt"

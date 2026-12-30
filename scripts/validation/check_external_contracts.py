@@ -230,13 +230,14 @@ def scanned_files(repo_root: Path) -> list[Path]:
 
 
 def collect_records(repo_root: Path) -> list[Record]:
-    """Return every record under the canonical scan roots, in path order."""
+    """Return every record under the canonical scan roots, in path order.
+
+    Raises OSError or UnicodeDecodeError if a scannable file cannot be read so
+    the gate fails closed instead of silently skipping defects.
+    """
     records: list[Record] = []
     for path in scanned_files(repo_root):
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
+        text = path.read_text(encoding="utf-8")
         records.extend(parse_file(path.relative_to(repo_root).as_posix(), text))
     return records
 
@@ -367,10 +368,15 @@ def validate_external_contracts(repo_root: Path) -> bool:
     Entry point matching the ``validate_*(repo_root) -> bool`` contract that
     ``pre_pr_sequence.py`` expects.
     """
-    findings = find_findings(repo_root)
+    try:
+        findings = find_findings(repo_root)
+        record_count = len(collect_records(repo_root))
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"[FAIL] external contracts: could not read file: {exc}", file=sys.stderr)
+        return False
     if not findings:
         print(
-            f"[PASS] {len(collect_records(repo_root))} external contract record(s) "
+            f"[PASS] {record_count} external contract record(s) "
             f"in {len(scanned_files(repo_root))} file(s) examined."
         )
         return True
@@ -413,7 +419,12 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError:
         print(f"[FAIL] --stale-before is not an ISO date: {args.stale_before}", file=sys.stderr)
         return 2
-    matched = query_records(collect_records(repo_root), args.source, cutoff)
+    try:
+        records = collect_records(repo_root)
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"[FAIL] external contracts: could not read file: {exc}", file=sys.stderr)
+        return 2
+    matched = query_records(records, args.source, cutoff)
     print(json.dumps([record.describe() for record in matched], indent=2))
     return 0
 

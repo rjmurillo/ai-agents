@@ -301,10 +301,12 @@ def test_test_files_are_scanned_because_a_probe_test_is_a_consumer(tmp_path: Pat
     assert paths == ["tests/unit/test_probe.py"]
 
 
-def test_unreadable_file_is_skipped(tmp_path: Path) -> None:
+def test_unreadable_file_fails_closed(tmp_path: Path) -> None:
     (tmp_path / "scripts").mkdir()
     (tmp_path / "scripts" / "bad.py").write_bytes(b"\xff\xfe\x00bad")
-    assert gate.collect_records(tmp_path) == []
+    with pytest.raises(UnicodeDecodeError):
+        gate.collect_records(tmp_path)
+    assert gate.validate_external_contracts(tmp_path) is False
 
 
 # --- capability reuse (#5396) --------------------------------------------

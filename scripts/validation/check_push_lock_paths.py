@@ -240,7 +240,8 @@ def check_paths(repo_root: Path, paths: Iterable[str]) -> tuple[list[str], int]:
         target = repo_root / relative
         try:
             text = target.read_text(encoding="utf-8", errors="replace")
-        except OSError:
+        except OSError as exc:
+            violations.append(f"{relative}: could not read file: {exc}")
             continue
         examined += 1
         for line_number, candidate in scan_text(text):

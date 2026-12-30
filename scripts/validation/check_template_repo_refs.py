@@ -45,6 +45,13 @@ REF_PATTERN = re.compile(
 )
 
 
+_BINARY_SUFFIXES = frozenset({
+    ".bin", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf",
+    ".zip", ".gz", ".tar", ".woff", ".woff2", ".ttf", ".otf",
+    ".mp3", ".mp4", ".exe", ".dll", ".so", ".dylib",
+})
+
+
 def find_repo_refs(repo_root: Path) -> list[tuple[Path, int, str]]:
     """Return ``(relative path, line number, matched text)`` for each reference.
 
@@ -61,7 +68,9 @@ def find_repo_refs(repo_root: Path) -> list[tuple[Path, int, str]]:
             try:
                 text = path.read_text(encoding="utf-8")
             except UnicodeDecodeError:
-                continue
+                if path.suffix.lower() in _BINARY_SUFFIXES:
+                    continue
+                raise
             for lineno, line in enumerate(text.splitlines(), start=1):
                 for match in REF_PATTERN.finditer(line):
                     findings.append((path.relative_to(repo_root), lineno, match.group(0)))
@@ -92,7 +101,7 @@ def validate_template_repo_refs(repo_root: Path) -> bool:
     """
     try:
         findings = find_repo_refs(repo_root)
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, OSError, UnicodeDecodeError) as exc:
         print(f"[FAIL] {exc}", file=sys.stderr)
         return False
     if findings:
@@ -109,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         findings = find_repo_refs(repo_root)
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, OSError, UnicodeDecodeError) as exc:
         print(f"[FAIL] {exc}", file=sys.stderr)
         return 2
     if findings:
