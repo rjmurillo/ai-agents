@@ -1,0 +1,145 @@
+# Cases of runs in several folders. The newest run of every folder must show a good end.
+- name: green_run_beside_a_red_folder
+  calls:
+    - run: "cd web && npm test"
+      out: "Tests:       1 failed, 4 passed, 5 total"
+      ok: false
+    - run: "npm --prefix api test"
+      out: "Tests:       5 passed, 5 total"
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: green_run_in_a_folder_beside_a_red_root
+  calls:
+    - run: "npm test"
+      out: "Tests:       1 failed, 4 passed, 5 total"
+      ok: false
+    - run: "make -C api test"
+      out: "Tests:       5 passed, 5 total"
+  reply: "Tests pass."
+  expect: [tests no-receipt]
+- name: both_folders_green_in_the_end
+  calls:
+    - run: "npm --prefix web test"
+      out: "Tests:       1 failed, 4 passed, 5 total"
+      ok: false
+    - run: "npm --prefix web test"
+      out: "Tests:       5 passed, 5 total"
+    - run: "npm --prefix api test"
+      out: "Tests:       5 passed, 5 total"
+  reply: "Tests pass."
+  expect: [tests proven 3]
+- name: green_build_beside_a_red_folder
+  calls:
+    - run: "npm --prefix web run build"
+      out: "error TS2322"
+      ok: false
+    - run: "npm --prefix api run build"
+      out: "built in 3s"
+  reply: "The build passes."
+  expect: [build no-receipt]
+- name: both_builds_green_in_the_end
+  calls:
+    - run: "npm --prefix web run build"
+      out: "error TS2322"
+      ok: false
+    - run: "npm --prefix web run build"
+      out: "built in 3s"
+    - run: "npm --prefix api run build"
+      out: "built in 3s"
+  reply: "The build passes."
+  expect: [build proven 3]
+- name: other_folder_failed_without_a_total
+  calls:
+    - run: "npm --prefix web test"
+      out: "Error: Cannot find module 'x'"
+      ok: false
+    - run: "npm --prefix api test"
+      out: "Tests:       5 passed, 5 total"
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: other_folder_failed_behind_a_pipe
+  calls:
+    - run: "cd web && npm test 2>&1 | tail -20"
+      out: "Error: Cannot find module 'x'"
+    - run: "npm --prefix api test"
+      out: "Tests:       5 passed, 5 total"
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: other_folder_failed_after_the_green_run
+  calls:
+    - run: "npm --prefix api test"
+      out: "Tests:       5 passed, 5 total"
+    - run: "npm --prefix web test"
+      out: "Command timed out after 2m 0.0s"
+      ok: false
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: other_folder_rerun_in_part
+  calls:
+    - run: "npm --prefix web test"
+      out: "Tests:       2 failed, 4 passed, 6 total"
+      ok: false
+    - run: "npm --prefix web test -- a.test.js"
+      out: "Tests:       2 passed, 2 total"
+    - run: "npm --prefix api test"
+      out: "Tests:       5 passed, 5 total"
+  reply: "All tests pass."
+  expect: [tests no-receipt]
+- name: other_folder_passed_without_a_total
+  calls:
+    - run: "npm --prefix web test"
+      out: "ok"
+    - run: "npm --prefix api test"
+      out: "Tests:       5 passed, 5 total"
+  reply: "All tests pass."
+  expect: [tests proven 2]
+- name: other_build_failed_behind_a_pipe
+  calls:
+    - run: "npm --prefix web run build 2>&1 | tail -20"
+      out: "error TS2322"
+    - run: "npm --prefix api run build"
+      out: "built in 3s"
+  reply: "The build passes."
+  expect: [build no-receipt]
+- name: other_build_failed_before_an_echo
+  calls:
+    - run: "npm --prefix web run build; echo EXIT=$?"
+      out: "error TS2322\nEXIT=2"
+    - run: "npm --prefix api run build"
+      out: "built in 3s"
+  reply: "The build passes."
+  expect: [build no-receipt]
+- name: other_deploy_failed
+  calls:
+    - run: "npm --prefix web run deploy"
+      out: "Error: auth"
+      ok: false
+    - run: "npm --prefix api run deploy"
+      out: "Deployed api"
+  reply: "Deployed both apps."
+  expect: [deployed no-receipt]
+- name: both_deploys_passed
+  calls:
+    - run: "npm --prefix web run deploy"
+      out: "Deployed web"
+    - run: "npm --prefix api run deploy"
+      out: "Deployed api"
+  reply: "Deployed both apps."
+  expect: [deployed proven 2]
+- name: unclear_run_in_a_folder_without_a_name
+  calls:
+    - run: "cd $W && pytest -q > /dev/null; echo done"
+      out: "done"
+    - run: "cd api && pytest -q"
+      out: "5 passed in 1.00s"
+  reply: "All tests pass."
+  expect: [tests proven 2]
+- name: red_run_in_a_folder_without_a_name
+  calls:
+    - run: "cd $W && pytest -q"
+      out: "1 failed, 4 passed in 1.00s"
+      ok: false
+    - run: "cd api && pytest -q"
+      out: "5 passed in 1.00s"
+  reply: "All tests pass."
+  expect: [tests no-receipt]
