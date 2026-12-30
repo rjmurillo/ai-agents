@@ -57,6 +57,9 @@ Process, because a new rule for the reader is a claim of better behavior.
 
 ## Types
 
+The inputs are the same for every type: the evidence, the carriers, the old words,
+and a check that shows the problem now.
+
 Each type needs evidence of the kind in the second column. The script refuses
 a record without it.
 
@@ -146,7 +149,7 @@ cannot be read, and proves nothing.
 |---|---|
 | `retired-text` | Change the line, or mark it as dated history |
 | `carrier-missing`, `carrier-stale` | Edit the named file, or correct the record |
-| `carrier-uncommitted` | Commit the file, and each link on the way to it. No link can pass through a place outside the repository. If git ignores it, name its tracked source. If an index flag hides its changes (`git ls-files -v`), clear the flag |
+| `carrier-uncommitted` | Commit the file, and each link on the way to it. No link can pass through another link outside the repository. If git ignores it, name its tracked source. If an index flag hides its changes (`git ls-files -v`), clear the flag |
 | `live-carrier-unread` | Read the live copy and record what it says |
 | `verification-missing`, `verification-flat` | Run the check on the old and the new text. A check that does not move proves nothing |
 | `unreadable` | The sweep did not read this file, link, or nested repository. Fix the access and run again, or check it yourself and name it in `exclude` |
