@@ -156,6 +156,35 @@ def test_terminal_sessions_give_typed_prompts_with_the_agent_text_before(tmp_pat
     assert [(t.session, t.text, t.before) for t in turns] == [("s1", "no, do Y", ["I did X"])]
 
 
+def _queued(prompt: object, sender: str = "human") -> dict[str, Any]:
+    attachment = {"type": "queued_command", "prompt": prompt, "origin": {"kind": sender}}
+    return {"type": "attachment", "timestamp": "2026-12-20T00:00:02Z", "attachment": attachment}
+
+
+def test_a_message_sent_while_the_agent_works_is_read(tmp_path: Path) -> None:
+    human = {"promptSource": "queued", "origin": {"kind": "human"}}
+    # Each shape is alone in its file, so the byte scan must find it too.
+    _transcript(tmp_path, [_queued("stop")], name="s1")
+    _transcript(tmp_path, [_queued([{"type": "text", "text": "not that"}])], name="s2")
+    _transcript(tmp_path, [_said("user", "wait", **human)], name="s3")
+    _transcript(tmp_path, [_queued("a task ended", "task-notification")], name="s4")
+    _transcript(tmp_path, [_said("user", "from a peer", promptSource="queued")], name="s5")
+    turns = corrections.claude_turns(tmp_path, CONFIG, datetime(2026, 11, 29, tzinfo=UTC), UNTIL)
+    assert sorted((t.session, t.text) for t in turns) == [
+        ("s1", "stop"),
+        ("s2", "not that"),
+        ("s3", "wait"),
+    ]
+
+
+def test_a_copied_session_is_not_a_second_session(tmp_path: Path) -> None:
+    for name in ("s1", "s2"):
+        _transcript(tmp_path, [_typed("no, do Y")], name=name)
+    _transcript(tmp_path, [_typed("no, do Y", at="2026-12-21T00:00:00Z")], name="s3")
+    turns = corrections.claude_turns(tmp_path, CONFIG, datetime(2026, 11, 29, tzinfo=UTC), UNTIL)
+    assert sorted(t.timestamp for t in turns) == ["2026-12-20T00:00:01Z", "2026-12-21T00:00:00Z"]
+
+
 @pytest.mark.usefixtures("cases")
 def test_collect_names_a_source_it_could_not_read_and_writes_a_private_file(tmp_path: Path) -> None:
     store = _store(tmp_path / "s.sqlite", [{"at": "2026-12-20T00:00:00Z", "text": "typed"}])

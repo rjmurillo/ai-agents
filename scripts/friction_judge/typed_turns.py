@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 CONTEXT_MESSAGES = 3
 MAX_TEXT = 2000
-_TYPED_MARK = re.compile(rb'"promptSource"\s*:\s*"typed"')
+_TYPED_MARK = re.compile(rb'"promptSource"\s*:\s*"typed"|"kind"\s*:\s*"human"')
 
 _T3_PROJECT = "SELECT 1 FROM projection_projects WHERE title = ?"
 _T3_TYPED = """
@@ -113,9 +113,7 @@ def t3_turns(store: Path, project: str, since: str, until: str) -> list[Turn]:
         raise CorrectionsError(message, 3) from exc
 
 
-def _text(record: dict[str, Any]) -> str:
-    message = record.get("message")
-    content = message.get("content") if isinstance(message, dict) else None
+def _text(content: object) -> str:
     if isinstance(content, str):
         return content
     if not isinstance(content, list):
@@ -124,14 +122,29 @@ def _text(record: dict[str, Any]) -> str:
     return "\n".join(b for b in blocks if isinstance(b, str))
 
 
-def _typed(record: dict[str, Any]) -> bool:
-    # Claude Code marks a terminal prompt "typed". A T3 prompt reads "sdk" whether a person or
-    # an agent wrote it, so those come from the T3 store.
-    return (
-        record.get("type") == "user"
-        and record.get("promptSource") == "typed"
-        and "forkedFrom" not in record
-    )
+def _said(record: dict[str, Any]) -> str:
+    message = record.get("message")
+    return _text(message.get("content")).strip() if isinstance(message, dict) else ""
+
+
+def _from_person(row: dict[str, Any]) -> bool:
+    origin = row.get("origin")
+    return isinstance(origin, dict) and origin.get("kind") == "human"
+
+
+def _typed(record: dict[str, Any]) -> str:
+    # Claude Code marks a terminal prompt "typed". One sent while the agent works is a "queued"
+    # record or a queued_command attachment, and other senders use those too. A T3 prompt reads
+    # "sdk" whether a person or an agent wrote it, so those come from the T3 store.
+    if "forkedFrom" in record:
+        return ""
+    source, queued = record.get("promptSource"), record.get("attachment")
+    if record.get("type") == "user":
+        typed = source == "typed" or (source == "queued" and _from_person(record))
+        return _said(record) if typed else ""
+    if isinstance(queued, dict) and queued.get("type") == "queued_command":
+        return _text(queued.get("prompt")).strip() if _from_person(queued) else ""
+    return ""
 
 
 def _may_hold_typed(path: Path) -> bool:
@@ -151,12 +164,10 @@ def session_turns(path: Path, since: str, until: str) -> Iterator[Turn]:
     """
     before: list[str] = []
     for record in iter_records(path):
-        text = _text(record).strip()
-        if not text:
-            continue
         if record.get("type") == "assistant":
-            before = [*before, _clip(text)][-CONTEXT_MESSAGES:]
-        elif _typed(record) and since <= str(record.get("timestamp") or "") < until:
+            if text := _said(record):
+                before = [*before, _clip(text)][-CONTEXT_MESSAGES:]
+        elif (text := _typed(record)) and since <= str(record.get("timestamp") or "") < until:
             yield Turn("claude", path.stem, str(record["timestamp"]), _clip(text), before)
 
 
@@ -177,9 +188,11 @@ def claude_turns(root: Path, config: dict[str, Any], since: datetime, until: str
     if not files:
         raise CorrectionsError(f"no transcript changed in the window under {root}", 3)
     prefixes, patterns = config["exclude_branch_prefixes"], config["exclude_cwd_patterns"]
-    return [
-        turn
-        for path in files
-        if _may_hold_typed(path) and not is_eval_session(path, prefixes, patterns)
-        for turn in session_turns(path, iso_z(since), until)
-    ]
+    # A resumed session can be a copy of another one under a new id. Its old messages keep their
+    # times, and would make one correction look like two sessions.
+    turns: dict[tuple[str, str], Turn] = {}
+    for path in files:
+        if _may_hold_typed(path) and not is_eval_session(path, prefixes, patterns):
+            for turn in session_turns(path, iso_z(since), until):
+                turns.setdefault((turn.timestamp, turn.text), turn)
+    return list(turns.values())
