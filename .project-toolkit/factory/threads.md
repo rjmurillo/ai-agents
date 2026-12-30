@@ -32,7 +32,9 @@ They are stored in the `Friction judge cycle` task prompt as of 2026-12-19.
 
 Each ruling binds every factory thread and every worker those threads start.
 Read the [factory protocol](protocol.md) for settlement, escalation,
-hard-block proof, and quota outage handling.
+hard-block proof, and quota outage handling. A new ruling that replaces one
+below follows [factory instruction changes](instruction-changes.md): edit every
+carrier in the same PR, and read each live copy back.
 
 ### Queue governor (Richard, 2026-12-18)
 

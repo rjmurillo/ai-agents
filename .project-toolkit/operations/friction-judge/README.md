@@ -171,6 +171,11 @@ judge adds. Do not copy the schema here.
   | Scorer, `agent-tool` | `codebase` | the pattern's fix, or the stage for `other` |
   | Scorer, `model-provider` | `model routing` | the pattern's fix, or the stage for `other` |
   | Filed by hand: a factory run past the [retry budget](../../factory/dispatcher/dispatcher.md#retry-budget), a rule defect, not a worker defect | `factory definition` | `.project-toolkit/factory/dispatcher/dispatcher.md` |
+
+  A fix to `skill files`, `AGENTS.md and rules`, or a `factory definition` is an
+  instruction change. It follows the `skillopt` or `skill-bootstrap` route in
+  [factory instruction changes](../../factory/instruction-changes.md). The judge
+  files the evidence and does not write its own procedure for the fix.
 - **No state in the body.** The body carries no blocker and no state word, in
   prose or in an HTML comment. The one comment is the identity line
   `<!-- friction-key: ... -->`. An HTML comment opener in finding text (for

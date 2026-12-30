@@ -264,8 +264,8 @@ This budget binds the calls of one cycle. The [dispatch guard](#dispatch-guard)
 holds the count for each issue, and that count does not restart.
 
 A friction filing that shows a factory run past the budget is a rule defect,
-not a worker defect. June owns the fix: a reviewed PR that changes the wording
-or the reach of this rule. A filing for the overrun names
+not a worker defect. June owns the fix: a reviewed PR that changes this rule by
+the `skillopt` skill, Instruction changes. A filing for the overrun names
 `factory definition: .project-toolkit/factory/dispatcher/dispatcher.md` as its
 fix target. A broken tool that the run also retried keeps its own target in
 its own filing.
