@@ -166,8 +166,8 @@ Use the same `--budget`, `--timeout`, and `--max-requests` in all arms. A scenar
 one issue is short: a default run of the first two made 16 and 24 requests and never
 compacted (2026-12-28). It shows that a setting works and what it costs on a small task.
 To compare settings for a long session, use a queue: `queue-8209-eight-fixes` gives one
-session eight issues. It needs higher limits than the defaults of 3600 seconds and 400
-calls. A run that reaches a limit does not count as complete, so none of its issues does.
+session eight issues. It needs higher limits than the defaults of 10 USD, 3600 seconds, and
+400 calls. A run that reaches a limit does not count as complete, so none of its issues does.
 
 ## What a worker copy can reach
 

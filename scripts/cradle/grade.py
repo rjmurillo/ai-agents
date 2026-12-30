@@ -183,7 +183,8 @@ def scenario_tests(scenario: Scenario, venv: Path, repo: Path = REPO_ROOT) -> di
     """Find the tests that pass with the real fix and do not pass at the launch base.
 
     A test of a queue must pass with the fix of its own issue alone, and with all fixes
-    together. So no grade of one issue depends on the work for another one.
+    together. So no grade of one issue depends on the work for another one. A test that the
+    scenario lists for another issue than the one that turns it green is left out.
 
     Returns:
         What each one did at the launch base. A scenario may list only these.
@@ -205,7 +206,9 @@ def scenario_tests(scenario: Scenario, venv: Path, repo: Path = REPO_ROOT) -> di
         if len(scenario.parts) > 1:
             alone: dict[str, str] = {}
             for part in scenario.parts:
-                alone |= outcomes(str(part.issue), scenario._replace(parts=(part,)), (part,))
+                foreign = set(scenario.tests) - set(part.tests)
+                own = outcomes(str(part.issue), scenario._replace(parts=(part,)), (part,))
+                alone |= {name: own[name] for name in own if name not in foreign}
             fixed = {
                 name: alone.get(name, "no result") for name in fixed if fixed[name] == rules.PASSED
             }

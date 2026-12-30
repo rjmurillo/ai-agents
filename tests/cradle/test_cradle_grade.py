@@ -233,6 +233,18 @@ def test_a_queue_check_finds_the_tests_of_each_fix(queue: Lab) -> None:
     expect_equal(set(found), set(queue.scenario.tests))
 
 
+def test_a_test_listed_for_the_wrong_issue_is_not_found(
+    queue: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The two fixes turn t::a and t::b green, and the scenario lists them the other way round.
+    first, second = queue.scenario.parts
+    swapped = (first._replace(tests=("t::b",)), second._replace(tests=("t::a",)))
+    runs = iter([{}, {"t::a": "pass", "t::b": "pass"}, {"t::a": "pass"}, {"t::b": "pass"}])
+    monkeypatch.setattr(grade_module, "run_tests", lambda *_: next(runs))
+    found = scenario_tests(queue.scenario._replace(parts=swapped), VENV, queue.repo)
+    expect_equal(found, {})
+
+
 @pytest.mark.parametrize("alone", [{"t::a": "failed"}, {}], ids=["fails", "no-result"])
 def test_a_test_that_needs_the_fix_of_another_issue_is_not_found(
     queue: Lab, monkeypatch: pytest.MonkeyPatch, alone: dict[str, str]
