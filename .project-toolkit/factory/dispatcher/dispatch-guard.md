@@ -135,6 +135,7 @@ writes them.
 - `silence` and `stillness` on a worker: the clocks of the bounds above.
 - `reason` on a finished entry, when the outcome alone does not say why the worker
   ended.
+- `seen_at` on a merged entry: the cycle in which the guard saw the merge.
 
 A record with no `issue_bounds` is from before the guard. The first run counts the
 stalled and abandoned entries in `finished` and `history`, and adds the field. Never add it as an

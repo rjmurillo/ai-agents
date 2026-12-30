@@ -24,7 +24,7 @@ from scripts.factory.dispatch_rules import (
     recheck_kind,
     recheck_of,
 )
-from scripts.factory.dispatch_state import DispatchState, reopen
+from scripts.factory.dispatch_state import HELD_SLOT, DispatchState, reopen
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -198,7 +198,8 @@ class RecheckState(DispatchState):
 
     def _free_train(self, row: Row) -> None:
         # June cleared this row while the slot was held, and the runner freed the slot later.
-        if self._is_free(row):
+        # Any other failure of the train is new to June.
+        if row["evidence"] == HELD_SLOT and self._is_free(row):
             self._close(row, "free train slot", "close", self.stamp, "passed")
 
     def _match_merge(self, row: Row) -> None:

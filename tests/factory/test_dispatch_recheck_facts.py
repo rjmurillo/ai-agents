@@ -167,3 +167,26 @@ def test_a_body_edit_cannot_pass_the_limit_of_failed_rechecks() -> None:
     state["exceptions"][0]["recheck"] = spent
     state, decision = pick(state, 3, body_edited_at=at_cycle(2))
     expect_equal((decision["action"], open_names(state)), ("refuse", ["abandoned"]))
+
+
+def test_a_new_failure_of_the_train_stays_with_june_when_the_slot_is_free() -> None:
+    state = new_state(merge_train={"active": {"issue": 7, "thread_id": "gone"}})
+    state = clear_row(run_cycle(state)[0])
+    state["merge_train"]["active"] = None
+    state = clear_row(state, 3)
+    red = failure(9, step="merge_train", outcome="odd")
+    state, _ = run_cycle(state, 4, events=[red])
+    expect_equal((open_names(state), recheck_result(state)), (["unknown"], "failed"))
+
+
+def test_an_unguarded_launch_passes_with_a_merge_that_came_before_its_exception() -> None:
+    rogue = {"issue": 7, "thread_id": "t2"}
+    state, _ = run_cycle(
+        new_state(issue_bounds={}, active_workers=[rogue]), 1, workers=[worker_read(7)]
+    )
+    expect_equal(open_names(state), ["unguarded_launch"])
+    clear = {**CLEAR, "id": state["exceptions"][0]["id"], "at": at_cycle(2)}
+    state, _ = run_cycle(state, 2, events=[clear], workers=[worker_read(7)])
+    early = {**MERGED, "finished_at": at_cycle(0)}
+    state, _ = run_cycle(state, 3, events=[early], workers=[])
+    expect_equal((open_names(state), recheck_result(state)), ([], "passed"))

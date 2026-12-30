@@ -48,6 +48,10 @@ def shows_new_work(read: Row, still: Row) -> bool:
     return progress is not None and progress != still["progress"]
 
 
+#: The evidence of a train row that only the held slot keeps open.
+HELD_SLOT = "the train slot names no live worker"
+
+
 def reopen(row: Row, evidence: Evidence, stamp: str) -> None:
     """Give a row back to June. A step that failed again after a clear counts once."""
     if row["exited_at"] is not None:
@@ -184,8 +188,7 @@ class DispatchState:
         issue = active["issue"] if is_count(active.get("issue"), 1) else None
         live = issue is not None and self._worker(issue) is not None
         if issue is None or not (live and self._is_current(issue, active.get("thread_id"))):
-            evidence, source = "the train slot names no live worker", {"step": "merge_train"}
-            self._raise(issue, "unknown", evidence, source)
+            self._raise(issue, "unknown", HELD_SLOT, {"step": "merge_train"})
 
     def _waits_for_train(self, issue: int) -> bool:
         waiting = any(row.get("issue") == issue for row in read_rows(self.train, "waiting"))
@@ -284,6 +287,8 @@ class DispatchState:
 
     def _record(self, worker: Row, outcome: str, reason: str, source: Row) -> None:
         entry: Row = {"issue": worker["issue"], "outcome": outcome, "finished_at": self.stamp}
+        if outcome == "merged":
+            entry["seen_at"] = self.stamp
         entry.update({k: worker[k] for k in ("thread_id", "pr", "attempts") if worker.get(k)})
         entry.update({k: v for k, v in source.items() if k not in {"kind", "issue", "outcome"}})
         if reason != outcome:
