@@ -69,6 +69,16 @@ never saw. A run with an infrastructure error does not count either, and neither
 run that no model answered. A record holds no effort per request, so a helper of the same
 model at another effort counts as the subject.
 
+A worker can also start a second harness, for example with `claude -p` or an eval. The Forge
+gives such a harness a session of its own, so its replies and tool calls do not count here
+either. The same holds for a script that calls the API itself. All of them do count in
+`usage`, because the run paid for them.
+
+The Forge reads a transcript for each agent of a workflow, and the stream of a worker does
+not show what those agents do. So the rows of `unseen_calls` count as tool calls with no
+result when the stream shows a `Workflow` call, and not otherwise. The Cradle does not see
+an error of such a call, so its tool error rate can differ from the rate in the Forge.
+
 One run that does not count keeps its group from an answer, whatever the other runs
 show. A worker can take its own run out, for example when it stops its harness, so the
 runs that are left are a selection. `status_detail` in the record is a hint and no proof,
@@ -232,9 +242,10 @@ issue, and it accepts the run when it accepts them all.
 - A forged input in the action log. The log leaves through a socket, which no other
   process in the sandbox can open by its path. A worker that takes over the Claude
   Code process could still write there. The kernel setting `kernel.yama.ptrace_scope`
-  stops that at 1 or more, and the sandbox does not check it. The runner checks that
-  the log has the same tool calls as the gateway sent, by id. It does not compare
-  what they contain.
+  stops that at 1 or more, and the sandbox does not check it. The runner checks by id
+  that the gateway sent each tool call of the log. It does not compare what they
+  contain. A call that the log lacks does not fail the run. `unseen_calls` names it when
+  the worker's own harness made it. A call of another process is in a `nested` request.
 - A diff that attacks its grader. The tests run the worker's code, and that code can
   read the repository's history, the real fix included, and can write the test
   report. Read a diff before you trust a surprising grade.
@@ -294,8 +305,23 @@ right.
 - `output` keeps the start and the end of a long output. `output_truncated` is
   true when a part is missing, whether the Cradle or Claude Code cut it.
 
+**Unseen calls.** `unseen_calls` holds each tool call that the gateway sent to the worker's
+own harness and that the stream does not show. The agents of a workflow make such calls. So
+does a model that answers a request for a summary with a tool call, which no harness runs.
+A script that sends the session id of the worker makes them too.
+The host does not know the input or the result, so read a run with many of them with care.
+Records made before 2026-12-30 do not have the field. There such a run is an
+`infrastructure_error`.
+
 **Requests.** `requests` is the gateway's own list of the model calls. The worker
-cannot change it. `refused_requests` lists the calls that the gateway turned
+cannot change it. `nested` is true when the call did not come from the worker's own harness:
+a second harness made it, or a script. The gateway tells them apart by the session id that
+each harness sends, and a script sends none. In a run whose stream is unreadable, each call
+belongs to the worker.
+A process in the sandbox can send any id, so `nested` is what the caller says. It cannot
+hide the worker's own calls, because the worker's harness sends its own id. Older records do
+not have the field. There a run is an `infrastructure_error` when its second harness called a
+tool. `refused_requests` lists the calls that the gateway turned
 down. The token counts in `usage` are the sums of the answered requests, with
 those of subagents. With no answered request, a total is 0 or null. A total is null
 when an answered request has no count. The totals leave out each request whose
