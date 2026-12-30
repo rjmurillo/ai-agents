@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import signal
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -44,6 +45,8 @@ if TYPE_CHECKING:
 ROOT = Path(__file__).resolve().parents[3]
 DOCS = ROOT / PROOF_DOCS
 PILOTS = ROOT / ".project-toolkit/scratch/loop-proof/records"
+LOGS = ROOT / ".project-toolkit/scratch/loop-proof/logs"
+LOG_PARTS = ("transcripts", "steps.json", "gh-calls.jsonl", "github.json")
 PRESSURE = Path("/proc/pressure/cpu")
 CRASH_LIMIT = 3
 # What stops a run or its evidence, apart from an agent.
@@ -110,6 +113,20 @@ def pressure() -> float:
     return float(match[1]) if match else -1.0
 
 
+def save_logs(run_folder: Path, target: Path) -> None:
+    """Copy the logs of an ended run out of its sandbox. No verdict reads the copy."""
+    try:
+        target.mkdir(parents=True)
+        for source in (run_folder / part for part in LOG_PARTS):
+            # Agents wrote some of these files, so no link of theirs is followed.
+            if source.is_dir():
+                shutil.copytree(source, target / source.name, symlinks=True)
+            elif source.exists():
+                shutil.copyfile(source, target / source.name, follow_symlinks=False)
+    except OSError as error:
+        print(f"{target.name}: some logs were not saved: {error}", file=sys.stderr)
+
+
 def one(plan: Plan, scenario: str, number: int) -> Verdict:
     """Run one case once, write its record, and remove its files.
 
@@ -156,6 +173,7 @@ def one(plan: Plan, scenario: str, number: int) -> Verdict:
         verdict = score(scenario, evidence)
         head |= {"ended_at": now(), "cpu_pressure_at_end": pressure()}
         write(path, head, chain, (evidence, verdict))
+        save_logs(chain.box.root, LOGS / plan.commit[:12] / name)
         kept = f" in {folder}" if plan.keep else ""
     print(f"{name}: {verdict.result} at {verdict.stage}{kept}", flush=True)
     return verdict

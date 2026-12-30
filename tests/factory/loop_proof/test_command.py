@@ -48,6 +48,7 @@ def quiet(repository: Repository, tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(command, "SCRATCH", tmp_path / "scratch")
     monkeypatch.setattr(command, "QUEUE", tmp_path / "queue.lock")
     monkeypatch.setattr(command, "PILOTS", tmp_path / "pilots")
+    monkeypatch.setattr(command, "LOGS", tmp_path / "logs")
     monkeypatch.setattr(command, "run", nothing)
     reader = "scripts.factory.loop_proof.evidence.Reader"
     monkeypatch.setattr(f"{reader}._commits", lambda _: ())
@@ -62,6 +63,26 @@ def test_each_run_has_a_record_and_leaves_no_files(quiet: Path, tmp_path: Path) 
     check_equal(command.main(["run"]), 1)
     check_equal(sorted(p.name for p in quiet.iterdir()), [f"rare-noise-{n}.json" for n in (1, 2)])
     check_equal(list((tmp_path / "scratch").iterdir()), [])
+
+
+def test_the_logs_outlive_the_sandbox(quiet: Path, tmp_path: Path) -> None:
+    check_equal(command.main(["run"]), 1)
+    commit = json.loads((quiet / "rare-noise-1.json").read_text(encoding="utf-8"))["commit"]
+    kept = tmp_path / "logs" / commit[:12] / "rare-noise-1/steps.json"
+    check_equal(json.loads(kept.read_text(encoding="utf-8"))[0]["step"], "installed")
+
+
+def test_saved_logs_follow_no_link_and_a_second_copy_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "secret").write_text("x", encoding="utf-8")
+    folder = tmp_path / "run/transcripts"
+    folder.mkdir(parents=True)
+    (folder / "a.jsonl").symlink_to(tmp_path / "secret")
+    for _ in range(2):
+        command.save_logs(tmp_path / "run", tmp_path / "kept")
+    check_flag((tmp_path / "kept/transcripts/a.jsonl").is_symlink(), "link", expected=True)
+    check_contains(capsys.readouterr().err, "kept: some logs were not saved")
 
 
 def test_a_run_that_nobody_can_read_has_a_failed_record(

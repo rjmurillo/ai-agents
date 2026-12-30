@@ -17,7 +17,8 @@ so runs of different code never count together. On another commit, `run` starts 
 again. It ends with the report. `report` alone prints every record. Both commands exit 0 only when
 the newest setup holds the registered rule. A run needs a commit without local changes.
 
-Each run removes its throwaway files at its end, also after a failure or an interrupt. Do not
+Each run removes its throwaway files at its end, also after a failure or an interrupt. Before that
+it copies its logs to `.project-toolkit/scratch/loop-proof/logs/`, which Git ignores. Do not
 interrupt a counted run, because it then counts as failed.
 `--at-once 2` starts two runs at a time. Do not use more for counted runs. A loop agent runs
 the whole `pre_pr.py` with no gate left out. The gates get one processor
@@ -142,6 +143,8 @@ has its own package cache.
 - The scorer agents of the judge, and its log source on the hub. Only transcript failures count.
 - A long wait in the host's queue for heavy commands. The jail shows the queue file of the
   sandboxes at the path of the host's one, so an agent waits only for another sandbox.
+- The time limit of the `pre_pr.py` worker pool, and the retry of the loop after it. The jail runs
+  the gates one at a time.
 - The T3 steps of the schedule: thread links, watches, the background wait, and the stop request.
 - The takeover of an open pull request from an earlier cycle. It needs the pull requests of a T3
   thread.
