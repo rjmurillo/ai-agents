@@ -114,7 +114,7 @@ def _workflow_calls(record: Record) -> list[Record]:
         The calls that the agents of a workflow can have made. An older record names none.
     """
     ran = any(action["tool"] == "Workflow" for action in record["actions"])
-    return record.get("unseen_calls", []) if ran else []
+    return record["unseen_calls"] if ran and "unseen_calls" in record else []
 
 
 def tally_of(record: Record) -> SessionTally:

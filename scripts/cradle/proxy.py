@@ -26,6 +26,7 @@ from http.server import BaseHTTPRequestHandler
 from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.cradle.lost_time import LostTime
+from scripts.cradle.reply import TOKEN_FIELDS, Reply
 from scripts.cradle.request_filter import (
     TARGETS,
     TOKEN_WEIGHTS,
@@ -68,12 +69,6 @@ CALLER_TIMEOUT_SECONDS = 60.0
 PATIENCE_SECONDS = 60.0
 CHUNK = 65536
 VERBS = ("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS")
-TOKEN_FIELDS = {
-    "input_tokens": "input_tokens",
-    "output_tokens": "output_tokens",
-    "cache_read_tokens": "cache_read_input_tokens",
-    "cache_write_tokens": "cache_creation_input_tokens",
-}
 
 
 class Upstream(NamedTuple):
@@ -85,85 +80,11 @@ class Upstream(NamedTuple):
     token: str
 
 
-def _token_counts(message: JsonValue) -> dict[str, int]:
-    """
-    Returns:
-        The counts that this event reports. A later event can report more.
-    """
-    usage = message.get("usage") if isinstance(message, dict) else None
-    held = usage if isinstance(usage, dict) else {}
-    return {
-        name: count
-        for name, field in TOKEN_FIELDS.items()
-        if isinstance(count := held.get(field), int)
-    }
-
-
 class ToolUse(NamedTuple):
     """A tool call that the gateway sent, and the row of the reply that holds it."""
 
     row: int
     tool: str
-
-
-class Reply:
-    """Reads the token counts and the tool calls out of one reply as it passes."""
-
-    def __init__(self) -> None:
-        self.tokens: dict[str, int | None] = dict.fromkeys(TOKEN_FIELDS)
-        #: The id of each tool call, and the name of its tool.
-        self.tool_uses: dict[str, str] = {}
-        #: The gateway got the call and never answered, so it can still cost tokens.
-        self.lost = False
-        #: The caller hung up first, so the reply has no end.
-        self.abandoned = False
-        self._pending = b""
-        self._stream = False
-        self._open: dict[str, JsonValue] = {}
-
-    def feed(self, chunk: bytes) -> None:
-        """Take the next bytes. Each finished event line is read at once."""
-        self._pending += chunk
-        *lines, rest = self._pending.split(b"\n")
-        for line in lines:
-            if line.startswith(b"data:"):
-                self._stream = True
-                self._read(line[5:])
-        if self._stream:
-            self._pending = rest
-
-    def close(self) -> None:
-        """Read a reply that was one JSON object and not a stream."""
-        if not self._stream:
-            self._read(self._pending)
-
-    def _read(self, data: bytes) -> None:
-        try:
-            event = json.loads(data)
-        except (ValueError, RecursionError):
-            return
-        if not isinstance(event, dict):
-            return
-        kind, place = event.get("type"), str(event.get("index"))
-        if kind == "message_start":
-            # Its output count is a placeholder. The real one comes at the end.
-            counts = _token_counts(event.get("message"))
-            self.tokens |= {name: n for name, n in counts.items() if name != "output_tokens"}
-        elif kind == "content_block_start":
-            self._open[place] = event.get("content_block")
-        elif kind == "content_block_stop":
-            # A reply that breaks off inside a call is sent again under a new id.
-            self._add_tool_uses([self._open.pop(place, None)])
-        else:
-            self._add_tool_uses(event.get("content"))
-            self.tokens |= _token_counts(event)
-
-    def _add_tool_uses(self, blocks: JsonValue) -> None:
-        self.tool_uses |= {
-            str(block["id"]): str(block.get("name") or "unknown")
-            for block in (blocks if isinstance(blocks, list) else ())
-            if isinstance(block, dict) and block.get("type") == "tool_use" and "id" in block
-        }
 
 
 class GatewayLog:
@@ -184,7 +105,7 @@ class GatewayLog:
         #: Each tool call that a caller got, by its id.
         self.tool_uses: dict[str, ToolUse] = {}
         #: The session that asked for each row.
-        self._sessions: list[str] = []
+        self._sessions: dict[int, str] = {}
         self.exhausted = False
         self._failed = 0
         self._failed_units = 0.0
@@ -214,9 +135,9 @@ class GatewayLog:
             row = {"index": len(self.requests), "model": model, "http_status": None}
             row |= dict.fromkeys(TOKEN_FIELDS)
             self._held[len(self.requests)] = cost
+            self._sessions[len(self.requests)] = session
             self._lost_time.start(len(self.requests))
             self.requests.append(row)
-            self._sessions.append(session)
             return row
 
     def nested(self, own: str) -> set[int]:
@@ -229,7 +150,7 @@ class GatewayLog:
             The rows of every other session than ``own``, when that one is known.
         """
         with self._turn:
-            return {row for row, name in enumerate(self._sessions) if own and name != own}
+            return {row for row, name in self._sessions.items() if own and name != own}
 
     def close(self, settle: float = SETTLE_SECONDS) -> None:
         """Admit no more calls, wait for the last replies, and then change no more.
