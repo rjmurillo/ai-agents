@@ -23,6 +23,7 @@ the consumer's own code (ADR-109 amendment 2026-11-20).
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -78,13 +79,16 @@ def running_under_venv(venv_dir: Path) -> bool:
 
 
 def reexec_under_project_venv(project_dir: Path, argv: list[str] | None = None) -> None:
-    """Replace this process with the project venv interpreter when needed.
+    """Hand off to the project venv interpreter when needed.
 
     Returns without doing anything when the dependency already imports, when
     the guard variable marks this process as the re-exec, when the project has
     no virtualenv, or when this process is already running under that
     virtualenv. The guard is set in ``os.environ`` before the exec so the child
     inherits it and a broken virtualenv cannot loop.
+
+    Raises:
+        SystemExit: Carries the child process status on Windows.
     """
     if os.environ.get(REENTRY_GUARD) == "1":
         return
@@ -99,4 +103,13 @@ def reexec_under_project_venv(project_dir: Path, argv: list[str] | None = None) 
 
     os.environ[REENTRY_GUARD] = "1"
     arguments = sys.argv if argv is None else argv
-    os.execv(str(interpreter), [str(interpreter), "-u", *arguments])
+    command = [str(interpreter), "-u", *arguments]
+    if os.name == "posix":
+        os.execv(str(interpreter), command)
+    else:
+        # Windows execv does not quote arguments containing spaces.
+        sys.stdout.flush()
+        status = subprocess.run(command, check=False).returncode
+        # Older Python versions require a signed C int for SystemExit.
+        sign_bit = 1 << 31
+        raise SystemExit(status if status < sign_bit else status - 2 * sign_bit)
