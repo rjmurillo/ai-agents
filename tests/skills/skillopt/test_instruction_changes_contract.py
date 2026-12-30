@@ -42,7 +42,12 @@ def _section(text: str, heading: str) -> str:
 
 @pytest.mark.parametrize("root", ROOTS)
 def test_every_root_ships_the_path_and_its_script(root: str) -> None:
-    for name in ("scripts/change_record.py", "scripts/_change_sweep.py", REFERENCE):
+    for name in (
+        "scripts/change_record.py",
+        "scripts/_change_sweep.py",
+        "scripts/_change_text.py",
+        REFERENCE,
+    ):
         shipped = (_skill(root) / name).read_bytes()
         assert shipped == (_skill("src/claude") / name).read_bytes(), name
 

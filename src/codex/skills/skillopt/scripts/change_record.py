@@ -26,7 +26,8 @@ from datetime import date
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from _change_sweep import Files, Phrase, RecordError, Sweep, list_files, under
+from _change_sweep import Files, Sweep, list_files, under
+from _change_text import Phrase, RecordError
 
 SCHEMA = "instruction-change/1"
 # Each type names the evidence kinds that can settle it.
