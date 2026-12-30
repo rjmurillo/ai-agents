@@ -144,6 +144,19 @@ def _phrase_words(folded: str) -> list[str]:
     return words
 
 
+def _number_edges(first: str, last: str) -> tuple[str, str]:
+    """Patterns that keep a phrase from matching inside a longer number.
+
+    `limit is 30` is not in `limit is 300` or `limit is 30.5`. `python 3.13` is
+    in `python 3.13.2`. A comma ends a number, because `ports 80,443` holds two.
+    """
+    start = r"(?<!\d)(?<!\d\.)" if first[0].isdigit() else ""
+    end = ""
+    if tail := re.search(r"\d+(?:\.\d+)*$", last):
+        end = r"(?!\d)" if "." in tail[0] else r"(?!\.?\d)"
+    return start, end
+
+
 class Phrase:
     """One phrase, matched without regard to case, marks, or line breaks."""
 
@@ -153,9 +166,7 @@ class Phrase:
         if not any(char.isalnum() for word in words for char in word):
             raise RecordError(f"{where} must hold at least one word: {text!r}")
         parts = (_INNER_HYPHEN.sub(lambda _: _HYPHEN, re.escape(word)) for word in words)
-        # `limit is 30` is not in `limit is 300`, `limit is 30.5`, or `limit is 30,000`.
-        start = r"(?<!\d)(?<!\d[.,])" if words[0][0].isdigit() else ""
-        end = r"(?![.,]?\d)" if words[-1][-1].isdigit() else ""
+        start, end = _number_edges(words[0], words[-1])
         self._pattern = re.compile(start + _GAP.join(parts) + end)
         self._probes = frozenset(re.findall(r"[a-z0-9]+", " ".join(words)))
 

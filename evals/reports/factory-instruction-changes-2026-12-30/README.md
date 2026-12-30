@@ -50,7 +50,7 @@ The head 2 arm ran all 23 existing `skillopt` cases with 2 runs each. Of 46 runs
 
 ### The last text
 
-The last arm ran all 65 existing cases again with 2 runs each. They did not run on the last 2 text, which adds only the two sentences.
+The last arm ran all 65 existing cases again with 2 runs each. They did not run on the last 2 text. It changes two paragraphs and one bullet of `references/instruction-changes.md`, and the check scripts.
 
 | Skill | Base | Head 1 | Last |
 |---|---|---|---|

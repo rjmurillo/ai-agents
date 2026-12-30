@@ -24,11 +24,11 @@ the rule changes. `change_record.py check` decides that the change landed.
 
 This path never replaces an eval. When the edit changes a skill, agent file, or
 prompt that has an eval set, run that set on the old and the new text for every
-type, and record both results. When a case passes less often on the new text,
-run that case more times on both texts, side by side. If the loss stays, the
-new text does not land. A `failure-rule` or `gate-threshold` edit to such a
-target also runs the Process, because a new rule for the reader is a claim of
-better behavior.
+type, and record both results. Before the first run, write down how many more
+runs a drop gets and how large a loss blocks the edit. When a case drops, run
+it that often on both texts, side by side. A loss of that size does not land.
+A `failure-rule` or `gate-threshold` edit to such a target also runs the
+Process, because a new rule for the reader is a claim of better behavior.
 
 ## Steps
 
@@ -36,8 +36,8 @@ better behavior.
    on record. Note where it is, its date, and what it says. No record means no
    change.
 2. **Type.** Pick one type below. If two fit, write two records. If none fits,
-   do not force one. A ruling that adds a rule and replaces nothing is such a
-   case, because there is no old text to sweep. Do steps 3 to 6, run the check
+   do not force one. One such case is a ruling that adds a rule, replaces
+   nothing, and moves no work between people. Do steps 3 to 6, run the check
    from step 3 again, and write `no type fits` with the evidence in the change
    description.
 3. **Verifier.** Name a check that shows the problem now: an eval, a guard
@@ -115,7 +115,9 @@ check output into the change description.
 - `retired` and `must_contain` match without regard to case, line breaks,
   quotes, or Markdown marks. Write each wording that the search in step 4
   found. A phrase that is too short hits good text. A phrase that is too long
-  misses a reworded copy.
+  misses a reworded copy. A whole number at the end of a phrase does not find a
+  decimal: `limit is 0` does not find `limit is 0.45`, and `Python 3` does not
+  find `Python 3.13`. List both when both are old.
 - A `history` marker needs a real date. It excuses a hit only when the marker
   is in the same paragraph, list item, or table row. In a file that is not
   prose, the marker must be on the same line.
