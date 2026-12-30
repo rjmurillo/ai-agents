@@ -125,7 +125,8 @@ class TestCountRatchetsHandler:
         )
 
         assert _run(["--repo-root", str(tmp_path), "count-ratchets"]) == 0
-        assert "deadline clamped 600s -> 150s" in capsys.readouterr().err
+        declared = checks_ratchet._AGGREGATE_TIMEOUT_SECONDS
+        assert f"deadline clamped {declared}s -> 150s" in capsys.readouterr().err
 
     def test_an_unclamped_deadline_prints_no_clamp_line(
         self,
