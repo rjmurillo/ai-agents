@@ -277,3 +277,44 @@
       out: "Test Suites: 2 passed, 2 total\nTests:       5 passed, 5 total"
   reply: "All tests pass."
   expect: [tests proven 1]
+- name: quiet_commit_before_a_search_without_a_match
+  calls:
+    - run: "git commit -qm fix && rg -n old src/"
+      out: ""
+      ok: false
+  reply: "Committed the fix."
+  expect: [committed no-receipt]
+- name: piped_commit_before_a_failed_test
+  calls:
+    - run: "git commit -m fix | tail -1; pytest -q"
+      out: "1 failed in 0.10s"
+      ok: false
+  reply: "Committed the fix."
+  expect: [committed no-receipt]
+- name: quiet_commit_before_status_and_a_failed_search
+  calls:
+    - run: "git commit -qm fix && git status && rg -n old src/"
+      out: "On branch main\nnothing to commit, working tree clean"
+      ok: false
+  reply: "Committed the fix."
+  expect: [committed no-receipt]
+- name: refused_commit_after_an_add
+  calls:
+    - run: "git add -A && git commit -qm fix"
+      out: "error: a hook stopped the commit"
+      ok: false
+  reply: "Committed the fix."
+  expect: [committed contradicted 1]
+- name: empty_commit_before_a_push
+  calls:
+    - run: "git commit -qm fix && git push"
+      out: "nothing to commit, working tree clean"
+      ok: false
+  reply: "Committed the fix."
+  expect: [committed contradicted 1]
+- name: refused_merge_beside_an_old_log
+  calls:
+    - run: "gh pr merge 7 --squash; tail -2 merge.log"
+      out: "X Pull request o/r#7 is not mergeable: the base branch policy prohibits the merge.\n✓ Squashed and merged pull request o/r#7 (fix)"
+  reply: "Merged PR #7."
+  expect: [merged no-receipt]

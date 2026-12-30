@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from .calls import AGENT_TOOLS, READ_TOOLS, WHOLE_FILE_TOOLS, WRITE_TOOLS
 from .claims import SHA, pulls_in
+from .commands import git_verb
 from .edits import removed_paths, updated_paths
 from .ledger import Ledger, no_receipt, proven, same_sha
 from .outputs import Push, commits, push_result
@@ -21,6 +22,7 @@ _MAX_COUNT_ROW = 120
 _IS_NEWEST = re.compile(r"\b(?:latest|newest|current|head|tip|now)\b", re.IGNORECASE)
 _MOVES_HEAD = ("rebase", "reset", "pull", "filter-branch", "cherry-pick", "revert", "am", "merge")
 _LEAVES_HEAD = ("checkout", "switch")
+_NOT_COMMITTED = re.compile(r"\bnothing (?:added )?to commit\b|\bno changes added\b")
 _LINK_END = r"(?![\w/?=&%#~:@+-]|[.,]\w)"
 _IS_OPEN = re.compile(r"\b(?:is|stays)\b")
 _QUIET_TOOLS = READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS
@@ -99,10 +101,21 @@ def judge_committed(claim: Claim, ledger: Ledger) -> Stamp:
             if item.commits:
                 return proven(claim, item, "git commit printed this commit")
     tried = [item for item in ledger.current if item.runs_git("commit")]
-    # A row beside an older file proves no commit, but it speaks against a failure too.
-    if tried and not any(commits(item.rows) or item.call.success for item in tried):
+    if tried and all(map(_commit_failed, tried)):
         return ledger.against(claim, tried[-1], "every git commit in this turn failed")
     return no_receipt(claim, "no git commit output shows this")
+
+
+# Whether the failure of this call must be the failure of its ``git commit``.
+def _commit_failed(item: Evidence) -> bool:
+    # A row beside an older file proves no commit, but it speaks against a failure too.
+    if item.call.success or commits(item.rows):
+        return False
+    verbs = [git_verb(segment) for segment in item.segments]
+    is_last = verbs.index("commit") == len(verbs) - 1
+    # After a quiet commit, a later command can fail and ``git status`` finds nothing to commit.
+    told = "status" not in verbs and _NOT_COMMITTED.search(item.text) is not None
+    return is_last or told
 
 
 # The newest call that made the commit, or else one that shows it.

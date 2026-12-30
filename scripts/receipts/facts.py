@@ -19,7 +19,7 @@ _NOT_CREATED = re.compile(
 )
 _FAILURE = re.compile(
     r"^(?:fatal|error|ERROR|remote: error)\b|^GraphQL: |\b(?:denied|declined|create failed)\b"
-    r"|\bnothing (?:added )?to commit\b|\bno changes added\b",
+    r"|\bnothing (?:added )?to commit\b|\bno changes added\b|\bis not mergeable\b",
     re.MULTILINE,
 )
 _CUT_MARK = re.compile(r"\b(?:truncated|omitted|output too (?:large|long))\b", re.IGNORECASE)
