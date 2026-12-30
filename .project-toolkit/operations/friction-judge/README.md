@@ -24,7 +24,7 @@ recurrence, link the incident and capture the fresh window and measured cost.
 The filer cites the violation ID when the current key matches `friction_key`.
 Historical entries supply no observations or counts for the current scan.
 
-Four rules keep the window honest:
+Five rules keep the window honest:
 - The Actions collector reads run history newest first, 100 runs a page, and
   stops once a page reaches back more than one day before the window start or
   after 10 pages. A run belongs to the window by its completion time
@@ -39,9 +39,10 @@ Four rules keep the window honest:
   `ok (incomplete history: ...)` and names each one.
 - GitHub can leave runs out of a list and still report success. The judge
   reads the history of a workflow 3 to 6 times. It takes a read only when two
-  reads hold every run since the window start that any read returned. An open
-  issue keeps its count when the reads do not agree. The search for failing
-  workflows is read once.
+  reads hold every run since the window start that any read returned. A read
+  that reaches the 10-page cap without a gap ends this at once, because the
+  collector does not rate that workflow. An open issue keeps its count when
+  the reads do not agree. The search for failing workflows is read once.
 - The transcript collector pairs each tool call with its result over the whole
   file, then windows by the result record. A call made before the window start
   still counts when its failing result lands inside the window.
