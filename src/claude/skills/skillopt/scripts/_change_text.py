@@ -19,30 +19,39 @@ _PROSE = frozenset({".adoc", ".markdown", ".md", ".mdc", ".mdx", ".rst", ".txt"}
 
 # Marks that change how a word looks and not what it says.
 _MARKS = dict.fromkeys(
-    map(ord, "*`~\"'\u2018\u2019\u201c\u201d\u00ad\u200b\u200c\u200d\u2060\ufeff")
+    map(ord, "*`\"'\u2018\u2019\u201c\u201d\u00ad\u200b\u200c\u200d\u2060\ufeff")
 )
 _DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"), "-")
 _LOOKS = {**_MARKS, **_DASHES}
 
-_ESCAPED_CHAR = re.compile(r"\\u([0-9a-fA-F]{4})")
-_ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);")
+# A string inside a string doubles each backslash, so a run counts as one.
+_BACKSLASHES = re.compile(r"\\{2,}")
+_ESCAPED_CHARS = re.compile(r"(?:\\u[0-9a-fA-F]{4})+")
+_ENTITY = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]*);")
 _ESCAPED_MARK = re.compile(r"\\([^\w\s]|_)")
+# The `f` of a string literal that continues on its own line.
+_STRING_PREFIX = re.compile(r"^([ \t]*)[bBfFrRuU]{1,2}(?=[\"'])", re.MULTILINE)
 _BREAK_TAG = re.compile(r"<br[ \t]*/?>")
 _STYLE_TAG = re.compile(r"</?(?:b|code|em|i|kbd|strong|u)>")
-_LINK_TARGET = re.compile(r"\]\([^()\n]*\)|\]\[[^\]\n]*\]")
+_LINK_TARGET = re.compile(r"\]\((?:[^()\n]|\([^()\n]*\))*\)|\]\[[^\]\n]*\]")
 _LINK_EDGE = re.compile(r"\](?=[(\[])")
 _BRACKETS = dict.fromkeys(map(ord, "[]"))
 _UNDERSCORES = re.compile("_+")
 
 # Between two words: spaces, or line breaks that a quote, comment, or list mark
-# can follow. A string literal writes a break as `\n`. Each part starts with a
-# different character, so a long run of spaces cannot slow the search.
+# can follow. A string literal writes a break as `\n` and can join its lines
+# with `+`. The limits keep a hostile file from slowing the search.
 _SPACE = r"(?:[^\S\n]|\\t)"
-_GAP = rf"(?:{_SPACE}*(?:(?:\\?\n|\\[nr])(?:{_SPACE}|[>#/|+-])*)+|{_SPACE}+)"
-_LEAD_WORD = re.compile(r"[>#/|+-]+")
+_LEAD = rf"(?:{_SPACE}|[>#/|;+-]){{0,200}}"
+_GAP = rf"(?:{_SPACE}{{0,200}}\+?(?:(?:\\?\n|\\[nr]){_LEAD}){{1,20}}|{_SPACE}{{1,200}})"
+_LEAD_WORD = re.compile(r"[>#/|;+-]+")
+# A line can break after the hyphen of `pre-commit`.
+_INNER_HYPHEN = re.compile(r"(?<=\w)\\-(?=\w)")
+_HYPHEN = rf"\-(?:\n{_LEAD})?"
 
 _QUOTE = re.compile(r"^\s*(?:>\s*)+")
-_ITEM = re.compile(r"\s*(?:[-+\u2022]|\*+|\.+|\d+[.)])\s")
+_ITEM = re.compile(r"\s*(?:[-+\u2022]|\*+|\.+|(?:\d+|[A-Za-z])[.)])\s")
+_FENCE = re.compile(r"\s*(?:```|~~~)")
 # A line that ends the paragraph above it: blank, heading, rule, fence, or table row.
 _ALONE = re.compile(r"\s*(?:$|#|=+\s*$|(?:[-*_]\s*){3,}$|```|~~~)|.*\|")
 
@@ -67,22 +76,29 @@ def _newlines(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
-def _one_line(char: str) -> str:
+def _one_line(text: str) -> str:
     """A decoded escape. It must not add a line, because items name line numbers."""
-    return " " if char.isspace() else char
+    return "".join(" " if char.isspace() else char for char in text)
+
+
+def _escaped(match: re.Match[str]) -> str:
+    """Read a run at once, because a symbol outside the first plane takes two escapes."""
+    units = bytes.fromhex(match[0].replace("\\", "").replace("u", ""))
+    return _one_line(units.decode("utf-16-be", "replace"))
 
 
 def _plain(text: str) -> str:
     """Fold case, letter forms, escapes, quotes, dashes, and emphasis. Keep each newline."""
     text = _newlines(text)
     if "\\" in text:
-        text = _ESCAPED_CHAR.sub(lambda match: _one_line(chr(int(match[1], 16))), text)
+        text = _ESCAPED_CHARS.sub(_escaped, _BACKSLASHES.sub(r"\\", text))
         text = _ESCAPED_MARK.sub(r"\1", text)
     if "&" in text:
         text = _ENTITY.sub(lambda match: _one_line(html.unescape(match[0])), text)
+    text = _STRING_PREFIX.sub(r"\1", text)
     if not text.isascii():
         text = unicodedata.normalize("NFKC", text)
-    return text.casefold().translate(_LOOKS)
+    return text.casefold().translate(_LOOKS).replace("~~", "")
 
 
 def _inner_only(match: re.Match[str]) -> str:
@@ -133,7 +149,8 @@ class Phrase:
         words = _phrase_words(_upright(folds(text)[0]))
         if not any(char.isalnum() for word in words for char in word):
             raise RecordError(f"{where} must hold at least one word: {text!r}")
-        self._pattern = re.compile(_GAP.join(map(re.escape, words)))
+        parts = (_INNER_HYPHEN.sub(lambda _: _HYPHEN, re.escape(word)) for word in words)
+        self._pattern = re.compile(_GAP.join(parts))
         self._probes = frozenset(re.findall(r"[a-z0-9]+", " ".join(words)))
 
     def lines(self, texts: list[str]) -> list[tuple[int, int]]:
@@ -144,8 +161,10 @@ class Phrase:
             if not all(probe in text for probe in self._probes):
                 continue
             text = _upright(text)
+            first = seen = 0
             for match in self._pattern.finditer(text):
-                first = text.count("\n", 0, match.start())
+                first += text.count("\n", seen, match.start())
+                seen = match.start()
                 spans.add((first, first + match.group().count("\n")))
         return sorted(spans)
 
@@ -164,16 +183,21 @@ def _front_matter(lines: list[str]) -> int:
 def _block_ids(lines: list[str], prose: bool) -> list[int]:
     """Number the paragraph, list item, table row, or heading that holds each line."""
     ids: list[int] = []
-    current = 0
+    current = depth = 0
     closed = True
+    fenced = False
     fields = _front_matter(lines)
     for index, line in enumerate(lines):
         bare = _QUOTE.sub("", line)
-        alone = not prose or index < fields or _ALONE.match(bare) is not None
-        if alone or closed or _ITEM.match(bare):
+        quotes = line[: len(line) - len(bare)].count(">")
+        if _FENCE.match(bare):
+            fenced = not fenced
+        alone = not prose or fenced or index < fields or _ALONE.match(bare) is not None
+        if alone or closed or quotes != depth or _ITEM.match(bare):
             current += 1
         ids.append(current)
         closed = alone
+        depth = quotes
     return ids
 
 

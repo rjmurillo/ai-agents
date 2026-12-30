@@ -53,6 +53,11 @@ def test_a_document_that_states_the_old_rule_is_open(repo: Path, check: Check) -
         ("Hosted&nbsp;workers go &#102;irst", 1),
         ("Hosted workers \\\ngo first", 1),
         ("Hosted workers\n>\n>   - go first", 1),
+        ("a = (\n    'Hosted workers '\n    f'go first'\n)", 2),
+        ("a = 'Hosted ' +\n  'workers go first'", 1),
+        ("; Hosted workers\n; go first", 1),
+        ("Hosted [workers](https://x.test/a_(b)) go first", 1),
+        ("~~Hosted~~ workers go first", 1),
     ],
 )
 def test_a_phrase_is_found_however_the_file_writes_it(
@@ -91,6 +96,12 @@ def test_a_phrase_is_found_however_the_file_writes_it(
         ("wait - then go", '{"a": "wait \\u2014 then go"}', True),
         ("a & b", "a &amp; b", True),
         ("my_name", "my\\_name", True),
+        ("in ~/worktrees", "Put it in /worktrees", False),
+        ("in /worktrees", "Put it in ~/worktrees", False),
+        ("%HOME%\\.claude\\hooks", '{"p": "%HOME%\\\\.claude\\\\hooks"}', True),
+        ("the pre-commit hook", "the pre-\n  commit hook", True),
+        ("the \U0001f512 rule", '{"a": "the \\ud83d\\udd12 rule"}', True),
+        ("&#" + "9" * 5000 + "; x", "nothing", False),
         ("hosted  workers\ngo", "hosted workers go", True),
         ("hosted workers", "hosted and local workers", False),
     ],
@@ -128,9 +139,12 @@ def test_a_phrase_in_latin_1_letters_is_found(repo: Path, check: Check) -> None:
 
 def test_a_long_run_of_marks_does_not_stall_the_sweep(repo: Path, check: Check) -> None:
     noise = "hosted " + "> " * 40_000 + "_" * 40_000 + "[" * 40_000 + "](" * 40_000
-    (repo / "doc.md").write_text(noise + "\nhosted workers\n", encoding="utf-8")
+    lines = "hosted\n" + "- \n" * 40_000 + " " * 40_000 + "+\n" * 40_000 + "\\" * 40_000
+    text = noise + lines + "\nworkers go; first wait then\n"
+    (repo / "doc.md").write_text(text, encoding="utf-8")
     start = time.monotonic()
-    assert check(make_record())[0] == 0
+    retired = ["hosted workers go first", "hosted - - workers go", "first - wait - then"]
+    assert check(make_record(retired=retired))[0] == 0
     assert time.monotonic() - start < 20
 
 
@@ -341,6 +355,9 @@ def test_an_escape_does_not_move_the_line_number(repo: Path, check: Check) -> No
         ("a.adoc", ". 2026-12-01 was x\n.. Hosted workers go first\n"),
         ("a.md", "\u2022 2026-12-01 was x\n\u2022 Hosted workers go first\n"),
         ("a.md", "---\ndate: 2026-12-01\ndescription: Hosted workers go first\n---\nText.\n"),
+        ("a.md", "Changed on 2026-12-01.\n> Hosted workers go first.\n"),
+        ("a.md", "```yaml\nwas: 2026-12-01\nrule: hosted workers go first\n```\n"),
+        ("a.md", "a) 2026-12-01 was x\nb) Hosted workers go first\n"),
         ("a.md", "a <br\n/> b\n\n- 2026-12-01 was x\n- Hosted workers go first\n"),
     ],
 )
@@ -376,3 +393,21 @@ def test_a_loop_of_links_is_open(repo: Path, check: Check) -> None:
     assert code == 1
     assert "OPEN unreadable one.md" in out
     assert "OPEN unreadable two.md" in out
+
+
+def test_many_hits_in_one_file_are_counted_fast(repo: Path, check: Check) -> None:
+    (repo / "doc.md").write_text("hosted workers go first\n" * 40_000, encoding="utf-8")
+    start = time.monotonic()
+    code, out, _ = check(make_record())
+    assert time.monotonic() - start < 20
+    assert code == 1
+    assert "doc.md:40000: hosted" in out
+
+
+def test_a_marker_for_one_file_excuses_no_other_file(repo: Path, check: Check) -> None:
+    for name in ("a.md", "b.md"):
+        (repo / name).write_text("2026-12-01: hosted workers go first.\n", encoding="utf-8")
+    code, out, _ = check(make_record(history=[{"path": "a.md", "marker": "2026-12-01"}]))
+    assert code == 1
+    assert "retired-text b.md:1" in out
+    assert "a.md" not in out

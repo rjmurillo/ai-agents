@@ -19,7 +19,8 @@ prompt, a scheduled job body, or a worker brief.
   stage names the type and the carriers. The
   [candidate](improvement-loop/prompts/candidate.md) stage makes the change and
   runs the record check. The loop's frozen baseline, candidate, and gate stages
-  are the before and after eval. Do not run a second one.
+  are the before and after eval, and they take the place of the `skillopt`
+  Process. Do not run a second one.
 - **June.** A ruling, or a rule defect in a protected factory page, becomes a
   reviewed PR that follows the same path. June can give it to a worker. The
   brief then names the type and the evidence, not a procedure of its own.

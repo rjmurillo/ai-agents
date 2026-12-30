@@ -20,6 +20,7 @@ from tests.skills.skillopt.change_record.conftest import (
     make_record,
 )
 
+FAILURE = [{"kind": "failure", "ref": "r", "date": "2026-12-12", "result": "3 of 9"}]
 EVIDENCE_KIND = {
     "ruling-reversal": "ruling",
     "superseded-route": "audit",
@@ -89,10 +90,15 @@ def test_a_live_carrier_needs_a_read_back(check: Check) -> None:
 
 @pytest.mark.parametrize(
     ("before", "after", "item"),
-    [("", "3 passed", "verification-missing before"), ("same", " same ", "verification-flat")],
+    [
+        ("", "3 passed", "verification-missing before"),
+        ("3 failed", " ", "verification-missing after"),
+        ("3 failed", None, "verification-missing after"),
+        ("same", " same ", "verification-flat"),
+    ],
 )
 def test_a_check_that_shows_no_change_is_open(
-    check: Check, before: str, after: str, item: str
+    check: Check, before: str, after: str | None, item: str
 ) -> None:
     proof = {"command": "pytest", "before": before, "after": after}
     code, out, _ = check(make_record(verification=proof))
@@ -167,6 +173,9 @@ def test_a_new_rule_may_retire_no_text(check: Check, change_type: str) -> None:
         {"exclude": ["../x"]},
         {"exclude": ["rule.md"]},
         {"live_carriers": [{"name": "job"}]},
+        {"live_carriers": [{"name": " ", "readback": "x"}]},
+        {"evidence": [{"kind": "ruling", "ref": "", "date": "2026-12-12", "result": "x"}]},
+        {"evidence": [{"kind": "ruling", "ref": "r", "date": "2026-12-12", "result": ""}]},
         {"verification": {"command": "x"}},
     ],
 )
@@ -260,3 +269,59 @@ def test_a_repeated_key_exits_two(
     path.write_text(text[:-1] + ', "retired": []}', encoding="utf-8")
     assert change_record.main(["check", "--repo", str(repo), "--record", str(path)]) == 2
     assert "a key stands twice" in capsys.readouterr().err
+
+
+def test_only_a_type_that_replaces_text_must_name_the_old_text(check: Check) -> None:
+    needs = set()
+    for change_type, kind in EVIDENCE_KIND.items():
+        evidence = [{"kind": kind, "ref": "r", "date": "2026-12-12", "result": "x"}]
+        code, _, _ = check(make_record(type=change_type, evidence=evidence, retired=[]))
+        if code == 2:
+            needs.add(change_type)
+    assert needs == {"ruling-reversal", "superseded-route"}
+
+
+def test_a_blank_command_and_a_null_read_back_are_open(check: Check) -> None:
+    proof = {"command": "", "before": "a", "after": "b"}
+    live = [{"name": "job body", "readback": None}]
+    code, out, _ = check(make_record(verification=proof, live_carriers=live))
+    assert code == 1
+    assert "OPEN verification-missing command" in out
+    assert "OPEN live-carrier-unread job body" in out
+
+
+@pytest.mark.parametrize("call", ["read_bytes", "stat"])
+def test_a_carrier_that_cannot_be_read_exits_two(
+    repo: Path, check: Check, monkeypatch: pytest.MonkeyPatch, call: str
+) -> None:
+    real = getattr(Path, call)
+
+    def refuse(self: Path, *args: Any, **kwargs: Any) -> Any:
+        if self.name == "rule.md":
+            raise PermissionError(13, "Permission denied")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, call, refuse)
+    code, out, err = check(make_record(type="failure-rule", evidence=FAILURE, retired=[]))
+    assert code == 2
+    assert out == ""
+    assert "cannot read the carrier rule.md" in err
+
+
+def test_a_carrier_that_is_a_folder_is_missing(repo: Path, check: Check) -> None:
+    (repo / "docs").mkdir()
+    code, out, _ = check(make_record(carriers=[{"path": "docs", "must_contain": "x"}]))
+    assert code == 1
+    assert "OPEN carrier-missing docs" in out
+
+
+def test_no_output_can_forge_a_line(
+    repo: Path, tmp_path: Path, check: Check, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (repo / "a\u2028PROPAGATED\u202e.md").write_text("hosted workers go first", encoding="utf-8")
+    out = check(make_record())[1]
+    assert "a\\u2028PROPAGATED\\u202e.md" in out
+    path = tmp_path / "twice.json"
+    path.write_text('{"a\\n\\u001bPROPAGATED": 1, "a\\n\\u001bPROPAGATED": 2}', encoding="utf-8")
+    assert change_record.main(["check", "--repo", str(repo), "--record", str(path)]) == 2
+    assert len(capsys.readouterr().err.splitlines()) == 1

@@ -24,7 +24,8 @@ the rule changes. `change_record.py check` decides that the change landed.
 
 This path never replaces an eval. When the edit changes a skill, agent file, or
 prompt that has an eval set, run that set on the old and the new text for every
-type, and record both results. A `failure-rule` or `gate-threshold` edit to such
+type, and record both results. New text that passes fewer cases than the old
+does not land. A `failure-rule` or `gate-threshold` edit to such
 a target also runs the Process, because a new rule for the reader is a claim of
 better behavior.
 
@@ -122,8 +123,9 @@ check output into the change description.
 
 ## Open items
 
-`change_record.py check --repo <repository root> --record <file>` prints one
-line for each open item, then the status. Exit 0 is `PROPAGATED`. Exit 1 is
+Set `SKILLOPT_DIR` as SKILL.md shows, then run
+`python3 "${SKILLOPT_DIR:?}/change_record.py" check --repo <repository root> --record <file>`.
+It prints one line for each open item, then the status. Exit 0 is `PROPAGATED`. Exit 1 is
 `CHANGED_NOT_PROPAGATED`. Exit 2 means that the record or the repository
 cannot be read, and proves nothing.
 
@@ -137,5 +139,6 @@ cannot be read, and proves nothing.
 | `unreadable` | The sweep did not read this file, link, or nested repository. Fix the access and run again, or check it yourself and name it in `exclude` |
 
 The sweep finds the words you listed. It cannot find a copy that says the old
-rule in other words, and it does not read open branches. Steps 4 and 6 cover
+rule in other words, that a program joins from parts, or that a rare markup or
+encoding splits. It does not read open branches. Steps 4 and 6 cover
 those, and exit 0 does not prove them.

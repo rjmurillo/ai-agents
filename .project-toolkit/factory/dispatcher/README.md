@@ -6,8 +6,9 @@ threads for the top picks, and follows each attempt to a merged PR or an
 evidenced abandon. Richard ordered it on 2026-12-18.
 
 - [dispatcher.md](dispatcher.md) is the canonical instruction body. Every
-  runner reads it at the start of every cycle. Nobody embeds a copy. To change a
-  dispatcher rule, use the `skillopt` skill, Instruction changes.
+  runner reads it at the start of every cycle. Nobody embeds a copy. Change a
+  dispatcher rule by a reviewed PR to that file, with the `skillopt` skill,
+  Instruction changes.
 - This README holds the contract around the body: cadence, caps, state, and the
   bindings for each runner.
 - [../threads.md](../threads.md) lists the live factory threads and the standing

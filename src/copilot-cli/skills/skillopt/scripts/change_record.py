@@ -20,11 +20,12 @@ import argparse
 import io
 import json
 import re
+import stat
 import sys
 import unicodedata
 from datetime import date
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, TextIO
 
 from _change_sweep import Files, Sweep, list_files, under
 from _change_text import Phrase, RecordError
@@ -193,17 +194,17 @@ def _carriers(repo: Path, files: Files, record: dict[str, Any]) -> list[str]:
         name = entry["path"]
         try:
             path = (repo / name).resolve()
+            if not path.is_relative_to(repo):
+                raise RecordError(f"carrier leaves the repository: {name}")
+            data = path.read_bytes() if stat.S_ISREG(path.stat().st_mode) else None
+        except (FileNotFoundError, NotADirectoryError):
+            data = None
         except (OSError, RuntimeError) as exc:
+            # An older Python reports a loop of links as a RuntimeError.
             raise RecordError(f"cannot read the carrier {name}: {exc}") from exc
-        if not path.is_relative_to(repo):
-            raise RecordError(f"carrier leaves the repository: {name}")
-        if not path.is_file():
+        if data is None:
             found.append(f"carrier-missing {name}")
             continue
-        try:
-            data = path.read_bytes()
-        except OSError as exc:
-            raise RecordError(f"cannot read the carrier {name}: {exc}") from exc
         if not Phrase(entry["must_contain"], "must_contain").found_in(data):
             found.append(f"carrier-stale {name}: no text {entry['must_contain']!r}")
         elif path.relative_to(repo).as_posix() not in committed:
@@ -239,9 +240,11 @@ def _once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return dict(pairs)
 
 
-def _show(line: str) -> None:
+def _show(line: str, out: TextIO | None = None) -> None:
     """Print one item on one line. A file name can hold a newline or a terminal code."""
-    print("".join(char if _printable(char) else ascii(char)[1:-1] for char in line))
+    hidden = {"Cc", "Cf", "Cs", "Zl", "Zp"}
+    shown = (ascii(char)[1:-1] if unicodedata.category(char) in hidden else char for char in line)
+    print("".join(shown), file=out or sys.stdout)
 
 
 def _cmd_check(args: argparse.Namespace) -> int:
@@ -298,7 +301,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         code: int = args.func(args)
     except RecordError as exc:
-        print(f"change_record: {exc}", file=sys.stderr)
+        _show(f"change_record: {exc}", sys.stderr)
         return 2
     return code
 

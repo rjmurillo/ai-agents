@@ -43,8 +43,7 @@ report. Do not force it into a row.
 
 ## Count instances
 
-An instance is one merged change, or one tracked item with a recorded
-decision, that you opened and read. Two changes in one merge are one instance.
+An instance is one merged change that you opened and read. Two changes in one merge are one instance.
 A repair and the change it repairs count as two only when each states its own
 reason.
 
