@@ -134,7 +134,7 @@ def _stuck_holder() -> dict:
     return new_state(owner, merge_train={"waiting": [], "active": {"issue": 7, "thread_id": "t"}})
 
 
-def _fail_until_stuck(state: dict, first: int = 1, **fields: Value) -> tuple[dict, dict, int]:
+def _fail_until_stuck(state: dict, first: int = 1, *, step: Value) -> tuple[dict, dict, int]:
     """Give the holder the same failure until the guard would end it.
 
     Returns:
@@ -143,7 +143,7 @@ def _fail_until_stuck(state: dict, first: int = 1, **fields: Value) -> tuple[dic
     last = first + LIMITS["same_failure"] - 1
     result: dict = {}
     for cycle in range(first, last + 1):
-        event = failure(cycle, thread_id="t", **fields)
+        event = failure(cycle, thread_id="t", step=step)
         state, result = run_cycle(state, cycle, events=[event], workers=[worker_read(7)])
     return state, result, last
 
