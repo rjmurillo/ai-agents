@@ -23,29 +23,28 @@ is `post_count`, including
 when it is explicitly zero. If evidence is incomplete, leave the entry
 pending.
 
-For a key with the form `scorer:<scorer>:pattern:<pattern>`, use only the judge
-ledger. The judge refreshes the open issue every cycle, also after the merge, so
-its body is not evidence here. Count the sessions from before the merge:
+For a key of one of these forms, use only the `recurrence` command:
+
+- `scorer:<scorer>:pattern:<pattern>`
+- `transcripts:tool-failure:<hash>`
+- `actions:red:<workflow>`
+
+The judge refreshes the open issue every cycle, also after the merge, so its body mixes
+runs from before and after the merge and is not evidence here. Run:
 
 ```bash
-uv run --frozen python -m scripts.friction_judge recurrence --key <key> --until <merged_at>
+uv run --frozen python -m scripts.friction_judge recurrence --key <key> --merged-at <merged_at>
 ```
 
-Then count the same number of sessions from after the merge:
+The command compares the newest runs before the merge that hold `min_failed_runs`
+failures, or all runs in the count window when they hold fewer, with the same number of
+runs that started after it. Read its output:
 
-```bash
-uv run --frozen python -m scripts.friction_judge recurrence --key <key> --since <merged_at> --sessions <total_runs of the first output>
-```
-
-The second command leaves out a session that also has a ledger row from before the
-merge, so no session is in both counts.
-
-The entry is measurable when both outputs have the same `total_runs` and at least one
-`failed_runs` is above zero. Two zeros show nothing: the failures left the count window
-before the merge, and they did not come back. The second `failed_runs` is `post_count`,
-also when it is zero. Compare it with the first `failed_runs`, not with `pre_count`.
-With a lower second `total_runs`, two zeros, or a failed command, leave the entry
-pending.
+- `measurable: false`: leave the entry pending. Too few runs followed the merge, or
+  neither side shows a failure.
+- `measurable: true`: `after.failed_runs` is `post_count`, also when it is zero, and
+  `moved` is the verdict. Do not compare with `pre_count`.
+- A failed command: leave the entry pending.
 
 Apply the rules below to other keys.
 
@@ -64,8 +63,12 @@ Apply the rules below to other keys.
      `Scan window` ends after `merged_at`. `post_count` is its failed-run count.
    - The judge closed the issue for the key after `merged_at`. The closing event
      and its actor show this. `post_count` is 0.
-   - A judge scan that ran after `merged_at` opened no issue for the key.
-     `post_count` is 0.
+   - A judge scan whose window started after `merged_at` read the key's source and did
+     not see the key. `post_count` is 0. The scan's record on the judge ledger shows
+     this: `sources` has `ok` for the source, and the key is not in `duplicates`. The judge
+     opens no second issue for a key with an open issue, so "no new issue" alone proves
+     nothing. A key in `duplicates` means that the failure continues: leave the entry
+     pending and report it.
    - The entry has an empty `friction_key`, and the newest trusted comment or body
      edit on its issue dated after `merged_at` carries a failed-run count.
      `post_count` is that count.
@@ -77,8 +80,8 @@ Apply the rules below to other keys.
 
 For each measurable entry:
 
-3. Set `moved` to true when `post_count` is lower than `pre_count`, else false. For a
-   pattern key, use the first `failed_runs` from above in place of `pre_count`.
+3. Set `moved` to true when `post_count` is lower than `pre_count`, else false. When the
+   `recurrence` command gave the counts, use its `moved`.
 4. When `moved` is true, change nothing on the issue here: record closes it after
    the cycle record posts. A run that stops before its record then leaves the
    evidence as it found it, and the next cycle measures the entry again. When

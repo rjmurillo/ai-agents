@@ -23,28 +23,39 @@ Each cycle:
 
 1. Read the state file. It records active workers (issue number, thread id, launch time, PR number when known), finished attempts (merged, abandoned, with evidence links), and skipped issues with reasons.
 2. Check active workers first. Read each active thread with `t3_thread_read`.
+   Then run the [dispatch guard](#dispatch-guard) on what you read, and follow its
+   decisions. A thread that you cannot read is a fact for the guard, never a
+   reason to wait. The guard frees the slot, picks the route, and holds the counts.
    Verify any merge at its recorded head before moving it to finished. A worker
    that ended with a valid, open handoff awaits the train and remains active.
    If its PR closes unmerged before admission, confirm the worker has no
    active or queued work and no valid open replacement handoff. Then remove
    the waiting entry and release the worker slot.
-   Record a documented abandon as `abandoned`. Otherwise record `stalled` with
-   the closed PR as evidence, so the issue can be picked again.
+   Give the guard an `ended` event for each worker that ended: `abandoned` for a
+   documented abandon, otherwise `stalled` with the closed PR as evidence, so the
+   issue can be picked again. Only the guard writes the finished entry and frees
+   the slot.
    If the last run of any active worker, a train grant included, never started
    or ended on a provider error, and no fallback run of that
    worker started, apply the [OpenAI fallback](#openai-fallback) and skip the
    stall handling below for that worker.
    For a worker that ended without a handoff, merge or abandon report, send one stall
    nudge naming where it stopped. Configure the idle thread to its
-   [saved route](#saved-routes) before the send. If still inactive at the cycle after a stall nudge, record it
-   as stalled and free its worker slot. If a worker waits on a decision it can
+   [saved route](#saved-routes) before the send. If still inactive at the cycle after a stall nudge, give
+   the guard an `ended` event with the outcome `stalled`. If a worker waits on a decision it can
    make from its brief, direct it to decide. Workers never prompt Richard.
    Record each worker run that started, and close the count of each finished
    attempt, under [attempts per merged PR](#attempts-per-merged-pr).
    Apply the [retry budget](#retry-budget) to every call in the cycle.
-3. Pull the queue in milestone order: first the v0.7.0 milestone (gh issue list --repo rjmurillo/ai-agents --milestone "v0.7.0" --state open). When the current milestone has no eligible issues left, fall through to the next milestone in order, which today is Future (gh issue list --repo rjmurillo/ai-agents --milestone "Future" --state open). Work one milestone at a time: never pull from a later milestone while an earlier one still has eligible issues. Skip, recording the reason in state: issues labeled friction (the self-improvement loop thread owns those), issues labeled blocked:human that carry a valid statement under the protocol's [blocked:human rule](../protocol.md#the-blockedhuman-label) (report each one to June, see step 6), issues with an open blocked-by dependency (read the issue's native dependency relationships, not comments), issues already owned by an active worker or another live T3 thread, and issues recorded as abandoned whose body has not changed since the abandon. A blocked:human label is invalid unless a comment names a step that meets the protocol test (a step only Richard can perform, or an irreversible decision, with hard block proof). A check disposition, design choice, review call, or agent or June judgment never meets it. For an invalid label, reread the issue in the same cycle. If it is still invalid, post a comment that links the rule, then remove the label with `set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --remove-labels blocked:human`. Reread the comments once more. If a valid statement appeared, restore the label and skip the issue (`set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --labels blocked:human`). Otherwise apply the other skip conditions above; an issue that passes them is eligible.
+   If the `last_cycle` that you read before you claimed the ledger has a start time
+   and no finish time, report `cycle_failed` with the source `last_cycle`. Read each issue that has an open exception, or that has
+   `failures` in `issue_bounds` and no active worker or pending launch. Give an `issue_closed` event for each closed one. Read June's
+   [exception clears](dispatch-guard.md#exception-clears), and give each one as a `clear`.
+3. Pull the queue in milestone order: first the v0.7.0 milestone (gh issue list --repo rjmurillo/ai-agents --milestone "v0.7.0" --state open). When the current milestone has no eligible issues left, fall through to the next milestone in order, which today is Future (gh issue list --repo rjmurillo/ai-agents --milestone "Future" --state open). Work one milestone at a time: never pull from a later milestone while an earlier one still has eligible issues. Skip, recording the reason in state: issues labeled friction (the self-improvement loop thread owns those), issues labeled blocked:human that carry a valid statement under the protocol's [blocked:human rule](../protocol.md#the-blockedhuman-label) (report each one to June, see step 6), issues with an open blocked-by dependency (read the issue's native dependency relationships, not comments), issues already owned by an active worker or another live T3 thread, and issues with an open exception other than `abandoned`, which June owns. A thread that the guard ended is not live. An abandoned issue is not a skip: give it to the guard as a `pick` with its body edit time. The guard launches it after a body edit and gives it to June otherwise. A blocked:human label is invalid unless a comment names a step that meets the protocol test (a step only Richard can perform, or an irreversible decision, with hard block proof). A check disposition, design choice, review call, or agent or June judgment never meets it. For an invalid label, reread the issue in the same cycle. If it is still invalid, post a comment that links the rule, then remove the label with `set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --remove-labels blocked:human`. Reread the comments once more. If a valid statement appeared, restore the label and skip the issue (`set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --labels blocked:human`). Otherwise apply the other skip conditions above; an issue that passes them is eligible.
 4. Capacity: at most 6 active workers, at most 2 new launches per cycle. Pick in priority order inside the active milestone: priority:P0 before priority:P1 before priority:P2 before priority:P3 before unlabeled, then oldest issue number within a tier. Priority is the only sort key; do not re-rank a tier by measured cost, because cost is expressed through the priority label.
-5. After cutover, resolve the cycle's fetched `origin/main` to its full commit
+5. Give each candidate to the [dispatch guard](#dispatch-guard) as a `pick`.
+   Launch an issue only on the decision `launch`, and store the new state before
+   the launch. Record the ID of the cycle that got the decision as `launch_cycle` on the reservation, and keep it on the worker. This holds before and after cutover. After cutover, resolve the cycle's fetched `origin/main` to its full commit
    SHA. Use `t3_thread_launch` with `workspaceStrategy.type: worktree`, that SHA as
    `workspaceStrategy.baseRef`, and `startFromOrigin: false`. Use the
    [class pick](#worker-model-routing) as the worker's model selection. Persist the SHA, exact launch arguments and
@@ -52,8 +63,8 @@ Each cycle:
    arguments and request ID, even after `main` moves. The checkout host must
    have the pinned commit. If it cannot resolve the commit, defer the launch
    and fetch that object on the checkout host before retrying.
-6. Write the updated state file. Report to the main chat only when a PR merged, an attempt was abandoned, a worker meets the protocol's [lights-out escalation test](../protocol.md#lights-out-escalation), or the queue holds a valid blocked:human issue. Read every open blocked:human issue in every milestone each cycle (`list_issues.py --owner rjmurillo --repo ai-agents --label blocked:human --state open --limit 1000 --output-format json`), even while an earlier milestone has work. Report a valid one to June, with the named step or decision, when it has no `blocked_human_reports` entry or its `last_reported_at` is 24 hours old. Before reporting, read the dispatcher task thread for a completed final message that carries that issue's line and is newer than `last_reported_at` (any age when there is no entry). If one exists, take its time and report nothing new. Otherwise report it. Set `last_reported_at`, and `first_reported_at` on the first report, from the confirmed message in the next ledger write. Never skip one silently. Include the proof in the escalation report to June. One line per event: repo, issue title, outcome, and the PR or evidence link. Quota outage and recovery reports follow the protocol below.
-7. Abort conditions: if no milestone in the order has eligible issues and no active workers remain, end silently, unless step 6 owes June a blocked:human report. If the T3 relay is unreachable, record the failure and its time in the state file, launch nothing, and end silently. If gh fails, same handling.
+6. Write the updated state file. Report to the main chat only when a PR merged, an attempt was abandoned, a worker meets the protocol's [lights-out escalation test](../protocol.md#lights-out-escalation), the queue holds a valid blocked:human issue, or the guard lists an exception under `reports`. Send June one line for each listed exception with its `id`, issue, name, and evidence, then record the confirmed message as a `reported` event. Read every open blocked:human issue in every milestone each cycle (`list_issues.py --owner rjmurillo --repo ai-agents --label blocked:human --state open --limit 1000 --output-format json`), even while an earlier milestone has work. Report a valid one to June, with the named step or decision, when it has no `blocked_human_reports` entry or its `last_reported_at` is 24 hours old. Before reporting, read the dispatcher task thread for a completed final message that carries that issue's line and is newer than `last_reported_at` (any age when there is no entry). If one exists, take its time and report nothing new. Otherwise report it. Set `last_reported_at`, and `first_reported_at` on the first report, from the confirmed message in the next ledger write. Never skip one silently. Include the proof in the escalation report to June. One line per event: repo, issue title, outcome, and the PR or evidence link. Quota outage and recovery reports follow the protocol below.
+7. Abort conditions: if no milestone in the order has eligible issues and no active workers remain, end silently, unless step 6 owes June a blocked:human report or an exception report. If the T3 relay is unreachable, run the guard with `relay_ok` false, launch nothing, and report the failed cycle to June. If `gh` fails, run the guard with `relay_ok` true and a `cycle_failed` event with the source `gh`, launch nothing, and report the failed cycle to June. If the state cannot be read or written, or the cycle stops for any other reason, the final message of the run says `FAILED CYCLE`, the source, and the error class, without credentials or private paths. No failed cycle ends silently.
 
 ## Worker model routing
 
@@ -113,7 +124,8 @@ ends on an error, the step 2 stall rules apply.
 
 A provider failure is not a stall or a failed run. It does not make the task
 harder, and its nudge does not spend the stall nudge. Switch a worker at most
-once.
+once. The [dispatch guard](#dispatch-guard) still counts it: the third equal
+failure on one issue ends the worker, outside a full outage.
 
 **Merge train.** The worker in the active train slot gets no switch nudge. Do
 step 1 without the send arguments, then step 2. The [merge train](#merge-train)
@@ -245,12 +257,45 @@ retries: the first probe of a new cycle, a replay of a saved request ID after a
 lost response, a nudge retry that the [README](README.md#state) permits after a
 never-started run, and the quota outage canary.
 
+This budget binds the calls of one cycle. The [dispatch guard](#dispatch-guard)
+holds the count for each issue, and that count does not restart.
+
 A friction filing that shows a factory run past the budget is a rule defect,
 not a worker defect. June owns the fix: a reviewed PR that changes the wording
 or the reach of this rule. A filing for the overrun names
 `factory definition: .project-toolkit/factory/dispatcher/dispatcher.md` as its
 fix target. A broken tool that the run also retried keeps its own target in
 its own filing.
+
+## Dispatch guard
+
+Richard's spec of 2026-12-29 gives every worker outcome a route and every loop a
+bound. A program holds both, so neither depends on the judgment of a worker or of
+the runner. `scripts/factory/dispatch_guard.py` reads the state and what the cycle
+found. It writes the next state and prints one decision for each fact.
+[`routes.json`](routes.json) holds the limits and the route of each outcome. Read
+the [guard reference](dispatch-guard.md) each cycle before the first call. It holds
+the facts, the routes, and the bounds.
+
+Run it from the checked-in revision that this cycle reads:
+
+```bash
+python3 scripts/factory/dispatch_guard.py --state STATE.json --facts FACTS.json --out NEXT.json
+```
+
+Use the same `cycle` ID for each call in a cycle. The first call comes after step
+2 reads the workers, and gives each active worker as readable or not. The second
+comes in step 5, with one `pick` for each candidate issue. Call it again for a
+failure or a report that comes later in the cycle. A repeated call counts nothing
+twice. `--out` is the state to store. Store it with the runner's own atomic write.
+
+Follow each decision. The counts belong to the issue, so a new cycle or a fresh
+worker does not restart them. Never change a count, and never launch an issue that
+the guard refused.
+
+Exit 0 means that the decisions stand. On any other exit, correct the facts and run
+it once more. If it fails again, launch and nudge nothing in this cycle, and report
+a failed cycle to June under step 7.
 
 ## Merge train
 
@@ -274,13 +319,15 @@ target between the final read and merge call. Check the resulting merge's
 first parent against the verified target SHA. On a mismatch, record the actual
 merge and base, exclude it from the verified metering cohort, and run the
 tier's verification on the landed change.
-Release the slot after a verified merge, confirmed closure or documented
-abandonment only when its grant can no longer run.
+The [dispatch guard](#dispatch-guard) releases the slot when it gets the `merged`
+event of the `thread_id` in the slot. Release it yourself after a confirmed closure,
+a documented abandonment, or a verified merge that left it held, and only when its
+grant can no longer run.
 
 ### Merge train state
 
 - `merge_train.waiting` is an ordered list of confirmed handoffs. Each entry
-  stores the issue, worker thread ID, PR number, full head SHA and ready time.
+  stores `issue`, `thread_id` of the worker, PR number, full head SHA and ready time.
   Reconcile it against live PR state each cycle. Remove terminal or mismatched
   entries. A ready PR must be open and belong to the worker branch and target
   `main`. Save at most one entry per PR. A head change defers that entry until
@@ -357,8 +404,11 @@ own tiers.
 ## Tokens per merged PR
 
 Report tokens per exact-head verified factory merge with each cycle receipt
-that has merge evidence. Join dispatcher and worker run IDs to hub request
-windows using the [router attribution rules](../router/ANALYSIS.md#population-and-attribution).
+that has merge evidence. Get the worker ratio from
+[`merge_tokens.py`](../router/ANALYSIS.md#tokens-per-merged-pr). Give each merge
+that the [merge train](#merge-train) did not verify to `report --exclude`. Join
+dispatcher run IDs to hub request windows using the
+[router attribution rules](../router/ANALYSIS.md#population-and-attribution).
 Divide the sum of measured tokens by the count of those same measured merges.
 Report the UTC window, measured token total, and count of measured and verified
 merges. Label baseline and train cohorts by dispatcher definition SHA. Missing
@@ -385,7 +435,9 @@ A [merge train](#merge-train) grant is not an attempt, because it integrates
 finished work. Add each run ID once, so a resumed cycle cannot count a run
 twice. When a worker finishes, for any outcome, first add each missing run
 that counts as an attempt, so never a grant. Then copy its `attempts` unchanged
-to the [finished entry](README.md#state-contract) and set `finished_at`. For an
+to the [finished entry](README.md#state-contract) and set `finished_at`. The
+[dispatch guard](#dispatch-guard) makes that copy when you store the missing runs
+on the worker before you give it the `ended` event. For an
 abandon, `finished_at` equals `abandoned_at`.
 
 A finished entry, with the fields that this count reads:
@@ -431,7 +483,9 @@ active quota policy.
 ## Quota outage mode
 
 Apply [quota outage mode](../protocol.md#quota-outage-mode) before step 2.
-Its handling takes precedence over steps 2 through 5.
+Its handling takes precedence over steps 2 through 5. In each cycle that has
+`quota_outage` set, run the [dispatch guard](#dispatch-guard) once before you clear
+the outage. It then removes the failures that the outage caused from the counts.
 
 ## Runner note
 

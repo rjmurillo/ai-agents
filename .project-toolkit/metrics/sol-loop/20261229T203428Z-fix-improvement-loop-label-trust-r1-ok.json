@@ -1,0 +1,53 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/improvement-loop-label-trust",
+  "completes": "20261229T203020Z-fix-improvement-loop-label-trust-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 1
+  },
+  "critic_sha256": "7ea1d80a7bd2cf0e9cea793fae8b2b27e1733dca12b50f872f4bddf3018e525e",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The queue rebuilds the label list for every issue",
+        "file": "scripts/factory/loop_queue.py",
+        "fix": "copy only issues with an entry in `bot_labels`.",
+        "id": "S2",
+        "line": 460,
+        "repro": "call `fetch_queue` with no verdict labels and observe that `without_labels` still runs for every issue",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "`intake-sync` can delete a verdict label that a human set after the queue read",
+      "evidence": "intake-sync checks the last setter again before each removal; test_intake_sync_keeps_a_label_that_a_person_set_after_the_queue_read",
+      "file": "scripts/factory/loop_intake.py",
+      "fix": "recheck the latest setter immediately before each verdict-label deletion and skip the delete if the label is gone or the last setter is no longer a bot.",
+      "id": "S1",
+      "line": 152,
+      "outcome": "fixed",
+      "repro": "let `fetch_queue` observe a bot-set `friction:attempted` on issue #2. While sync applies an earlier action for issue #1, have a maintainer remove and re-add the label on #2. Sync then deletes the maintainer's label and the next queue can treat #2 as unworked",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_at_record": "c2712cdea917b87d40dd0e5bc76e00b00a90d894",
+  "head_sha": "8b7a813a20afcbdb7be19a5710fa4d791dc078fd",
+  "key": "fix/improvement-loop-label-trust",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T20:34:28Z",
+  "verdict": "CHANGES"
+}

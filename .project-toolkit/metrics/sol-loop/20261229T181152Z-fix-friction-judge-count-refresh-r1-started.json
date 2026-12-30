@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/friction-judge-count-refresh",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "b1f65f4321c29ea4c7690fa1079effc303a4b850de29e27b77a3390c30d02345",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "2d39698d83a6e567bcae1a3805c9f46c0143d3fe",
+  "key": "fix/friction-judge-count-refresh",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-29T18:11:52Z",
+  "verdict": ""
+}

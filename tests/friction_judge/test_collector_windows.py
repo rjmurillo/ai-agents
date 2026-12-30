@@ -137,6 +137,19 @@ def test_paging_reads_one_page_past_the_start_for_late_finishers() -> None:
     expect(not history.capped, "a read that reached the horizon is complete")
 
 
+def test_a_run_on_two_pages_counts_once() -> None:
+    full = _hourly({})
+    size = actions.RUN_PAGE_SIZE
+
+    def fetch(page: int) -> list[RunRow]:
+        # One run ended after the read of page 1, so each later page starts one row early.
+        first = (page - 1) * size - (page > 1)
+        return full[first : first + size]
+
+    ids = [run["id"] for run in actions.fetch_runs_since(fetch, START).runs]
+    expect_equal(ids, [run["id"] for run in full[: 2 * size - 1]])
+
+
 def test_short_page_ends_paging() -> None:
     pages: list[int] = []
 

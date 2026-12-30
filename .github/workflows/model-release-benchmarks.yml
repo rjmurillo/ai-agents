@@ -15,7 +15,7 @@
 # call, so the claim narrows the race to about one gh round trip and does not
 # close it. The claim body is replaced by the report when the corpora finish.
 # An exception after a claim edits it to a stop notice with the re-run
-# command. A claimed model gets no second automatic paid attempt: its issue
+# command. A claimed model gets no second automatic live attempt: its issue
 # exists even when a row FAILED, the job stays red, and the cause is fixed by
 # hand with the live command under Spend. If the final edit fails the job exits
 # 3 and the model stays handled. A failure before any live work (fetch, dry
@@ -25,12 +25,12 @@
 #
 # Spend: CI never spends. This job reads no secret other than GITHUB_TOKEN and
 # passes no --live, so each corpus reports NOT RUN with its plan. Live runs are
-# by hand, from a signed-in Claude session, with no API key:
+# subscription runs with no API key: by hand (claude-cli from a claudex session)
+# or in a T3 thread:
 #   EVAL_PROVIDER=claude-cli python3 scripts/eval/model_watch.py check --model <id> --live
-# A live run in CI needs an owner decision (#8388). ADR-114 and ADR-101 require
-# a job that reads a provider secret to declare the agent-claude environment,
-# and the 2026-11-25 decision removed every agent-* job. A test pins that this
-# workflow reads no other secret and passes no --live.
+# CI makes no live runs by decision: #8388, which asked for a CI credential, was
+# closed as not planned on 2026-12-29. The standing rule is in evals/README.md.
+# A test pins that this workflow reads no other secret and passes no --live.
 #
 # Budget: a live run evaluates at most one new model per run, oldest release
 # first. The live slot goes to the first model that reaches a live run, so a
@@ -60,7 +60,7 @@
 #
 # The job has no concurrency group on purpose: .github/AGENTS.md says "A workflow
 # adding a concurrency group ... sets cancel-in-progress: true unless an ADR
-# says otherwise", which would cancel a paid run mid-way.
+# says otherwise", which would cancel a run mid-way.
 #
 # Every new model gets its watch issue from the plan-only pass, so the daily
 # pass skips it afterwards. Run it live by hand:

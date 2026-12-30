@@ -1269,10 +1269,11 @@ def main() -> None:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Credentials: the evaluators run on the transport cell named by\n"
-            "EVAL_PROVIDER. The default claude-api cell needs ANTHROPIC_API_KEY.\n"
-            "EVAL_PROVIDER=claude-subscription runs on the claude CLI login and\n"
-            "needs no API key. A gateway URL and token in the environment take\n"
-            "precedence over the login, and the gateway sets the billing.\n"
+            "EVAL_PROVIDER. Set EVAL_PROVIDER=claude-subscription: it runs on the\n"
+            "claude CLI login and needs no API key. With no value, the metered\n"
+            "claude-api cell needs ANTHROPIC_API_KEY. A gateway URL and token in the\n"
+            "environment take precedence over the login, and the gateway sets the\n"
+            "billing.\n"
             "--dry-run needs no credential."
         ),
     )
