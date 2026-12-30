@@ -160,7 +160,8 @@ def test_runner_reporting_rule_and_state_carry_the_report() -> None:
     expect(
         "the outbox above" not in text.split("## Reporting rule")[1], "reports use the quota outbox"
     )
-    expect('"blocked_human_reports": []' in text, "the record shape has no report field")
+    shape = _read(".project-toolkit/factory/dispatcher/state-record.md")
+    expect('"blocked_human_reports": []' in shape, "the record shape has no report field")
     expect(
         "with that issue's line, newer than any `last_reported_at`." in text,
         "the runner resends a confirmed report",

@@ -1,0 +1,100 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/traveler-evidence-config-capacity",
+  "completes": "20261229T193240Z-t3-traveler-evidence-config-capacity-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 5,
+    "overlap": 0,
+    "raw": 6,
+    "sol_only": 5
+  },
+  "critic_sha256": "28b98208d6b0195ab53210f62b167eab38e147a732afa0b4cecce54e7d6baaee",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The new `scripts/eval.*` protected-path rule changes improvement-loop policy outside #8611",
+        "file": ".project-toolkit/factory/improvement-loop/blueprint.yaml",
+        "fix": "Remove the rule from this change.",
+        "id": "S6",
+        "line": 123,
+        "repro": "`git ls-files -- ':(glob)scripts/eval.*'` returns no files",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The failure path tells a resumed cycle to use the latest fetched config",
+      "evidence": "b9c70b840 README Config version: a resumed cycle keeps the saved config.commit when pin fails; only another cycle keeps to one fetched commit",
+      "file": ".project-toolkit/factory/dispatcher/README.md",
+      "fix": "Recover the saved pin or stop the cycle before operational actions.",
+      "id": "S1",
+      "line": 372,
+      "outcome": "fixed",
+      "repro": "Save cycle `525` pinned to commit A with `config_changes: null`, advance `origin/main` to B, and rerun `pin` for `525`. It exits 1, and the documented fallback runs the rest of cycle `525` under B",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "A matching cycle accepts a mutable ref as its saved commit",
+      "evidence": "b9c70b840 pin validates the saved config against the schema; test_a_broken_pin_field_is_refused uses commit main on a resumed and a new cycle",
+      "file": "scripts/factory/dispatcher_state.py",
+      "fix": "Validate the saved pin against its schema before returning it.",
+      "id": "S2",
+      "line": 218,
+      "outcome": "fixed",
+      "repro": "Set `config.commit` to `\"origin/main\"` in an otherwise valid pin, then run `pin` with the same cycle ID. It exits 0 and returns `\"origin/main\"` as the commit to read",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "A config change can permanently undercount affected issues when the active worker list is missing or null",
+      "evidence": "b9c70b840 issues_in_flight refuses a null or missing active_workers list; the parametrized test has a None case",
+      "file": "scripts/factory/dispatcher_state.py",
+      "fix": "Require a valid worker list before recording a version change.",
+      "id": "S3",
+      "line": 189,
+      "outcome": "fixed",
+      "repro": "Start with a valid pin, `active_workers: null`, and `pending_launch: {\"issue\": 11}`. Pin the next cycle to a new version. It records `[11]` and advances the pin, so restoring the worker list and retrying leaves the incomplete record in place",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "`check` accepts a merge-train queue that the runner cannot reconcile",
+      "evidence": "b9c70b840 merge_train.waiting items must be objects; test_a_train_entry_must_be_an_object. dispatcher.md names the content but no JSON key names, so the schema invents none",
+      "file": ".project-toolkit/factory/dispatcher/state.schema.json",
+      "fix": "Validate each waiting entry against the documented handoff shape.",
+      "id": "S4",
+      "line": 214,
+      "outcome": "fixed",
+      "repro": "Set `merge_train.waiting` to `[null]` in the README seed and run `check`. It returns `ok: true` with no warnings",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "An upgrade can overwrite a previous recovery backup",
+      "evidence": "b9c70b840 the backup opens with mode xb; test_a_second_upgrade_never_replaces_a_backup",
+      "file": "scripts/factory/dispatcher_state.py",
+      "fix": "Create backups at unique paths with exclusive creation.",
+      "id": "S5",
+      "line": 333,
+      "outcome": "fixed",
+      "repro": "Upgrade two different pre-upgrade records at the same path with the clock fixed to the same second. Both runs return the same backup path, and the second replaces the first backup",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "582fd442ab75a25fda05d2c25ca54b1d6d6ed431",
+  "key": "t3/traveler-evidence-config-capacity",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T19:38:28Z",
+  "verdict": "CHANGES"
+}

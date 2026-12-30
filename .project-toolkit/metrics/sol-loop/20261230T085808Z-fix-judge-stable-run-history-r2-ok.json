@@ -1,0 +1,39 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/judge-stable-run-history",
+  "completes": "20261230T085656Z-fix-judge-stable-run-history-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 1,
+    "overlap": 1,
+    "raw": 1,
+    "sol_only": 0
+  },
+  "critic_sha256": "e9ee4ddfbd95aaf3987c56c7de1c6b28ce275550a929347b2a276434144da8bd",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "still open: A capped read without a gap still exits before the required three reads. The workflow keeps its count, but the judge skips a history that could settle in the same cycle",
+      "evidence": "Same finding as S3 of round 1. No count is wrong: the workflow is not rated, the state says page cap, and the next cycle reads again. Repeating a capped read costs up to 60 page calls per workflow and cycle. A fresh critic accepted the decline at 94f58dfb8. The disagreement is named in the PR body.",
+      "file": "scripts/friction_judge/actions.py",
+      "fix": "Keep the capped read's IDs in the comparison, exclude that read from the two qualifying reads, and preserve the page-cap diagnostic if the history never settles.",
+      "id": "S3",
+      "line": 101,
+      "outcome": "declined",
+      "repro": "Give `steady_history` a capped first read without a gap, then two uncapped reads containing every in-window ID from the first. It returns after the first read, as confirmed by `test_a_capped_read_is_not_repeated`",
+      "severity": "should",
+      "sol_only": false
+    }
+  ],
+  "head_sha": "94f58dfb85038ae3c04d390420a13dedfbb5ca1e",
+  "key": "fix/judge-stable-run-history",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-30T08:58:08Z",
+  "verdict": "CHANGES"
+}

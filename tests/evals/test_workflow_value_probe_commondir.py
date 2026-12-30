@@ -31,6 +31,8 @@ from tests.require_support import require_equal as verify_equal
 if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc
 
+pytestmark = pytest.mark.usefixtures("launch_folders_in_tmp_path")
+
 script = wv_isolation_probe_script
 NAME = script.COMMONDIR
 
