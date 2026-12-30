@@ -186,6 +186,7 @@ def test_a_jail_with_no_relay_has_no_network_and_no_relay_mount(
 # Tests of the launch builder
 
 
+@pytest.mark.usefixtures("launch_folders_in_tmp_path")
 @pytest.mark.parametrize("harness", ["claude", "codex"])
 def test_the_launch_builder_gives_the_arm_the_in_jail_url_and_not_the_endpoint(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: str

@@ -32,7 +32,6 @@ from evals.workflow_value import (
 )
 from evals.workflow_value.forge import proc
 from evals.workflow_value.wv_types import Doc, HarnessError, Json
-from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
@@ -172,15 +171,35 @@ def test_a_linked_session_folder_is_counted_as_unsafe(tmp_path: Path) -> None:
 # ------------------------------------------------------------- wv_run_launch
 
 
+def _record_discards(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Record the name of each discarded plan, and still delete its folder.
+
+    Returns:
+        The names, in the order of the calls.
+    """
+    seen: list[str] = []
+    drop_relay, drop_forge = wv_relay.discard, wv_forge_server.discard
+
+    def relay(plan: wv_relay.RelayPlan) -> None:
+        seen.append("relay")
+        drop_relay(plan)
+
+    def forge(plan: wv_forge_server.ForgePlan) -> None:
+        seen.append("forge")
+        drop_forge(plan)
+
+    monkeypatch.setattr(wv_relay, "discard", relay)
+    monkeypatch.setattr(wv_forge_server, "discard", forge)
+    return seen
+
+
 def test_a_launch_that_fails_discards_the_relay_and_the_forge_folders(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (tmp_path / "bin").mkdir()
     sandbox = SimpleNamespace(root=tmp_path)
-    seen: Doc = {}
+    seen = _record_discards(monkeypatch)
     monkeypatch.setattr(wv_arms, "jail_binds", lambda *_a: [])
-    monkeypatch.setattr(wv_relay, "discard", lambda plan: seen.setdefault("relay", plan))
-    monkeypatch.setattr(wv_forge_server, "discard", lambda plan: seen.setdefault("forge", plan))
 
     def broken(*_a: Json, **_k: Json) -> None:
         msg = "jail refused"
@@ -198,9 +217,7 @@ def test_a_launch_that_fails_discards_the_relay_and_the_forge_folders(
             _assets(tmp_path),
             build,
         )
-    verify(set(seen) == {"relay", "forge"}, str(seen))
-    wv_relay.discard(cast("wv_relay.RelayPlan", seen["relay"]))
-    wv_forge_server.discard(cast("wv_forge_server.ForgePlan", seen["forge"]))
+    verify_equal(sorted(seen), ["forge", "relay"])
 
 
 def test_a_launch_that_fails_before_the_forge_plan_discards_only_the_relay(
@@ -208,9 +225,7 @@ def test_a_launch_that_fails_before_the_forge_plan_discards_only_the_relay(
 ) -> None:
     (tmp_path / "bin").mkdir()
     sandbox = SimpleNamespace(root=tmp_path)
-    seen: list[str] = []
-    monkeypatch.setattr(wv_relay, "discard", lambda _plan: seen.append("relay"))
-    monkeypatch.setattr(wv_forge_server, "discard", lambda _plan: seen.append("forge"))
+    seen = _record_discards(monkeypatch)
 
     def build(_url: str) -> NoReturn:
         msg = "build refused"
