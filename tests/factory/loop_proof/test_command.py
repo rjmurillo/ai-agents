@@ -19,6 +19,7 @@ from scripts.factory.loop_proof.sandbox import (
     CONFIG_DIR,
     Sandbox,
 )
+from tests.build_scripts.orphan_test_helpers import symlink_or_skip
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
 
 if TYPE_CHECKING:
@@ -84,7 +85,7 @@ def test_saved_logs_follow_no_link_and_a_second_copy_is_refused(
     (tmp_path / "secret").write_text("x", encoding="utf-8")
     folder = tmp_path / "run/transcripts"
     folder.mkdir(parents=True)
-    (folder / "a.jsonl").symlink_to(tmp_path / "secret")
+    symlink_or_skip(folder / "a.jsonl", tmp_path / "secret")
     for _ in range(2):
         command.save_logs(tmp_path / "run", tmp_path / "kept")
     check_flag((tmp_path / "kept/transcripts/a.jsonl").is_symlink(), "link", expected=True)

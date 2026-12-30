@@ -36,6 +36,7 @@ from scripts.factory.loop_proof.sandbox import (
     LeakError,
     Sandbox,
 )
+from tests.build_scripts.orphan_test_helpers import symlink_or_skip
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
 
 if TYPE_CHECKING:
@@ -334,7 +335,7 @@ def test_a_link_in_the_transcripts_is_not_read(box: Sandbox, tmp_path: Path) -> 
     folder = box.host_path(CONFIG_DIR) / "projects/a"
     folder.mkdir(parents=True)
     (folder / "real.jsonl").write_text("{}\n", encoding="utf-8")
-    (folder / "link.jsonl").symlink_to(tmp_path / "host.jsonl")
+    symlink_or_skip(folder / "link.jsonl", tmp_path / "host.jsonl")
     os.mkfifo(folder / "pipe.jsonl")
     reader = Reader(Chain(box, scenarios.SCENARIOS["rare-noise"], "x"))
     check_equal(set(reader.transcripts), {"real"})
@@ -400,18 +401,6 @@ def test_a_failed_program_names_its_command() -> None:
         process.check([sys.executable, "-c", "raise SystemExit('exit now')"])
 
 
-class Answers:
-    """A jail whose agent ends in a fixed way."""
-
-    bridge = ("relay",)
-
-    def __init__(self, done: process.Done) -> None:
-        self.done = done
-
-    def execute(self, *_: Value) -> process.Done:
-        return self.done
-
-
 GOOD = {"is_error": False, "session_id": "s", "result": "3 open", "modelUsage": {}}
 
 
@@ -429,10 +418,12 @@ GOOD = {"is_error": False, "session_id": "s", "result": "3 open", "modelUsage": 
     ],
 )
 def test_an_agent_that_did_not_end_well_has_an_error(
-    done: process.Done, error: str, monkeypatch: pytest.MonkeyPatch
+    done: process.Done, error: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(agents, "gateway", dict)
-    answer = agents.ask(Answers(done), agents.WORKER, ("task", JAIL_HOME), {})  # type: ignore[arg-type]
+    jail = Sandbox(tmp_path / "run")
+    monkeypatch.setattr(jail, "execute", lambda *_: done)
+    answer = agents.ask(jail, agents.WORKER, ("task", JAIL_HOME), {})
     check_equal(answer.error, error)
 
 

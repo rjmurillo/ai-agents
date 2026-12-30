@@ -91,7 +91,9 @@ class Repository:
         """
         shim = folder / "bin/gh"
         shim.parent.mkdir()
-        shim.write_text(f'#!/bin/sh\nexec {sys.executable} {gh_client.__file__} "$@"\n')
+        shim.write_text(
+            f'#!/bin/sh\nexec {sys.executable} {gh_client.__file__} "$@"\n', encoding="utf-8"
+        )
         shim.chmod(0o755)
         target = ["--pull-request", "9001", "--owner", "rjmurillo", "--repo", "ai-agents"]
         with self._served(folder) as env:
