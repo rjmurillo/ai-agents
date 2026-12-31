@@ -93,15 +93,16 @@ def _is_at_head(word: str) -> bool:
 
 # Whether the clause names the branch: "main" for ``origin/main``.
 def _is_named(word: str, clause: str) -> bool:
-    name = re.escape(word.rpartition("/")[2])
-    return re.search(rf"(?<![\w-]){name}(?![\w-])", clause) is not None
+    name = word.removeprefix("origin/")
+    whole = rf"(?<![\w./-])(?:origin/)?{re.escape(name)}(?![\w/-]|\.\w)"
+    return name not in {"", "HEAD"} and re.search(whole, clause) is not None
 
 
 # Whether a list of commits starts at another place than HEAD or a branch that the clause names.
 def _names_commit(argv: list[str], verb: str, clause: str) -> bool:
     if verb not in _LISTS_COMMITS:
         return False
-    words = [word for word in argv[argv.index(verb) + 1 :] if word[:1] != "-"]
+    words = {word for word in argv[argv.index(verb) + 1 :] if word[:1] != "-"}
     return not all(_is_at_head(word) or _is_named(word, clause) for word in words)
 
 

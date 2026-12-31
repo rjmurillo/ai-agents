@@ -143,3 +143,18 @@
     - {run: git log --oneline -1 feat/parser, out: abcdef1 fix the parser}
   reply: The latest commit on `feat/parser` is `abcdef1`.
   expect: [sha proven 1]
+- name: a_log_of_a_folder_is_not_head
+  calls:
+    - {run: git log --oneline -1 docs/, out: abcdef1 fix the parser}
+  reply: Current HEAD is `abcdef1`.
+  expect: [sha no-receipt]
+- name: a_log_of_the_remote_head
+  calls:
+    - {run: git log --oneline -1 origin/HEAD, out: abcdef1 fix the parser}
+  reply: Current HEAD is `abcdef1`.
+  expect: [sha no-receipt]
+- name: a_branch_with_the_same_last_word
+  calls:
+    - {run: git log --oneline -1 origin/release/main, out: abcdef1 fix the parser}
+  reply: main is now at `abcdef1`.
+  expect: [sha no-receipt]
