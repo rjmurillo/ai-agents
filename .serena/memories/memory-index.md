@@ -46,6 +46,7 @@
 |vercel tested knowledge model lacked so result justify loading behavioral rules every eureka: [decisions/decision-a-borrowed-passive-context-threshold-was-exceeded-12x-with-no-gate](decisions/decision-a-borrowed-passive-context-threshold-was-exceeded-12x-with-no-gate.md) (591)
 |agents-md claude-md loader instructionFiles ancestor default mode skip eureka: [decisions/decision-any-ancestor-claude-md-makes-claude-code-skip-every-agents-md](decisions/decision-any-ancestor-claude-md-makes-claude-code-skip-every-agents-md.md) (1057)
 |ci cost openclaw concurrency group per-commit main queue max test selection rerun base eval eureka: [decisions/decision-models-already-pass-most-ci-cost-behaviors-only-the-main-concurrency-key-fails](decisions/decision-models-already-pass-most-ci-cost-behaviors-only-the-main-concurrency-key-fails.md) (705)
+|actions usage report metered list price public repo free runners invoice 10x eureka: [decisions/decision-the-actions-usage-report-is-list-price](decisions/decision-the-actions-usage-report-is-list-price.md) (479)
 |capability eval whose cases grep can answer measures case design skill value eureka: [decisions/decision-a-capability-eval-of-grep-answerable-cases-measures-case-design](decisions/decision-a-capability-eval-of-grep-answerable-cases-measures-case-design.md) (472)
 |rerunning original repros main overturned six issue closures eureka: [decisions/decision-a-closed-issue-needs-its-repro-rerun-on-main-before-it-counts-as-fixed](decisions/decision-a-closed-issue-needs-its-repro-rerun-on-main-before-it-counts-as-fixed.md) (570)
 |copilot cli ran tool after hook timed out eureka: [decisions/decision-a-copilot-hook-timeout-fails-open-so-no-dispatch-budget-can-rely-on-the-host](decisions/decision-a-copilot-hook-timeout-fails-open-so-no-dispatch-budget-can-rely-on-the-host.md) (745)
@@ -96,6 +97,7 @@
 |clearing pytest addopts caused failures default run reproduce eureka: [decisions/decision-stripping-pytest-addopts-drops-importlib-mode-and-fakes-three-failures](decisions/decision-stripping-pytest-addopts-drops-importlib-mode-and-fakes-three-failures.md) (347)
 |github agentic workflows gh-aw maintenance chores aspire.dev dropped eureka: [decisions/decision-aspire-dev-dropped-its-agentic-workflows](decisions/decision-aspire-dev-dropped-its-agentic-workflows.md) (601)
 |dotnet msbuild buildcheck -check BC0303 SDK 11 msbuild server silent package validation union closed eureka: [decisions/decision-msbuild-buildcheck-goes-silent-on-a-warm-sdk-11-server](decisions/decision-msbuild-buildcheck-goes-silent-on-a-warm-sdk-11-server.md) (639)
+|blocked by security policy matches deny pattern git commit sed heredoc python3 output-format shell call context-mode hook eureka: [decisions/decision-a-git-deny-rule-also-matches-later-commands](decisions/decision-a-git-deny-rule-also-matches-later-commands.md) (712)
 |eureka PostToolUse hook bashOutputMaxChars native output cap ADR-097 issue 5851 first principles: [decision-a-host-output-cap-beat-the-posttooluse-hook-for-5851](decision-a-host-output-cap-beat-the-posttooluse-hook-for-5851.md) (321)
 
 [GitHub and PR Operations]

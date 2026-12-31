@@ -15,13 +15,25 @@ from pathlib import Path
 from scripts.factory.loop_config import load_blueprint
 from scripts.factory.loop_core import DEFAULT_BLUEPRINT
 from scripts.factory.loop_paths import match_protected
-from tests.factory.factory_helpers import check_equal, check_in
+from tests.factory.factory_helpers import check_equal, check_in, check_true
 
 REPO = Path(__file__).resolve().parents[2]
 LOCAL_ROOTS = ("scripts", ".claude", "src")
 PATTERNS = load_blueprint(DEFAULT_BLUEPRINT)["config"]["protected_paths"]
 FACTORY_FILES = sorted((REPO / "scripts" / "factory").glob("*.py"))
-ENTRY_FILES = [*FACTORY_FILES, REPO / "scripts" / "ci" / "merge_tree_materialization.py"]
+# The loop merges its own pull requests, so a weaker grader would grade all later ones.
+GRADER_FILES = [
+    *sorted((REPO / "scripts" / "grading").glob("*.py")),
+    *sorted((REPO / "scripts" / "testing").glob("*.py")),
+]
+# The judge finds the problems that the loop fixes and measures if a fix worked.
+JUDGE_FILES = sorted((REPO / "scripts" / "friction_judge").glob("*.py"))
+ENTRY_FILES = [
+    *FACTORY_FILES,
+    *GRADER_FILES,
+    *JUDGE_FILES,
+    REPO / "scripts" / "ci" / "merge_tree_materialization.py",
+]
 
 
 def _is_local(path: Path) -> bool:
@@ -96,6 +108,18 @@ def test_every_repo_module_the_loop_imports_is_protected() -> None:
     check_equal(unprotected, [], "imported files outside protected_paths")
 
 
+def test_the_job_setup_that_the_grader_runs_with_is_protected() -> None:
+    action = ".github/actions/setup-code-env/action.yml"
+    check_true("the setup action exists", holds=(REPO / action).is_file())
+    check_equal(match_protected(action, PATTERNS), ".github/actions/**", "pattern")
+
+
+def test_the_judge_that_measures_the_fixes_is_protected() -> None:
+    judge = "scripts/friction_judge/recount.py"
+    check_true("the judge module exists", holds=(REPO / judge).is_file())
+    check_equal(match_protected(judge, PATTERNS), "scripts/friction_judge/**", "pattern")
+
+
 def _shadowing_files(dotted: str) -> list[str]:
     """Name the absent files that would run if a branch added them.
 
@@ -134,6 +158,10 @@ def test_the_closure_reaches_helpers_outside_the_factory_directory() -> None:
     closure = import_closure(ENTRY_FILES)
     check_in("scripts/ci/merge_tree_materialization.py", closure, "closure")
     check_in("scripts/__init__.py", closure, "closure")
+    # A renamed directory would empty its glob and drop its files from the checks.
+    check_in("scripts/grading/run.py", closure, "closure")
+    check_in("scripts/testing/system_temp_git_guard.py", closure, "closure")
+    check_in("scripts/friction_judge/recount.py", closure, "closure")
 
 
 def test_the_closure_follows_absolute_imports_of_a_factory_module() -> None:

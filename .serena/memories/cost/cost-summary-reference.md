@@ -5,6 +5,8 @@ Reference document linking all cost avoidance skills with quick comparison.
 > **IMPORTANT (2025-12-21)**: This repository is **PUBLIC**. GitHub Actions runners are **FREE**.
 > Skills related to runner architecture (ARM, Windows) have **NO cost impact** here.
 > Focus on: Token costs (Claude API), Artifact storage, Workflow efficiency.
+>
+> [2026-12-30] [ext:usage-report]: The usage report shows list price for this repository too. See [decision-the-actions-usage-report-is-list-price](../decisions/decision-the-actions-usage-report-is-list-price.md).
 
 ## Skills Index
 

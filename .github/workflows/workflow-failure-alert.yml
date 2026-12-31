@@ -29,6 +29,9 @@ on:
       - "PR Maintenance"
       - "Workflow Coalescing Metrics"
     types: [completed]
+    # Must equal BRANCH in the script, which rejects every other branch. Without
+    # this filter each pull request completion starts a run that does nothing.
+    branches: [main]
 
 permissions: {}
 
