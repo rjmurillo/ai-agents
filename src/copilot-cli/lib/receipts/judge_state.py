@@ -6,7 +6,7 @@ import re
 from itertools import islice
 from typing import TYPE_CHECKING
 
-from .calls import AGENT_TOOLS, READ_TOOLS, WHOLE_FILE_TOOLS, WRITE_TOOLS
+from .calls import AGENT_TOOLS, READ_TOOLS, WHOLE_FILE_TOOLS, WRITE_TOOLS, basename
 from .claims import SHA, pulls_in
 from .commands import git_verb
 from .edits import removed_paths, updated_paths
@@ -348,9 +348,15 @@ def judge_file(claim: Claim, ledger: Ledger) -> Stamp:
         if item.call.success and _does(item, claim.values.flags, path):
             return proven(claim, item, "this call made the change to the file")
     failed = [item for item in ledger.current if _failed_write(item, path)]
-    if failed:
+    if failed and not any(_names_file(item, basename(path)) for item in ledger.current):
         return ledger.against(claim, failed[-1], "every write to this file failed")
     return no_receipt(claim, "no call shows this change to the file")
+
+
+# Whether a successful call names the file ``name``. It can be the write that worked.
+def _names_file(item: Evidence, name: str) -> bool:
+    paths = [*updated_paths(item), *removed_paths(item, done=True)]
+    return item.call.success and (name in item.call.command or name in map(basename, paths))
 
 
 def _does(item: Evidence, flags: frozenset[str], path: str) -> bool:

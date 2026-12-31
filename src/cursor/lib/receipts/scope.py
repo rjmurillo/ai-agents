@@ -73,7 +73,7 @@ _ON_BRANCH = re.compile(
 )
 _REFSPEC = re.compile(r"\+?[\w./-]{0,200}:([\w./-]{1,200})")
 # An option of ``git push`` that takes the next word as its value, also in its short forms.
-_PUSH_VALUE = re.compile(r"-[a-z]{0,20}o|--(?:pu|re|e)[a-z-]{0,30}")
+_PUSH_VALUE = re.compile(r"-[a-z0-9]{0,20}o|--(?:pu|re|e)[a-z-]{0,30}")
 _MOVED_REF = re.compile(r"\S{1,200} {1,8}-> {1,4}")
 _ASIDE = re.compile(r" \([^()]{0,200}\)")
 # "I repaired `unit`" is a statement of its own. "The `unit`" and "Billing" are names.
