@@ -41,9 +41,8 @@ _TEST_VERBS = {
     "mvn": {"test", "verify"},
     "swift": {"test"},
 }
+_SAYS_BUILD = {"bun", "cargo", "docker", "go", "next", "npm", "pnpm", "swift", "uv", "vite", "yarn"}
 _BUILD_VERBS = {
-    **dict.fromkeys(("bun", "cargo", "docker", "go", "next", "npm"), {"build"}),
-    **dict.fromkeys(("pnpm", "swift", "uv", "vite", "yarn"), {"build"}),
     "dotnet": {"build", "publish"},
     "gradle": {"build", "assemble"},
     "mvn": {"package", "compile", "install"},
@@ -438,7 +437,8 @@ def is_build(segment: Segment) -> bool:
     bare_make = segment.program == "make" and set(segment.argv[1:]) <= {"make"}
     known = bare_make or segment.program in _BUILD_PROGRAMS
     # "uv add build" and "cargo test build" only name something that is called "build".
-    return known or _verb_match(segment, _BUILD_VERBS, _BEFORE_BUILD)
+    table = {segment.program: {"build"}} if segment.program in _SAYS_BUILD else _BUILD_VERBS
+    return known or _verb_match(segment, table, _BEFORE_BUILD)
 
 
 # Whether the segment starts a deploy.
