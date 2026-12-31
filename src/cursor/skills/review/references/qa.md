@@ -92,7 +92,6 @@ Test execution results (Pester and pytest) are provided as additional context wh
 
 - Read the test files. Run no code except a guard break
 - Note in your verdict that empirical test results were not available
-- List the tests you did not run under `Not run`
 
 ## Analysis Focus Areas
 
@@ -134,13 +133,14 @@ and which diagnostic the user sees. Include a control where the primary
 record is invalid or a read fails. The recovery must not hide that failure.
 
 **Break each new guard**, in every review, standard or deep. A guard is a check
-the diff adds that rejects, stops, or filters. Run code from a fork or an
-unknown author only in a shell with no credentials or network.
+the diff adds that rejects, stops, or filters. If the user did not write the
+code, or the guard stops a delete, write, or send, the shell must have no
+credentials, network, or writes outside the copy.
 
 1. Copy the files, without `.git`, to a new temporary folder. Never edit the
    reviewed tree. See the guard's test pass.
-2. Make one change that should trip that test. It must match exactly one place:
-   zero or two matches are not evidence.
+2. Make one change that should trip that test. It must match one place: zero
+   or two matches are not evidence.
 3. The test must now fail. Restore the file and see the test pass again.
 
 If the test still passes, record a HIGH `test-coverage` finding. If it cannot
@@ -162,7 +162,7 @@ its result.
 
 - [ ] Errors are silently swallowed (empty catch blocks)
 - [ ] A read lacks the soft-delete filter its siblings use, so deleted rows resurface
-- [ ] A default or fallback masks a changed upstream contract (a renamed, missing, or retyped field). A documented default for an optional field is fine
+- [ ] A default or fallback masks a changed upstream contract (a renamed, missing, or retyped field). An optional field's documented default is fine
 - [ ] A path with several writes lost its transaction
 - [ ] Generic exceptions hide specific failures
 - [ ] User-facing error messages expose internals

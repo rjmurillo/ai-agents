@@ -188,7 +188,8 @@ A short scope is easier to reason about. A short scope makes refactoring safe.
 Code explains _what_. Comments explain _why_.
 
 - Write comments when the rationale would surprise a peer reader: a hidden invariant, a
-  workaround for a vendor bug, a non-obvious performance choice.
+  workaround for a vendor bug with its tracking link or removal version, a non-obvious
+  performance choice.
 - Do not narrate the code.
 - Do not date-stamp or sign comments. Git already records that.
 - Reference issues and ADRs when the rationale lives elsewhere.

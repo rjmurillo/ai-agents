@@ -57,7 +57,7 @@ The orchestrator assigns the kind when it writes the report, so an axis adds no 
 |---|---|
 | `swallowed error` | A failure is caught and dropped, or returned as an empty result |
 | `masked contract change` | A default or fallback hides a renamed, missing, or retyped upstream field |
-| `missing soft-delete filter` | Deleted rows come back because a read lost the filter |
+| `missing soft-delete filter` | Deleted rows come back because a read lacks the filter |
 | `lost transaction` | A path with several writes can now stop half done |
 | `unscoped query` | A read or write misses its tenant, owner, or permission filter |
 | `query per row` | A loop makes one query or call for each item |

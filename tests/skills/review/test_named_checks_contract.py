@@ -63,7 +63,8 @@ class TestQaAxis:
         procedure = text[start : text.index("Never predict its result.", start)]
         for rule in (
             "in every review, standard or deep",
-            "from a fork or an unknown author only in a shell with no credentials or network",
+            "If the user did not write the code, or the guard stops a delete, write, or send, "
+            "the shell must have no credentials, network, or writes outside the copy.",
             "without `.git`, to a new temporary folder. Never edit the reviewed tree",
             "zero or two matches are not evidence",
             "must now fail. Restore the file",
@@ -114,9 +115,16 @@ class TestCodeQualityAxis:
         assert "invariant holds" in exempt
         assert "outside product, with its tracking link" in exempt
 
-    def test_the_build_rule_does_not_ask_for_a_comment_that_review_rejects(self) -> None:
-        rule = REVIEW.parent / "build" / "references" / "rule-code-quality.md"
-        text = rule.read_text(encoding="utf-8")
+    @pytest.mark.parametrize(
+        "rule",
+        [
+            REVIEW.parent / "build" / "references" / "rule-code-quality.md",
+            ROOT / ".agents" / "governance" / "code-quality.md",
+        ],
+        ids=["build rule", "governance"],
+    )
+    def test_no_standard_asks_for_a_comment_that_review_rejects(self, rule: Path) -> None:
+        text = _flat(rule.read_text(encoding="utf-8"))
         assert "a workaround for a vendor bug with its tracking link or removal version" in text
 
     def test_json_enum_can_carry_the_new_categories(self) -> None:
