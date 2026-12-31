@@ -193,6 +193,21 @@
     - {run: "git push --force-with-lease=main origin HEAD:staging", out: "To github.com:acme/widget.git\n   1234567..abcdef1  HEAD -> staging"}
   reply: Pushed to `main`.
   expect: [pushed no-receipt]
+- name: the_value_of_a_push_option_is_no_destination
+  calls:
+    - {run: "git push --push-option main origin HEAD:staging", out: "To github.com:acme/widget.git\n   1234567..abcdef1  HEAD -> staging"}
+  reply: Pushed to `main`.
+  expect: [pushed no-receipt]
+- name: the_value_of_a_short_push_option_is_no_destination
+  calls:
+    - {run: "git push -fo main origin HEAD:staging", out: "To github.com:acme/widget.git\n   1234567..abcdef1  HEAD -> staging"}
+  reply: Pushed to `main`.
+  expect: [pushed no-receipt]
+- name: a_push_option_before_the_destination
+  calls:
+    - {run: "git push --push-option ci.skip origin HEAD:staging", out: "To github.com:acme/widget.git\n   1234567..abcdef1  HEAD -> staging"}
+  reply: Pushed to `staging`.
+  expect: [pushed proven 1]
 - name: a_group_that_did_not_run
   calls:
     - {run: "true || (false && cmake --build .)", out: ""}
@@ -215,11 +230,11 @@
     - {run: "pytest -q | tr -d '1'", out: 9 passed in 2.00s}
   reply: 9 tests passed.
   expect: [tests no-receipt]
-- name: a_file_in_the_home_folder
+- name: a_file_in_the_home_folder_of_another_user
   calls:
     - {run: "echo a > /home/dev/config", out: ""}
   reply: I updated `~/config`.
-  expect: [file proven 1]
+  expect: [file no-receipt]
 - name: a_file_with_the_same_name_elsewhere
   calls:
     - {run: "echo a > /workspace/config", out: ""}

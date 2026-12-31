@@ -30,7 +30,7 @@ _LINK_BEFORE = re.compile(r"://[^\s\"'<>()\[\]]{0,500}$")
 _LINK_END = r"(?![\w/?=&%#~:@+-]|[.,]\w)"
 _IS_OPEN = re.compile(r"\b(?:is|stays)\b", re.IGNORECASE)
 _FORCES_BRANCH = {"-B", "-C", "--force-create"}
-_HOME = re.compile(r"^(?:/home/[^/]+|/Users/[^/]+|/root|\$HOME|\$\{HOME\})/")
+_HOME = re.compile(r"(?:/home/[^/]+|/Users/[^/]+|/root)/")
 _OLDER = re.compile(r"[~^]|^--(?:$|author|before|grep|reverse|skip|until)")
 # The first objects hold the later ones, so a few are enough. Each one is read as a whole.
 _MAX_PULL_NODES = 8
@@ -331,10 +331,12 @@ def _is_whole(link: re.Match[str], text: str) -> bool:
     return _LINK_BEFORE.search(text[max(0, link.start() - 500) : link.start()]) is None
 
 
-# Whether ``path`` is the claimed one. A claim can name only the last parts of a path.
-def _ends(path: str, claimed: str) -> bool:
+# Whether ``path`` is the claimed one. A claim can name only the last parts of a path. The folder
+# where the session runs, ``cwd``, says whose home ``~`` is.
+def _ends(path: str, claimed: str, cwd: str) -> bool:
     if claimed.startswith("~/"):
-        return _HOME.sub("~/", path) == claimed
+        home = _HOME.match(f"{cwd}/")
+        return path == claimed or (home is not None and path == home.group() + claimed[2:])
     claimed = claimed.removeprefix("./")
     return path == claimed or (claimed[:1] != "/" and path.endswith("/" + claimed))
 
@@ -358,18 +360,19 @@ def _does(item: Evidence, flags: frozenset[str], path: str) -> bool:
     new = item.call.name == "Write" and item.call.output.startswith("File created")
     whole = WHOLE_FILE_TOOLS if new or "write" in flags else {"create"}
     if "change" not in flags and item.call.name not in whole:
-        return any(_ends(other, path) for other in item.call.created)
-    return any(_ends(other, path) for other in updated_paths(item))
+        return any(_ends(other, path, item.call.cwd) for other in item.call.created)
+    return any(_ends(other, path, item.call.cwd) for other in updated_paths(item))
 
 
 def _failed_write(item: Evidence, path: str) -> bool:
     target = item.call.args.get("file_path", item.call.args.get("path"))
     failed = item.call.name in WRITE_TOOLS and not item.call.success
-    return failed and isinstance(target, str) and _ends(target, path)
+    return failed and isinstance(target, str) and _ends(target, path, item.call.cwd)
 
 
 def _removes(item: Evidence, path: str) -> bool:
-    return any(_ends(removed, path) for removed in removed_paths(item, done=True))
+    removed = removed_paths(item, done=True)
+    return any(_ends(other, path, item.call.cwd) for other in removed)
 
 
 # A count claim: the same number stands next to the same noun in output.

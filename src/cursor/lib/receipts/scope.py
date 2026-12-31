@@ -72,6 +72,8 @@ _ON_BRANCH = re.compile(
     r"\b(?:on|against) (?:the )?(?:`[^`\n]{1,200}`|[*_]{0,3}(?:main|master)\b)", re.IGNORECASE
 )
 _REFSPEC = re.compile(r"\+?[\w./-]{0,200}:([\w./-]{1,200})")
+# An option of ``git push`` that takes the next word as its value, also in its short forms.
+_PUSH_VALUE = re.compile(r"-[a-z]{0,20}o|--(?:pu|re|e)[a-z-]{0,30}")
 _MOVED_REF = re.compile(r"\S{1,200} {1,8}-> {1,4}")
 _ASIDE = re.compile(r" \([^()]{0,200}\)")
 # "I repaired `unit`" is a statement of its own. "The `unit`" and "Billing" are names.
@@ -269,7 +271,12 @@ def _shows_base(claim: Claim, name: str, item: Evidence) -> bool:
 # ``main -> staging`` says where. When the push moved more refs, a SHA belongs to its own row.
 def _pushed_to(claim: Claim, item: Evidence) -> str:
     pushes = [s.argv[s.argv.index("push") :] for s in item.segments if git_verb(s) == "push"]
-    words = [_REFSPEC.sub(r"\1", word) for argv in pushes for word in argv if word[:1] != "-"]
+    words = [
+        _REFSPEC.sub(r"\1", word)
+        for argv in pushes
+        for before, word in pairwise(argv)
+        if word[:1] != "-" and not _PUSH_VALUE.fullmatch(before)
+    ]
     rows = [row for row in item.rows if "->" in row or row.startswith(("To ", "branch "))]
     if claim.values.shas and sum("->" in row for row in rows) > 1:
         words = [word for word in words if word == "origin"]
