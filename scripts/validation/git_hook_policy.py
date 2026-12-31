@@ -7190,7 +7190,7 @@ def warn_if_push_files_incomplete(
         # branch). The local commit is checked-out HEAD, so {push_files} covers the
         # pushed files, and the caller named the destination, so @{push} is moot.
         # A push by commit id has that id as its local ref: no branch, so not quiet.
-        if ref.local_ref.removesuffix("^{commit}") not in (ref.remote_ref, ref.local_sha):
+        if ref.local_ref.removesuffix("^{commit}") not in {ref.remote_ref, ref.local_sha}:
             return
         # Quiet path 3: first push of a new branch at checked-out HEAD with no
         # @{push} (a worktree cut from origin/main has no remote branch of its

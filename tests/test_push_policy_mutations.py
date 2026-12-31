@@ -27,6 +27,7 @@ from pathlib import Path
 import pytest
 
 from scripts.testing.mutation_workspace import isolated_mutation_worktree, mutation_child_env
+from tests.require_support import require
 
 _REPO = Path(__file__).parent.parent
 _POLICY_REL = Path("scripts") / "validation" / "git_hook_policy.py"
@@ -139,7 +140,7 @@ def test_mutation_removing_pin_sha_read_is_caught() -> None:
 # ---------------------------------------------------------------------------
 
 
-_REFSPEC_GUARD = 'ref.local_ref.removesuffix("^{commit}") not in (ref.remote_ref, ref.local_sha)'
+_REFSPEC_GUARD = 'ref.local_ref.removesuffix("^{commit}") not in {ref.remote_ref, ref.local_sha}'
 
 
 def test_mutation_disabling_explicit_refspec_quiet_path_is_caught() -> None:
@@ -162,10 +163,10 @@ def test_mutation_treating_a_commit_id_push_as_a_refspec_push_is_caught() -> Non
     """A guard that ignores the commit id would silence a stale push base."""
     new = "ref.local_ref != ref.remote_ref"
     with _mutated(_REFSPEC_GUARD, new) as count:
-        assert count > 0, f"DID-NOT-APPLY: {_REFSPEC_GUARD!r} not found in {_POLICY}"
+        require(count > 0, f"DID-NOT-APPLY: {_REFSPEC_GUARD!r} not found in {_POLICY}")
         result = _run_targeted("push_files_warning_emits_for_commit_id_push")
         _assert_ran(result)
-        assert result.returncode != 0, "Mutation survived: commit-id push went quiet"
+        require(result.returncode != 0, "Mutation survived: commit-id push went quiet")
 
 
 def test_mutation_disabling_new_branch_quiet_path_is_caught() -> None:
