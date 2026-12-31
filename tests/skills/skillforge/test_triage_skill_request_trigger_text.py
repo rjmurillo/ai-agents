@@ -16,8 +16,7 @@ from tests.skills.skillforge.triage_support import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
-    from typing import Any
+    from collections.abc import Mapping
 
 EVAL_DIR = Path(__file__).resolve().parents[3] / "evals" / "skill-description-routing"
 
@@ -378,15 +377,14 @@ def test_pinned_eval_query_lists_its_skill_on_the_real_index(
     expect(data["details"]["recommended_skills"][0] == row["skill"], str(data["details"]))
 
 
-@pytest.mark.parametrize("forms_of", [triage._skill_text_forms, triage._trigger_forms])
-def test_exclusion_clause_does_not_explain_a_query_about_notes(
-    forms_of: Callable[[dict[str, Any]], set[str]],
-) -> None:
-    """A query word "notes" stems to "not", so every "Not for X" clause used to count as a match."""
+def test_exclusion_clause_does_not_explain_a_query_about_notes() -> None:
+    """A query word "notes" stems to "not", so "Not for X" clauses used to match it."""
     skill = {"name": "sync", "description": "Check spec drift. Not docs (technical-writing)."}
 
-    expect(not triage.stem_forms("notes") & forms_of(skill), "Not clause explained notes")
-    expect(bool(triage.stem_forms("specs") & forms_of(skill)), "spec no longer explained")
+    expect_equal(triage.count_explained_terms(["notes"], skill), 0)
+    expect_equal(triage.count_explained_terms(["specs"], skill), 1)
+    expect_equal(triage.trigger_covering_skills("notes", [skill]), [])
+    expect_equal([m["name"] for m in triage.trigger_covering_skills("specs", [skill])], ["sync"])
 
 
 def test_clarify_output_names_the_covering_skills() -> None:

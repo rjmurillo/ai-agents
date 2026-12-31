@@ -17,6 +17,7 @@ Tells you which document of record to write for a piece of work, and how to writ
 - You are writing an ADR: use [`adr-generator`](adr-generator.md) instead.
 - You are authoring a skill: use [`skillforge`](skillforge.md) instead.
 - You are writing up research: use [`ai-agents-research-methodology`](ai-agents-research-methodology.md) instead.
+- You want to save a fact or a finding to memory: use [`memory`](memory.md).
 
 ## Quick start
 

@@ -7,6 +7,7 @@ Searches project memory (Tier 1) for facts, patterns, and rules. It reports rele
 - You want to recall what the project already knows about a topic.
 - You want prior context before you change existing code or architecture.
 - Trigger phrases: `search memory`, `what do we know about X`, `recall prior context`.
+- You ask `what did we decide about X`.
 
 ## When not to use it
 
