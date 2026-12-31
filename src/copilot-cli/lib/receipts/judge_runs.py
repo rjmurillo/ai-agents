@@ -108,7 +108,7 @@ def _whole_suite(segment: shell.Segment) -> bool:
 def _narrowing(segment: shell.Segment) -> Iterator[str]:
     words = iter(segment.argv[1:])
     for word in words:
-        if word == "-p" and segment.program == "cargo":
+        if word.startswith("-p") and segment.program == "cargo":
             yield word  # It selects a package. For pytest it names a plugin.
         elif word == "--workspace" and segment.program == "cargo":
             continue  # Every package. For npm it selects one.

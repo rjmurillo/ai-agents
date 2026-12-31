@@ -30,6 +30,7 @@ _LINK_BEFORE = re.compile(r"://[^\s\"'<>()\[\]]{0,500}$")
 _LINK_END = r"(?![\w/?=&%#~:@+-]|[.,]\w)"
 _IS_OPEN = re.compile(r"\b(?:is|stays)\b", re.IGNORECASE)
 _FORCES_BRANCH = {"-B", "-C", "--force-create"}
+_HOME = re.compile(r"^(?:/home/[^/]+|/Users/[^/]+|/root|\$HOME|\$\{HOME\})/")
 _OLDER = re.compile(r"[~^]|^--(?:$|author|before|grep|reverse|skip|until)")
 # The first objects hold the later ones, so a few are enough. Each one is read as a whole.
 _MAX_PULL_NODES = 8
@@ -130,9 +131,11 @@ def _leaves_commit(item: Evidence) -> bool:
 def _forces_branch(item: Evidence) -> bool:
     flags = _FORCES_BRANCH | {"-f", "--force", "-M"}
     found = [(git_verb(segment), segment.argv) for segment in item.segments]
+    commits = [place for place, (verb, _) in enumerate(found) if verb == "commit"]
+    first = commits[0] if len(commits) == 1 else 0
     return any(
         not flags.isdisjoint(argv[argv.index(verb) :])
-        for verb, argv in found
+        for verb, argv in found[first:]
         if verb in {*_LEAVES_HEAD, "branch"}
     )
 
@@ -328,8 +331,11 @@ def _is_whole(link: re.Match[str], text: str) -> bool:
     return _LINK_BEFORE.search(text[max(0, link.start() - 500) : link.start()]) is None
 
 
+# Whether ``path`` is the claimed one. A claim can name only the last parts of a path.
 def _ends(path: str, claimed: str) -> bool:
-    claimed = claimed.removeprefix("~/").removeprefix("./")
+    if claimed.startswith("~/"):
+        return _HOME.sub("~/", path) == claimed
+    claimed = claimed.removeprefix("./")
     return path == claimed or (claimed[:1] != "/" and path.endswith("/" + claimed))
 
 

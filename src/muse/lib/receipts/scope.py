@@ -269,11 +269,13 @@ def _shows_base(claim: Claim, name: str, item: Evidence) -> bool:
 # ``main -> staging`` says where. When the push moved more refs, a SHA belongs to its own row.
 def _pushed_to(claim: Claim, item: Evidence) -> str:
     pushes = [s.argv[s.argv.index("push") :] for s in item.segments if git_verb(s) == "push"]
-    words = [_REFSPEC.sub(r"\1", word) for argv in pushes for word in argv]
+    words = [_REFSPEC.sub(r"\1", word) for argv in pushes for word in argv if word[:1] != "-"]
     rows = [row for row in item.rows if "->" in row or row.startswith(("To ", "branch "))]
     if claim.values.shas and sum("->" in row for row in rows) > 1:
         words = [word for word in words if word == "origin"]
-        rows = [row for row in rows if "->" not in row or _moves_to(row, claim.values.shas)]
+        own = [row for row in rows if "->" in row and _moves_to(row, claim.values.shas)]
+        rows = [row for row in rows if "->" not in row]
+        rows += own if len(own) == 1 else []  # Two rows do not show which SHA went where.
     return "\n".join([*words, *(_MOVED_REF.sub("", row) for row in rows)])
 
 

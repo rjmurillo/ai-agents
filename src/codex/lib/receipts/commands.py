@@ -78,6 +78,7 @@ _DEPLOY_VERBS = {
 _NO_ACTION = {"--dry-run", "--help", "-h"}
 # Programs whose ``-v`` prints the version. For others it means verbose.
 _PLACE_FLAGS = {"-C", "-f", "-p", "--directory", "--file", "--prefix", "--project-dir"}
+_NODE_TOOLS = {"npm", "pnpm", "yarn"}  # Their ``-f`` and ``-p`` take no value.
 _SHOWS_VERSION = {"docker", "gradle", "make", "mvn", "npm", "tsc", "vite", "webpack"}
 _MAKE_DRY_RUN = re.compile(r"-[Bbdeikqrstw]{0,8}n[a-zA-Z]{0,8}|--just-print|--recon")
 _PUSH_DRY_RUN = re.compile(r"-[a-zA-Z0-9]{0,20}n[a-zA-Z0-9]{0,20}|--dr[a-z-]{0,6}")
@@ -416,7 +417,8 @@ def _lists_rows(segment: Segment) -> bool:
 def _verb_match(segment: Segment, table: dict[str, set[str]]) -> bool:
     verbs = table.get(segment.program, set())
     pairs = pairwise(segment.argv[:5])
-    head = ["" if flag in _PLACE_FLAGS else word for flag, word in pairs if word != "run"]
+    places = _PLACE_FLAGS - ({"-f", "-p"} if segment.program in _NODE_TOOLS else set())
+    head = ["" if flag in places else word for flag, word in pairs if word != "run"]
     return any(word in verbs for word in head[:2])
 
 
@@ -481,7 +483,7 @@ def changes_rows(segment: Segment) -> bool:
         script = next((word for word in segment.argv[1:] if not word.startswith("-")), "")
         prints = found <= {"-n", "-nE", "-E", "-r"} and "-n" in " ".join(found)
         return not (prints and _PRINTS_ROWS.fullmatch(script))
-    return segment.program.endswith("awk")
+    return segment.program == "tr" or segment.program.endswith("awk")
 
 
 # Whether every flag of a check list is known to hide no row.

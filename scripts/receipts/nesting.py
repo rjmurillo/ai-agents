@@ -8,13 +8,14 @@ from functools import lru_cache
 
 _HEREDOC = r"<<-?[ \t]{0,8}(?:(['\"])([^'\"\n]{1,60})\1|\\?([A-Za-z_][\w.-]{0,60}))"
 HEREDOC_OPEN = re.compile(_HEREDOC)
+_TABS = "<<-"
 _PLAIN = re.compile(rf"\\.|'[^']*'?|\$?\(|[)\"\n]|<<<|{_HEREDOC}|(?<![^\s;&|(])#[^\n]*", re.DOTALL)
 _IN_QUOTES = re.compile(r"\\.|\$\(|\"", re.DOTALL)
 
 
 # The place of each line, and the place after it, by the text of the line. With ``closer``, the
 # text ends before it. One scan serves all marks, because a command can open thousands of them.
-# Bash ignores tabs before the marker of ``<<-``, but never spaces.
+# Bash ignores tabs before the marker of ``<<-``, but never spaces. Such a mark has its own key.
 @lru_cache(maxsize=8)
 def _line_places(text: str, closer: str) -> dict[str, list[tuple[int, int]]]:
     places: dict[str, list[tuple[int, int]]] = {}
@@ -23,10 +24,16 @@ def _line_places(text: str, closer: str) -> dict[str, list[tuple[int, int]]]:
         name = line.split(closer, 1)[0] if closer else line
         cut = name != line
         after = len(name) if cut else len(line) + 1
-        key = name.lstrip("\t")
-        places.setdefault(key, []).append((start, min(start + after, len(text))))
+        for key in (name, _TABS + name.lstrip("\t")):
+            places.setdefault(key, []).append((start, min(start + after, len(text))))
         start += len(line) + 1
     return places
+
+
+# The key of the line that ends the here-document that ``opened`` starts.
+def heredoc_marker(opened: re.Match[str]) -> str:
+    tabs = _TABS if opened.group().startswith(_TABS) else ""
+    return tabs + (opened.group(2) or opened.group(3))
 
 
 # The end of the here-document that starts at ``start``, and the place after its last line. Bash
@@ -60,7 +67,7 @@ def substitution_end(text: str, start: int) -> int:
         elif mark == "\n":
             start, markers = _after_heredocs(text, start, markers), []
         elif opened := HEREDOC_OPEN.fullmatch(mark):
-            markers.append(opened.group(2) or opened.group(3))
+            markers.append(heredoc_marker(opened))
     return len(text)
 
 

@@ -11,7 +11,7 @@ import re
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
-from .nesting import HEREDOC_OPEN, heredoc_end, quoted_end, substitution_end
+from .nesting import HEREDOC_OPEN, heredoc_end, heredoc_marker, quoted_end, substitution_end
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -244,7 +244,7 @@ class _Lexer:
         if self.text.startswith("<<<", self.pos):
             self.pos += 3
         elif match is not None:
-            self.heredocs.append((match.group(2) or match.group(3), self.current))
+            self.heredocs.append((heredoc_marker(match), self.current))
             self.pos = match.end()
         else:
             self.pos += 1

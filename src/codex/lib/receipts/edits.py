@@ -69,6 +69,7 @@ _KEYWORD_TERM = re.compile(
 _WORD = re.compile(r"\w{1,200}")
 # ``#[test]`` is code in Rust.
 _COMMENT = re.compile(r"#(?!\[)|//|/?\*")
+_LAST_COMMENT = re.compile(r"\s(?:# |//)")
 _TEST_DEF = re.compile(r"\bdef (test_\w{1,200})|\b(?:it|test)\(['\"]([^'\"\n]{1,200})")
 
 
@@ -270,9 +271,10 @@ def removed_paths(evidence: Evidence, *, done: bool = False) -> list[str]:
     ]
 
 
-# The text without its comment lines. A test in a comment does not run.
+# The text without its comments. A test in a comment does not run.
 def _code(text: str) -> str:
-    return "\n".join(line for line in text.split("\n") if not _COMMENT.match(line.lstrip()))
+    rows = (line for line in text.split("\n") if not _COMMENT.match(line.lstrip()))
+    return "\n".join(_LAST_COMMENT.split(row, maxsplit=1)[0] for row in rows)
 
 
 def _defined(text: str) -> set[str]:

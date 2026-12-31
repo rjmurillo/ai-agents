@@ -354,8 +354,8 @@ def _merged_by(clause: Clause, match: re.Match[str], refs: tuple[int, ...]) -> I
 
 def _opened_claims(clause: Clause) -> Iterator[Claim]:
     match = _OPENED.search(clause.text)
-    if match:
-        refs = pulls_in(match.group())[:1]
+    refs = pulls_in(match.group())[:1] if match else ()
+    if match and refs:
         values = Values(refs=refs, repos=_repos(clause, refs))
         yield _claim(clause, "pr_opened", match.start(), match.end(), values)
 
