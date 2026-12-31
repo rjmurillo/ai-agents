@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from .commands import flags, is_dry_run, place_flags
 
 if TYPE_CHECKING:
+    from .facts import Evidence
     from .shell import Segment
 
 _PROGRAMS = {"tsc", "msbuild", "webpack", "esbuild", "ninja", "build_all.py"}
@@ -116,3 +117,8 @@ def may_build(segment: Segment) -> bool:
     # ``docker compose up --build`` builds the images before it starts them.
     named = named or (segment.program.startswith("docker") and "--build" in segment.argv)
     return named or _BUILD_FILE.fullmatch(segment.program) is not None
+
+
+# The commands of a call that can be a build, but do not say so in a known form.
+def unclear_builds(item: Evidence) -> list[Segment]:
+    return [segment for segment in item.segments if may_build(segment)]

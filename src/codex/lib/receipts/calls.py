@@ -65,11 +65,6 @@ class CallFacts:
         return [segment for segment in self.segments if builds.is_build(segment)]
 
     @cached_property
-    def unclear_builds(self) -> list[shell.Segment]:
-        """The commands that can be a build, but do not say so in a known form."""
-        return [segment for segment in self.segments if builds.may_build(segment)]
-
-    @cached_property
     def lists_objects(self) -> bool:
         """Whether a git command in this call can print IDs that are no commits."""
         return any(commands.lists_objects(segment) for segment in self.segments)
