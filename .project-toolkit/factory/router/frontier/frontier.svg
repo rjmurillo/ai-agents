@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 801" width="880" height="801" role="img" aria-label="Cost and merge rate by model and thinking level" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" fill="#191919">
-<rect width="880" height="801" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 782" width="880" height="782" role="img" aria-label="Cost and merge rate by model and thinking level" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" fill="#191919">
+<rect width="880" height="782" fill="#ffffff"/>
 <text x="64.0" y="30.0" font-size="17" font-weight="600">Cost and merge rate by model and thinking level</text>
 <text x="64.0" y="51.0" fill="#666666">The windows count spend differently. Compare points only inside one window.</text>
 <text x="16.0" y="100.0" fill="#666666" font-size="11">Merged / decided PRs</text>
@@ -36,61 +36,53 @@
 <line x1="267.9" y1="215.0" x2="856.0" y2="215.0" stroke="#257de0" stroke-width="2"/>
 <line x1="267.9" y1="215.0" x2="267.9" y2="215.0" stroke="#257de0" stroke-width="1.5"/>
 <circle cx="267.9" cy="215.0" r="6" fill="#ffffff" stroke="#257de0" stroke-width="2.5"/>
-<text x="267.9" y="158.0" text-anchor="start" fill="#191919" font-weight="600">GPT-6.2-sol / medium: 1 of 1 PRs, $18.09 (provisional)</text>
+<text x="267.9" y="158.0" text-anchor="start" fill="#191919" font-weight="600" stroke="#ffffff" stroke-width="4" paint-order="stroke">GPT-6.2-sol / medium: 1 of 1 PRs, $18.09 (provisional)</text>
 <line x1="351.3" y1="215.0" x2="351.3" y2="215.0" stroke="#767676" stroke-width="1.5"/>
 <circle cx="351.3" cy="215.0" r="6" fill="#ffffff" stroke="#767676" stroke-width="2.5"/>
-<text x="351.3" y="177.0" text-anchor="start" fill="#666666" font-weight="400">Opus 5.6 / medium: 7 of 7 PRs, $23.05 (provisional)</text>
+<text x="351.3" y="177.0" text-anchor="start" fill="#666666" font-weight="400" stroke="#ffffff" stroke-width="4" paint-order="stroke">Opus 5.6 / medium: 7 of 7 PRs, $23.05 (provisional)</text>
 <line x1="699.9" y1="215.0" x2="699.9" y2="215.0" stroke="#767676" stroke-width="1.5"/>
 <circle cx="699.9" cy="215.0" r="6" fill="#767676" stroke="#767676" stroke-width="2.5"/>
-<text x="699.9" y="196.0" text-anchor="end" fill="#666666" font-weight="400">Opus 5.6 / high: 76 of 76 PRs, $63.52 (dominated by small samples only)</text>
+<text x="699.9" y="196.0" text-anchor="end" fill="#666666" font-weight="400" stroke="#ffffff" stroke-width="4" paint-order="stroke">Opus 5.6 / high: 76 of 76 PRs, $63.52 (only small samples dominate it)</text>
 <text x="64.0" y="443.0" font-size="14" font-weight="600">Earlier window, 2026-11-10 to 2026-12-19</text>
-<line x1="64.0" y1="739.0" x2="856.0" y2="739.0" stroke="#767676" stroke-width="1"/>
-<line x1="64.0" y1="739.0" x2="856.0" y2="739.0" stroke="#e4e4e4" stroke-width="1"/>
-<text x="56.0" y="743.0" text-anchor="end" fill="#666666" font-size="11">50%</text>
-<line x1="64.0" y1="709.0" x2="856.0" y2="709.0" stroke="#e4e4e4" stroke-width="1"/>
-<text x="56.0" y="713.0" text-anchor="end" fill="#666666" font-size="11">60%</text>
-<line x1="64.0" y1="679.0" x2="856.0" y2="679.0" stroke="#e4e4e4" stroke-width="1"/>
-<text x="56.0" y="683.0" text-anchor="end" fill="#666666" font-size="11">70%</text>
-<line x1="64.0" y1="649.0" x2="856.0" y2="649.0" stroke="#e4e4e4" stroke-width="1"/>
-<text x="56.0" y="653.0" text-anchor="end" fill="#666666" font-size="11">80%</text>
-<line x1="64.0" y1="619.0" x2="856.0" y2="619.0" stroke="#e4e4e4" stroke-width="1"/>
-<text x="56.0" y="623.0" text-anchor="end" fill="#666666" font-size="11">90%</text>
-<line x1="64.0" y1="589.0" x2="856.0" y2="589.0" stroke="#e4e4e4" stroke-width="1"/>
-<text x="56.0" y="593.0" text-anchor="end" fill="#666666" font-size="11">100%</text>
-<line x1="64.0" y1="739.0" x2="64.0" y2="744.0" stroke="#767676" stroke-width="1"/>
-<text x="64.0" y="757.0" text-anchor="middle" fill="#666666" font-size="11">$0.01</text>
-<line x1="262.0" y1="739.0" x2="262.0" y2="744.0" stroke="#767676" stroke-width="1"/>
-<text x="262.0" y="757.0" text-anchor="middle" fill="#666666" font-size="11">$0.1</text>
-<line x1="460.0" y1="739.0" x2="460.0" y2="744.0" stroke="#767676" stroke-width="1"/>
-<text x="460.0" y="757.0" text-anchor="middle" fill="#666666" font-size="11">$1</text>
-<line x1="658.0" y1="739.0" x2="658.0" y2="744.0" stroke="#767676" stroke-width="1"/>
-<text x="658.0" y="757.0" text-anchor="middle" fill="#666666" font-size="11">$10</text>
-<line x1="856.0" y1="739.0" x2="856.0" y2="744.0" stroke="#767676" stroke-width="1"/>
-<text x="856.0" y="757.0" text-anchor="middle" fill="#666666" font-size="11">$100</text>
-<text x="460.0" y="777.0" text-anchor="middle" fill="#666666">List-price USD per merged PR, log scale (left is better)</text>
-<line x1="137.1" y1="480.0" x2="137.1" y2="589.0" stroke="#e4e4e4" stroke-width="1"/>
-<line x1="796.5" y1="499.0" x2="796.5" y2="649.0" stroke="#e4e4e4" stroke-width="1"/>
-<line x1="754.4" y1="518.0" x2="754.4" y2="589.0" stroke="#e4e4e4" stroke-width="1"/>
-<line x1="734.5" y1="537.0" x2="734.5" y2="655.7" stroke="#e4e4e4" stroke-width="1"/>
-<line x1="614.9" y1="556.0" x2="614.9" y2="589.0" stroke="#e4e4e4" stroke-width="1"/>
-<line x1="525.0" y1="575.0" x2="525.0" y2="589.0" stroke="#e4e4e4" stroke-width="1"/>
-<line x1="137.1" y1="589.0" x2="856.0" y2="589.0" stroke="#257de0" stroke-width="2"/>
-<line x1="137.1" y1="589.0" x2="137.1" y2="589.0" stroke="#257de0" stroke-width="1.5"/>
-<circle cx="137.1" cy="589.0" r="6" fill="#ffffff" stroke="#257de0" stroke-width="2.5"/>
-<text x="137.1" y="475.0" text-anchor="start" fill="#191919" font-weight="600">GPT-6-luna / medium: 1 of 1 PRs, $0.02 (provisional)</text>
-<line x1="735.3" y1="649.0" x2="796.5" y2="649.0" stroke="#767676" stroke-width="1.5"/>
-<circle cx="796.5" cy="649.0" r="6" fill="#ffffff" stroke="#767676" stroke-width="2.5"/>
-<text x="796.5" y="494.0" text-anchor="end" fill="#666666" font-weight="400">Opus 5.5 / medium: 4 of 5 PRs, $50.07 (provisional)</text>
-<line x1="679.2" y1="589.0" x2="754.4" y2="589.0" stroke="#767676" stroke-width="1.5"/>
-<circle cx="754.4" cy="589.0" r="6" fill="#ffffff" stroke="#767676" stroke-width="2.5"/>
-<text x="754.4" y="513.0" text-anchor="end" fill="#666666" font-weight="400">Opus 5.5 / high: 6 of 6 PRs, $30.68 (provisional)</text>
-<line x1="693.0" y1="655.7" x2="734.5" y2="655.7" stroke="#767676" stroke-width="1.5"/>
-<circle cx="734.5" cy="655.7" r="6" fill="#ffffff" stroke="#767676" stroke-width="2.5"/>
-<text x="734.5" y="532.0" text-anchor="end" fill="#666666" font-weight="400">Sonnet 5.5 / high: 7 of 9 PRs, $24.33 (provisional)</text>
-<line x1="614.9" y1="589.0" x2="614.9" y2="589.0" stroke="#767676" stroke-width="1.5"/>
-<circle cx="614.9" cy="589.0" r="6" fill="#ffffff" stroke="#767676" stroke-width="2.5"/>
-<text x="614.9" y="551.0" text-anchor="end" fill="#666666" font-weight="400">GPT-6.2-sol / high: 3 of 3 PRs, $6.06 (provisional)</text>
-<line x1="525.0" y1="589.0" x2="525.0" y2="589.0" stroke="#767676" stroke-width="1.5"/>
-<circle cx="525.0" cy="589.0" r="6" fill="#ffffff" stroke="#767676" stroke-width="2.5"/>
-<text x="525.0" y="570.0" text-anchor="end" fill="#666666" font-weight="400">GPT-6.2-sol / medium: 2 of 2 PRs, $2.13 (provisional)</text>
+<line x1="64.0" y1="720.0" x2="856.0" y2="720.0" stroke="#767676" stroke-width="1"/>
+<line x1="64.0" y1="720.0" x2="856.0" y2="720.0" stroke="#e4e4e4" stroke-width="1"/>
+<text x="56.0" y="724.0" text-anchor="end" fill="#666666" font-size="11">50%</text>
+<line x1="64.0" y1="690.0" x2="856.0" y2="690.0" stroke="#e4e4e4" stroke-width="1"/>
+<text x="56.0" y="694.0" text-anchor="end" fill="#666666" font-size="11">60%</text>
+<line x1="64.0" y1="660.0" x2="856.0" y2="660.0" stroke="#e4e4e4" stroke-width="1"/>
+<text x="56.0" y="664.0" text-anchor="end" fill="#666666" font-size="11">70%</text>
+<line x1="64.0" y1="630.0" x2="856.0" y2="630.0" stroke="#e4e4e4" stroke-width="1"/>
+<text x="56.0" y="634.0" text-anchor="end" fill="#666666" font-size="11">80%</text>
+<line x1="64.0" y1="600.0" x2="856.0" y2="600.0" stroke="#e4e4e4" stroke-width="1"/>
+<text x="56.0" y="604.0" text-anchor="end" fill="#666666" font-size="11">90%</text>
+<line x1="64.0" y1="570.0" x2="856.0" y2="570.0" stroke="#e4e4e4" stroke-width="1"/>
+<text x="56.0" y="574.0" text-anchor="end" fill="#666666" font-size="11">100%</text>
+<line x1="64.0" y1="720.0" x2="64.0" y2="725.0" stroke="#767676" stroke-width="1"/>
+<text x="64.0" y="738.0" text-anchor="middle" fill="#666666" font-size="11">$1</text>
+<line x1="460.0" y1="720.0" x2="460.0" y2="725.0" stroke="#767676" stroke-width="1"/>
+<text x="460.0" y="738.0" text-anchor="middle" fill="#666666" font-size="11">$10</text>
+<line x1="856.0" y1="720.0" x2="856.0" y2="725.0" stroke="#767676" stroke-width="1"/>
+<text x="856.0" y="738.0" text-anchor="middle" fill="#666666" font-size="11">$100</text>
+<text x="460.0" y="758.0" text-anchor="middle" fill="#666666">List-price USD per merged PR, log scale (left is better)</text>
+<line x1="194.0" y1="480.0" x2="194.0" y2="570.0" stroke="#e4e4e4" stroke-width="1"/>
+<line x1="373.9" y1="499.0" x2="373.9" y2="570.0" stroke="#e4e4e4" stroke-width="1"/>
+<line x1="737.0" y1="518.0" x2="737.0" y2="630.0" stroke="#e4e4e4" stroke-width="1"/>
+<line x1="652.8" y1="537.0" x2="652.8" y2="570.0" stroke="#e4e4e4" stroke-width="1"/>
+<line x1="612.9" y1="556.0" x2="612.9" y2="636.7" stroke="#e4e4e4" stroke-width="1"/>
+<line x1="194.0" y1="570.0" x2="856.0" y2="570.0" stroke="#257de0" stroke-width="2"/>
+<line x1="194.0" y1="570.0" x2="194.0" y2="570.0" stroke="#257de0" stroke-width="1.5"/>
+<circle cx="194.0" cy="570.0" r="6" fill="#ffffff" stroke="#257de0" stroke-width="2.5"/>
+<text x="194.0" y="475.0" text-anchor="start" fill="#191919" font-weight="600" stroke="#ffffff" stroke-width="4" paint-order="stroke">GPT-6.2-sol / medium: 2 of 2 PRs, $2.13 (provisional)</text>
+<line x1="373.9" y1="570.0" x2="373.9" y2="570.0" stroke="#767676" stroke-width="1.5"/>
+<circle cx="373.9" cy="570.0" r="6" fill="#ffffff" stroke="#767676" stroke-width="2.5"/>
+<text x="373.9" y="494.0" text-anchor="start" fill="#666666" font-weight="400" stroke="#ffffff" stroke-width="4" paint-order="stroke">GPT-6.2-sol / high: 3 of 3 PRs, $6.06 (provisional)</text>
+<line x1="614.7" y1="630.0" x2="737.0" y2="630.0" stroke="#767676" stroke-width="1.5"/>
+<circle cx="737.0" cy="630.0" r="6" fill="#ffffff" stroke="#767676" stroke-width="2.5"/>
+<text x="737.0" y="513.0" text-anchor="end" fill="#666666" font-weight="400" stroke="#ffffff" stroke-width="4" paint-order="stroke">Opus 5.5 / medium: 4 of 5 PRs, $50.07 (provisional)</text>
+<line x1="502.5" y1="570.0" x2="652.8" y2="570.0" stroke="#767676" stroke-width="1.5"/>
+<circle cx="652.8" cy="570.0" r="6" fill="#ffffff" stroke="#767676" stroke-width="2.5"/>
+<text x="652.8" y="532.0" text-anchor="end" fill="#666666" font-weight="400" stroke="#ffffff" stroke-width="4" paint-order="stroke">Opus 5.5 / high: 6 of 6 PRs, $30.68 (provisional)</text>
+<line x1="529.9" y1="636.7" x2="612.9" y2="636.7" stroke="#767676" stroke-width="1.5"/>
+<circle cx="612.9" cy="636.7" r="6" fill="#ffffff" stroke="#767676" stroke-width="2.5"/>
+<text x="612.9" y="551.0" text-anchor="end" fill="#666666" font-weight="400" stroke="#ffffff" stroke-width="4" paint-order="stroke">Sonnet 5.5 / high: 7 of 9 PRs, $24.33 (provisional)</text>
 </svg>

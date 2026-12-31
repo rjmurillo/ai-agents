@@ -5,9 +5,9 @@ from __future__ import annotations
 import math
 from typing import NamedTuple
 
-from scripts.factory.model_frontier_rows import WINDOWS, Delivery, spend
+from scripts.factory.model_frontier_rows import WINDOWS, Delivery, Lead, spend
 
-# Below either floor, one more delivery can change the order, so the cell is provisional.
+# A judgment call, not a statistical test: below either floor, a cell counts as thin data.
 MIN_DECIDED = 30
 MIN_DELIVERIES = 10
 MIN_FOR_INTERVAL = 5
@@ -22,6 +22,7 @@ class Pair(NamedTuple):
     effort: str
     counted: list[Delivery]
     rest: list[Delivery]
+    mixed: list[Lead]
 
     @property
     def merged(self) -> int:
@@ -54,7 +55,13 @@ class Pair(NamedTuple):
         return spend(self.counted) / self.merged
 
     @property
-    def provisional(self) -> bool:
+    def high_with_no_pr(self) -> float:
+        """Price one merged PR when the threads with no PR count as its cost too."""
+        no_pr = [d for d in self.rest if d.status == "no_pr"]
+        return spend([*self.counted, *no_pr]) / self.merged
+
+    @property
+    def small_sample(self) -> bool:
         """Tell if the sample is too small for a firm position."""
         return self.decided < MIN_DECIDED or len(self.counted) < MIN_DELIVERIES
 
@@ -77,18 +84,26 @@ def label(model: str, effort: str) -> str:
 
 
 def pairs(deliveries: list[Delivery]) -> list[Pair]:
-    """Group the deliveries of one route by window, model and thinking level.
+    """Group the deliveries by window, model and thinking level.
+
+    A mixed delivery gives its leading pairs their runs only. Its PRs and spend cannot be split.
 
     Returns:
         The pairs, with the ones that have an accepted outcome first in each window.
     """
     groups: dict[tuple[str, str, str], Pair] = {}
+
+    def group(*key: str) -> Pair:
+        window, model, effort = key
+        return groups.setdefault((window, model, effort), Pair(window, model, effort, [], [], []))
+
     for d in deliveries:
-        if d.status == "mixed_route":
-            continue
-        key = (d.window, d.model, d.effort)
-        pair = groups.setdefault(key, Pair(*key, [], []))
-        (pair.counted if d.status == "counted" else pair.rest).append(d)
+        for lead in d.led_by:
+            pair = group(d.window, lead.model, lead.effort)
+            pair.mixed.append(lead)
+        if d.status != "mixed_route":
+            pair = group(d.window, d.model, d.effort)
+            (pair.counted if d.status == "counted" else pair.rest).append(d)
     windows = list(WINDOWS)
     return sorted(
         groups.values(),
@@ -123,30 +138,6 @@ def dominators(pair: Pair, others: list[Pair]) -> list[Pair]:
     return [o for o in others if o.window == pair.window and o.merged and dominates(o, pair)]
 
 
-def firm(pair: Pair, others: list[Pair]) -> bool:
-    """Tell if the samples are large enough to act on the position of a pair.
-
-    A small sample cannot show that a large one is dominated.
-
-    Returns:
-        True when the pair, and one pair that dominates it if there is one, are large samples.
-    """
-    better = dominators(pair, others)
-    return not pair.provisional and (not better or any(not o.provisional for o in better))
-
-
-def wilson(good: int, total: int) -> tuple[float, float]:
-    """Give the 95% interval of a rate, as if each PR were independent.
-
-    Returns:
-        The low and the high end.
-    """
-    rate, z2 = good / total, Z95**2
-    middle = (rate + z2 / (2 * total)) / (1 + z2 / total)
-    half = Z95 / (1 + z2 / total) * math.sqrt(rate * (1 - rate) / total + z2 / (4 * total**2))
-    return max(0.0, middle - half), min(1.0, middle + half)
-
-
 def cost_interval(pair: Pair) -> tuple[float, float] | None:
     """Leave out one delivery at a time, because the PRs of one delivery are not independent.
 
@@ -175,3 +166,33 @@ def position(pair: Pair, others: list[Pair]) -> str:
     if not pair.merged:
         return "no outcome"
     return "dominated" if dominators(pair, others) else "frontier"
+
+
+def cheaper(a: Pair, b: Pair) -> bool:
+    """Tell if the whole cost interval of one pair is below the interval of the other.
+
+    Returns:
+        False when the intervals overlap, or when one pair has none.
+    """
+    first, second = cost_interval(a), cost_interval(b)
+    return bool(first and second and first[1] < second[0])
+
+
+def doubt(pair: Pair, others: list[Pair]) -> str:
+    """Say why the position of a pair with a merged PR is provisional.
+
+    Returns:
+        The reason, or an empty text for a firm position.
+    """
+    if pair.small_sample:
+        return "small sample"
+    better = dominators(pair, others)
+    large = [
+        o for o in better or others if o.window == pair.window and o.merged and not o.small_sample
+    ]
+    if better and not large:
+        return "only small samples dominate it"
+    if better:
+        return "" if any(cheaper(o, pair) for o in large) else "cost intervals overlap"
+    clear = all(cheaper(o, pair) or cheaper(pair, o) for o in large if o != pair)
+    return "" if clear else "cost intervals overlap"

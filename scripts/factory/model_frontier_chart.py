@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 from html import escape
-from itertools import pairwise
+from itertools import accumulate, pairwise
 from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.factory.dispatch_rules import InputError
@@ -41,8 +41,8 @@ class Point(NamedTuple):
     high: float
     rate: float
     frontier: bool
-    provisional: bool
-    firm: bool
+    small_sample: bool
+    doubt: str
 
 
 class Box(NamedTuple):
@@ -107,14 +107,15 @@ def words(point: Point) -> str:
     Returns:
         The label text.
     """
-    doubt = "provisional" if point.provisional else "dominated by small samples only"
-    return f"{point.name}: {point.detail}" + ("" if point.firm else f" ({doubt})")
+    doubt = "provisional" if point.small_sample else point.doubt
+    return f"{point.name}: {point.detail}" + (f" ({doubt})" if doubt else "")
 
 
 def label_boxes(points: list[Point], axis: Scale) -> dict[Point, Box]:
-    """Place one label per row above the plot, so no label or leader crosses another.
+    """Place one label per row above the plot, so no label crosses another.
 
-    Labels in the left half run to the right, and labels in the right half run to the left.
+    Labels in the left half run to the right, and labels in the right half run to the left. A label
+    that would leave the plot moves back into it.
 
     Returns:
         The box of each label. The top of the first row is 0.
@@ -127,19 +128,19 @@ def label_boxes(points: list[Point], axis: Scale) -> dict[Point, Box]:
     rows = [*left, *reversed(right)]
     for row, point in enumerate(rows):
         x, width = axis.x(point.high), len(words(point)) * CHAR
-        start = x if point in left else x - width
+        start = max(LEFT, min(x if point in left else x - width, RIGHT - width))
         boxes[point] = Box(start, row * ROW, start + width, (row + 1) * ROW)
     return boxes
 
 
 def marker(point: Point, x: float, y: float) -> str:
-    """Draw a point: blue on the frontier, hollow when provisional.
+    """Draw a point: blue on the frontier, hollow for a small sample.
 
     Returns:
         The SVG element.
     """
     color = ACCENT if point.frontier else GREY
-    fill = SURFACE if point.provisional else color
+    fill = SURFACE if point.small_sample else color
     return (
         f'<circle cx="{x:.1f}" cy="{y:.1f}" r="6" fill="{fill}" stroke="{color}" '
         f'stroke-width="2.5"/>'
@@ -153,7 +154,9 @@ def frontier_line(points: list[Point], axis: Scale, y: Callable[[float], float])
         The SVG elements.
     """
     best = sorted((p for p in points if p.frontier), key=lambda p: (p.high, -p.rate))
-    spots = [(axis.x(p.high), y(p.rate)) for p in best]
+    # An overlap of price ranges can put a dearer pair with a lower rate on the frontier too.
+    reached = accumulate((p.rate for p in best), max)
+    spots = [(axis.x(p.high), y(rate)) for p, rate in zip(best, reached, strict=True)]
     ends = [*spots[1:], (RIGHT, 0)]
     flat = [line((x, h), (end, h), ACCENT, 2) for (x, h), (end, _) in zip(spots, ends, strict=True)]
     steps = [line((x, before), (x, h), ACCENT, 2) for (_, before), (x, h) in pairwise(spots)]
@@ -202,16 +205,21 @@ def panel(title: str, points: list[Point], top: float) -> tuple[list[str], float
     for point, box in label_boxes(points, axis).items():
         x, height = axis.x(point.high), y(point.rate)
         color, ink = (ACCENT, INK) if point.frontier else (GREY, MUTED)
+        ends_here = math.isclose(box.right, x)
         style = {
-            "text_anchor": "start" if box.left == x else "end",
+            "text_anchor": "end" if ends_here else "start",
             "fill": ink,
             "font_weight": "600" if point.frontier else "400",
+            # The halo keeps a label readable where the leader of another point passes behind it.
+            "stroke": SURFACE,
+            "stroke_width": "4",
+            "paint_order": "stroke",
         }
         leaders += [line((x, label_top + box.bottom), (x, height), GRID)]
         marks += [
             line((axis.x(point.low), height), (x, height), color, 1.5),
             marker(point, x, height),
-            text(x, label_top + box.bottom - 5, words(point), **style),
+            text(x if ends_here else box.left, label_top + box.bottom - 5, words(point), **style),
         ]
     heading = text(LEFT, top + 16, title, font_size="14", font_weight="600")
     plot = [*grid(axis, floor, bottom, y), *leaders, *frontier_line(points, axis, y), *marks]
@@ -224,11 +232,11 @@ def legend(top: float) -> list[str]:
     Returns:
         The SVG elements.
     """
-    sample = Point("", "", "", 1, 1, 1, frontier=True, provisional=True, firm=False)
+    sample = Point("", "", "", 1, 1, 1, frontier=True, small_sample=True, doubt="")
     items = (
         (sample, "On the frontier"),
         (sample._replace(frontier=False), "Dominated"),
-        (sample._replace(frontier=False, provisional=False), "Filled: large sample"),
+        (sample._replace(frontier=False, small_sample=False), "Filled: large sample"),
         (sample._replace(frontier=False), "Hollow: small sample, provisional"),
     )
     out, x = [], float(LEFT)

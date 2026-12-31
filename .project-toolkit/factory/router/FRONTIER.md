@@ -1,112 +1,127 @@
 # Factory model cost and quality frontier
 
-**Only one route has enough data: Opus 5.6 / high, with 76 of 76 decided PRs merged at 63.52 USD
-each.** The data shows no current route as firmly dominated. Do not change `router.yaml` on this
-evidence.
+**Do not change `router.yaml` on this evidence.** Only one pair has a large sample, and only small
+samples cost less.
 
-- **On the frontier, provisional.** GPT-6.2-sol / medium in the current window (1 PR), and
-  GPT-6-luna / medium in the earlier window (1 PR). One PR each proves almost nothing.
-- **Dominated, provisional.** The `worker` and `worker_harder` routes (Opus 5.6 / high) cost more
-  per merged PR than Opus 5.6 / medium and GPT-6.2-sol / medium. The `worker_fallback` route
-  (GPT-6.2-sol / high) costs more than GPT-6.2-sol / medium and GPT-6-luna / medium in the earlier
-  window. Only small samples dominate these routes.
-- **Not measured.** The `judge`, `loop`, `orchestrator`, `verify` and `other` routes do not end in a
-  merged PR.
+<!-- verdict:start -->
+
+- **Large samples.** Opus 5.6 / high (76 of 76 decided PRs merged, 63.52 USD each; provisional: only small samples dominate it).
+- **Frontier, current window.** GPT-6.2-sol / medium (1 of 1 decided PRs merged, 18.09 USD each; provisional: small sample).
+- **Frontier, earlier window.** GPT-6.2-sol / medium (2 of 2 decided PRs merged, 2.13 USD each; provisional: small sample).
+- **Dominated current routes.** `worker`, Opus 5.6 / high, current window, by GPT-6.2-sol / medium and Opus 5.6 / medium (provisional: only small samples dominate it); `worker_harder`, Opus 5.6 / high, current window, by GPT-6.2-sol / medium and Opus 5.6 / medium (provisional: only small samples dominate it); `worker_fallback`, GPT-6.2-sol / high, earlier window, by GPT-6.2-sol / medium (provisional: small sample).
+- **Routes not measured.** `judge`; `loop`; `orchestrator`; `verify`; `other`.
+
+<!-- verdict:end -->
+
+What this means:
+
+- **The verdict is about a pair, not about a kind of task.** Few of the merged PRs come from tasks
+  of the class that a route handles. The routes table shows how many.
+- **The current window ranks cost only.** Every decided PR in it merged, so it cannot rank quality.
+- **The work was not assigned at random.** Opus 5.6 / medium did 5 of its 7 PRs in private
+  repositories. PRs of both thinking levels cost less there, but the private samples are small, so
+  that too is provisional.
 - **Next candidate to test.** Opus 5.6 / medium for worker tasks. It needs 23 more decided PRs and
   4 more deliveries, on tasks that are assigned without regard to size or repository.
 
-Two facts limit the verdict. Every decided PR in the current window merged, so that window ranks
-cost and cannot rank quality. The work was not assigned at random: Opus 5.6 / medium did 5 of its 7
-PRs in private repositories, where PRs of both thinking levels cost less.
-
-![Two scatter panels of merge rate against list-price USD per merged PR, one per window. Current: GPT-6.2-sol / medium at 18.09, Opus 5.6 / medium at 23.05 and Opus 5.6 / high at 63.52, all at 100%. Earlier: GPT-6-luna / medium is on the frontier at 0.02, and five other pairs are dominated. The table below has every number.](frontier/frontier.svg)
+![Two scatter panels of merge rate against list-price USD per merged PR, one per window. The table below has every number.](frontier/frontier.svg)
 
 A blue point is on the frontier: no other pair in its window is at least as good on both axes and
 better on one. A grey point is dominated. A hollow point has a small sample. The horizontal bar on
 a point goes from its low price to its high price.
 
-The rows below are in [pairs.csv](frontier/pairs.csv), one per model and thinking level in each
+[pairs.csv](frontier/pairs.csv) is the dataset, with one row per model and thinking level in each
 window. [deliveries.jsonl](frontier/deliveries.jsonl) holds the input.
 
 <!-- frontier:start -->
 
 ### Numbers behind each point
 
-| Window | Model / thinking level | Runs | Deliveries | Merged of decided PRs | Success rate (95% interval) | Total spend, USD | USD per merged PR | 95% interval, USD | USD per merged PR with no-PR threads | Position |
+| Window | Model / thinking level | Runs | Deliveries | Merged of decided PRs | Success rate (95% interval) | Total spend, USD | USD per merged PR | 95% interval, high price | With no-PR threads, high price | Position |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Current | GPT-6.2-sol / medium | 2 | 1 | 1 of 1 | 100% (21% to 100%) | 18.09 | **18.09** | sample too small | 18.09 | Frontier, provisional |
-| Current | Opus 5.6 / medium | 50 | 6 | 7 of 7 | 100% (65% to 100%) | 161.36 | **23.05** | 8 to 63 | 29.17 | Dominated, provisional |
-| Current | Opus 5.6 / high | 1863 | 28 | 76 of 76 | 100% (95% to 100%) | 4,827.88 | **63.52** | 45 to 90 | 67.03 | Dominated, provisional |
-| Earlier | GPT-6-luna / medium | 4 | 1 | 1 of 1 | 100% (21% to 100%) | 0.02 | **0.02** | sample too small | 0.02 | Frontier, provisional |
-| Earlier | GPT-6.2-sol / medium | 7 | 2 | 2 of 2 | 100% (34% to 100%) | 4.26 | **2.13** | sample too small | 2.13 | Dominated, provisional |
-| Earlier | GPT-6.2-sol / high | 12 | 2 | 3 of 3 | 100% (44% to 100%) | 18.18 | **6.06** | sample too small | 6.12 | Dominated, provisional |
-| Earlier | Sonnet 5.5 / high | 69 | 5 | 7 of 9 | 78% (45% to 94%) | 105.12 to 170.32 | **15.02 to 24.33** | 10 to 61 | 41.81 | Dominated, provisional |
-| Earlier | Opus 5.5 / high | 53 | 6 | 6 of 6 | 100% (61% to 100%) | 76.81 to 184.09 | **12.80 to 30.68** | 9 to 102 | 60.20 | Dominated, provisional |
-| Earlier | Opus 5.5 / medium | 30 | 4 | 4 of 5 | 80% (38% to 96%) | 98.32 to 200.30 | **24.58 to 50.07** | sample too small | 135.85 | Dominated, provisional |
+| Current | GPT-6.2-sol / medium | 2 | 1 | 1 of 1 | 100% (21% to 100%) | 18.09 | **18.09** | sample too small | 18.09 | Frontier, provisional: small sample |
+| Current | Opus 5.6 / medium | 50 | 6 | 7 of 7 | 100% (65% to 100%) | 161.36 | **23.05** | 8 to 63 | 29.17 | Dominated, provisional: small sample |
+| Current | Opus 5.6 / high | 1863 | 28 | 76 of 76 | 100% (95% to 100%) | 4,827.88 | **63.52** | 45 to 90 | 67.03 | Dominated, provisional: only small samples dominate it |
+| Earlier | GPT-6.2-sol / medium | 7 | 2 | 2 of 2 | 100% (34% to 100%) | 4.26 | **2.13** | sample too small | 2.13 | Frontier, provisional: small sample |
+| Earlier | GPT-6.2-sol / high | 12 | 2 | 3 of 3 | 100% (44% to 100%) | 18.18 | **6.06** | sample too small | 6.12 | Dominated, provisional: small sample |
+| Earlier | Sonnet 5.5 / high | 69 | 5 | 7 of 9 | 78% (45% to 94%) | 105.12 to 170.32 | **15.02 to 24.33** | 10 to 61 | 41.81 | Dominated, provisional: small sample |
+| Earlier | Opus 5.5 / high | 53 | 6 | 6 of 6 | 100% (61% to 100%) | 76.81 to 184.09 | **12.80 to 30.68** | 9 to 102 | 60.20 | Dominated, provisional: small sample |
+| Earlier | Opus 5.5 / medium | 30 | 4 | 4 of 5 | 80% (38% to 96%) | 98.32 to 200.30 | **24.58 to 50.07** | sample too small | 135.85 | Dominated, provisional: small sample |
 
 ### Current factory routes
 
-| Route | Model / thinking level | Verdict |
-| --- | --- | --- |
-| `worker` | Opus 5.6 / high | Dominated, provisional, 76 merged PRs in the current window. Cheaper: GPT-6.2-sol / medium (1 merged), Opus 5.6 / medium (7 merged). |
-| `worker_harder` | Opus 5.6 / high | Dominated, provisional, 76 merged PRs in the current window. Cheaper: GPT-6.2-sol / medium (1 merged), Opus 5.6 / medium (7 merged). |
-| `worker_fallback` | GPT-6.2-sol / high | Dominated, provisional, 3 merged PRs in the earlier window. Cheaper: GPT-6-luna / medium (1 merged), GPT-6.2-sol / medium (2 merged). |
-| `judge` | Opus 5.5 / high | Not measured. Its outcome is `accepted_verdict_with_evidence`, not a merged PR. |
-| `loop` | Opus 5.5 / high | Not measured. Its outcome is `accepted_cycle_receipt_and_required_checks`, not a merged PR. |
-| `orchestrator` | Fable 5.2 / high | Not measured. Its outcome is `accepted_workflow_and_delegation_receipts`, not a merged PR. |
-| `verify` | GPT-6.3-astra / high | Not measured. Its outcome is `independently_reproduced_required_check_result`, not a merged PR. |
-| `other` | GPT-6.2-sol / high | Not measured. Its outcome is `accepted_result_against_recorded_task_criterion`, not a merged PR. |
+| Route | Model / thinking level | Position of the pair | Merged of decided PRs | Merged PRs from tasks of its class | USD per merged PR | Proposed cap, USD | Dominated by |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `worker` | Opus 5.6 / high | Dominated, provisional: only small samples dominate it | 76 of 76, current | 17 | 63.52 | 5 | GPT-6.2-sol / medium (1 merged), Opus 5.6 / medium (7 merged) |
+| `worker_harder` | Opus 5.6 / high | Dominated, provisional: only small samples dominate it | 76 of 76, current | 17 | 63.52 | 5 | GPT-6.2-sol / medium (1 merged), Opus 5.6 / medium (7 merged) |
+| `worker_fallback` | GPT-6.2-sol / high | Dominated, provisional: small sample | 3 of 3, earlier | 0 | 6.06 | 5 | GPT-6.2-sol / medium (2 merged) |
+| `judge` | Opus 5.5 / high | Not measured: `accepted_verdict_with_evidence` is not a merged PR |  |  |  | 5 |  |
+| `loop` | Opus 5.5 / high | Not measured: `accepted_cycle_receipt_and_required_checks` is not a merged PR |  |  |  | 5 |  |
+| `orchestrator` | Fable 5.2 / high | Not measured: `accepted_workflow_and_delegation_receipts` is not a merged PR |  |  |  | 15 |  |
+| `verify` | GPT-6.3-astra / high | Not measured: `independently_reproduced_required_check_result` is not a merged PR |  |  |  | 1 |  |
+| `other` | GPT-6.2-sol / high | Not measured: `accepted_result_against_recorded_task_criterion` is not a merged PR |  |  |  | 5 |  |
 
 ### Current window by repository
 
-| Model / thinking level | Repository | Deliveries | Merged PRs | USD per merged PR |
-| --- | --- | --- | --- | --- |
-| GPT-6.2-sol / medium | this repository | 1 | 1 | 18.09 |
-| Opus 5.6 / medium | this repository | 2 | 2 | 48.23 |
-| Opus 5.6 / medium | private | 4 | 5 | 12.98 |
-| Opus 5.6 / high | this repository | 26 | 72 | 65.34 |
-| Opus 5.6 / high | private | 1 | 2 | 22.40 |
-| Opus 5.6 / high | both | 1 | 2 | 39.35 |
+| Model / thinking level | Repository | Deliveries | Merged PRs | USD per merged PR | Sample |
+| --- | --- | --- | --- | --- | --- |
+| GPT-6.2-sol / medium | this repository | 1 | 1 | 18.09 | small |
+| Opus 5.6 / medium | this repository | 2 | 2 | 48.23 | small |
+| Opus 5.6 / medium | private | 4 | 5 | 12.98 | small |
+| Opus 5.6 / high | this repository | 26 | 72 | 65.34 | large |
+| Opus 5.6 / high | private | 1 | 2 | 22.40 | small |
+| Opus 5.6 / high | both | 1 | 2 | 39.35 | small |
 
-### Pairs with spend but no point
+### Pairs without a point
 
-| Window | Model / thinking level | Runs | Known spend, USD | Why no point |
-| --- | --- | --- | --- | --- |
-| Current | Fable 5.2 / high | 1 | 0.88 | No PR linked |
-| Current | Fable 5.2 / medium | 1 | 0.85 | No PR linked |
-| Current | Opus 5.5 / low | 1 | 0.51 | No PR linked |
-| Current | Opus 5.6 / low | 1 | 0.52 | No PR linked |
-| Current | Sonnet 5.5 / low | 1 | 0.26 | No PR linked |
-| Current | Sonnet 5.5 / medium | 42 | 1.34 | No PR linked |
-| Current | Sonnet 5.6 / low | 1 | 0.26 | No PR linked |
-| Current | Sonnet 5.6 / medium | 20 | 10.30 | No PR linked |
-| Earlier | Fable 5.2 / high | 112 | 92.74 | No PR linked; The hub log misses a part of the usage |
-| Earlier | Fable 5.2 / medium | 32 | 15.68 | No PR linked; The hub log misses a part of the usage |
-| Earlier | Opus 4.8 / high | 4 | unknown | The hub log misses a part of the usage |
-| Earlier | Opus 5.5 / unknown | 28 | unknown | The hub log misses a part of the usage |
-| Earlier | Sonnet 5.5 / medium | 1 | 1.48 | No PR linked |
-| Earlier | gemini-4-neon / unknown | 3 | unknown | The hub log misses a part of the usage |
-| Earlier | GPT-6.1-sol / high | 2 | unknown | No list price for a model; The hub log misses a part of the usage |
-| Earlier | GPT-6.2-astra / low | 2 | unknown | No list price for a model |
-| Earlier | GPT-6.2-sol / low | 1 | 0.24 | No PR linked |
-| Earlier | GPT-6.3-astra / high | 40 | 388.08 | Continued a PR that existed before the first run; No PR linked; The hub log misses a part of the usage |
-| Earlier | grok-4.7 / unknown | 44 | unknown | The hub log misses a part of the usage |
+| Window | Model / thinking level | Own runs | Runs in mixed deliveries | Spend of own runs, USD | Why no point |
+| --- | --- | --- | --- | --- | --- |
+| Current | Fable 5.2 / high | 1 | 0 | 0.88 | No PR linked |
+| Current | Fable 5.2 / medium | 1 | 0 | 0.85 | No PR linked |
+| Current | Opus 5.5 / low | 1 | 0 | 0.51 | No PR linked |
+| Current | Opus 5.6 / low | 1 | 0 | 0.52 | No PR linked |
+| Current | Sonnet 5.5 / low | 1 | 0 | 0.26 | No PR linked |
+| Current | Sonnet 5.5 / medium | 42 | 0 | 1.34 | No PR linked |
+| Current | Sonnet 5.6 / low | 1 | 0 | 0.26 | No PR linked |
+| Current | Sonnet 5.6 / medium | 20 | 0 | 10.30 | No PR linked |
+| Earlier | Fable 5.2 / high | 112 | 543 | 92.74 and 7 unknown | More than one model or thinking level led the work; No PR linked; The hub log misses a part of the usage |
+| Earlier | Fable 5.2 / medium | 32 | 367 | 15.68 and 2 unknown | More than one model or thinking level led the work; No PR linked; The hub log misses a part of the usage |
+| Earlier | Fable 5.2 / unknown | 0 | 102 | not separable | More than one model or thinking level led the work |
+| Earlier | Opus 4.8 / high | 4 | 0 | unknown | The hub log misses a part of the usage |
+| Earlier | Opus 5.5 / unknown | 28 | 182 | unknown | More than one model or thinking level led the work; The hub log misses a part of the usage |
+| Earlier | Sonnet 5.5 / medium | 1 | 37 | 1.48 | More than one model or thinking level led the work; No PR linked |
+| Earlier | Sonnet 5.5 / unknown | 0 | 35 | not separable | More than one model or thinking level led the work |
+| Earlier | gemini-4-argon / unknown | 0 | 9 | not separable | More than one model or thinking level led the work |
+| Earlier | gemini-4-neon / unknown | 3 | 9 | unknown | More than one model or thinking level led the work; The hub log misses a part of the usage |
+| Earlier | gemini-pro-orchestrator-neon / unknown | 0 | 88 | not separable | More than one model or thinking level led the work |
+| Earlier | GPT-6-luna / medium | 4 | 0 | 0.02 | Continued work that existed before the first run |
+| Earlier | GPT-6.1-sol / high | 2 | 11 | unknown | More than one model or thinking level led the work; No list price for a model; The hub log misses a part of the usage |
+| Earlier | GPT-6.2-astra / low | 2 | 0 | unknown | No list price for a model |
+| Earlier | GPT-6.2-sol / low | 1 | 17 | 0.24 | More than one model or thinking level led the work; No PR linked |
+| Earlier | GPT-6.2-sol / unknown | 0 | 21 | not separable | More than one model or thinking level led the work |
+| Earlier | GPT-6.3-astra / high | 40 | 48 | 388.08 and 3 unknown | Continued work that existed before the first run; More than one model or thinking level led the work; No PR linked; The hub log misses a part of the usage |
+| Earlier | GPT-6.3-astra / low | 0 | 3 | not separable | More than one model or thinking level led the work |
+| Earlier | GPT-6.3-astra / unknown | 0 | 5 | not separable | More than one model or thinking level led the work |
+| Earlier | grok-4.7 / high | 0 | 40 | not separable | More than one model or thinking level led the work |
+| Earlier | grok-4.7 / unknown | 44 | 0 | unknown | The hub log misses a part of the usage |
+| Earlier | muse-wonder-1.0-contributor / high | 0 | 1 | not separable | More than one model or thinking level led the work |
+| Earlier | muse-wonder-1.0-contributor / unknown | 0 | 3 | not separable | More than one model or thinking level led the work |
 
 ### Coverage
 
-| Window | Group | Deliveries | Merged | Closed | Spend, USD, high price |
-| --- | --- | --- | --- | --- | --- |
-| Current | One route, complete usage, a merged or closed PR | 35 | 84 | 0 | 5,007.33 |
-| Current | No PR linked | 79 | 0 | 0 | 324.04 |
-| Current | Only open PRs | 1 | 0 | 0 | 6.80 |
-| Current | Continued a PR that existed before the first run | 1 | 8 | 0 | 377.34 |
-| Current | More than one model or thinking level led the work | 1 | 10 | 0 | 177.41 |
-| Earlier | One route, complete usage, a merged or closed PR | 20 | 23 | 3 | 577.18 |
-| Earlier | No PR linked | 121 | 0 | 0 | 1,087.04 |
-| Earlier | Continued a PR that existed before the first run | 7 | 10 | 1 | 115.04 |
-| Earlier | More than one model or thinking level led the work | 67 | 112 | 6 | 299.64 and 61 unknown |
-| Earlier | The hub log misses a part of the usage | 77 | 44 | 1 | unknown |
-| Earlier | No list price for a model | 2 | 0 | 0 | unknown |
+| Window | Group | Deliveries | Runs | Merged | Closed | Open | Spend, USD, high price |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Current | One route, complete usage, a merged or closed PR | 35 | 1915 | 84 | 0 | 1 | 5,007.33 |
+| Current | No PR linked | 79 | 359 | 0 | 0 | 0 | 324.04 |
+| Current | Only open PRs | 1 | 1 | 0 | 0 | 1 | 6.80 |
+| Current | Continued work that existed before the first run | 1 | 167 | 8 | 0 | 0 | 377.34 |
+| Current | More than one model or thinking level led the work | 1 | 50 | 10 | 0 | 0 | 177.41 |
+| Earlier | One route, complete usage, a merged or closed PR | 19 | 171 | 22 | 3 | 0 | 577.15 |
+| Earlier | No PR linked | 121 | 169 | 0 | 0 | 0 | 1,087.04 |
+| Earlier | Continued work that existed before the first run | 8 | 58 | 11 | 1 | 0 | 115.06 |
+| Earlier | More than one model or thinking level led the work | 67 | 3803 | 112 | 6 | 1 | 299.64 and 61 unknown |
+| Earlier | The hub log misses a part of the usage | 77 | 1175 | 44 | 1 | 0 | unknown |
+| Earlier | No list price for a model | 2 | 3 | 0 | 0 | 0 | unknown |
 
 <!-- frontier:end -->
 
@@ -117,11 +132,11 @@ changes. Its outcome is a solved case, not a merged PR, so these rows have no po
 
 | Model / thinking level | Attempts | Solved | Not solved | No result | Spend, USD | USD per solved case |
 | --- | --- | --- | --- | --- | --- | --- |
-| Fable 5.2 / high | 182 | 19 | 134 | 29 | 867.60 | 45.66 |
+| Fable 5.2 / high | 182 | 19 | 134 | 29 | at least 867.60 | at least 45.66 |
 | Haiku 5.5 / high | 31 | 0 | 31 | 0 | 8.02 | undefined |
 
 Do not compare the two rows. Haiku ran only on cases that Fable had failed, and its run stopped
-early.
+early. Six Fable attempts recorded no cost.
 
 ## Method
 
@@ -136,24 +151,29 @@ the pairs that used it, so it has no row.
 
 | Column | Formula |
 | --- | --- |
-| Runs | T3 runs in the counted deliveries |
+| Runs | T3 runs in the counted deliveries. A session outside T3 counts as one run |
 | Success rate | merged PRs / (merged PRs + PRs closed without a merge) |
 | Total spend | tokens x list price, for all sessions of the counted deliveries |
 | USD per merged PR | total spend / merged PRs. With zero merged PRs it is undefined |
-| USD per merged PR with no-PR threads | (total spend + spend of threads with no PR) / merged PRs |
+| With no-PR threads | (total spend + spend of threads with no PR) / merged PRs |
 
+The spend of open PRs in a counted delivery stays in its total spend.
+
+- **Thinking level.** The level that the T3 run selected, else the one level that the hub log
+  recorded for the run, else `unknown`. ANALYSIS.md uses only the selected level.
 - **Accepted outcome.** A merged PR. In this repository, no commit on `main` from 2026-11-10 to
   2026-12-31 is a revert. The private repositories were not checked for reverts.
 - **Threads with no PR.** The records do not say if their task needed a PR, so they are not failures.
   Their spend is in its own column.
-- **Provisional.** A sample is small with fewer than 30 decided PRs or fewer than 10 deliveries. A
-  position is firm only when the pair has a large sample and, if it is dominated, a large sample
-  dominates it.
+- **Provisional.** A sample is small with fewer than 30 decided PRs or fewer than 10 deliveries.
+  These floors are a judgment call, not a statistical test. A position is firm only when the pair
+  has a large sample and its cost interval does not overlap the interval of the large pair that it
+  is compared with. A pair that only small samples dominate is provisional.
 - **Price range.** One pair dominates another only when its high price is not above the low price of
   the other.
 - **Intervals.** The rate has a Wilson interval, which treats each PR as independent and is too
   narrow. The cost interval is a jackknife: it leaves out one delivery at a time and measures how
-  much the log of the price moves. It needs 5 or more deliveries.
+  much the log of the price moves. It needs 5 or more deliveries, and with so few it is too narrow.
 
 ### The two windows
 
@@ -170,7 +190,9 @@ The windows measure spend in different ways, so no comparison crosses them.
 ### List prices
 
 USD per 1 million tokens on 2026-12-31. A 5 minute cache write costs 1.25 times the input price, and
-a 1 hour cache write costs 2 times. The figures are list prices, not subscription charges.
+a 1 hour cache write costs 2 times. The figures are list prices, not subscription charges. The
+Claude prices come from the Claude API reference of Anthropic. The GPT prices come from the LiteLLM
+rate file that T3 Code caches.
 
 | Model | Input | Output | Cache read |
 | --- | --- | --- | --- |
@@ -190,8 +212,13 @@ window has no prompt size, so it uses the base prices.
 ### Limits
 
 - **Descriptive, not causal.** Pairs did different work in different repositories.
-- **Coverage.** The counted deliveries hold 84 of 102 merged PRs in the current window and 23 of 189
-  in the earlier one. The Coverage table gives the reasons.
+- **Coverage.** Most merged PRs of the earlier window are not in a counted delivery. The Coverage
+  table gives the numbers and the reasons.
+- **Task class.** The class comes from the role marker or the scheduled task name of a T3 run, and
+  `other` includes tasks with no class. A session outside T3 has the class `unknown`. No comparison
+  here holds the class constant.
+- **Proposed cap.** `router.yaml` does not say which prices its cap uses, so the table shows the cap
+  but does not judge a cost by it.
 - **Not the exact-head rule.** [ANALYSIS.md](ANALYSIS.md) credits a merge to one run only with a
   receipt for the exact head, which gives 1 merge. This page credits a merge to the whole delivery,
   which is a weaker claim about more PRs.
@@ -199,14 +226,19 @@ window has no prompt size, so it uses the base prices.
 
 ## Change the data
 
-Edit `frontier/deliveries.jsonl` or `router.yaml`, then write the outputs again:
+1. Edit `frontier/deliveries.jsonl` or `router.yaml`.
+2. Write `pairs.csv`, `frontier.svg` and the generated parts of this page:
 
-```sh
-python3 -m scripts.factory.model_frontier          # write pairs.csv, frontier.svg and the tables above
-python3 -m scripts.factory.model_frontier --check  # exit 1 when an output is stale
-```
+   ```sh
+   uv run --frozen python -m scripts.factory.model_frontier
+   ```
+
+3. Read "What this means" again, and correct each number or claim that changed. No check covers it.
+
+A test runs the same command with `--check`, which exits with 1 when an output is stale.
 
 This repeats the calculation, not the collection. The collection read private session files and the
 T3 database, so it cannot run from this repository. A row holds no thread ID, no session ID and no
 name of a private repository. [Issue #8688](https://github.com/rjmurillo/ai-agents/issues/8688)
-lists the records that a repeatable collection needs.
+lists the records that a repeatable collection needs. That collector must write this row format.
+If #8688 closes without one, remove these modules with it.

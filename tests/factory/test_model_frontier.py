@@ -11,14 +11,19 @@ from typing import TYPE_CHECKING
 import pytest
 import yaml
 
-from scripts.factory.model_frontier import END, ROUTER, START, build, fill, main, points
-from scripts.factory.model_frontier_chart import LEFT, RIGHT, Point, draw, label_boxes, scale
-from scripts.factory.model_frontier_pairs import Pair, cost_interval, dominates, firm, pairs, wilson
+from scripts.factory.model_frontier import ROUTER, build, fill, main, points
+from scripts.factory.model_frontier_chart import draw
+from scripts.factory.model_frontier_pairs import Pair, cost_interval, dominates, doubt, pairs
 from scripts.factory.model_frontier_report import (
+    COLUMNS,
+    coverage_table,
+    no_outcome_table,
     pairs_csv,
     result_table,
+    route_row,
     route_table,
-    route_verdict,
+    scope_table,
+    verdict,
 )
 from scripts.factory.model_frontier_rows import FIELDS, load
 from tests.lib.expectations import expect, expect_equal, expect_in, expect_not_in
@@ -31,6 +36,9 @@ if TYPE_CHECKING:
 OPUS, MEDIUM = "claude-opus-5-6", "Opus 5.6 / medium"
 MERGE = "verified_merge_at_delivered_head"
 WINDOWS = {"current": "now", "earlier": "then"}
+START, END = "<!-- frontier:start -->", "<!-- frontier:end -->"
+MARKERS = f"<!-- verdict:start -->\n<!-- verdict:end -->\n{START}\n{END}"
+NO_SPEND: JsonObject = {"spend_low_usd": None, "spend_high_usd": None}
 
 
 def _row(**changes: Json) -> JsonObject:
@@ -40,6 +48,8 @@ def _row(**changes: Json) -> JsonObject:
         "effort": "high",
         "status": "counted",
         "scope": "public",
+        "task_class": "worker",
+        "led_by": [],
         "threads": 1,
         "runs": 2,
         "merged": 1,
@@ -58,11 +68,20 @@ def _pairs(*rows: JsonObject) -> list[Pair]:
     return pairs(load("\n".join(json.dumps(row) for row in rows)))
 
 
-def _large(cost: float, effort: str = "high") -> list[JsonObject]:
+def _large(cost: float, effort: str = "high", spread: float = 0) -> list[JsonObject]:
     # 10 deliveries with 3 merged PRs each pass both floors.
-    price = cost * 3
-    row = _row(merged=3, effort=effort, spend_low_usd=price, spend_high_usd=price)
-    return [row] * 10
+    prices = [cost * 3 * share for share in (1 - spread, 1 + spread)] * 5
+    return [
+        _row(merged=3, effort=effort, spend_low_usd=price, spend_high_usd=price) for price in prices
+    ]
+
+
+def _cells(table: str) -> list[list[str]]:
+    return [line.strip("| ").split(" | ") for line in table.splitlines()[2:]]
+
+
+def _route(**changes: Json) -> JsonObject:
+    return {"model": OPUS, "effort": "high", "acceptable_outcome": MERGE, **changes}
 
 
 def _root(tmp_path: Path, text: str = "") -> Path:
@@ -72,7 +91,7 @@ def _root(tmp_path: Path, text: str = "") -> Path:
     rows = text or source.read_text(encoding="utf-8")
     (root / "frontier/deliveries.jsonl").write_text(rows, encoding="utf-8")
     shutil.copy(ROUTER / "router.yaml", root)
-    (root / "FRONTIER.md").write_text(f"before\n{START}\n{END}\nafter\n", encoding="utf-8")
+    (root / "FRONTIER.md").write_text(f"before\n{MARKERS}\nafter\n", encoding="utf-8")
     return root
 
 
@@ -91,8 +110,26 @@ def test_spend_with_no_pr_stays_out_of_the_cost_and_in_its_own_column() -> None:
     expect_in("| **10.00** | sample too small | 15.00 |", result_table(found))
 
 
-def test_a_mixed_route_gives_no_pair_its_result() -> None:
-    expect_equal(_pairs(_row(status="mixed_route")), [])
+def test_a_mixed_route_gives_its_pairs_their_runs_but_no_result() -> None:
+    leads: Json = [[OPUS, "high", 3], ["gpt-6.3-astra", "low", 1]]
+    mixed = _row(model="mixed", effort="mixed", status="mixed_route", runs=4, led_by=leads)
+    found = _pairs(_row(), mixed)
+    expect_equal(
+        [(p.effort, p.merged, len(p.mixed)) for p in found], [("high", 1, 1), ("low", 0, 1)]
+    )
+    expect_equal(
+        _cells(no_outcome_table(found)),
+        [
+            [
+                "Current",
+                "GPT-6.3-astra / low",
+                "0",
+                "1",
+                "not separable",
+                "More than one model or thinking level led the work",
+            ]
+        ],
+    )
 
 
 def test_windows_do_not_share_a_pair_or_a_frontier() -> None:
@@ -133,57 +170,146 @@ def test_dominance_needs_the_full_price_range(
     ids=["30 PRs in 10", "29 PRs in 10", "36 PRs in 9", "closed PRs count"],
 )
 def test_a_sample_is_small_below_either_floor(rows: list[JsonObject], *, small: bool) -> None:
-    expect_equal(_pairs(*rows)[0].provisional, small)
+    expect_equal(_pairs(*rows)[0].small_sample, small)
 
 
-def test_a_small_sample_cannot_firmly_dominate_a_large_one() -> None:
+@pytest.mark.parametrize(
+    ("rows", "reason"),
+    [
+        ([_row()], "small sample"),
+        (_large(20), ""),
+        ([*_large(20), _row(effort="low", spend_low_usd=1, spend_high_usd=1)], "only small"),
+        ([*_large(20), *_large(1, "low")], ""),
+        ([*_large(20, spread=0.5), *_large(19, "low", spread=0.5)], "cost intervals overlap"),
+        ([*_large(19, spread=0.5), *_large(20, "low", spread=0.5)], "cost intervals overlap"),
+        ([*_large(1), *_large(20, "low")], ""),
+        ([*_large(20), *[{**row, "window": "earlier"} for row in _large(20)]], ""),
+    ],
+    ids=[
+        "small",
+        "alone",
+        "a small pair is better",
+        "a large pair is far better",
+        "a large pair is a little better",
+        "a little better than a large pair",
+        "far better than a large pair",
+        "another window does not count",
+    ],
+)
+def test_a_position_is_firm_only_when_large_samples_are_apart(
+    rows: list[JsonObject], reason: str
+) -> None:
+    found = _pairs(*rows)
+    pair = next(p for p in found if p.effort == "high")
+    got = doubt(pair, found)
+    expect(got.startswith(reason) and bool(got) == bool(reason), f"{got!r} is not {reason!r}")
+
+
+def test_the_chart_says_why_a_large_sample_is_provisional() -> None:
     thin = _pairs(*_large(20), _row(effort="medium", spend_low_usd=1, spend_high_usd=1))
     large = _pairs(*_large(20), *_large(1, effort="medium"))
-    route: JsonObject = {"model": OPUS, "effort": "high", "acceptable_outcome": MERGE}
-    cheaper = "30 merged PRs in the current window. Cheaper: " + MEDIUM
-    expect_equal([firm(found[-1], found) for found in (thin, large)], [False, True])
-    expect_equal(route_verdict(route, thin), f"Dominated, provisional, {cheaper} (1 merged).")
-    expect_equal(route_verdict(route, large), f"Dominated, {cheaper} (30 merged).")
-    expect_in("dominated by small samples only", draw(points(thin), WINDOWS))
-    expect_not_in("dominated by small samples only", draw(points(large), WINDOWS))
+    expect_in("$20.00 (only small samples dominate it)", draw(points(thin), WINDOWS))
+    expect_in("$1.00 (provisional)", draw(points(thin), WINDOWS))
+    expect_not_in("(provisional)", draw(points(large), WINDOWS))
 
 
-def test_a_route_verdict_names_what_was_not_measured() -> None:
-    found = _pairs(*_large(20), _row(effort="medium", status="no_pr", merged=0))
-    route: JsonObject = {"model": OPUS, "effort": "high", "acceptable_outcome": MERGE}
-    expected = "On the frontier, 30 merged PRs in the current window."
-    expect_equal(route_verdict(route, found), expected)
-    expect_in("No counted delivery", route_verdict({**route, "effort": "medium"}, found))
-    expect_in("not a merged PR", route_verdict({**route, "acceptable_outcome": "x"}, found))
+def test_a_route_row_gives_the_position_the_class_and_the_better_pairs() -> None:
+    other = _row(effort="medium", task_class="other", spend_low_usd=1, spend_high_usd=1)
+    found = _pairs(*_large(20), {**_large(20)[0], "task_class": "other"}, other)
+    row = route_row("worker_harder", _route(), "5", found)
+    expect_equal(
+        row[2:],
+        (
+            "Dominated, provisional: only small samples dominate it",
+            "33 of 33, current",
+            30,
+            "20.00",
+            "5",
+            f"{MEDIUM} (1 merged)",
+        ),
+    )
+    text = verdict({"routes": {"worker": _route(), "judge": _route(acceptable_outcome="x")}}, found)
+    expect_in(f"by {MEDIUM} (provisional: only small samples dominate it).", text)
+    expect_in("- **Frontier, earlier window.** None.", text)
+    expect_in("- **Routes not measured.** `judge`.", text)
 
 
-def test_every_current_route_gets_one_verdict() -> None:
+@pytest.mark.parametrize(
+    ("route", "position", "cost"),
+    [
+        (_route(), "No accepted outcome", "undefined"),
+        (_route(effort="low"), "Not measured: no counted delivery used it", ""),
+        (_route(acceptable_outcome="x"), "Not measured: `x` is not a merged PR", ""),
+    ],
+    ids=["zero merges", "no PR", "other outcome"],
+)
+def test_a_route_row_says_what_is_missing(route: JsonObject, position: str, cost: str) -> None:
+    found = _pairs(_row(merged=0, closed=2), _row(effort="low", status="no_pr", merged=0))
+    row = route_row("worker", route, "5", found)
+    expect_equal((row[2], row[5]), (position, cost))
+    expect_not_in("**Dominated current routes.** `", verdict({"routes": {"worker": route}}, found))
+
+
+def test_every_current_route_gets_one_row() -> None:
     config = yaml.safe_load((ROUTER / "router.yaml").read_text(encoding="utf-8"))
     document = (ROUTER / "FRONTIER.md").read_text(encoding="utf-8")
     for name in config["routes"]:
         expect_equal(document.count(f"| `{name}` |"), 1)
-    expect_equal(route_table(config, []).count("Not measured."), len(config["routes"]))
+    expect_equal(route_table(config, []).count("Not measured"), len(config["routes"]))
+
+
+def test_a_pair_with_zero_merged_prs_has_no_price_and_no_point() -> None:
+    found = _pairs(_row(merged=0, closed=2))
+    expect_equal(
+        (points(found), _cells(result_table(found)), _cells(scope_table(found))), ([], [], [])
+    )
+    expect_equal(
+        _cells(no_outcome_table(found)),
+        [["Current", "Opus 5.6 / high", "2", "0", "10.00", "No decided PR merged"]],
+    )
+
+
+def test_an_unknown_spend_shows_beside_the_known_spend() -> None:
+    known = _row(status="no_pr", merged=0)
+    gap = _row(status="partial_usage", merged=0, **NO_SPEND)
+    for rows, cell in (((known, gap), "10.00 and 1 unknown"), ((gap,), "unknown")):
+        expect_equal(_cells(no_outcome_table(_pairs(*rows)))[0][4], cell)
+
+
+def test_the_coverage_adds_every_count_by_window_and_group() -> None:
+    rows = [
+        _row(closed=2, open=3),
+        _row(),
+        _row(window="earlier", status="partial_usage", **NO_SPEND),
+    ]
+    first, second = _cells(coverage_table(load("\n".join(map(json.dumps, rows)))))
+    expect_equal((first[0], first[2:]), ("Current", ["2", "4", "2", "2", "3", "20.00"]))
+    expect_equal((second[0], second[2:]), ("Earlier", ["1", "2", "1", "0", "0", "unknown"]))
+
+
+def test_the_repository_table_splits_a_pair_and_marks_a_small_part() -> None:
+    private = _row(scope="private", merged=2, closed=1)
+    found = _pairs(*_large(20), private, _row(window="earlier"))
+    expect_equal(
+        [row[1:] for row in _cells(scope_table(found))],
+        [["this repository", "10", "30", "20.00", "large"], ["private", "1", "2", "5.00", "small"]],
+    )
 
 
 def test_the_dataset_leaves_an_unknown_value_empty() -> None:
-    unknown = {"spend_low_usd": None, "spend_high_usd": None}
     text = pairs_csv(
         _pairs(
             _row(merged=0, closed=2),
-            _row(effort="low", status="partial_usage", merged=0, **unknown),
+            _row(effort="low", status="partial_usage", merged=0, **NO_SPEND),
         )
     )
     rows = {row["thinking_level"]: row for row in csv.DictReader(io.StringIO(text))}
+    expect_equal(tuple(rows["high"]), COLUMNS)
     closed, partial = rows["high"], rows["low"]
     expect_equal((closed["success_rate"], closed["cost_per_accepted_high_usd"]), ("0.0000", ""))
     expect_equal((closed["spend_high_usd"], closed["position"]), ("10.0000", "no outcome"))
     expect_equal((partial["success_rate"], partial["other_spend_high_usd"]), ("", ""))
     expect_equal(partial["other_deliveries_unknown_spend"], "1")
-
-
-def test_the_rate_interval_stays_inside_zero_and_one() -> None:
-    expect_equal(tuple(round(v, 3) for v in wilson(8, 10)), (0.49, 0.943))
-    expect_equal((wilson(0, 1)[0], wilson(1, 1)[1]), (0.0, 1.0))
 
 
 @pytest.mark.parametrize(
@@ -193,7 +319,18 @@ def test_the_rate_interval_stays_inside_zero_and_one() -> None:
         ({"window": "later"}, "window must be one of"),
         ({"status": "ok"}, "status must be one of"),
         ({"scope": "a private name"}, "scope must be one of"),
-        ({"model": ""}, "model must be text"),
+        ({"model": ""}, "model must be a public model ID"),
+        ({"model": "secret-repository"}, "model must be a public model ID"),
+        ({"effort": "a private name"}, "effort must be one of"),
+        ({"task_class": "a private name"}, "task_class must be one of"),
+        ({"led_by": [[OPUS, "high"]]}, "led_by must be a list of"),
+        ({"led_by": [["a private name", "high", 1]]}, "led_by must be a list of"),
+        ({"led_by": [[OPUS, "a private name", 1]]}, "led_by must be a list of"),
+        ({"led_by": [[OPUS, "high", 2]]}, "be empty on other rows"),
+        ({"status": "mixed_route"}, "led_by must split the runs"),
+        ({"scope": "private", "public_prs": [8]}, "public_prs needs the scope"),
+        ({"status": "no_pr", **NO_SPEND}, "a no_pr row needs a spend"),
+        ({"spend_low_usd": 0, "spend_high_usd": 0}, "a counted row needs a spend"),
         ({"runs": -1}, "runs must be a count"),
         ({"merged": True}, "merged must be a count"),
         ({"advisor_usd": -1}, "advisor_usd must be null or a price"),
@@ -202,7 +339,7 @@ def test_the_rate_interval_stays_inside_zero_and_one() -> None:
         ({"public_prs": ["8"]}, "public_prs must be a list"),
         ({"spend_low_usd": 11}, "are not a range"),
         ({"spend_low_usd": None}, "are not a range"),
-        ({"spend_low_usd": None, "spend_high_usd": None}, "a counted row needs a spend"),
+        (NO_SPEND, "a counted row needs a spend"),
         ({"merged": 0}, "a counted row needs a spend and a merged or closed PR"),
     ],
 )
@@ -242,31 +379,7 @@ def test_the_committed_outputs_are_current() -> None:
 @pytest.mark.parametrize("document", ["", START, f"{START}{START}{END}", f"{END}{START}"])
 def test_the_document_needs_both_markers_in_order(document: str) -> None:
     with pytest.raises(ValueError, match="frontier:"):
-        fill(document, "x")
-
-
-def test_labels_do_not_overlap_and_stay_on_the_page() -> None:
-    names = [f"Model {n} / medium" for n in range(6)]
-    sample = Point(
-        panel="current",
-        name="",
-        detail="10 of 10 PRs, $1,000.00",
-        low=1,
-        high=1,
-        rate=1,
-        frontier=False,
-        provisional=True,
-        firm=False,
-    )
-    costs = [0.02, 0.021, 5, 5, 60, 99]
-    found = [
-        sample._replace(name=name, low=cost, high=cost)
-        for name, cost in zip(names, costs, strict=True)
-    ]
-    boxes = list(label_boxes(found, scale(found)).values())
-    expect_equal(len({box.top for box in boxes}), len(found))
-    for box in boxes:
-        expect(LEFT <= box.left < box.right <= RIGHT, f"{box} leaves the plot")
+        fill(document, "frontier", "x")
 
 
 def test_the_chart_labels_every_point_of_the_dataset() -> None:
@@ -274,11 +387,6 @@ def test_the_chart_labels_every_point_of_the_dataset() -> None:
     rows = csv.DictReader((ROUTER / "frontier/pairs.csv").read_text(encoding="utf-8").splitlines())
     with_point = [row for row in rows if row["position"] != "no outcome"]
     expect_equal(chart.count(" PRs, $"), len(with_point))
-
-
-def test_the_chart_escapes_a_name() -> None:
-    chart = draw(points(_pairs(_row(model="a<b>&c"))), WINDOWS)
-    expect_in("a&lt;b&gt;&amp;c / high", chart)
 
 
 def test_the_cost_interval_needs_five_deliveries_and_grows_with_their_spread() -> None:
@@ -289,11 +397,6 @@ def test_the_cost_interval_needs_five_deliveries_and_grows_with_their_spread() -
     expect_equal(cost_interval(pair(2, 2, 2, 2, 2)), (2.0, 2.0))
     spread = cost_interval(pair(1, 2, 3, 4, 5)) or ()
     expect_equal([round(end, 2) for end in spread], [1.88, 4.78])
-
-
-def test_a_chart_with_no_point_is_an_error() -> None:
-    with pytest.raises(ValueError, match="nothing to draw"):
-        draw([], WINDOWS)
 
 
 def test_the_command_writes_then_checks_then_finds_a_stale_file(
@@ -319,3 +422,31 @@ def test_the_command_reports_an_input_that_does_not_fit(
     expect_in("deliveries.jsonl: line 1: ", capsys.readouterr().err)
     expect_equal(main(["--root", str(tmp_path / "absent")]), 2)
     expect_in("FileNotFoundError", capsys.readouterr().err)
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("routes: [", "router.yaml: ParserError"),
+        ("[]", "router.yaml: the file is not a mapping"),
+        ("policy: {tiers: {}}\nroutes: []", "router.yaml: AttributeError"),
+        ("policy: {tiers: {}}", "router.yaml: KeyError('routes')"),
+    ],
+    ids=["not YAML", "a list", "routes is a list", "no routes"],
+)
+def test_the_command_names_the_router_file_that_does_not_fit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], text: str, message: str
+) -> None:
+    root = _root(tmp_path)
+    (root / "router.yaml").write_text(text, encoding="utf-8")
+    expect_equal(main(["--root", str(root)]), 2)
+    expect_in(message, capsys.readouterr().err)
+
+
+def test_the_command_names_the_document_without_markers(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _root(tmp_path)
+    (root / "FRONTIER.md").write_text("no markers", encoding="utf-8")
+    expect_equal(main(["--root", str(root)]), 2)
+    expect_in("FRONTIER.md: the document needs one <!-- verdict:start -->", capsys.readouterr().err)

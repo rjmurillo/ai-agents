@@ -1,20 +1,21 @@
 """Compare the cost and the merge rate of each model and thinking level in the factory.
 
 The input holds one row per delivery: the threads that share pull requests, with their spend.
-The outputs are one row per model and thinking level, a Pareto chart, and the generated part
+The outputs are one row per model and thinking level, a Pareto chart, and the generated parts
 of ``FRONTIER.md``, which owns the method.
 
 Usage:
-    python -m scripts.factory.model_frontier          # write the outputs
-    python -m scripts.factory.model_frontier --check  # exit 1 when an output is stale
+    uv run --frozen python -m scripts.factory.model_frontier          # write the outputs
+    uv run --frozen python -m scripts.factory.model_frontier --check  # exit 1 when one is stale
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
+from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import yaml
 
@@ -23,7 +24,7 @@ if not __package__:
 
 from scripts.factory.dispatch_rules import InputError
 from scripts.factory.model_frontier_chart import Point, draw
-from scripts.factory.model_frontier_pairs import Pair, firm, pairs, position
+from scripts.factory.model_frontier_pairs import Pair, doubt, pairs, position
 from scripts.factory.model_frontier_report import (
     coverage_table,
     no_outcome_table,
@@ -31,17 +32,15 @@ from scripts.factory.model_frontier_report import (
     result_table,
     route_table,
     scope_table,
+    verdict,
 )
 from scripts.factory.model_frontier_rows import WINDOWS, load
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from scripts.factory.loop_core import JsonObject
+    from collections.abc import Generator, Sequence
 
 ROUTER = Path(__file__).resolve().parents[2] / ".project-toolkit/factory/router"
-START, END = "<!-- frontier:start -->", "<!-- frontier:end -->"
-REGENERATE = "python -m scripts.factory.model_frontier"
+REGENERATE = "uv run --frozen python -m scripts.factory.model_frontier"
 
 
 def points(found: list[Pair]) -> list[Point]:
@@ -55,61 +54,77 @@ def points(found: list[Pair]) -> list[Point]:
             panel=p.window,
             name=p.name,
             detail=f"{p.merged} of {p.decided} PRs, ${p.high:,.2f}",
-            firm=firm(p, found),
             low=p.low,
             high=p.high,
             rate=p.rate,
             frontier=position(p, found) == "frontier",
-            provisional=p.provisional,
+            small_sample=p.small_sample,
+            doubt=doubt(p, found),
         )
         for p in found
         if p.merged
     ]
 
 
-def fill(document: str, block: str) -> str:
-    """Put the generated block between the markers, or raise ``InputError`` when they do not fit.
+def fill(document: str, name: str, block: str) -> str:
+    """Put a generated block between its markers, or raise ``InputError`` when they do not fit.
 
     Returns:
         The new document.
     """
-    once = document.count(START) == document.count(END) == 1
-    InputError.unless(once, f"the document needs one {START} and one {END}")
-    before, rest = document.split(START)
-    InputError.unless(END in rest, f"{END} is before {START}")
-    return f"{before}{START}\n\n{block}\n\n{END}{rest.split(END)[1]}"
+    start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
+    once = document.count(start) == document.count(end) == 1
+    InputError.unless(once, f"the document needs one {start} and one {end}")
+    before, rest = document.split(start)
+    InputError.unless(end in rest, f"{end} is before {start}")
+    return f"{before}{start}\n\n{block}\n\n{end}{rest.split(end)[1]}"
+
+
+@contextmanager
+def naming(path: Path) -> Generator[str]:
+    """Read a file, and put its name in front of every error that its content causes.
+
+    Yields:
+        The text of the file.
+
+    Raises:
+        InputError: When the content does not fit.
+    """
+    try:
+        yield path.read_text(encoding="utf-8")
+    except (ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:
+        message = f"{path.name}: {exc if isinstance(exc, ValueError) else repr(exc)}"
+        raise InputError(message) from exc
 
 
 def build(root: Path) -> dict[Path, str]:
-    """Make every output from the committed input.
+    """Make every output from the committed input, or raise ``InputError`` with the file name.
 
     Returns:
         The text for each output path.
-
-    Raises:
-        InputError: When an input does not fit. The message starts with the file name.
     """
-    source = root / "frontier/deliveries.jsonl"
-    try:
-        deliveries = load(source.read_text(encoding="utf-8"))
-    except ValueError as exc:
-        message = f"{source.name}: {exc}"
-        raise InputError(message) from exc
+    with naming(root / "frontier/deliveries.jsonl") as text:
+        deliveries = load(text)
     found = pairs(deliveries)
-    config = cast("JsonObject", yaml.safe_load((root / "router.yaml").read_text(encoding="utf-8")))
-    document = root / "FRONTIER.md"
+    with naming(root / "router.yaml") as text:
+        config = yaml.safe_load(text)
+        InputError.unless(isinstance(config, dict), "the file is not a mapping")
+        routes, summary = route_table(config, found), verdict(config, found)
     sections = (
         ("### Numbers behind each point", result_table(found)),
-        ("### Current factory routes", route_table(config, found)),
+        ("### Current factory routes", routes),
         ("### Current window by repository", scope_table(found)),
-        ("### Pairs with spend but no point", no_outcome_table(found)),
+        ("### Pairs without a point", no_outcome_table(found)),
         ("### Coverage", coverage_table(deliveries)),
     )
     block = "\n\n".join(f"{title}\n\n{text}" for title, text in sections)
+    document = root / "FRONTIER.md"
+    with naming(document) as text:
+        page = fill(fill(text, "verdict", summary), "frontier", block)
     return {
         root / "frontier/pairs.csv": pairs_csv(found),
         root / "frontier/frontier.svg": draw(points(found), WINDOWS),
-        document: fill(document.read_text(encoding="utf-8"), block),
+        document: page,
     }
 
 
@@ -130,14 +145,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             for path, text in outputs.items()
             if not path.is_file() or path.read_text(encoding="utf-8") != text
         ]
-        if not args.check:
-            for path in stale:
+        for path in stale:
+            if not args.check:
                 path.write_text(outputs[path], encoding="utf-8", newline="\n")
-    except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as exc:
+            print(f"{'stale' if args.check else 'wrote'}: {path}")
+    except (OSError, InputError) as exc:
         print(f"error: cannot build the frontier: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
-    for path in stale:
-        print(f"{'stale' if args.check else 'wrote'}: {path}")
     if args.check and stale:
         print(f"error: run `{REGENERATE}` and commit the result", file=sys.stderr)
         return 1

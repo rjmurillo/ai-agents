@@ -1,4 +1,4 @@
-"""Print the model frontier as a dataset and as the tables of ``FRONTIER.md``."""
+"""Print the model frontier as a dataset and as the generated parts of ``FRONTIER.md``."""
 
 from __future__ import annotations
 
@@ -10,15 +10,15 @@ from scripts.factory.model_frontier_pairs import (
     Pair,
     cost_interval,
     dominators,
-    firm,
+    doubt,
     label,
     position,
-    wilson,
 )
 from scripts.factory.model_frontier_rows import STATUSES, WINDOWS, Delivery, spend
+from scripts.oneshot_cases.rules import wilson
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from scripts.factory.loop_core import JsonObject
 
@@ -40,12 +40,14 @@ COLUMNS = (
     "cost_per_accepted_high_usd",
     "cost_ci95_low_usd",
     "cost_ci95_high_usd",
+    "cost_per_accepted_with_no_pr_high_usd",
     "other_runs",
     "other_spend_high_usd",
     "other_deliveries_unknown_spend",
+    "mixed_delivery_runs",
     "small_sample",
     "position",
-    "position_is_provisional",
+    "provisional_because",
     "dominated_by",
 )
 
@@ -68,41 +70,89 @@ def span(low: float, high: float) -> str:
     return money(high) if money(low) == money(high) else f"{money(low)} to {money(high)}"
 
 
+def unknown(some: list[Delivery]) -> int:
+    """Count the deliveries with an unknown spend.
+
+    Returns:
+        The count.
+    """
+    return sum(d.spend_high_usd is None for d in some)
+
+
+def known_spend(some: list[Delivery]) -> str:
+    """Add the known spend at the high price, and say how many deliveries it leaves out.
+
+    Returns:
+        The text for one cell.
+    """
+    gap = unknown(some)
+    if gap == len(some):
+        return "unknown"
+    return money(spend(some)) + (f" and {gap} unknown" if gap else "")
+
+
+def place(pair: Pair, found: list[Pair]) -> str:
+    """Name the position of a pair with a merged PR, and why it is provisional.
+
+    Returns:
+        The text for one cell.
+    """
+    reason = doubt(pair, found)
+    return position(pair, found).title() + (f", provisional: {reason}" if reason else "")
+
+
+def _row(p: Pair, found: list[Pair]) -> dict[str, str | int]:
+    row: dict[str, str | int] = {
+        "window": p.window,
+        "model": p.model,
+        "thinking_level": p.effort,
+        "runs": sum(d.runs for d in p.counted),
+        "deliveries": len(p.counted),
+        "accepted_outcomes": p.merged,
+        "closed_unmerged": p.closed,
+        "other_runs": sum(d.runs for d in p.rest),
+        "other_deliveries_unknown_spend": unknown(p.rest),
+        "mixed_delivery_runs": sum(lead.runs for lead in p.mixed),
+        "small_sample": "yes" if p.small_sample else "no",
+        "position": position(p, found),
+    }
+    if unknown(p.rest) < len(p.rest):
+        row["other_spend_high_usd"] = f"{spend(p.rest):.4f}"
+    if p.counted:
+        low, high = wilson(p.merged, p.decided)
+        row |= {
+            "success_rate": f"{p.rate:.4f}",
+            "success_low": f"{low:.4f}",
+            "success_high": f"{high:.4f}",
+            "spend_low_usd": f"{spend(p.counted, high=False):.4f}",
+            "spend_high_usd": f"{spend(p.counted):.4f}",
+        }
+    if p.merged:
+        row |= {
+            "cost_per_accepted_low_usd": f"{p.low:.4f}",
+            "cost_per_accepted_high_usd": f"{p.high:.4f}",
+            "cost_per_accepted_with_no_pr_high_usd": f"{p.high_with_no_pr:.4f}",
+            "provisional_because": doubt(p, found),
+            "dominated_by": "; ".join(o.name for o in dominators(p, found)),
+        }
+        if ends := cost_interval(p):
+            row |= {
+                "cost_ci95_low_usd": f"{ends[0]:.2f}",
+                "cost_ci95_high_usd": f"{ends[1]:.2f}",
+            }
+    return row
+
+
 def pairs_csv(found: list[Pair]) -> str:
     """Print the dataset with one row per window, model and thinking level.
 
     Returns:
-        The CSV text.
+        The CSV text. An unknown or undefined value is empty.
     """
     out = io.StringIO()
-    writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(COLUMNS)
-    for p in found:
-        rates = [f"{v:.4f}" for v in (p.rate, *wilson(p.merged, p.decided))] if p.decided else []
-        costs = [f"{v:.4f}" for v in (p.low, p.high)] if p.merged else []
-        ci = [f"{v:.2f}" for v in cost_interval(p) or ()] if p.merged else []
-        known = p.counted or any(d.spend_high_usd is not None for d in p.rest)
-        writer.writerow(
-            [
-                *(p.window, p.model, p.effort, sum(d.runs for d in p.counted), len(p.counted)),
-                *(p.merged, p.closed),
-                *(rates or [""] * 3),
-                *(
-                    [f"{spend(p.counted, high=high):.4f}" for high in (False, True)]
-                    if p.counted
-                    else [""] * 2
-                ),
-                *(costs or [""] * 2),
-                *(ci or [""] * 2),
-                sum(d.runs for d in p.rest),
-                f"{spend(p.rest):.4f}" if known else "",
-                sum(d.spend_high_usd is None for d in p.rest),
-                "yes" if p.provisional else "no",
-                position(p, found),
-                ("no" if firm(p, found) else "yes") if p.merged else "",
-                "; ".join(o.name for o in dominators(p, found)) if p.merged else "",
-            ]
-        )
+    writer = csv.DictWriter(out, COLUMNS, restval="", lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(_row(p, found) for p in found)
     return out.getvalue()
 
 
@@ -126,8 +176,7 @@ def result_table(found: list[Pair]) -> str:
     rows = []
     for p in (p for p in found if p.merged):
         low, high = wilson(p.merged, p.decided)
-        ci = cost_interval(p)
-        no_pr = [d for d in p.rest if d.status == "no_pr"]
+        ends = cost_interval(p)
         rows.append(
             (
                 p.window.title(),
@@ -138,34 +187,35 @@ def result_table(found: list[Pair]) -> str:
                 f"{p.rate:.0%} ({low:.0%} to {high:.0%})",
                 span(spend(p.counted, high=False), spend(p.counted)),
                 f"**{span(p.low, p.high)}**",
-                f"{ci[0]:.0f} to {ci[1]:.0f}" if ci else "sample too small",
-                money((spend(p.counted) + spend(no_pr)) / p.merged),
-                position(p, found).title() + ("" if firm(p, found) else ", provisional"),
+                f"{ends[0]:.0f} to {ends[1]:.0f}" if ends else "sample too small",
+                money(p.high_with_no_pr),
+                place(p, found),
             )
         )
     head = (
         "Window | Model / thinking level | Runs | Deliveries | Merged of decided PRs | "
         "Success rate (95% interval) | Total spend, USD | USD per merged PR | "
-        "95% interval, USD | USD per merged PR with no-PR threads | Position"
+        "95% interval, high price | With no-PR threads, high price | Position"
     )
     return table(head, rows)
 
 
 def scope_table(found: list[Pair]) -> str:
-    """Split the current pairs by repository, the largest known difference between them.
+    """Split the current pairs by repository, because their cost differs between repositories.
 
     Returns:
         The Markdown table.
     """
+    names = {"public": "this repository", "private": "private", "mixed": "both"}
     rows = []
     for p in (p for p in found if p.merged and p.window == "current"):
-        for scope in ("public", "private", "mixed"):
-            some = [d for d in p.counted if d.scope == scope]
-            if merged := sum(d.merged for d in some):
-                name = {"public": "this repository", "mixed": "both"}.get(scope, "private")
-                rows.append((p.name, name, len(some), merged, money(spend(some) / merged)))
-    head = "Model / thinking level | Repository | Deliveries | Merged PRs | USD per merged PR"
-    return table(head, rows)
+        for scope, name in names.items():
+            some = p._replace(counted=[d for d in p.counted if d.scope == scope])
+            if some.merged:
+                size = "small" if some.small_sample else "large"
+                rows.append((p.name, name, len(some.counted), some.merged, money(some.high), size))
+    head = "Model / thinking level | Repository | Deliveries | Merged PRs"
+    return table(f"{head} | USD per merged PR | Sample", rows)
 
 
 def coverage_table(deliveries: list[Delivery]) -> str:
@@ -177,15 +227,15 @@ def coverage_table(deliveries: list[Delivery]) -> str:
     rows = []
     for window in WINDOWS:
         for status, reason in STATUSES.items():
-            some = [d for d in deliveries if (d.window, d.status) == (window, status)]
-            if not some:
-                continue
-            unknown = sum(d.spend_high_usd is None for d in some)
-            gap = f" and {unknown} unknown" if unknown else ""
-            cost = money(spend(some)) + gap if unknown < len(some) else "unknown"
-            counts = (len(some), sum(d.merged for d in some), sum(d.closed for d in some))
-            rows.append((window.title(), reason, *counts, cost))
-    return table("Window | Group | Deliveries | Merged | Closed | Spend, USD, high price", rows)
+            if some := [d for d in deliveries if (d.window, d.status) == (window, status)]:
+                counts = (sum(numbers) for numbers in zip(*map(_counts, some), strict=True))
+                rows.append((window.title(), reason, len(some), *counts, known_spend(some)))
+    head = "Window | Group | Deliveries | Runs | Merged | Closed | Open | Spend, USD, high price"
+    return table(head, rows)
+
+
+def _counts(d: Delivery) -> tuple[int, int, int, int]:
+    return d.runs, d.merged, d.closed, d.open
 
 
 def no_outcome_table(found: list[Pair]) -> str:
@@ -196,35 +246,55 @@ def no_outcome_table(found: list[Pair]) -> str:
     """
     rows = []
     for p in (p for p in found if not p.merged):
-        unknown = sum(d.spend_high_usd is None for d in p.rest)
-        cost = money(spend(p.rest)) if unknown < len(p.rest) else "unknown"
-        reasons = sorted({STATUSES[d.status] for d in p.rest})
+        own = [*p.counted, *p.rest]
+        reasons = {STATUSES[d.status] for d in p.rest}
+        reasons |= {"No decided PR merged"} if p.counted else set()
+        reasons |= {STATUSES["mixed_route"]} if p.mixed else set()
         rows.append(
-            (p.window.title(), p.name, sum(d.runs for d in p.rest), cost, "; ".join(reasons))
+            (
+                p.window.title(),
+                p.name,
+                sum(d.runs for d in own),
+                sum(lead.runs for lead in p.mixed),
+                known_spend(own) if own else "not separable",
+                "; ".join(sorted(reasons)),
+            )
         )
-    return table("Window | Model / thinking level | Runs | Known spend, USD | Why no point", rows)
+    head = "Window | Model / thinking level | Own runs | Runs in mixed deliveries"
+    return table(f"{head} | Spend of own runs, USD | Why no point", rows)
 
 
-def route_verdict(route: JsonObject, found: list[Pair]) -> str:
+def route_pair(route: JsonObject, found: list[Pair]) -> Pair | None:
+    """Find the measured pair of a route, in the current window when it has one.
+
+    Returns:
+        The pair, or None when the data does not measure the outcome of the route.
+    """
+    key = (route["model"], route["effort"])
+    match = [p for p in found if (p.model, p.effort) == key and p.decided]
+    return match[0] if match and route["acceptable_outcome"] == MERGE_OUTCOME else None
+
+
+def route_row(name: str, route: JsonObject, cap: str, found: list[Pair]) -> tuple[str | int, ...]:
     """Say what the data shows about one route of ``router.yaml``.
 
     Returns:
-        One sentence.
+        The cells of its table row.
     """
-    if route["acceptable_outcome"] != MERGE_OUTCOME:
-        return f"Not measured. Its outcome is `{route['acceptable_outcome']}`, not a merged PR."
-    key = (route["model"], route["effort"])
-    match = [p for p in found if (p.model, p.effort) == key and p.merged]
-    if not match:
-        return "Not measured. No counted delivery used it."
-    pair = match[0]
-    better = dominators(pair, found)
-    size = f"{pair.merged} merged PRs in the {pair.window} window"
-    if not better:
-        return f"On the frontier, {size}" + (", provisional." if pair.provisional else ".")
-    names = ", ".join(f"{o.name} ({o.merged} merged)" for o in better)
-    doubt = "" if firm(pair, found) else ", provisional"
-    return f"Dominated{doubt}, {size}. Cheaper: {names}."
+    start = (f"`{name}`", label(str(route["model"]), str(route["effort"])))
+    pair = route_pair(route, found)
+    if pair is None:
+        outcome = route["acceptable_outcome"]
+        why = f"`{outcome}` is not a merged PR"
+        reason = "no counted delivery used it" if outcome == MERGE_OUTCOME else why
+        return (*start, f"Not measured: {reason}", "", "", "", cap, "")
+    # A route such as worker_harder takes tasks of the class worker.
+    own = sum(d.merged for d in pair.counted if d.task_class == name.partition("_")[0])
+    counts = (f"{pair.merged} of {pair.decided}, {pair.window}", own)
+    if not pair.merged:
+        return (*start, "No accepted outcome", *counts, "undefined", cap, "")
+    better = ", ".join(f"{o.name} ({o.merged} merged)" for o in dominators(pair, found))
+    return (*start, place(pair, found), *counts, span(pair.low, pair.high), cap, better)
 
 
 def route_table(config: JsonObject, found: list[Pair]) -> str:
@@ -233,9 +303,46 @@ def route_table(config: JsonObject, found: list[Pair]) -> str:
     Returns:
         The Markdown table.
     """
-    routes = cast("dict[str, JsonObject]", config["routes"])
+    tiers = cast("dict[str, dict[str, JsonObject]]", config["policy"])["tiers"]
     rows = [
-        (f"`{name}`", label(str(r["model"]), str(r["effort"])), route_verdict(r, found))
-        for name, r in routes.items()
+        route_row(name, r, str(tiers[str(r["target_tier"])]["proposed_max_usd_per_success"]), found)
+        for name, r in cast("Mapping[str, JsonObject]", config["routes"]).items()
     ]
-    return table("Route | Model / thinking level | Verdict", rows)
+    head = (
+        "Route | Model / thinking level | Position of the pair | Merged of decided PRs | "
+        "Merged PRs from tasks of its class | USD per merged PR | Proposed cap, USD | Dominated by"
+    )
+    return table(head, rows)
+
+
+def _brief(p: Pair, found: list[Pair]) -> str:
+    cost = f"{p.merged} of {p.decided} decided PRs merged, {span(p.low, p.high)} USD each"
+    return f"{p.name} ({cost}; {_firmness(p, found)})"
+
+
+def _firmness(p: Pair, found: list[Pair]) -> str:
+    reason = doubt(p, found)
+    return f"provisional: {reason}" if reason else "firm"
+
+
+def verdict(config: JsonObject, found: list[Pair]) -> str:
+    """Name the frontier, the dominated routes and the routes without a measurement.
+
+    Returns:
+        The Markdown list.
+    """
+    merged = [p for p in found if p.merged]
+    items = [("Large samples", [_brief(p, found) for p in merged if not p.small_sample])]
+    for window in WINDOWS:
+        best = [p for p in merged if p.window == window and position(p, found) == "frontier"]
+        items.append((f"Frontier, {window} window", [_brief(p, found) for p in best]))
+    dominated, absent = [], []
+    for name, route in cast("Mapping[str, JsonObject]", config["routes"]).items():
+        pair = route_pair(route, found)
+        if pair is None:
+            absent.append(f"`{name}`")
+        elif pair.merged and (better := dominators(pair, found)):
+            by = f"by {' and '.join(o.name for o in better)} ({_firmness(pair, found)})"
+            dominated.append(f"`{name}`, {pair.name}, {pair.window} window, {by}")
+    items += [("Dominated current routes", dominated), ("Routes not measured", absent)]
+    return "\n".join(f"- **{title}.** {'; '.join(names) or 'None'}." for title, names in items)
