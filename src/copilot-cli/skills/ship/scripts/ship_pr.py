@@ -94,7 +94,7 @@ BACKGROUND_PUSH_SECONDS = 3600
 PR_RESERVE_SECONDS = 120
 _UNSURE_PUSH_NOTE = "check the remote, then rerun publish"
 _LOCK_BUSY = "another push of this branch holds the shared push lock; rerun publish after it ends"
-_OBJECT_ID_RE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+_OBJECT_ID_RE = re.compile(r"(?!0+$)(?:[0-9a-f]{40}|[0-9a-f]{64})")
 _BRANCH_RE = re.compile(
     r"^(feat|fix|docs|refactor|test|chore|ci|build|perf|style|revert)/[a-z0-9][a-z0-9-]{1,60}$"
 )
@@ -264,8 +264,8 @@ def _push(ctx: Context, result: common.Result, limit: float) -> bool:
 def _push_now(ctx: Context, result: common.Result, limit: float) -> bool:
     """Push ``ctx.head``, the commit the review gate judged, to the branch on origin.
 
-    The branch name would send any commit made after the gate. An empty source
-    deletes the remote branch, so anything but a full object id is refused.
+    The branch name would send any commit made after the gate. An empty or
+    all-zero source deletes the remote branch, so only a full object id passes.
 
     Returns:
         True when the push succeeded; False after a STOP.

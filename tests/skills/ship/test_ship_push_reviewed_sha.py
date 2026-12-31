@@ -141,11 +141,13 @@ def test_a_failed_upstream_write_is_reported_after_the_push(
     assert lines[-1] == "NEXT: discharge"
 
 
-@pytest.mark.parametrize("bad", ["", "HEAD", "abc1234", "g" * 40, "+" + "a" * 40, "a" * 41])
+@pytest.mark.parametrize(
+    "bad", ["", "0" * 40, "0" * 64, "HEAD", "abc1234", "g" * 40, "+" + "a" * 40, "a" * 41]
+)
 def test_a_head_that_is_no_object_id_is_never_pushed(
     owner, scripts, capsys, monkeypatch, tmp_path, bad
 ):
-    """An empty push source deletes the remote branch, so the push must refuse it."""
+    """An empty or all-zero push source deletes the remote branch, so push must refuse it."""
     repo, _ = owner
     git(repo, "push", "-q", "origin", f"{REF}:{REF}")
     before = git(tmp_path / "remote.git", "rev-parse", REF)
