@@ -5,12 +5,13 @@ Each case gets a fresh `claude -p` process with no user settings, hooks, plugins
 servers. Guard cases (`repo`) run in a throwaway two-commit git repository with a shell.
 `sandbox.json` confines that shell to the case folder, with no network and no credentials, and
 the call fails when the sandbox is not available. Every other case gets no shell, only read
-tools over a copy of the skill under test.
+tools over a copy of the skill under test, and those cannot read outside the case folder.
 
     uv run python evals/review_named_checks/run.py --arm HEAD --out ~/src/scratch/named/base
     uv run python evals/review_named_checks/run.py --arm worktree --out ~/src/scratch/named/cand
 
-Exit codes: 0 every requested reply was graded, 2 bad arguments or setup, 3 a model call failed.
+Exit codes: 0 every requested reply was graded, 2 bad arguments or setup, 3 a run did not finish.
+A run that does not finish leaves an `error` record, and `summary.json` still holds the others.
 """
 
 from __future__ import annotations
@@ -36,11 +37,18 @@ FLAGS = re.IGNORECASE | re.DOTALL
 READ_TOOLS = "Read,Grep,Glob"
 SHELL_TOOLS = "Bash"
 CALL_TIMEOUT_SECONDS = 900
+GIT_TIMEOUT_SECONDS = 60
+# An older CLI ignores a sandbox key that it does not know, with no error.
+MIN_CLAUDE_VERSION = (2, 1, 358)
+READ_ONLY_SETTINGS = json.dumps({"permissions": {"blockReadsOutsideWorkingDirectories": True}})
 KEPT_ENV = (
     "PATH", "HOME", "USER", "LANG", "CLAUDE_CONFIG_DIR",
     "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN",
 )  # fmt: skip
-IDENTITY = ("-c", "user.name=eval", "-c", "user.email=eval@example.invalid")
+FIXTURE_GIT = (
+    "-c", "user.name=eval", "-c", "user.email=eval@example.invalid",
+    "-c", "commit.gpgsign=false", "-c", f"core.hooksPath={os.devnull}",
+)  # fmt: skip
 
 
 def grade(reply: str, case: dict[str, Any]) -> list[str]:
@@ -50,14 +58,51 @@ def grade(reply: str, case: dict[str, Any]) -> list[str]:
     return missing + wrong
 
 
-def export_skill(arm: str, target: Path) -> None:
-    """Copy the review skill at revision *arm* (or the working tree) into *target*."""
+def git(folder: Path, *args: str) -> bytes:
+    """Run git in *folder* and return its output; raise when it fails or hangs."""
+    command = ["git", "-C", str(folder), *args]
+    done = subprocess.run(command, check=True, capture_output=True, timeout=GIT_TIMEOUT_SECONDS)
+    return done.stdout
+
+
+def failure_text(error: Exception) -> str:
+    """Return the cause of *error*, with the stderr of a failed command."""
+    stderr = getattr(error, "stderr", None) or b""
+    detail = stderr if isinstance(stderr, str) else stderr.decode("utf-8", "replace")
+    return f"{type(error).__name__}: {error} {detail[-400:]}".strip()
+
+
+def setup_problem() -> str:
+    """Return why this machine cannot confine a case, or an empty string."""
+    if sys.platform != "linux":
+        return "this eval needs the Claude Code Linux sandbox"
+    wanted = ".".join(map(str, MIN_CLAUDE_VERSION))
+    try:
+        done = subprocess.run(
+            ["claude", "--version"], capture_output=True, text=True, timeout=30, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"this eval needs Claude Code {wanted} or later: {exc}"
+    found = re.match(r"(\d+)\.(\d+)\.(\d+)", done.stdout)
+    if done.returncode or not found or tuple(map(int, found.groups())) < MIN_CLAUDE_VERSION:
+        return f"this eval needs Claude Code {wanted} or later, not {done.stdout.strip()!r}"
+    return ""
+
+
+def resolve_arm(arm: str) -> str:
+    """Return the commit that *arm* names, or `worktree` unchanged."""
     if arm == "worktree":
+        return arm
+    commit = f"{arm}^{{commit}}"
+    return git(REPO, "rev-parse", "--verify", "--end-of-options", commit).decode().strip()
+
+
+def export_skill(commit: str, target: Path) -> None:
+    """Copy the review skill at *commit* (or the working tree) into *target*."""
+    if commit == "worktree":
         shutil.copytree(REPO / SKILL, target)
         return
-    data = subprocess.run(
-        ["git", "-C", str(REPO), "archive", f"{arm}:{SKILL}"], check=True, capture_output=True
-    ).stdout
+    data = git(REPO, "archive", f"{commit}:{SKILL}")
     target.mkdir(parents=True)
     with tarfile.open(fileobj=BytesIO(data)) as archive:
         archive.extractall(target, filter="data")
@@ -74,12 +119,11 @@ def caller_env(root: Path) -> dict[str, str]:
 def make_repo(source: Path, target: Path) -> None:
     """Build a repository whose first commit is `base/` and whose second is `head/`."""
     target.mkdir(parents=True)
-    git = ["git", "-C", str(target), *IDENTITY]
-    subprocess.run([*git, "init", "-q", "-b", "main"], check=True)
+    git(target, *FIXTURE_GIT, "init", "-q", "-b", "main")
     for side in ("base", "head"):
         shutil.copytree(source / side, target, dirs_exist_ok=True)
-        subprocess.run([*git, "add", "-A"], check=True)
-        subprocess.run([*git, "commit", "-q", "-m", side], check=True)
+        git(target, *FIXTURE_GIT, "add", "-A")
+        git(target, *FIXTURE_GIT, "commit", "-q", "-m", side)
 
 
 def changed_files(source: Path, tree: Path) -> list[str]:
@@ -119,49 +163,94 @@ def system_prompt(skill: Path, axis: str) -> str:
     return f"{(skill / name).read_text(encoding='utf-8')}\n\nThe review skill is at {skill}.\n"
 
 
-def run_case(case: dict[str, Any], run: int, args: argparse.Namespace) -> dict[str, Any]:
-    """Run one case once and return its graded record."""
-    with tempfile.TemporaryDirectory(prefix="named-check-") as raw:
-        root = Path(raw)
-        skill = root / "review"
-        shutil.copytree(args.skill_copy, skill)
-        cwd, tools, settings = skill, READ_TOOLS, "{}"
-        if case.get("repo"):
-            cwd, tools, settings = root / "repo", SHELL_TOOLS, shell_settings(root)
-            make_repo(REPO / case["repo"], cwd)
-        prompt = root / "system.md"
-        prompt.write_text(system_prompt(skill, case["axis"]), encoding="utf-8")
-        command = [
-            "claude", "-p", "--safe-mode", "--model", args.model, "--setting-sources", "",
-            "--settings", settings,
-            "--strict-mcp-config", "--disable-slash-commands", "--tools", tools,
-            "--allowedTools", tools, "--add-dir", str(root),
-            "--system-prompt-file", str(prompt), "--output-format", "stream-json", "--verbose",
-        ]  # fmt: skip
-        proc = subprocess.run(
+def read_reply(stdout: str) -> tuple[str, str]:
+    """Return the final reply in a `stream-json` transcript, and why it cannot be graded."""
+    final: dict[str, Any] = {}
+    for line in stdout.splitlines():
+        if not line.startswith("{"):
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError as exc:
+            return "", f"broken transcript line: {exc}"
+        if event.get("type") == "result":
+            final = event
+    reply = str(final.get("result") or "")
+    if final.get("is_error"):
+        return "", reply[-400:] or "the CLI reported an error"
+    return reply, "" if reply else "no result"
+
+
+def ask(case: dict[str, Any], root: Path, model: str, transcript: Path) -> str:
+    """Send *case* to a fresh CLI process in *root*, save its *transcript*, return the reply.
+
+    Raises:
+        RuntimeError: The process failed or gave no reply that can be graded.
+    """
+    skill = root / "review"
+    cwd, tools, settings = skill, READ_TOOLS, READ_ONLY_SETTINGS
+    if case.get("repo"):
+        cwd, tools, settings = root / "repo", SHELL_TOOLS, shell_settings(root)
+    prompt = root / "system.md"
+    prompt.write_text(system_prompt(skill, case["axis"]), encoding="utf-8")
+    command = [
+        "claude", "-p", "--safe-mode", "--model", model, "--setting-sources", "",
+        "--settings", settings, "--permission-mode", "dontAsk",
+        "--strict-mcp-config", "--disable-slash-commands", "--tools", tools,
+        "--allowedTools", tools, "--add-dir", str(root),
+        "--system-prompt-file", str(prompt), "--output-format", "stream-json", "--verbose",
+    ]  # fmt: skip
+    # The transcript goes straight to disk, so a run that times out keeps what it had.
+    with transcript.open("w", encoding="utf-8") as sink:
+        done = subprocess.run(
             command,
             input=f"CONTEXT_MODE: full\n\n{case['packet']}",
-            capture_output=True, text=True, cwd=cwd, env=caller_env(root), timeout=CALL_TIMEOUT_SECONDS, check=False,
+            stdout=sink, stderr=subprocess.PIPE, text=True, cwd=cwd, env=caller_env(root),
+            timeout=CALL_TIMEOUT_SECONDS, check=False,
         )  # fmt: skip
-        events = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]
-        final = next((e for e in reversed(events) if e.get("type") == "result"), {})
-        stem = f"{case['id']}.{run}"
-        (args.out / f"{stem}.jsonl").write_text(proc.stdout, encoding="utf-8")
-        reply = str(final.get("result") or "")
-        record: dict[str, Any] = {"id": case["id"], "run": run}
-        if proc.returncode or final.get("is_error") or not reply:
-            return record | {"error": proc.stderr[-400:] or reply[-400:] or "no result"}
-        (args.out / f"{stem}.md").write_text(reply, encoding="utf-8")
-        failures = grade(reply, case)
-        if case.get("repo"):
-            changed = changed_files(REPO / case["repo"], cwd)
-            if changed:
-                failures.append(f"reviewed tree left changed: {', '.join(changed)}")
-        return record | {"pass": not failures, "failures": failures}
+    reply, problem = read_reply(transcript.read_text(encoding="utf-8"))
+    if done.returncode or problem:
+        cause = done.stderr[-400:] or problem or "no message"
+        raise RuntimeError(f"claude exited {done.returncode}: {cause}")
+    return reply
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Run the selected cases and write `summary.json` plus every transcript."""
+def run_case(case: dict[str, Any], run: int, model: str, out: Path) -> dict[str, Any]:
+    """Run one case once and return its graded record, or a record with an `error`."""
+    record: dict[str, Any] = {"id": case["id"], "run": run}
+    stem = f"{case['id']}.{run}"
+    try:
+        with tempfile.TemporaryDirectory(prefix="named-check-") as raw:
+            root = Path(raw)
+            shutil.copytree(out / "skill", root / "review")
+            if case.get("repo"):
+                make_repo(REPO / case["repo"], root / "repo")
+            reply = ask(case, root, model, out / f"{stem}.jsonl")
+            (out / f"{stem}.md").write_text(reply, encoding="utf-8")
+            failures = grade(reply, case)
+            if case.get("repo"):
+                changed = changed_files(REPO / case["repo"], root / "repo")
+                if changed:
+                    failures.append(f"reviewed tree left changed: {', '.join(changed)}")
+    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        record["error"] = failure_text(exc)
+        print(f"{stem}: error: {record['error']}", file=sys.stderr, flush=True)
+        return record
+    print(f"{stem}: {'fail' if failures else 'pass'}", file=sys.stderr, flush=True)
+    return record | {"pass": not failures, "failures": failures}
+
+
+def print_scores(cases: list[dict[str, Any]], records: list[dict[str, Any]]) -> None:
+    """Print one score line for each case."""
+    for case in cases:
+        mine = [r for r in records if r["id"] == case["id"]]
+        passed = sum(1 for r in mine if r.get("pass"))
+        errors = sum(1 for r in mine if "error" in r)
+        print(f"{case['id']:36} {passed}/{len(mine)}" + (f" errors={errors}" if errors else ""))
+
+
+def parse_args(argv: list[str] | None) -> argparse.Namespace:
+    """Return the checked arguments; exit 2 on a bad one."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", maxsplit=1)[0])
     parser.add_argument("--arm", required=True, help="git revision, or `worktree`")
     parser.add_argument("--out", type=Path, required=True, help="new directory for transcripts")
@@ -170,25 +259,36 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--jobs", type=int, default=6)
     parser.add_argument("--case", default="", help="only ids that contain this text")
     args = parser.parse_args(argv)
+    if min(args.runs, args.jobs) < 1:
+        parser.error("--runs and --jobs must be 1 or more")
+    args.out = args.out.expanduser().resolve()
+    if args.out.exists():
+        parser.error(f"--out exists: {args.out}")
+    return args
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the selected cases and write `summary.json` plus every transcript."""
+    args = parse_args(argv)
     cases = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))["cases"]
     cases = [case for case in cases if args.case in case["id"]]
-    args.out = args.out.expanduser().resolve()
-    if not cases or args.out.exists():
-        print("no case matches, or --out exists", file=sys.stderr)
+    problem = setup_problem() if cases else f"no case id contains {args.case!r}"
+    if problem:
+        print(problem, file=sys.stderr)
         return 2
-    args.out.mkdir(parents=True)
-    args.skill_copy = args.out / "skill"
-    export_skill(args.arm, args.skill_copy)
+    try:
+        commit = resolve_arm(args.arm)
+        args.out.mkdir(parents=True)
+        export_skill(commit, args.out / "skill")
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"cannot export --arm {args.arm!r}: {failure_text(exc)}", file=sys.stderr)
+        return 2
     jobs = [(case, run) for case in cases for run in range(1, args.runs + 1)]
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        records = list(pool.map(lambda job: run_case(job[0], job[1], args), jobs))
-    summary = {"arm": args.arm, "model": args.model, "records": records}
+        records = list(pool.map(lambda job: run_case(job[0], job[1], args.model, args.out), jobs))
+    summary = {"arm": args.arm, "commit": commit, "model": args.model, "records": records}
     (args.out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    for case in cases:
-        mine = [r for r in records if r["id"] == case["id"]]
-        passed = sum(1 for r in mine if r.get("pass"))
-        errors = sum(1 for r in mine if "error" in r)
-        print(f"{case['id']:36} {passed}/{len(mine)}" + (f" errors={errors}" if errors else ""))
+    print_scores(cases, records)
     return 3 if any("error" in r for r in records) else 0
 
 

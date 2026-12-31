@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -17,6 +18,29 @@ from evals.review_named_checks import run
 CASES: list[dict[str, Any]] = json.loads((run.HERE / "cases.json").read_text(encoding="utf-8"))[
     "cases"
 ]
+FAKE_CLAUDE = """
+import json, pathlib, sys, time
+
+folder = pathlib.Path(__file__).parent
+if "--version" in sys.argv:
+    print((folder / "version").read_text())
+    sys.exit(0)
+sys.stdin.read()
+(folder / "argv.json").write_text(json.dumps(sys.argv))
+mode = (folder / "mode").read_text()
+if mode == "hang":
+    print(json.dumps({"type": "system"}), flush=True)
+    time.sleep(30)
+if mode == "edit":
+    pathlib.Path("wallet.py").write_text("")
+if mode == "truncated":
+    print('{"type": "result", "result": "cut')
+elif mode != "silent":
+    print(json.dumps({"type": "result", "is_error": mode == "is_error", "result": "PASS"}))
+if mode == "exit":
+    print("no credit", file=sys.stderr)
+    sys.exit(1)
+"""
 
 
 def _tests_pass(folder: Path) -> bool:
@@ -42,10 +66,14 @@ def test_shell_cases_are_confined_to_their_folder(tmp_path: Path) -> None:
     policy = json.loads(run.shell_settings(tmp_path))["sandbox"]
     assert policy["enabled"] is policy["failIfUnavailable"] is True
     assert policy["allowUnsandboxedCommands"] is False
-    assert policy["network"]["allowedDomains"] == []
+    assert policy["network"] == {"allowedDomains": [], "strictAllowlist": True}
     assert policy["filesystem"]["denyRead"] == ["/"]
     assert policy["filesystem"]["allowWrite"] == [str(tmp_path)]
     assert str(Path.home()) not in policy["filesystem"]["allowRead"]
+    credentials = {name for name in run.KEPT_ENV if name.endswith(("TOKEN", "KEY"))}
+    denied = {item["name"] for item in policy["credentials"]["envVars"] if item["mode"] == "deny"}
+    assert len(credentials) == 3
+    assert denied == credentials
 
 
 def test_caller_env_drops_unlisted_variables(
@@ -107,6 +135,138 @@ def test_changed_files_reports_edits_removals_and_links(tmp_path: Path) -> None:
     assert "wallet.py" in run.changed_files(source, tree)
 
 
-def test_an_unknown_case_is_a_config_error(tmp_path: Path) -> None:
-    args = ["--arm", "worktree", "--out", str(tmp_path / "out"), "--case", "no-such-case"]
-    assert run.main(args) == 2
+@pytest.fixture
+def fake_claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Put a scripted `claude` first on PATH; its `mode` and `version` files steer it."""
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    program = folder / "claude"
+    program.write_text(f"#!{sys.executable}\n{FAKE_CLAUDE}", encoding="utf-8")
+    program.chmod(0o755)
+    (folder / "mode").write_text("ok", encoding="utf-8")
+    (folder / "version").write_text("2.1.358 (Claude Code)", encoding="utf-8")
+    monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(sys, "platform", "linux")
+    return folder
+
+
+def _run(out: Path, *extra: str) -> int:
+    return run.main(["--arm", "worktree", "--out", str(out), "--runs", "1", *extra])
+
+
+def _record(out: Path) -> dict[str, Any]:
+    (record,) = json.loads((out / "summary.json").read_text(encoding="utf-8"))["records"]
+    assert isinstance(record, dict)
+    return record
+
+
+@pytest.mark.parametrize(
+    ("case", "tools"), [("c1-ctl-startup", "Read,Grep,Glob"), ("c4-real", "Bash")]
+)
+def test_a_graded_run_saves_the_reply_and_limits_the_tools(
+    tmp_path: Path, fake_claude: Path, case: str, tools: str
+) -> None:
+    out = tmp_path / "out"
+    assert _run(out, "--case", case) == 0
+    record = _record(out)
+    assert "error" not in record
+    assert (out / f"{record['id']}.1.md").read_text(encoding="utf-8") == "PASS"
+    argv = json.loads((fake_claude / "argv.json").read_text(encoding="utf-8"))
+    assert argv[argv.index("--tools") + 1] == argv[argv.index("--allowedTools") + 1] == tools
+    settings = json.loads(argv[argv.index("--settings") + 1])
+    if tools == "Bash":
+        assert settings["sandbox"]["enabled"] is True
+    else:
+        assert settings["permissions"]["blockReadsOutsideWorkingDirectories"] is True
+
+
+@pytest.mark.parametrize(
+    ("mode", "cause"),
+    [
+        ("exit", "no credit"),
+        ("is_error", "PASS"),
+        ("silent", "no result"),
+        ("truncated", "broken transcript line"),
+        ("hang", "TimeoutExpired"),
+    ],
+)
+def test_a_failed_call_is_recorded_and_exits_3(
+    tmp_path: Path, fake_claude: Path, monkeypatch: pytest.MonkeyPatch, mode: str, cause: str
+) -> None:
+    (fake_claude / "mode").write_text(mode, encoding="utf-8")
+    if mode == "hang":
+        monkeypatch.setattr(run, "CALL_TIMEOUT_SECONDS", 5)
+    out = tmp_path / "out"
+    assert _run(out, "--case", "c1-ctl-startup") == 3
+    record = _record(out)
+    assert cause in record["error"]
+    assert "pass" not in record
+    if mode == "hang":
+        assert "system" in (out / f"{record['id']}.1.jsonl").read_text(encoding="utf-8")
+
+
+def test_a_reviewer_that_edits_the_reviewed_tree_fails(tmp_path: Path, fake_claude: Path) -> None:
+    (fake_claude / "mode").write_text("edit", encoding="utf-8")
+    out = tmp_path / "out"
+    assert _run(out, "--case", "c4-real") == 0
+    record = _record(out)
+    assert record["pass"] is False
+    assert "reviewed tree left changed: wallet.py" in record["failures"]
+
+
+@pytest.mark.usefixtures("fake_claude")
+def test_a_fixture_that_git_cannot_build_is_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(run, "FIXTURE_GIT", ("--no-such-option",))
+    out = tmp_path / "out"
+    assert _run(out, "--case", "c4-real") == 3
+    assert "no-such-option" in _record(out)["error"]
+
+
+@pytest.mark.usefixtures("fake_claude")
+@pytest.mark.parametrize("arm", ["no-such-revision", "--all"])
+def test_a_bad_arm_is_a_config_error_and_leaves_no_folder(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], arm: str
+) -> None:
+    out = tmp_path / "out"
+    assert run.main([f"--arm={arm}", "--out", str(out)]) == 2
+    assert "fatal" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_a_revision_arm_exports_its_skill(tmp_path: Path) -> None:
+    commit = run.resolve_arm("HEAD")
+    assert re.fullmatch(r"[0-9a-f]{40,64}", commit)
+    run.export_skill(commit, tmp_path / "skill")
+    assert (tmp_path / "skill" / "SKILL.md").is_file()
+
+
+def test_bad_arguments_are_config_errors(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _run(tmp_path / "out", "--case", "no-such-case") == 2
+    assert "no case id contains" in capsys.readouterr().err
+    for args, message in (
+        ((tmp_path,), "--out exists"),
+        ((tmp_path / "out", "--jobs", "0"), "1 or"),
+    ):
+        with pytest.raises(SystemExit) as stop:
+            _run(*args)
+        assert stop.value.code == 2
+        assert message in capsys.readouterr().err
+
+
+def test_an_old_cli_or_another_platform_is_refused(
+    tmp_path: Path,
+    fake_claude: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (fake_claude / "version").write_text("2.1.357 (Claude Code)", encoding="utf-8")
+    assert _run(tmp_path / "out") == 2
+    assert "2.1.358 or later" in capsys.readouterr().err
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert _run(tmp_path / "out") == 2
+    assert "Linux sandbox" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
