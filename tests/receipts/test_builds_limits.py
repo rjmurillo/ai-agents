@@ -25,7 +25,11 @@ MANY_WORDS = 1_000
 
 @pytest.fixture
 def count_reads(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], int]:
-    """Count how often the build rule copies the words of a command."""
+    """Count how often the build rule copies the words of a command.
+
+    Returns:
+        A function from a command to the number of copies.
+    """
     stored = getattr_static(Segment, "argv")
 
     def count(command: str) -> int:
