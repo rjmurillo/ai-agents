@@ -160,8 +160,10 @@ Owns everything `/push-pr` did after the body is written.
 - The push may use the time left in the run budget, less a 120-second reserve for the create.
   With no time beyond the reserve, it ends `STOP: push-failed`, exit 3, without starting git.
   `--background` adds 3600 seconds (`BACKGROUND_PUSH_SECONDS` in `ship_pr.py`) to the run budget and caps the push at that value. The reserve stays.
-  The cap exceeds the sum of the pre-push timeouts in `lefthook.yml`, so a hook job times out before the push does.
-  Pass it only from a background command, which the host's 600-second limit does not end.
+  The cap exceeds the longest run that the pre-push timeouts in `lefthook.yml` allow, where a parallel group counts as its longest job.
+  So a hook job times out before the push does. `tests/skills/ship/test_ship_hook_wait_budget.py` checks this.
+  Pass it only from a background command whose host limit is above the 4140-second run budget.
+  The skill text does not pass it yet: that prompt change is gated and needs its own ADR-127 eval. Until then `/ship` publishes in the foreground.
 - GitHub create calls `new_pr.py` as today.
 - ADO create builds a fixed argument list and runs it without a shell.
 - Off Windows each create runs in a new session, as the push does. This holds on both hosts.
@@ -248,7 +250,7 @@ The new `ship` SKILL.md is a driver. Each phase names one call.
    An unknown draft state needs the marker (owner ruling, 2026-11-25, #7581).
 3. Body: run `ship_pr.py prepare`. Fill the body from the real diff.
    Run `ship_pr.py check` until it passes. This is the model's main judgment step.
-4. Publish: run `ship_pr.py publish --background` as a background command. Copy its `PR:` line.
+4. Publish: run `ship_pr.py publish`. Copy its `PR:` line.
 5. Discharge: on `NEXT: discharge`, run `ship_preflight.py --check pipeline --pr <id>`.
 6. Report: host, mode, PR link, each `CHECK:` line, and any STOP.
 

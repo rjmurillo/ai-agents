@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -97,33 +98,43 @@ def pressure_waits(monkeypatch: pytest.MonkeyPatch):
 
 def test_a_background_push_outlasts_every_hook_timeout(push_timeout) -> None:
     timeout, limit = push_timeout("--background"), _hook_limit()
-    require(timeout > limit, f"push gets {timeout:g}s; the hook may take {limit}s")
+    assert timeout > limit, f"push gets {timeout:g}s; the hook may take {limit}s"
 
 
 def test_a_background_push_leaves_the_create_reserve(push_timeout, scripts) -> None:
     timeout = push_timeout("--background")
     left = scripts[0].remaining_seconds() - timeout
-    require(left >= scripts[3].PR_RESERVE_SECONDS, f"{left:g}s left for the PR create")
+    assert left >= scripts[3].PR_RESERVE_SECONDS, f"{left:g}s left for the PR create"
+
+
+def test_slow_checks_shorten_a_background_push_and_keep_the_reserve(
+    push_timeout, scripts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    common, pr = scripts[0], scripts[3]
+    monkeypatch.setattr(common, "time", SimpleNamespace(monotonic=lambda: 1000.0))
+    monkeypatch.setattr(common.run_budget, "deadline", 1000.0 + 50)  # 490 of 540s are spent
+    timeout = push_timeout("--background")
+    assert timeout == pr.BACKGROUND_PUSH_SECONDS + 50 - pr.PR_RESERVE_SECONDS
 
 
 def test_a_foreground_push_still_ends_before_the_host_limit(push_timeout, scripts) -> None:
     common, pr = scripts[0], scripts[3]
-    require(push_timeout() <= common.RUN_BUDGET_SECONDS - pr.PR_RESERVE_SECONDS)
+    assert push_timeout() <= common.RUN_BUDGET_SECONDS - pr.PR_RESERVE_SECONDS
 
 
 def test_the_pressure_waits_leave_most_of_a_foreground_push(push_timeout, pressure_waits) -> None:
     timeout, waits = push_timeout(), pressure_waits()
-    require(waits < timeout / 2, f"the waits take {waits:g}s of a {timeout:g}s push")
+    assert waits < timeout / 2, f"the waits take {waits:g}s of a {timeout:g}s push"
 
 
 def test_the_old_pair_does_not_fit(
     push_timeout, pressure_waits, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Negative control: the old wait used a whole foreground push by itself."""
+    """Negative control: with the old 420s wait, the two waits outlast a foreground push."""
     timeout = push_timeout()
-    require(timeout < _hook_limit(), "the old limit already covered the hook timeouts")
+    assert timeout < _hook_limit(), "the old limit already covered the hook timeouts"
     monkeypatch.setattr(git_hook_policy, "SEMGREP_HEADROOM_WAIT_SECONDS", _OLD_SEMGREP_WAIT)
-    require(pressure_waits() > timeout, "the old 420s wait fits, so these tests prove nothing")
+    assert pressure_waits() > timeout, "the old 420s wait fits, so these tests prove nothing"
 
 
 def test_a_job_without_a_timeout_fails_the_bound() -> None:

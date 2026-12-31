@@ -354,8 +354,8 @@ def child_env() -> dict[str, str]:
     return {key: value for key, value in os.environ.items() if key not in CHILD_ENV_DROP}
 
 
-# One script run is one agent tool call, which the host kills at 600 seconds.
-# Every child call shares this budget, so the run ends on a terminal line.
+# The host kills a foreground tool call at 600 seconds. Every child call shares
+# this budget, so the run ends on a terminal line. `publish --background` adds time.
 RUN_BUDGET_SECONDS = 540
 
 
@@ -364,10 +364,6 @@ class RunBudget:
     """The deadline that every child call in this run shares."""
 
     deadline: float
-
-    def extend(self, seconds: float) -> None:
-        """Move the deadline later, for a run that no host tool limit ends."""
-        self.deadline += seconds
 
 
 run_budget = RunBudget(time.monotonic() + RUN_BUDGET_SECONDS)
