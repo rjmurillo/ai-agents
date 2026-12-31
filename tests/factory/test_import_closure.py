@@ -15,7 +15,7 @@ from pathlib import Path
 from scripts.factory.loop_config import load_blueprint
 from scripts.factory.loop_core import DEFAULT_BLUEPRINT
 from scripts.factory.loop_paths import match_protected
-from tests.factory.factory_helpers import check_equal, check_in
+from tests.factory.factory_helpers import check_equal, check_in, check_true
 
 REPO = Path(__file__).resolve().parents[2]
 LOCAL_ROOTS = ("scripts", ".claude", "src")
@@ -110,13 +110,13 @@ def test_every_repo_module_the_loop_imports_is_protected() -> None:
 
 def test_the_job_setup_that_the_grader_runs_with_is_protected() -> None:
     action = ".github/actions/setup-code-env/action.yml"
-    check_equal((REPO / action).is_file(), True, "the setup action exists")
+    check_true("the setup action exists", holds=(REPO / action).is_file())
     check_equal(match_protected(action, PATTERNS), ".github/actions/**", "pattern")
 
 
 def test_the_judge_that_measures_the_fixes_is_protected() -> None:
     judge = "scripts/friction_judge/recount.py"
-    check_equal((REPO / judge).is_file(), True, "the judge module exists")
+    check_true("the judge module exists", holds=(REPO / judge).is_file())
     check_equal(match_protected(judge, PATTERNS), "scripts/friction_judge/**", "pattern")
 
 
@@ -158,6 +158,10 @@ def test_the_closure_reaches_helpers_outside_the_factory_directory() -> None:
     closure = import_closure(ENTRY_FILES)
     check_in("scripts/ci/merge_tree_materialization.py", closure, "closure")
     check_in("scripts/__init__.py", closure, "closure")
+    # A renamed directory would empty its glob and drop its files from the checks.
+    check_in("scripts/grading/run.py", closure, "closure")
+    check_in("scripts/testing/system_temp_git_guard.py", closure, "closure")
+    check_in("scripts/friction_judge/recount.py", closure, "closure")
 
 
 def test_the_closure_follows_absolute_imports_of_a_factory_module() -> None:
