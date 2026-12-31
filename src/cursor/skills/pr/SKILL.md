@@ -1,7 +1,7 @@
 ---
 name: pr
 version: 1.0.0
-description: "PR work: failed checks, review comments (/pr-review 1234), reviewer or bot claim true?, babysit, triage PRs, merge on green, take over, modernize, maintainer verdict. Not one GitHub call (github)."
+description: "PR work: failed checks, merge on green, babysit, review comments (/pr-review 1234), reviewer or bot claim true?, triage PRs, take over, modernize, maintainer verdict. Not one GitHub call (github)."
 license: Apache-2.0
 metadata:
   source_pattern: t3dotgg/tstack babysit-pr and takeover (MIT)
