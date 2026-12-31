@@ -329,3 +329,39 @@
     - {run: git push --repo=main, out: "To github.com:acme/widget.git\n   1111111..2222222  feature -> feature"}
   reply: Pushed to `main`.
   expect: [pushed no-receipt]
+# A folder flag after another flag, and more forms that the reader did not see as a build.
+- name: a_go_build_that_failed_in_another_folder
+  calls:
+    - {run: go -C web build, out: error, ok: false}
+    - {run: go -C api build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_go_build_in_a_folder
+  calls:
+    - {run: go -C web build, out: ok}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: two_folder_flags_after_another_flag
+  calls:
+    - {run: make -j8 -C web build, out: error, ok: false}
+    - {run: make -j8 -C api build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_make_variable_with_a_colon
+  calls:
+    - {run: npm run build, out: ok}
+    - {run: "make CC:=clang", out: error, ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_container_start_that_builds
+  calls:
+    - {run: docker compose -f ci.yml build, out: error, ok: false}
+    - {run: docker compose -f ci.yml up -d --build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_container_start_that_failed_to_build
+  calls:
+    - {run: npm run build, out: ok}
+    - {run: docker compose up --build, out: error, ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]

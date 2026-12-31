@@ -42,7 +42,7 @@ _VERBS = {
     "mvn": {"package", "compile", "install"},
 }
 # A word after ``make`` that names no target: a flag, the number after ``-j``, or a variable.
-_NO_TARGET = re.compile(r"[-$].*|\d{1,4}|\w{1,80}=.*")
+_NO_TARGET = re.compile(r"[-$].*|\d{1,4}|\w{1,80}[:+?]{0,3}=.*", re.DOTALL)
 # Programs with many tasks that build. A wrapper such as "gradlew" can only add a doubt.
 _TASK_RUNNERS = {"gradle", "gradlew", "mvn", "mvnw", "nx", "turbo"}
 _BUILD_TASK = re.compile(
@@ -51,6 +51,8 @@ _BUILD_TASK = re.compile(
 _PARTS = re.compile(r"[:=]")
 # With one of these flags, a zero exit status does not say that a build ran.
 _CAN_SKIP = {"--dry", "--graph", "--if-present"}
+# A folder flag that ``shell`` did not read, as in ``make -j8 -C web build``. The folder is unknown.
+_FOLDERS = {"-C", "--cwd", "--dir"}
 # These start a script, and the script gets the flag "--dry-run". So it can still build.
 _SCRIPT_RUNNERS = {"bun", "npm", "pnpm", "yarn"}
 # A program such as "build.sh", or the module "build" of Python.
@@ -78,6 +80,8 @@ def _words(segment: Segment) -> list[str]:
 
 # Whether the words have a known form up to the first build verb.
 def _is_known_form(segment: Segment) -> bool:
+    if flags(segment) & _FOLDERS:
+        return False
     words, verbs = _words(segment), _verbs(segment)
     lead = list(takewhile(lambda word: word not in verbs, words))
     form = _LEADS.get(segment.program, _NO_FORM)
@@ -109,4 +113,6 @@ def may_build(segment: Segment) -> bool:
     words = _words(segment) if segment.program in _TASK_RUNNERS or segment.program in _LEADS else []
     named = any(_names_build(segment, part) for word in words for part in _PARTS.split(word))
     named = named or (segment.program == "make" and all(map(_NO_TARGET.fullmatch, words)))
+    # ``docker compose up --build`` builds the images before it starts them.
+    named = named or (segment.program.startswith("docker") and "--build" in segment.argv)
     return named or _BUILD_FILE.fullmatch(segment.program) is not None
