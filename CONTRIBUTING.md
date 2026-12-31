@@ -809,30 +809,41 @@ A gate denies a specific dangerous action, so it fails closed. A hook qualifies 
 meets the bar in [ADR-035](.project-toolkit/architecture/ADR-035-exit-code-standardization.md):
 the event can block, and the harm is concrete and hard to reverse. Everything else stays advisory.
 
-Change the skeleton and the registration as follows:
+Replace the skeleton's `main()` with this one. `find_violation` holds your logic and returns the
+reason to deny, or `None`:
+
+```python
+def main() -> int:
+    if os.environ.get("SKIP_<GATE>_GATE") == "true":
+        print("[hook-bypass] invoke_<purpose>: SKIP_<GATE>_GATE=true", file=sys.stderr)
+        return 0
+    try:
+        hook_input = json.loads(sys.stdin.read())
+        reason = find_violation(hook_input)
+    except Exception as e:
+        print(
+            f"[hook-error] invoke_<purpose>: cannot check <invariant>: {type(e).__name__}: {e}. "
+            "To recover, set SKIP_<GATE>_GATE=true.",
+            file=sys.stderr,
+        )
+        return 2  # fail closed: class-1 gate, ADR-066 D4
+    if reason:
+        print(f"Blocked: {reason}", file=sys.stderr)
+        return 2
+    return 0
+```
 
 - **Deny with exit 2.** Print the reason to stderr. Exit 1 does not block on Claude Code: the
   action proceeds.
-- **Return 2 on the gate's own error too.** Empty or malformed stdin counts as an error. Name the
-  hook, the check that did not finish, and the recovery path:
-
-  ```python
-      except Exception as e:
-          print(
-              f"[hook-error] invoke_<purpose>: cannot check <invariant>: {type(e).__name__}: {e}. "
-              "To recover, set SKIP_<GATE>_GATE=true.",
-              file=sys.stderr,
-          )
-          return 2  # fail closed: class-1 gate, ADR-066 D4
-  ```
-
+- **Return 2 on the gate's own error too.** Empty or malformed stdin is an error, so this version
+  has no early `return 0` for it. All of the gate's logic runs inside the `try`.
 - **Set `"onFailure": "block"` in the registration** (Claude Code v2.1.295 or later). Without it, a
   timeout or an exit 1 crash lets the action through. The field has no effect on `Stop`,
   `SubagentStop`, `TaskCompleted`, or `TeammateIdle`.
-- **Give two ways out.** Honor a logged `SKIP_<GATE>_GATE` variable. A gate that cannot start does
+- **Give two ways out.** The `SKIP_<GATE>_GATE` variable is the first. A gate that cannot start does
   not read it, so the file header also names
   `claude --settings '{"disableAllHooks": true}'` (ADR-066 D8).
-- **Test the failure paths.** Bad stdin and an internal error each return 2 with the hook name on
+- **Test the failure paths.** Empty stdin, bad stdin, and an internal error each return 2 with the hook name on
   stderr.
 
 ## Session Protocol

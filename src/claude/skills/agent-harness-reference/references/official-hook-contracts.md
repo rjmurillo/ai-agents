@@ -373,7 +373,8 @@ Source: Claude Code hooks reference, Hook lifecycle.
 
 `"onFailure": "block"` on a `command`, `http`, or `mcp_tool` handler makes a
 failure or a timeout block the action (v2.1.295 or later; v2.1.328 or later for
-`mcp_tool`). It is the only control that covers every hook that cannot start.
+`mcp_tool`). It covers a hook that cannot start. It has no effect on Stop, SubagentStop,
+TaskCompleted, and TeammateIdle hooks, or on command hooks that set `async` or `asyncRewake`.
 
 Missing scripts: on Stop, SubagentStop, TaskCompleted, TeammateIdle, and a
 plugin's UserPromptSubmit, blank stdout with `No such file` or `can't open` on
