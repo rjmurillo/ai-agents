@@ -162,15 +162,20 @@ def test_a_rerun_after_the_merge_stays_a_run_from_before_it(host: Host) -> None:
     host.gh.add_runs(MERGE, "...")
     host.gh.rerun(slice(3, 5), MERGE + timedelta(hours=1))
     seen = host.compare(RED, MERGE)
-    expect_equal((seen["before"]["total_runs"], seen["after"]["total_runs"]), (5, 3))
+    expect_equal((seen["before"]["total_runs"], seen["measurable"]), (5, False))
 
 
 def test_a_session_with_no_agent_reply_does_not_test_the_fix(host: Host) -> None:
     host.sessions("a", DAY, "xxx..")
-    host.sessions_without_reply("c", DAY, 4)
     host.sessions_without_reply("b", MERGE, 5)
     seen = host.compare(KEY, MERGE)
-    expect_equal((seen["before"]["total_runs"], seen["after"]["total_runs"]), (5, 0))
+    expect_equal((seen["after"]["total_runs"], seen["measurable"]), (0, False))
+
+
+def test_a_session_with_no_agent_reply_does_not_count_before_the_merge(host: Host) -> None:
+    host.sessions("a", DAY, "xxx..")
+    host.sessions_without_reply("c", DAY, 4)
+    expect_equal(host.compare(KEY, MERGE)["before"]["total_runs"], 5)
 
 
 def test_a_session_with_only_an_api_error_does_not_test_the_fix(host: Host) -> None:
@@ -227,7 +232,7 @@ def test_a_copied_call_that_fails_again_counts(host: Host) -> None:
 
 def test_a_call_from_before_the_window_that_fails_inside_it_counts(host: Host) -> None:
     host.sessions("a", DAY, "x..")
-    host.session("crossing", DAY - timedelta(days=30), failed=True)
+    host.session("crossing", DAY - timedelta(days=9), failed=True)
     path = host.folder / "crossing.jsonl"
     call, result = path.read_text(encoding="utf-8").splitlines()
     late = {**json.loads(result), "timestamp": iso_z(DAY + timedelta(hours=5))}
