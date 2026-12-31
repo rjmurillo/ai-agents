@@ -285,8 +285,7 @@ def _push_now(ctx: Context, result: common.Result, limit: float) -> bool:
         return False
     if done.returncode == 0:
         result.add("PUSH", "pushed")
-        _set_upstream(ctx, result)
-        _report_moved_branch(ctx, result)
+        _after_push(ctx, result)
         return True
     lowered = done.stderr.lower()
     if any(signal in lowered for signal in _REJECTED_SIGNALS):
@@ -306,8 +305,11 @@ def _push_now(ctx: Context, result: common.Result, limit: float) -> bool:
     return False
 
 
-def _set_upstream(ctx: Context, result: common.Result) -> None:
-    """Track the pushed branch; git sets no upstream when the push source is a commit id."""
+def _after_push(ctx: Context, result: common.Result) -> None:
+    """Track the pushed branch and name a commit that stayed local; warn, never stop.
+
+    Git sets no upstream when the push source is a commit id.
+    """
     ref = f"refs/heads/{ctx.branch}"
     for key, value in (("remote", "origin"), ("merge", ref)):
         name = f"branch.{ctx.branch}.{key}"
@@ -315,16 +317,11 @@ def _set_upstream(ctx: Context, result: common.Result) -> None:
         if done.returncode != 0:
             cause = common.cause_line(done.stderr, f"exit {done.returncode}")
             result.add("WARNING", f"pushed, but upstream not set: {name}={value}: {cause}")
-            return
-
-
-def _report_moved_branch(ctx: Context, result: common.Result) -> None:
-    """Name a commit that landed on the local branch after detection and was not pushed."""
-    ref = f"refs/heads/{ctx.branch}^{{commit}}"
-    tip = common.git(["rev-parse", "--verify", "--quiet", ref], cwd=ctx.root).stdout.strip()
+            break
+    read = ["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"]
+    tip = common.git(read, cwd=ctx.root).stdout.strip()
     if tip != ctx.head:
-        now = tip[:12] or "unreadable"
-        detail = f"pushed {ctx.head[:12]}, but local {ctx.branch} is now {now}"
+        detail = f"pushed {ctx.head[:12]}, but local {ctx.branch} is now {tip[:12] or 'unreadable'}"
         result.add("WARNING", f"{detail}; review it, then publish again")
 
 
