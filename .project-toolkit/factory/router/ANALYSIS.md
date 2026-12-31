@@ -113,6 +113,8 @@ report once for the window of each and label each result with the definition SHA
 
 ## Model and effort
 
+[FRONTIER.md](FRONTIER.md) compares cost and merge rate by thread, a weaker join than the one here.
+
 **PR success** would divide merges by merges plus closed-unmerged outcomes in
 a cohort that records both dispositions. This snapshot's receipt rule verifies
 only merges, so every route has zero runs in such a cohort.
