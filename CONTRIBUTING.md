@@ -701,7 +701,7 @@ Refer to `.project-toolkit/architecture/ADR-008-protocol-automation-lifecycle-ho
 A new hook must satisfy the ADR-084 customer-value bar and match the existing
 hook contract.
 
-**1. Pick the event.** Claude Code lifecycle events: `SessionStart`, `PreToolUse`, `PostToolUse`, `PreCompact`, `Stop`. One file per hook, one event per file.
+**1. Pick the event.** Common Claude Code events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PreCompact`, `Stop`, `SessionEnd`. The [hooks reference](https://code.claude.com/docs/en/hooks) lists all of them. One file per hook, one event per file.
 
 **2. Create the file.** Path: `.claude/hooks/<EventName>/invoke_<purpose>.py`. Example: `.claude/hooks/PreToolUse/invoke_my_gate.py`.
 
