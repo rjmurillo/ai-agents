@@ -925,8 +925,8 @@ not pass. The author of the upgrade change owns a red gate.
 The pre-push `import-boundaries` job and the pytest workflow both run `uv run --frozen --extra dev lint-imports --no-cache`.
 Each contract enforces a rule the repository already states:
 
-- The four packages `build/scripts/lib_mirror.py` ships into plugin lib trees (`scripts/hook_utilities`, `scripts/github_core`, `scripts/ai_review_common`, `scripts/failure_classifier`) do not import each other. The mirror rewrites `from scripts.<pkg> import` to `from . import`, so a sibling import would break in the shipped copy.
-- Those packages import nothing else from `scripts/`, `memory_enhancement/`, or `tests/`. The mirror copies the four packages and one sidecar file (`scripts/validation/validate_review_marker.py`, which no contract covers), so those trees never ship (`.claude/rules/plugin-self-containment.md` MUST 1).
+- The packages `build/scripts/lib_mirror.py` ships into plugin lib trees (`scripts/hook_utilities`, `scripts/github_core`, `scripts/ai_review_common`, `scripts/failure_classifier`, `scripts/receipts`) do not import each other. The mirror rewrites `from scripts.<pkg> import` to `from . import`, so a sibling import would break in the shipped copy.
+- Those packages import nothing else from `scripts/`, `memory_enhancement/`, or `tests/`. The mirror copies these packages and one sidecar file (`scripts/validation/validate_review_marker.py`, which no contract covers), so those trees never ship (`.claude/rules/plugin-self-containment.md` MUST 1).
 - Those packages do not import a `[project]` dependency, because shipped scripts run under bare `python3` (MUST 4 of the same rule). The contract names the six `[project]` packages; a grimp scan in `tests/test_import_linter_contracts.py` fails on any other non-stdlib import.
 - `scripts` and `memory_enhancement` never import `tests`, which is not part of the installed package.
 
