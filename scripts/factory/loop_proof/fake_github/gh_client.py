@@ -62,7 +62,7 @@ def main() -> int:
     args = sys.argv[1:]
     try:
         files = _files(args)
-    except (OSError, IndexError) as exc:
+    except (OSError, UnicodeDecodeError, IndexError) as exc:
         print(exc, file=sys.stderr)
         return 1
     answer = _send({"args": args, "files": files, "branch": asyncio.run(_branch())})

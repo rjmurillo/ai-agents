@@ -86,6 +86,18 @@ def test_a_refused_call_ends_with_its_error(repository: Repository, tmp_path: Pa
     check_contains(done.err, "Not Found")
 
 
+@pytest.mark.parametrize("text", [b"\xff\xfe", None], ids=["not UTF-8", "missing"])
+def test_an_unreadable_body_file_ends_without_a_traceback(
+    repository: Repository, tmp_path: Path, text: bytes | None
+) -> None:
+    body = tmp_path / "body.md"
+    if text is not None:
+        body.write_bytes(text)
+    with repository.serving(tmp_path) as client:
+        done = client("issue", "comment", "1", "--body-file", str(body))
+    check_equal((done.code, done.out, len(done.err.splitlines())), (1, "", 1))
+
+
 def test_a_squash_merge_puts_the_change_on_main(repository: Repository) -> None:
     head = repository.branch("fix/page", {"page.md": "two\n"})
     opened = repository.call("pr", "create", "--head", "fix/page", "--title", "t", "--body", "b")
