@@ -21,6 +21,10 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.validation.hook_contracts import ALL_HOOK_TYPES  # noqa: E402
 
 REQUIRED_KEYS = {"name"}
 ALLOWED_KEYS = {
@@ -40,22 +44,9 @@ ALLOWED_KEYS = {
     "dependencies",
 }
 
-# Documented in Anthropic plugin hooks reference and observed in production
-# plugins (caveman, context-mode, security-guidance). Speculative/undocumented
-# events are deliberately excluded so an obvious typo (e.g. SessionStarted)
-# fails CI rather than silently never firing. Re-extend only with citation.
-VALID_HOOK_EVENTS = {
-    "PreToolUse",
-    "PostToolUse",
-    "Stop",
-    "SessionStart",
-    "SessionEnd",
-    "UserPromptSubmit",
-    "SubagentStop",
-    "PermissionRequest",
-    "Notification",
-    "PreCompact",
-}
+# The events that https://code.claude.com/docs/en/hooks documents. An unlisted name
+# fails, so a typo (SessionStarted) reds CI instead of never firing.
+VALID_HOOK_EVENTS = ALL_HOOK_TYPES
 
 
 def _validate_relative_path(field: str, item: str) -> list[str]:

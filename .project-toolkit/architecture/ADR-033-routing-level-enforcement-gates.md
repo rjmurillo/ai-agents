@@ -1,7 +1,7 @@
 ---
 id: ADR-033
 status: accepted
-date: 2026-08-16
+date: 2026-12-31
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -105,7 +105,7 @@ flowchart LR
     D -->|Yes| C
     D -->|No| E[Block with reason]
 
-    E --> F["JSON: {decision: deny}"]
+    E --> F["Exit 2, reason on stderr"]
 
     style C fill:#efe,stroke:#0a0
     style E fill:#fee,stroke:#c00
@@ -122,20 +122,22 @@ Claude hooks provide **deterministic enforcement** via exit codes.
 | Exit Code | Hook Behavior | ADR-035 Equivalent |
 |-----------|---------------|-------------------|
 | 0 | Allow action / JSON decision | Success |
-| 1 | Hook error (fail-open) | Logic Error |
-| 2 | **Block action immediately** | *(Hook-specific)* |
+| 1 | Hook error; the action proceeds unless the handler sets `onFailure: "block"` | Logic Error |
+| 2 | **Block action immediately**, on an event that can block | *(Hook-specific)* |
 
-**JSON Decision Mode** (preferred for gates):
+**JSON Decision Mode** (Claude only; ADR-035 makes exit 2 the default for gates):
 
-Instead of exit code 2, hooks can output JSON with `decision: "deny"` and exit 0. This provides:
+Instead of exit code 2, a PreToolUse hook can print a nested `permissionDecision` and exit 0. This provides:
 
 - Structured error messages
 - Reason displayed to Claude
 - Consistent with ADR-035 (exit 0 = success)
 
 ```json
-{"decision": "deny", "reason": "SESSION PROTOCOL GATE: Create session log first."}
+{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "QA VALIDATION GATE: Run QA first."}}
 ```
+
+The first version of this record used top-level `{"decision": "deny"}`. The hooks reference names no such value, and issue #2521 records a gate that used it and never blocked. The PowerShell samples below keep it as history; do not copy them.
 
 **Exit Code Mapping**:
 
@@ -151,11 +153,11 @@ Instead of exit code 2, hooks can output JSON with `decision: "deny"` and exit 0
 
 | Gate | Trigger Pattern | Prerequisite | Enforcement |
 |------|-----------------|--------------|-------------|
-| **Session Protocol** | `git commit`, `gh pr create` | Session log exists with required sections | Exit code 2 |
+| **Session Protocol** | `git commit`, `gh pr create` | Session log exists with required sections | Retired 2026-08-16 (see Current-State Amendment) |
 | **QA Validation** | `gh pr create` | `.project-toolkit/qa/` report exists | Retired 2026-07-19 (see Amendment) |
 | **Critic Review** | `gh pr merge` | Critic agent invoked in transcript | Retired 2026-07-19 (see Amendment) |
 | **ADR Existence** | `gh pr create --head feat/*` | ADR file exists for features | Retired 2026-07-19 (see Amendment) |
-| **Retrospective** | `git push` | Retrospective evidence in session or file | Exit code 2 |
+| **Retrospective** | `git push` | Retrospective evidence in session or file | Retired 2026-09-15 (#5803) |
 
 ### Hook Configuration
 
@@ -266,7 +268,7 @@ exit 0
 |----------|-----------------|----------|
 | Documentation-only | ~40% | Session 15: 5+ violations despite docs |
 | Trust-based prompts | ~40% | PR #226: Agent ignored all protocols |
-| **Hook enforcement** | ~100% | Exit code 2 cannot be bypassed |
+| **Hook enforcement** | ~100% | Exit 2 blocks the call. A crash, a timeout, or `disableAllHooks` still bypasses a hook |
 
 ### Why Routing-Level Over Skill-Level
 
@@ -286,7 +288,7 @@ An agent that bypasses skills entirely (PR #226) would still be blocked by routi
 | Skill phase gates (ADR-032) | Addresses within-skill shortcuts | Wrong layer; agent can skip skills | Debate showed scope mismatch |
 | Agent prompt enforcement | Zero infrastructure | Trust-based; fails under pressure | PR #226 proves this fails |
 | CI-only enforcement | Catches after the fact | Doesn't prevent; reactive | Want proactive blocking |
-| **Hook enforcement** | Deterministic; cannot bypass | Requires hook infrastructure | Best balance |
+| **Hook enforcement** | Deterministic when the hook runs | Requires hook infrastructure | Best balance |
 
 ### Trade-offs
 
@@ -489,12 +491,11 @@ The hook was structurally dead, enforcing nothing while costing startup and disp
   job on `.agents/**` changes. That job runs
   `scripts/validation/git_hook_policy.py session` during pre-commit and validates
   staged JSON session logs.
-- The Retrospective gate (Phase 3.5) remains on `git push`, enforced by the
-  lefthook `retrospective-policy` job.
+- The Retrospective gate (Phase 3.5) no longer enforces. Commit 659097d6d
+  (2026-09-15, #5803) removed the lefthook `retrospective-policy` job.
 - Architecture-change governance is enforced by the lefthook `adr-review-policy`
-  job on ADR and session-protocol changes during pre-commit. It requires
-  adr-review evidence in the current session log and a debate log that references
-  the staged ADR IDs.
+  job on ADR changes during pre-commit. It requires
+  a staged debate log that references the staged ADR IDs.
 
 ### Where the advisory intent went
 
@@ -506,6 +507,10 @@ Because the hook enforced nothing, its retirement removed no live enforcement. T
 ### adr-review consensus
 
 This retirement amendment was validated by the six-agent adr-review debate (architect, critic, independent-thinker, security, analyst, high-level-advisor). See the ADR-033 debate log under the architecture critique directory.
+
+## Amendment 2026-12-31
+
+An audit checked the enforcement mechanism against the [Claude Code hooks reference](https://code.claude.com/docs/en/hooks). The hooks reference names no top-level `decision: "deny"` value for PreToolUse, and issue #2521 records a gate that used it and never blocked. The text above now shows the nested `permissionDecision` shape and names exit 2 as the default block. ADR-035, Amendment 2026-12-31, holds the full exit-code contract. No gate changes: the hook that used this shape was deleted in PR #3246, and ADR-097 later retired the last tool-call hooks. The audit also marked the gates that no longer run (Session Protocol and Retrospective) in the Gate Types table and in "What still enforces".
 
 ## References
 

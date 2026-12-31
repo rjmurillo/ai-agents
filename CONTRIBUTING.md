@@ -690,8 +690,8 @@ hook is registered. ADR-097 retired all five, including
 a second memory backend on this event. Every surviving hook fires once per session or per
 turn, never once per tool call.
 
-**Diagnosability:** Hook errors print to stderr (visible in the harness output)
-tagged `[hook-error] {hook_name} {context}: {ExceptionClass}: {message}`. The
+**Diagnosability:** Hook errors print to stderr. Claude Code writes the stderr of
+a hook that exits 0 to its debug log only (ADR-035). The errors are tagged `[hook-error] {hook_name} {context}: {ExceptionClass}: {message}`. The
 remaining hooks surface recoverable failures instead of swallowing them.
 
 Refer to `.project-toolkit/architecture/ADR-008-protocol-automation-lifecycle-hooks.md` for the design rationale.

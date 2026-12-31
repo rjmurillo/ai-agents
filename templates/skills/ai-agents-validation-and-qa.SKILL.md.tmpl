@@ -161,7 +161,7 @@ session log.
 
 - [ ] Skill: create `tests/skills/NAME/test_skill_structure.py` for frontmatter, sections, size, and behavior contracts. Do not place new tests inside `.claude/skills/NAME/`; that tree ships to customers.
 - [ ] Skill scripts with behavior: add `tests/skills/NAME/test_SCRIPT.py`; add `__init__.py` and a `conftest.py` for sys.path if importing the script by module name.
-- [ ] Hook: add `tests/hooks/test_NAME.py`; use `tests/hook_test_helpers.py`; cover exit 0 (allow, stdout context), exit 2 (block, stdout message), and malformed-stdin input.
+- [ ] Hook: add `tests/hooks/test_NAME.py`; use `tests/hook_test_helpers.py`; cover exit 0 (allow, and the stdout the event uses), exit 2 (block, reason on stderr), and malformed-stdin input.
 - [ ] Validation/build script: add `tests/test_NAME.py` or `tests/build_scripts/test_NAME.py`; test exit codes per ADR-035 (0 ok, 1 logic, 2 config, 3 external, 4 auth).
 - [ ] Generated artifact: add a runtime-contract test with a negative control (Phase 3, item 2).
 - [ ] All git-mutating tests isolated in `tmp_path` repos (the repo-root HEAD guard will fail you otherwise).

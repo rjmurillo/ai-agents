@@ -95,6 +95,7 @@ CLAUDE_EVENTS = {
     "Setup",
     "UserPromptSubmit",
     "UserPromptExpansion",
+    "PreSkillShellCommand",
     "PreToolUse",
     "PermissionRequest",
     "PermissionDenied",
@@ -109,15 +110,19 @@ CLAUDE_EVENTS = {
     "TaskCompleted",
     "Stop",
     "StopFailure",
+    "Interrupt",
     "TeammateIdle",
     "InstructionsLoaded",
     "ConfigChange",
     "CwdChanged",
+    "DirectoryAdded",
     "FileChanged",
     "WorktreeCreate",
     "WorktreeRemove",
     "PreCompact",
     "PostCompact",
+    "PreModelSwitch",
+    "PostModelSwitch",
     "Elicitation",
     "ElicitationResult",
     "SessionEnd",
@@ -218,7 +223,7 @@ def test_official_sidecar_lists_both_exact_event_sets() -> None:
     )
     claude_events = _text_code_block_after(
         text,
-        "The official table lists 30 events:",
+        "The official table lists 35 events:",
     )
 
     assert copilot_events == COPILOT_NATIVE_EVENTS

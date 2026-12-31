@@ -324,6 +324,12 @@ def test_unknown_hook_event_rejected(tmp_path: Path) -> None:
     assert any("NotAnEvent" in e for e in errors)
 
 
+@pytest.mark.parametrize("event", ["SubagentStart", "PostToolUseFailure", "PreModelSwitch"])
+def test_documented_hook_event_accepted(tmp_path: Path, event: str) -> None:
+    hooks = {event: [{"hooks": [{"type": "command", "command": "x"}]}]}
+    assert vpm.validate_manifest(_write(tmp_path, {"name": "p", "hooks": hooks})) == []
+
+
 def test_hook_command_missing_rejected(tmp_path: Path) -> None:
     target = _write(
         tmp_path,

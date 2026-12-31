@@ -1,7 +1,7 @@
 ---
 id: ADR-066
 status: accepted
-date: 2026-07-19
+date: 2026-12-31
 decision-makers: [architect]
 supersedes: []
 superseded-by: null
@@ -85,16 +85,16 @@ The canonical exit-code table for hooks is:
 |-----------|-------------------|-------------------|
 | 0 | Hook ran and asserted no violation | Allow action |
 | 1 | Hook logic or runtime error | Emit actionable stderr. NOTE: on a Claude blocking event exit 1 does NOT block (the tool proceeds); a gate that must fail closed uses exit 2 (see notes) |
-| 2 | Configuration, bootstrap, or policy-gate block | Fail closed and emit actionable stderr |
-| 3 | External dependency unavailable | Fail closed and emit actionable stderr |
-| 4 | Authentication or authorization failure | Fail closed and emit actionable stderr |
+| 2 | Policy-gate block, or a class 1 gate's own configuration or bootstrap failure | Fail closed and emit actionable stderr. A class 3 hook exits 0 per D4 |
+| 3 | External dependency unavailable | Emit actionable stderr. Does not block on Claude; a gate uses exit 2 |
+| 4 | Authentication or authorization failure | Emit actionable stderr. Does not block on Claude; a gate uses exit 2 |
 
 Notes:
 
-- Exit 3 separates external dependency failures from logic errors. It does not create a fail-open lane.
-- Blocking hooks, including PreToolUse policy gates, continue to use non-zero exits to block unsafe actions.
+- Exit 3 separates external dependency failures from logic errors. It is not permission to fail open: on Claude exit 3 does not block, so a gate maps that failure to exit 2.
+- Blocking hooks, including PreToolUse policy gates, use exit 2 to block unsafe actions. On Claude a new gate MUST also set `onFailure: "block"`, so a gate that crashes, times out, or cannot start still blocks (Amendment 2026-12-31). The field has no effect on Stop, SubagentStop, TaskCompleted, or TeammateIdle hooks, or on hooks that set `async` or `asyncRewake`. A gate there cannot fail closed on a crash or a timeout, so back it with pre-push or CI.
 - Non-blocking lifecycle hook hosts that ignore non-zero exits do not change the policy. The repository still treats the hook as failed. Pre-push and CI MUST catch bad artifacts before release, and runtime-contract tests MUST prove the generated hook path is valid.
-- Which exit code BLOCKS is host-specific, so "fail closed" is not a single number. On a Claude blocking event (PreToolUse and the other blocking events) only exit 2, or a nested `hookSpecificOutput.permissionDecision:"deny"` at exit 0, blocks; exit 1 lets the tool proceed (see the ADR-035 Claude hook section). On Copilot preToolUse any non-zero exit denies. A gate that must fail closed on a blocking event therefore MUST use exit 2, never exit 1: an exit-1 "fail closed" on a Claude PreToolUse gate is the #2205 silent-disable in a new place.
+- Which exit code BLOCKS is host-specific, so "fail closed" is not a single number. On a Claude blocking event (PreToolUse and the other blocking events) only exit 2, or a blocking JSON decision such as a nested `hookSpecificOutput.permissionDecision:"deny"`, blocks by default; exit 1 with no JSON lets the tool proceed (see the ADR-035 Claude hook section). On Copilot preToolUse any non-zero exit denies. A gate that must fail closed on a blocking event therefore MUST use exit 2, never exit 1: an exit-1 "fail closed" on a Claude PreToolUse gate is the #2205 silent-disable in a new place.
 
 #### D3. ADR-062 reconciliation (completed)
 
@@ -110,7 +110,7 @@ Hook authors MUST NOT cite graceful degradation as a reason to return success af
 
 1. **Invariant / policy gate** (blocks a specific unsafe action: a secret commit, a protected-branch push, a completion claim with no test evidence). Fail closed and loud. On a blocking event use exit 2. A silent success disables the gate (#2205).
 2. **Integration point** (a user-facing call where a reduced response is meaningful to the caller). Graceful degradation is allowed, scoped to the caller per the guidance above.
-3. **Advisory / steering / precondition hook** (injects context, nudges a preference, or checks a soft precondition, and does NOT block a specific unsafe action). Fail OPEN. A false block from an advisory hook wedges the agent loop with no safety benefit. This is the #3247 and #3232 class: the LSP runtime-enforcement family was retired (ADR-062 amendment #3214) because a false block on a core tool cost more than its one true positive in 6.5 weeks (ADR-084 ROI bar). An advisory hook that hits its own error MUST surface a loud stderr note and MUST NOT deny. Where a class-3 concern genuinely needs enforcement, move it to generation-time, pre-push, and CI, where a block cannot wedge a live loop.
+3. **Advisory / steering / precondition hook** (injects context, nudges a preference, or checks a soft precondition, and does NOT block a specific unsafe action). Fail OPEN. A false block from an advisory hook wedges the agent loop with no safety benefit. This is the #3247 and #3232 class: the LSP runtime-enforcement family was retired (ADR-062 amendment #3214) because a false block on a core tool cost more than its one true positive in 6.5 weeks (ADR-084 ROI bar). An advisory hook that hits its own error MUST write a stderr note and MUST NOT deny. On Claude, stderr at exit 0 reaches only the debug log, so a new or changed hook SHOULD also print a `systemMessage` where the event keeps it. Where a class-3 concern genuinely needs enforcement, move it to generation-time, pre-push, and CI, where a block cannot wedge a live loop.
 
 The failure mode follows the hook's job, not a blanket runtime default: fail closed for class 1, degrade for class 2, fail open for class 3. This resolves the apparent conflict between D1 (no silent success) and the do-not-wedge-the-loop lesson: both hold, on different hook classes.
 
@@ -122,7 +122,7 @@ The implementer follow-up PR for #2271 MUST update prior governance surfaces to 
 |---------|-----------------|--------|
 | ADR-008 | Replace fail-open runtime hook prose with D1 and D2 policy. | DONE (amended 2026-06-11) |
 | ADR-033 | Remove recommendations that downgrade blocking hook failures to advisory success. | Pending #2271 |
-| ADR-035 | Align the hook exit-code section to D2 and the D4 three-class model (fail-closed for invariant gates, fail-open for class-3 advisory), not a blanket "remove fail-open." | In progress (this change) |
+| ADR-035 | Align the hook exit-code section to D2 and the D4 three-class model (fail-closed for invariant gates, fail-open for class-3 advisory), not a blanket "remove fail-open." | DONE (amended 2026-12-31) |
 | ADR-062 LSP-first ADR | Reframe LSP handling per D3. | DONE (amendment #3214; runtime layer retired, deleted in #3232) |
 | ADR-070 memory-first gate ADR | Reframe fallback language as prevention and loud failure, not success-shaped degradation. | Pending #2271 |
 | Release It guidance | Scope graceful degradation away from hook invariants per D4. | Pending #2271 |
@@ -154,7 +154,7 @@ Third-party vendored code is outside this ADR unless it is wrapped by a first-pa
 
 **Precedence.** Until the #2271 sweep lands, this ADR governs the failure-mode question wherever a prior ADR still states fail-open. A reader who finds "fail-open" prose in ADR-033, ADR-070, or the Release It guidance follows D1, D2, and D4 here instead; the stale prose is known #2271 debt, not a live contradiction. This closes the contradiction window at zero ADR-edit cost, and the sweep then removes the stale prose. ADR-071 (Accepted) remains the binding rule above this reconciliation.
 
-**Break-glass.** Fail-closed-and-loud must never leave an operator with only the banned escape (`git commit --no-verify`, which this repo forbids). Every fail-closed gate that can block a developer MUST honor an explicit, named, logged environment valve of the form `SKIP_<GATE>_GATE` (the existing pattern, for example `SKIP_LSP_GATE`). The valve is a documented, auditable escape for a false positive or a novel wedge, visible in the environment, unlike `--no-verify`. It is not a silent fail-open path. A fail-closed gate that can wedge a live loop and offers no such valve is non-conformant and MUST gain one.
+**Break-glass.** Fail-closed-and-loud must never leave an operator with only the banned escape (`git commit --no-verify`, which this repo forbids). Every fail-closed gate that can block a developer MUST honor an explicit, named, logged environment valve of the form `SKIP_<GATE>_GATE` (the existing pattern, for example `SKIP_LSP_GATE`). The valve is a documented, auditable escape for a false positive or a novel wedge, visible in the environment, unlike `--no-verify`. It is not a silent fail-open path. A fail-closed gate that can wedge a live loop and offers no such valve is non-conformant and MUST gain one. A gate with `onFailure: "block"` cannot read the valve when it fails to start. Such a gate SHOULD use an `if` rule only when the rule covers every form of the gated action, such as `Bash(git *)` rather than `Bash(git push *)`, with one handler per tool. That filter is best-effort, so the script still checks the command itself, and a permission deny rule, pre-push, or CI backs the gate. Its header MUST name the recovery from outside the script: start Claude Code with `--settings '{"disableAllHooks": true}'`. That turns off every hook except managed ones (Amendment 2026-12-31).
 
 ### Consequences
 
@@ -215,3 +215,15 @@ Implementation compliance is confirmed by:
 - Serena memory `feedback-generated-artifact-runtime-verification.md` is the contemporaneous incident record.
 
 Realization plan: this ADR lands. adr-review runs. On consensus, status flips to "accepted." The implementer opens the flip PR per D5, closes #2271, and adds the D6 tests. ADR-008, ADR-033, ADR-035, ADR-062, release guidance, and memory cross-reference hooks get amended in that same PR or in tightly scoped follow-ups, each referencing this ADR. After the flip, review this ADR at the next governance audit or when a new hook exit-code lane is proposed.
+
+## Amendment 2026-12-31
+
+An audit checked D2 and D4 against the [Claude Code hooks reference](https://code.claude.com/docs/en/hooks). Three statements were wrong or incomplete, and the text above now states the facts:
+
+1. Exits 3 and 4 do not fail closed on Claude. Only exit 2 blocks by exit code, and only on an event that can block.
+2. A stderr note at exit 0 is not loud. Claude never sees it, and a user reads it only through debug logging. `systemMessage` shows the user a warning, and some events discard it.
+3. `onFailure: "block"` (Claude Code v2.1.295 or later) makes a hook failure or timeout block the action. It covers cases that the script's own exit code cannot: a timeout, or a gate that cannot start. The field has no effect on Stop, SubagentStop, TaskCompleted, TeammateIdle, or background hooks.
+
+New decisions in this amendment: a new class 1 gate on Claude MUST set that field where it has an effect, and D8 names the recovery path for such a gate. No registered hook sets the field on 2026-12-31.
+
+The three hook classes, the prevention-first policy, and the D6 marker do not change. ADR-035, Amendment 2026-12-31, holds the per-event table and links the evidence.

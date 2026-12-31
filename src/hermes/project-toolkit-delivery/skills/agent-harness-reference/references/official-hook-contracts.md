@@ -1,6 +1,6 @@
 # Official Hook Contracts
 
-Updated: 2026-10-12
+Updated: 2026-12-31
 
 This sidecar pins the official sources used by `agent-harness-reference`.
 Future agents should refresh these sources, not repeat an open-ended search.
@@ -349,13 +349,14 @@ available in this research set. Refresh the live page when Claude Code changes.
 
 ### Exact documented event set
 
-The official table lists 30 events:
+The official table lists 35 events:
 
 ```text
 SessionStart
 Setup
 UserPromptSubmit
 UserPromptExpansion
+PreSkillShellCommand
 PreToolUse
 PermissionRequest
 PermissionDenied
@@ -370,21 +371,69 @@ TaskCreated
 TaskCompleted
 Stop
 StopFailure
+Interrupt
 TeammateIdle
 InstructionsLoaded
 ConfigChange
 CwdChanged
+DirectoryAdded
 FileChanged
 WorktreeCreate
 WorktreeRemove
 PreCompact
 PostCompact
+PreModelSwitch
+PostModelSwitch
 Elicitation
 ElicitationResult
 SessionEnd
 ```
 
 Source: Claude Code hooks reference, Hook lifecycle.
+
+### Exit codes
+
+| Exit code | Effect |
+|---|---|
+| 0 | Success. If stdout is one schema-valid JSON object, its fields decide |
+| 2 | Blocks on an event that can block. Claude Code still reads schema-valid JSON: a blocking decision's reason replaces stderr, and `permissionDecision: "allow"` does not unblock |
+| Any other | Non-blocking error, and the action proceeds. Schema-valid JSON on stdout still decides |
+
+`"onFailure": "block"` on a `command`, `http`, or `mcp_tool` handler makes a
+failure or a timeout block the action (v2.1.295 or later; v2.1.328 or later for
+`mcp_tool`). It is the only control for a hook that cannot start.
+
+Exit 2 per event:
+
+| Effect of exit 2 | Events |
+|---|---|
+| Blocks the action | PreToolUse, UserPromptSubmit, UserPromptExpansion, PreSkillShellCommand, Stop, SubagentStop, TeammateIdle, TaskCreated, TaskCompleted, ConfigChange (except `policy_settings`), PostToolBatch, PreCompact, PreModelSwitch, Elicitation, ElicitationResult |
+| Any non-zero code fails the operation | WorktreeCreate; WorktreeRemove if the directory still exists |
+| Blocks nothing, shows stderr to Claude | PostToolUse, PostToolUseFailure |
+| Blocks nothing, shows stderr to the user only | SubagentStart, SessionStart, SessionEnd, CwdChanged, FileChanged, PostCompact, PostModelSwitch |
+| Not read as a decision | PermissionRequest: deny through the JSON `decision` object |
+| Stderr goes to the debug log | DirectoryAdded |
+| Ignored | PermissionDenied, Notification, Setup, InstructionsLoaded, StopFailure, Interrupt, MessageDisplay |
+
+Missing scripts: on Stop, SubagentStop, TaskCompleted, TeammateIdle, and a
+plugin's UserPromptSubmit, blank stdout with `No such file` or `can't open` on
+stderr makes exit 2 a non-blocking error. Other events have no such exception, so
+a Python hook whose path is wrong exits 2 and blocks a project UserPromptSubmit
+or a PreCompact.
+
+Source: Claude Code hooks reference, Exit code output, Exit code 2 behavior per
+event, and Block the action when a hook fails.
+
+### Where exit-0 output goes
+
+Plain stdout reaches Claude on SessionStart, UserPromptSubmit,
+UserPromptExpansion, and PostModelSwitch only. PreCompact stdout becomes
+instructions for the compaction summary. Claude never sees stderr from a hook
+that exits 0; it goes to the debug log. `systemMessage` shows the user a warning,
+but some events discard it, including PreCompact, PostCompact, SessionEnd, Setup,
+and Notification.
+
+Source: Claude Code hooks reference, Exit code 0 and JSON output.
 
 ### PostToolUseFailure input
 
@@ -433,8 +482,9 @@ Claude Code documents:
 }
 ```
 
-Exit 2 blocks the tool call and sends stderr to Claude. This differs from
-Copilot's top-level `permissionDecision` object.
+Exit 2 blocks the tool call and sends stderr to Claude. Top-level `decision` is
+deprecated for this event: `"block"` maps to a deny and `"deny"` is not a valid
+value. This differs from Copilot's top-level `permissionDecision` object.
 
 Source: Claude Code hooks reference, How a hook resolves and Exit code 2
 behavior.
