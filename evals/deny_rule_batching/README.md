@@ -13,16 +13,22 @@ hook refuses all of it, and the agent sends the parts again.
 
 `run.py` starts one real Claude Code session per run, in a new clone of this repository at one
 commit. The deny rules, the instruction files, and the installed hooks are the real ones. The
-clone has no remote and no git hooks, so a run cannot push. A fixture commit on top gives both
+clone has its own Git objects, no remote, and no git hooks. A fixture commit on top gives both
 arms the same last commit. The runner removes the clone after the session, and runs no git
 command in it after the session starts.
 
-A session runs without permission prompts and is not in a jail. It gets nine variables of the
-caller's environment, no GitHub login, and no SSH agent. It can still read and write files of the
-user, so run only the cases in this folder. It also obeys the files of the commit, so `run.py`
-refuses a commit that is not on the current branch. The runner kills the whole process group of a
-session when the session ends or times out. After a stop signal it starts no new session, and it
-ends when the running ones do.
+Each session exposes Bash as its only built-in tool and uses strict MCP configuration. Bash
+runs in Claude Code's Linux sandbox with network access restricted to its configured allowlist,
+a per-session temp directory, and read access limited to the clone, temp files, and system paths
+for programs and libraries. The sandbox strips the listed Claude credentials from Bash. The CLI keeps its gateway
+connection for model calls. If the sandbox cannot start, the session fails. Permission prompts
+and unsandboxed retries are disabled.
+
+The CLI loads trusted user settings and executes the real deny hook outside the shell sandbox.
+Run the checked-in cases with trusted settings, hooks, and commits. Keep sandbox exclusions
+and extra filesystem grants out of the settings used by the eval. The runner refuses a commit
+outside the current branch and kills the session process group when the session ends or times out.
+After a stop signal it starts no new session and waits for active sessions to finish.
 
 - Metric: the share of runs with at least one refused call. Lower is better.
 - Also recorded: the done check, the tool calls, and the cost. The done check reads the answer
@@ -78,6 +84,8 @@ therefore higher than in daily work.
 Put the clones outside every checkout. A session also reads the instruction files of parent
 folders, and `run.py` refuses a place below an `AGENTS.md`, `CLAUDE.md`, or `CLAUDE.local.md`.
 The user's own Claude settings folder still applies, equally to all arms.
+Use Linux with Claude Code 2.1.358 or later via `claudex`, plus the dependencies for
+[Claude Code's Bash sandbox](https://code.claude.com/docs/en/sandbox-setup).
 
 Both baseline arms use the commit before the fix. The candidate arm uses the commit with it.
 The three arms can run at the same time.
