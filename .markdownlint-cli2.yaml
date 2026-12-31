@@ -221,6 +221,8 @@ ignores:
   - "evals/skills/**"
   # Converted agent cases (same harness file names; the prompt body is the old scenario input).
   - "evals/agents/**"
+  # Correction cases (issue #8207): same harness file names. Their README stays linted.
+  - "evals/corrections/*/**"
 
 # Per-glob rule overrides for skill trees.
 #
