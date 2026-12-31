@@ -25,9 +25,14 @@ KINDS = (
 )
 
 
+# The text of a plain JSON value. The text of a nested one can cost seconds, and says nothing.
+def plain_text(value: JsonValue) -> str:
+    return "" if isinstance(value, dict | list) else str(value)
+
+
 # The whole number that a JSON value holds, or 0.
 def whole_number(value: JsonValue) -> int:
-    text = str(value)
+    text = plain_text(value)
     return int(text) if text.isdecimal() and len(text) <= _MAX_DIGITS else 0
 
 
@@ -44,7 +49,7 @@ class ToolCall(NamedTuple):
 
     ``number`` is the call's 1-based position in the session, which is also the
     order that freshness uses. ``changed`` holds the paths that the harness
-    recorded as changed by this call.
+    recorded as changed by this call. ``unfinished`` says that the command can still run.
     """
 
     call_id: str
@@ -60,6 +65,7 @@ class ToolCall(NamedTuple):
     created: tuple[str, ...] = ()
     log_path: str = ""
     truncated: bool = False
+    unfinished: bool = False
 
     @property
     def command(self) -> str:

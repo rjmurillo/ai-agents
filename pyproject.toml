@@ -114,7 +114,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["scripts*", "scripts.mcp_cli*", "scripts.hook_utilities*", "scripts.test_result_helpers*", "scripts.pr_maintenance*", "scripts.github_core*", "scripts.ai_review_common*", "scripts.failure_classifier*", "scripts.validation*", "memory_enhancement*"]
+include = ["scripts*", "scripts.mcp_cli*", "scripts.hook_utilities*", "scripts.test_result_helpers*", "scripts.pr_maintenance*", "scripts.github_core*", "scripts.ai_review_common*", "scripts.failure_classifier*", "scripts.receipts*", "scripts.validation*", "memory_enhancement*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -756,6 +756,7 @@ modules = [
     "scripts.github_core",
     "scripts.ai_review_common",
     "scripts.failure_classifier",
+    "scripts.receipts",
     "scripts.memory_enhancement",
 ]
 
@@ -773,6 +774,7 @@ source_modules = [
     "scripts.github_core",
     "scripts.ai_review_common",
     "scripts.failure_classifier",
+    "scripts.receipts",
     "scripts.memory_enhancement",
 ]
 forbidden_modules = ["scripts.*", "memory_enhancement", "tests"]
@@ -803,6 +805,7 @@ source_modules = [
     "scripts.github_core",
     "scripts.ai_review_common",
     "scripts.failure_classifier",
+    "scripts.receipts",
 ]
 forbidden_modules = ["anthropic", "jsonschema", "markdown_it", "frontmatter", "referencing", "yaml", "tiktoken", "tree_sitter", "tree_sitter_c_sharp", "tree_sitter_python", "tree_sitter_typescript"]
 ignore_imports = [

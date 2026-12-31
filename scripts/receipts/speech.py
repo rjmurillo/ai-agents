@@ -18,8 +18,10 @@ _MAX_CHARS = 20_000
 _MAX_PATTERNS = 100
 _INTERPRETERS = ("python", "node", "ruby", "perl", "php", "bun", "deno", "bash", "sh", "zsh")
 _PRINTS = re.compile(
-    r"\bprint|\bstd(?:out|err)\b|\bconsole\.|\bputs\b|\becho\b|\bsay\b|\bos\.write\b|\blogging\b|/dev/"
+    r"\bprint|\bstd(?:out|err)\b|\bconsole\b|\bputs\b|\becho\b|\bsay\b|\bos\.write\b|\blogging\b|/dev/"
 )
+_PRINT_FLAGS = {"-p", "-pe", "--print"}  # "node -p" prints the value of its script.
+_STATUS_RUN = re.compile(r"\0[\d\0]*")
 _EXIT_STATUS = re.compile(
     r"\$\{?(?:\?|PIPESTATUS\[\d\]|pipestatus\[\d\]|(?:rc|ec|ret|status|code|exit)\b)\}?"
 )
@@ -43,9 +45,10 @@ class Speech(NamedTuple):
 
 # The printed lines of ``text``. ``None`` when a line can be anything.
 #
-# An exit status matches a short number. Any other value matches the rest of its line.
+# An exit status matches a number, and so do several in a row: a pattern with one repeated part
+# after the other would need too long. Any other value matches the rest of its line.
 def _speech(text: str) -> Speech | None:
-    known = _EXIT_STATUS.sub("\0", text.replace("\\n", "\n"))
+    known = _STATUS_RUN.sub("\0", _EXIT_STATUS.sub("\0", text.replace("\\n", "\n")))
     whole: set[str] = set()
     patterns: list[re.Pattern[str]] = []
     fact = bool(_FACT.search(known))
@@ -54,7 +57,7 @@ def _speech(text: str) -> Speech | None:
         if not start or len(patterns) == _MAX_PATTERNS:
             return None
         if value or "\0" in start:
-            body = r"\d{1,3}".join(re.escape(part) for part in start.split("\0"))
+            body = r"\d+".join(re.escape(part) for part in start.split("\0"))
             patterns.append(re.compile(body + (".*" if value else "")))
             fact = fact or bool(value)
         else:
@@ -73,7 +76,8 @@ def _heredoc(text: str, command: str) -> Speech | None:
 def spoken(segment: Segment, command: str) -> Speech | None:
     argv = segment.argv
     if segment.program.startswith(_INTERPRETERS) and segment.script:
-        return None if _PRINTS.search(segment.script) else Speech()
+        prints = _PRINTS.search(segment.script) or not _PRINT_FLAGS.isdisjoint(argv)
+        return None if prints else Speech()
     if segment.program not in {"echo", "printf"} and not segment.heredoc:
         return Speech()
     if len(segment.heredoc) + sum(map(len, argv)) > _MAX_CHARS:

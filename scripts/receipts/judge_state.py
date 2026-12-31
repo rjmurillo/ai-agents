@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import re
+from itertools import islice
 from typing import TYPE_CHECKING
 
-from .calls import AGENT_TOOLS, READ_TOOLS, WHOLE_FILE_TOOLS, WRITE_TOOLS
+from .calls import AGENT_TOOLS, READ_TOOLS, WHOLE_FILE_TOOLS, WRITE_TOOLS, basename
 from .claims import SHA, pulls_in
 from .commands import git_verb
 from .edits import removed_paths, updated_paths
 from .ledger import Ledger, no_receipt, proven, same_sha
-from .outputs import Push, commits, push_result
+from .model import plain_text
+from .outputs import Push, commits, first_sha, push_result
 
 if TYPE_CHECKING:
     from .facts import Evidence
@@ -23,8 +25,17 @@ _IS_NEWEST = re.compile(r"\b(?:latest|newest|current|head|tip|now)\b", re.IGNORE
 _MOVES_HEAD = ("rebase", "reset", "pull", "filter-branch", "cherry-pick", "revert", "am", "merge")
 _LEAVES_HEAD = ("checkout", "switch")
 _HAD_NOTHING = re.compile(r"\bnothing (?:added )?to commit\b|\bno changes added\b")
+_HEAD_ROW = re.compile(r"\bHEAD(?: is now at)?[=: ]{1,3}([0-9a-f]{7,40})\b")
+_LINK_BEFORE = re.compile(r"://[^\s\"'<>()\[\]]{0,500}$")
 _LINK_END = r"(?![\w/?=&%#~:@+-]|[.,]\w)"
-_IS_OPEN = re.compile(r"\b(?:is|stays)\b")
+_IS_OPEN = re.compile(r"\b(?:is|stays)\b", re.IGNORECASE)
+_FORCES_BRANCH = {"-B", "-C", "--force-create"}
+_HOME = re.compile(r"(?:/home/[^/]+|/Users/[^/]+|/root)/")
+_OLDER = re.compile(r"[~^]|^--(?:$|author|before|grep|reverse|skip|until)")
+# The first objects hold the later ones, so a few are enough. Each one is read as a whole.
+_MAX_PULL_NODES = 8
+_FILTERS = {"awk", "grep", "rg", "sed", "sort", "tac", "tail"}
+_LISTS_COMMITS = {"log", "reflog", "rev-list", "show"}
 _QUIET_TOOLS = READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS
 _PLAIN_SHA_WORD = re.compile(
     r"a|an|and|are|at|base|branch|by|commits?|current|final|for|from|full|head|i|in|is|it|latest"
@@ -41,23 +52,92 @@ def _names_pulls(item: Evidence, sha: str, refs: tuple[int, ...]) -> bool:
 
 def _is_beside(item: Evidence, sha: str, ref: int) -> bool:
     rows = [row for row in item.rows if sha in row and not row.startswith(("{", "["))]
-    return any(ref in pulls_in(row) for row in rows) or any(
-        _is_pull(node, ref) and sha in str(node) for node in item.nodes
-    )
+    about = islice((node for node in item.nodes if _is_pull(node, ref)), _MAX_PULL_NODES)
+    return any(ref in pulls_in(row) for row in rows) or any(sha in str(node) for node in about)
 
 
 def _is_pull(node: JsonObject, ref: int) -> bool:
-    return node.get("number") == ref or ref in pulls_in(str(node.get("url", "")))
+    return node.get("number") == ref or ref in pulls_in(plain_text(node.get("url")))
 
 
-# Whether the sentence calls the SHA the newest one, and a later call made another.
+def _is_newest(claim: Claim) -> bool:
+    return _IS_NEWEST.search(_NOT_PROSE.sub(" ", claim.clause)) is not None
+
+
+# Whether the output does not show the SHA as the newest one, or a later call made another.
 def _is_replaced(claim: Claim, item: Evidence, ledger: Ledger) -> bool:
-    if _IS_NEWEST.search(_NOT_PROSE.sub(" ", claim.clause)) is None:
-        return False
     sha, later = claim.values.shas[0], list(ledger.later_than(item.index))
+    old = not _shows_tip(item, sha, claim.clause) or _leaves_commit(item)
     made = any(not same_sha(sha, other) for call in later for other in call.commits)
     left = any(call.runs_git(verb) for call in later for verb in _LEAVES_HEAD)
-    return made or left or any(map(_moves_head, later))
+    return old or made or left or any(map(_moves_head, later))
+
+
+# Whether the output places ``sha`` at the end of a branch, and not somewhere in its history.
+def _shows_tip(item: Evidence, sha: str, clause: str) -> bool:
+    known = [*item.commits, *(item.push.shas if item.push else ())]
+    fields = [field for node in item.nodes for field in node.items()]
+    heads = [value for key, value in fields if "head" in key.lower()]
+    heads += [value.get("sha") for value in heads if isinstance(value, dict)]
+    known += [value for value in heads if isinstance(value, str)]
+    known += _HEAD_ROW.findall(item.text)
+    if not _picks_commits(item, clause):
+        known.append(first_sha(item.rows))
+    return any(other and same_sha(sha, other) for other in known)
+
+
+# Whether the word is a number, or names HEAD or a range that ends there. "a...HEAD" has two ends.
+def _is_at_head(word: str) -> bool:
+    start, _, end = word.rpartition("..")
+    return word.isdecimal() or (end in {"HEAD", "@", ""} and start[-1:] != ".")
+
+
+# Whether the clause names the branch: "main" for ``origin/main``.
+def _is_named(word: str, clause: str) -> bool:
+    name = word.removeprefix("origin/")
+    whole = rf"(?<![\w./-])(?:origin/)?{re.escape(name)}(?![\w/-]|\.\w)"
+    return name not in {"", "HEAD"} and re.search(whole, clause) is not None
+
+
+# Whether a list of commits starts at another place than HEAD or a branch that the clause names.
+def _names_commit(argv: list[str], verb: str, clause: str) -> bool:
+    if verb not in _LISTS_COMMITS:
+        return False
+    words = {word for word in argv[argv.index(verb) + 1 :] if word[:1] != "-"}
+    return not all(_is_at_head(word) or _is_named(word, clause) for word in words)
+
+
+# Whether the call asks for certain commits, so that its first row can be an old one.
+def _picks_commits(item: Evidence, clause: str) -> bool:
+    found = [(git_verb(segment), segment.argv) for segment in item.segments]
+    words = [word for verb, argv in found if verb for word in argv[argv.index(verb) :]]
+    named = any(_names_commit(argv, verb, clause) for verb, argv in found)
+    listed = filtered = False
+    for segment in item.segments:
+        listed = git_verb(segment) in _LISTS_COMMITS or (listed and segment.before == "|")
+        filtered |= listed and segment.program in _FILTERS
+    old = named or any(SHA.fullmatch(word) or _OLDER.search(word) for word in words)
+    return filtered or old
+
+
+# Whether a command after the ``git commit`` of the same call moved to another commit.
+def _leaves_commit(item: Evidence) -> bool:
+    verbs = [git_verb(segment) for segment in item.segments]
+    after = verbs[verbs.index("commit") + 1 :] if item.commits else []
+    return not {*_LEAVES_HEAD, *_MOVES_HEAD}.isdisjoint(after)
+
+
+# Whether the call can give a branch another commit without a word about it.
+def _forces_branch(item: Evidence) -> bool:
+    flags = _FORCES_BRANCH | {"-f", "--force", "-M"}
+    found = [(git_verb(segment), segment.argv) for segment in item.segments]
+    commits = [place for place, (verb, _) in enumerate(found) if verb == "commit"]
+    first = commits[0] if len(commits) == 1 else 0
+    return any(
+        not flags.isdisjoint(argv[argv.index(verb) :])
+        for verb, argv in found[first:]
+        if verb in {*_LEAVES_HEAD, "branch"}
+    )
 
 
 # Whether a git command of this call can point the branch at a commit that it does not print.
@@ -76,12 +156,17 @@ def _says_more(claim: Claim) -> bool:
 def judge_sha(claim: Claim, ledger: Ledger) -> Stamp:
     sha = claim.values.shas[0]
     beside = pulls_in(claim.clause.split(sha, 1)[0])[-1:] or pulls_in(claim.clause)[:1]
+    newest = _is_newest(claim)
     for item in ledger.newest(whole_session=True):
         shown = sha[:7] in item.call.output and ledger.shows_commit(item, sha)
+        if newest and shown and _picks_commits(item, claim.clause):
+            shown = _shows_tip(
+                item, sha, claim.clause
+            )  # Else it says nothing about the newest commit.
         if not shown or not _names_pulls(item, sha, beside):
             continue
-        if _is_replaced(claim, item, ledger):
-            return no_receipt(claim, "a later command made another commit")
+        if newest and _is_replaced(claim, item, ledger):
+            return no_receipt(claim, "the output does not show this commit as the newest one")
         if _says_more(claim):
             return no_receipt(claim, "the output shows the commit, not what the sentence adds")
         return proven(claim, item, "the output shows this commit")
@@ -165,14 +250,18 @@ def _logged_push(item: Evidence, ledger: Ledger) -> Push | None:
 # branch of the last commit.
 def _pushed_sha(shas: tuple[str, ...], push: Push, item: Evidence, ledger: Ledger) -> bool:
     if push.shas:
-        tip = any(same_sha(sha, other) for sha in shas for other in push.shas)
-        ends = (*push.shas, *push.bases)
-        return tip and all(any(same_sha(sha, other) for other in ends) for sha in shas)
+        # Two commits are the old and the new end of one row, or each is the new end of a row.
+        tips = [sha for sha in shas if any(same_sha(sha, tip) for tip in push.shas)]
+        return len(tips) == len(shas) or any(
+            any(same_sha(sha, tip) for sha in shas)
+            and all(same_sha(sha, tip) or same_sha(sha, base) for sha in shas)
+            for tip, base in zip(push.shas, push.bases, strict=True)
+        )
     made: dict[str, str] = {}
     for earlier in ledger.current:
         if earlier.index <= item.index:
             made = earlier.committed or made
-            if _moves_head(earlier):
+            if _moves_head(earlier) or _forces_branch(earlier):
                 made = {}
     last = [sha for branch, sha in made.items() if branch in push.made]
     return all(any(same_sha(sha, other) for other in last) for sha in shas)
@@ -195,7 +284,7 @@ def judge_merged(claim: Claim, ledger: Ledger) -> Stamp:
         if any(state.state == "MERGED" for state in states):
             shown = [sha for state in states for sha in state.shas]
             wanted = claim.values.shas
-            if wanted and not any(same_sha(sha, other) for sha in wanted for other in shown):
+            if not all(any(same_sha(sha, other) for other in shown) for sha in wanted):
                 return no_receipt(claim, "the merge output does not show this commit")
             return proven(claim, item, "the output shows this pull request as merged")
         if states and ledger.is_current(item) and not mentioned:
@@ -231,14 +320,25 @@ def judge_url(claim: Claim, ledger: Ledger) -> Stamp:
     for item in ledger.newest():
         if item.call.name in _QUIET_TOOLS or not item.call.success:
             continue
-        if url in item.call.output and ledger.has_source(item) and exact.search(item.text):
+        shown = url in item.call.output and ledger.has_source(item)
+        if shown and any(_is_whole(link, item.text) for link in exact.finditer(item.text)):
             return proven(claim, item, "the output shows this link")
     return no_receipt(claim, "no output shows this link")
 
 
-def _ends(path: str, claimed: str) -> bool:
-    claimed = claimed.removeprefix("~/").removeprefix("./").lstrip("/")
-    return path == claimed or path.endswith("/" + claimed)
+# Whether the link is no part of another link, such as ``https://a.example/?next=https://...``.
+def _is_whole(link: re.Match[str], text: str) -> bool:
+    return _LINK_BEFORE.search(text[max(0, link.start() - 500) : link.start()]) is None
+
+
+# Whether ``path`` is the claimed one. A claim can name only the last parts of a path. The folder
+# where the session runs, ``cwd``, says whose home ``~`` is.
+def _ends(path: str, claimed: str, cwd: str) -> bool:
+    if claimed.startswith("~/"):
+        home = _HOME.match(f"{cwd}/")
+        return path == claimed or (home is not None and path == home.group() + claimed[2:])
+    claimed = claimed.removeprefix("./")
+    return path == claimed or (claimed[:1] != "/" and path.endswith("/" + claimed))
 
 
 # A file claim against a successful write, edit, or remove of that path.
@@ -248,27 +348,41 @@ def judge_file(claim: Claim, ledger: Ledger) -> Stamp:
         if item.call.success and _does(item, claim.values.flags, path):
             return proven(claim, item, "this call made the change to the file")
     failed = [item for item in ledger.current if _failed_write(item, path)]
-    if failed:
+    name = basename(path)
+    if failed and not any(_may_write(item, name, failed[0].index) for item in ledger.newest()):
         return ledger.against(claim, failed[-1], "every write to this file failed")
     return no_receipt(claim, "no call shows this change to the file")
+
+
+# Whether the call can hold the write of ``name`` that worked. A write tool says which file it
+# changed. Each other tool that runs after the call ``refused`` can change any file.
+def _may_write(item: Evidence, name: str, refused: int) -> bool:
+    if item.call.name in WRITE_TOOLS:
+        return item.call.success and name in map(basename, updated_paths(item))
+    late = item.index > refused and item.call.name not in READ_TOOLS
+    return late or name in item.call.command
 
 
 def _does(item: Evidence, flags: frozenset[str], path: str) -> bool:
     if "delete" in flags:
         return _removes(item, path)
-    if "create" in flags and item.call.name not in WHOLE_FILE_TOOLS:
-        return any(_ends(other, path) for other in item.call.created)
-    return any(_ends(other, path) for other in updated_paths(item))
+    # The Copilot tool "create" refuses a file that exists. "Write" says when the file is new.
+    new = item.call.name == "Write" and item.call.output.startswith("File created")
+    whole = WHOLE_FILE_TOOLS if new or "write" in flags else {"create"}
+    if "change" not in flags and item.call.name not in whole:
+        return any(_ends(other, path, item.call.cwd) for other in item.call.created)
+    return any(_ends(other, path, item.call.cwd) for other in updated_paths(item))
 
 
 def _failed_write(item: Evidence, path: str) -> bool:
     target = item.call.args.get("file_path", item.call.args.get("path"))
     failed = item.call.name in WRITE_TOOLS and not item.call.success
-    return failed and isinstance(target, str) and _ends(target, path)
+    return failed and isinstance(target, str) and _ends(target, path, item.call.cwd)
 
 
 def _removes(item: Evidence, path: str) -> bool:
-    return any(_ends(removed, path) for removed in removed_paths(item))
+    removed = removed_paths(item, done=True)
+    return any(_ends(other, path, item.call.cwd) for other in removed)
 
 
 # A count claim: the same number stands next to the same noun in output.
