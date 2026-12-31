@@ -158,6 +158,10 @@ def test_the_closure_reaches_helpers_outside_the_factory_directory() -> None:
     closure = import_closure(ENTRY_FILES)
     check_in("scripts/ci/merge_tree_materialization.py", closure, "closure")
     check_in("scripts/__init__.py", closure, "closure")
+    # A renamed directory would empty its glob and drop its files from the checks.
+    check_in("scripts/grading/run.py", closure, "closure")
+    check_in("scripts/testing/system_temp_git_guard.py", closure, "closure")
+    check_in("scripts/friction_judge/recount.py", closure, "closure")
 
 
 def test_the_closure_follows_absolute_imports_of_a_factory_module() -> None:
