@@ -21,7 +21,16 @@ REPO = Path(__file__).resolve().parents[2]
 LOCAL_ROOTS = ("scripts", ".claude", "src")
 PATTERNS = load_blueprint(DEFAULT_BLUEPRINT)["config"]["protected_paths"]
 FACTORY_FILES = sorted((REPO / "scripts" / "factory").glob("*.py"))
-ENTRY_FILES = [*FACTORY_FILES, REPO / "scripts" / "ci" / "merge_tree_materialization.py"]
+# The loop merges its own pull requests, so a weaker grader would grade all later ones.
+GRADER_FILES = [
+    *sorted((REPO / "scripts" / "grading").glob("*.py")),
+    *sorted((REPO / "scripts" / "testing").glob("*.py")),
+]
+ENTRY_FILES = [
+    *FACTORY_FILES,
+    *GRADER_FILES,
+    REPO / "scripts" / "ci" / "merge_tree_materialization.py",
+]
 
 
 def _is_local(path: Path) -> bool:
@@ -94,6 +103,12 @@ def test_every_repo_module_the_loop_imports_is_protected() -> None:
     closure = sorted(import_closure(ENTRY_FILES))
     unprotected = [path for path in closure if match_protected(path, PATTERNS) is None]
     check_equal(unprotected, [], "imported files outside protected_paths")
+
+
+def test_the_job_setup_that_the_grader_runs_with_is_protected() -> None:
+    action = ".github/actions/setup-code-env/action.yml"
+    check_equal((REPO / action).is_file(), True, "the setup action exists")
+    check_equal(match_protected(action, PATTERNS), ".github/actions/**", "pattern")
 
 
 def _shadowing_files(dotted: str) -> list[str]:
