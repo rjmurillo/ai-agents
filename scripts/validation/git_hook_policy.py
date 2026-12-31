@@ -546,10 +546,10 @@ def _semgrep_env(platform: str) -> dict[str, str]:
 
 
 SEMGREP_ENV = _semgrep_env(sys.platform)
-# The longest a semgrep push waits for load to drop (issue #6609) and for a slot (#7843).
-# Both spend the scan's own deadline: the security-scan cap (15m) is only 60s above it.
+# The longest a semgrep push waits for load to drop (issue #6609) and for a slot (#7843), both
+# on the scan's own deadline. The load wait is short: a foreground ship push gets about 420s in all.
 # The slot wait leaves 240s to scan; one job scanned 100 files in 93 seconds.
-SEMGREP_HEADROOM_WAIT_SECONDS = SEMGREP_TIMEOUT_SECONDS // 2
+SEMGREP_HEADROOM_WAIT_SECONDS = 20
 SEMGREP_SLOT_WAIT_SECONDS = 600
 # Scoped to files differing from origin/main, so this is a handful of files,
 # not the tree. Measured 2.73s in-hook and 1.07s cold. Was 840s, which forced

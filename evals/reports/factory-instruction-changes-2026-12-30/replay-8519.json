@@ -1,0 +1,28 @@
+{
+  "schema": "instruction-change/1",
+  "type": "ruling-reversal",
+  "rule": "Factory workers start on Anthropic, and OpenAI is the fallback.",
+  "evidence": [
+    {
+      "kind": "ruling",
+      "ref": "https://github.com/rjmurillo/ai-agents/issues/8500#issuecomment-8071281487",
+      "date": "2026-12-25",
+      "result": "Workers go to Anthropic first. Every OpenAI worker start that day had failed."
+    }
+  ],
+  "carriers": [
+    {"path": ".project-toolkit/factory/dispatcher/dispatcher.md", "must_contain": "workers start on Anthropic, and OpenAI is the fallback"},
+    {"path": ".project-toolkit/factory/director.md", "must_contain": "after an Anthropic provider failure"}
+  ],
+  "retired": ["the Claude fallback", "no Claude fallback", "Claude fallback pick", "Claude fallback |", "#claude-fallback", "after an OpenAI provider failure", "workers start on OpenAI"],
+  "history": [],
+  "exclude": ["tests", ".project-toolkit/sessions", ".project-toolkit/memory"],
+  "live_carriers": [
+    {"name": "dispatcher job body", "readback": "2026-12-25: read-back recorded in an issue #8500 comment"}
+  ],
+  "verification": {
+    "command": "uv run pytest tests/factory/test_worker_model_routing.py",
+    "before": "26 of 46 pass",
+    "after": "46 of 46 pass"
+  }
+}
