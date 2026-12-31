@@ -239,6 +239,10 @@ A case that only the old version passes shows a regression. It gets no class: fi
 
 The class follows from a run. Do not choose it, and do not change a threshold or a judge to get a different class. Check that the host loaded the skill: when it did not, no arm read the body of the skill. The first use is `avoiding-manufactured-work` D1 to D8, in [reports/drive-by-thresholds-2026-12-28/README.md](reports/drive-by-thresholds-2026-12-28/README.md).
 
+### Correction cases (`evals/corrections/`)
+
+A correction that a person gave agents in two or more sessions becomes a case in [corrections/](corrections/README.md). The friction judge finds the corrections each week. No skill optimizer reads that tree, so the cases stay held out. `scripts/validation/check_correction_cases.py` requires two or more discriminating graders, a class that follows from the recorded runs, and graders that do not change after the merge.
+
 ### Before you cut a rule or a skill
 
 A level score is evidence that a cut is safe only when some case falls without the rule. Run `rule_survival.py check` first. It exits 1 for a rule that no held-out case protects. Steps and the current reports: [rule-survival/README.md](rule-survival/README.md).
