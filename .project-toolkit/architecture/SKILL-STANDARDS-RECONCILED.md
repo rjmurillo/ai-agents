@@ -38,9 +38,11 @@ This document reconciles all skill knowledge from official standards (agentskill
 | `license` | SPDX identifier or reference | Legal compliance | agentskills.io |
 | `compatibility` | Max 500 chars | Environment requirements (product, system packages, network) | agentskills.io |
 | `metadata` | Arbitrary key-value mapping | Extensibility for domain-specific fields | agentskills.io |
-| `allowed-tools` | Space-delimited list | Tool permissions (experimental, Claude Code only) | agentskills.io, claude.com |
-| `disable-model-invocation` | Boolean | Prevents auto-invocation via Skill tool | claude.com |
-| `mode` | String | Categorizes as "mode command" that modifies behavior | claude.com |
+| `allowed-tools` | Space-delimited list | Pre-approves tools; blocks nothing (experimental) | agentskills.io, code.claude.com |
+| `disallowed-tools` | Space-delimited list | Denies tools while the skill is active | code.claude.com |
+| `disable-model-invocation` | Boolean | `true` lets only the user start the skill | code.claude.com |
+| `user-invocable` | Boolean | `false` hides background knowledge from the slash menu | code.claude.com |
+| `paths` | String or list of globs | Files that activate the skill | code.claude.com |
 
 **Formatting Requirements**:
 
@@ -70,9 +72,9 @@ This document reconciles all skill knowledge from official standards (agentskill
 | `type` | String | Skill type (orchestrator, initialization, analysis, etc.) |
 | `inputs` | Array | Expected input types |
 | `outputs` | Array | Produced output types |
-| `file_triggers.patterns` | Array | File patterns that trigger skill |
+| `file_triggers.patterns` | Array | File patterns, for repository tooling. Claude Code ignores `metadata`; its own field is top-level `paths` |
 | `file_triggers.events` | Array | File events (create, update, delete) |
-| `file_triggers.auto_invoke` | Boolean | Auto-invoke on file trigger |
+| `file_triggers.auto_invoke` | Boolean | Intent only; Claude Code does not act on it |
 | `complexity` | String | Complexity level (simple, standard, advanced) |
 
 **Additional Directories**:
@@ -97,10 +99,14 @@ This document reconciles all skill knowledge from official standards (agentskill
 
 **Rationale**:
 
-- SkillForge validator (official ai-agents validation tool) requires top-level
+- `scripts/validation/skill_frontmatter.py` requires it at the top level (GP-003)
 - Semantic versioning is fundamental metadata, not domain-specific
 - Top-level placement makes version immediately visible
-- Does not conflict with agentskills.io (which allows arbitrary top-level fields)
+- Claude Code loads a skill that carries it and ignores the value
+
+**Cost**: claude.ai uploads, the Skills API, and the strict packaging script reject any
+top-level field outside the agentskills.io specification, `version` included. Remove it
+from the copy you upload ([source](https://code.claude.com/docs/en/skills)).
 
 **Migration**: Projects using `metadata.version` should move to top-level.
 
@@ -274,11 +280,10 @@ model-rationale: cost. ...           # Required whenever model is set
 
 # OPTIONAL (Official Standard)
 compatibility: Requires network      # Max 500 chars, env requirements
-allowed-tools: Read Grep Glob        # Space-delimited tool list
+allowed-tools: Read Grep Glob        # Pre-approved tools; blocks nothing
 
 # OPTIONAL (Claude Code)
-disable-model-invocation: false      # Prevent auto-invoke
-mode: context                        # Mode command category
+disable-model-invocation: true       # Only for a workflow the user must start
 
 # OPTIONAL (ai-agents Extensions)
 metadata:
@@ -385,8 +390,9 @@ metadata:
 
 - **Type**: String (space-delimited list)
 - **Format**: `Read Grep Glob` (space-separated, NOT comma-separated)
-- **Purpose**: Tool permission restrictions (least privilege)
-- **Supported**: Claude Code only (experimental feature)
+- **Purpose**: Tools Claude may use without asking while the skill is active. It
+  blocks nothing; use `disallowed-tools` or a deny rule to block a tool
+- **Source**: agentskills.io (experimental) and code.claude.com
 - **Example**:
 
 ```yaml
@@ -396,24 +402,16 @@ allowed-tools: Read Grep Glob
 # GitHub operations
 allowed-tools: Bash(gh:*) Bash(pwsh:*) Read Write
 
-# Unrestricted (document justification)
-# Omit allowed-tools field entirely
+# Omit the field: each tool follows the user's permission settings
 ```
 
 #### disable-model-invocation (OPTIONAL)
 
 - **Type**: Boolean
-- **Purpose**: Prevents Claude from auto-invoking skill via Skill tool
+- **Purpose**: `true` stops Claude from starting the skill, so only the user can
 - **Default**: false
-- **Use Case**: Mode commands, context modifiers
-- **Source**: claude.com specification
-
-#### mode (OPTIONAL)
-
-- **Type**: String
-- **Purpose**: Categorizes skill as "mode command" that modifies behavior/context
-- **Example**: `context`, `behavior`, `workflow`
-- **Source**: claude.com specification
+- **Use Case**: Workflows with side effects, or whose timing the user must control
+- **Source**: <https://code.claude.com/docs/en/skills>
 
 #### metadata (OPTIONAL)
 
@@ -899,8 +897,7 @@ See [references/debate-protocol.md](references/debate-protocol.md) for full prot
 | `model-rationale` | ⚪ Optional | Top-level | Free text; required when `model` is set | - | ADR-080 |
 | `compatibility` | ⚪ Optional | Top-level | Free text | 500 chars | agentskills.io |
 | `allowed-tools` | ⚪ Optional | Top-level | Space-delimited | - | agentskills.io |
-| `disable-model-invocation` | ⚪ Optional | Top-level | Boolean | - | claude.com |
-| `mode` | ⚪ Optional | Top-level | String | - | claude.com |
+| `disable-model-invocation` | ⚪ Optional | Top-level | Boolean | - | code.claude.com |
 | `metadata.*` | ⚪ Optional | In metadata | Arbitrary KV | - | agentskills.io |
 
 ---

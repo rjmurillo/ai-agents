@@ -114,7 +114,8 @@ def subset_parse(doc: subset.SkillDoc) -> list[str]:
     if problem:
         return [
             f"{problem}; use block mappings and block lists of plain scalars, "
-            "and key a list of records by name instead of listing mappings"
+            "and key a list of records by name instead of listing mappings "
+            "(only the top-level hooks field may list mappings)"
         ]
     return []
 

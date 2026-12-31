@@ -74,27 +74,15 @@ try:
         REQUIRED_PROPERTIES,
     )
 except ImportError:
-    # Fallback if _constants.py not available
-    ALLOWED_PROPERTIES = {
-        "name",
-        "description",
-        "license",
-        "allowed-tools",
-        "compatibility",
-        "metadata",
-        "model",
-        "context",
-        "agent",
-        "hooks",
-        "user-invocable",
-        "version",
-        "argument-hint",
-    }
-    REQUIRED_PROPERTIES = {"name", "description"}
-    NAME_MAX_LENGTH = 64
-    DESCRIPTION_MAX_LENGTH = 1024
-    COMPATIBILITY_MAX_LENGTH = 500
-    NAME_REGEX = r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from _constants import (
+        ALLOWED_PROPERTIES,
+        COMPATIBILITY_MAX_LENGTH,
+        DESCRIPTION_MAX_LENGTH,
+        NAME_MAX_LENGTH,
+        NAME_REGEX,
+        REQUIRED_PROPERTIES,
+    )
 
 
 try:

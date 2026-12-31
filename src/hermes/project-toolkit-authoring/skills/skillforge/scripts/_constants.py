@@ -21,18 +21,39 @@ REQUIRED_PROPERTIES = {
 # Optional fields
 OPTIONAL_PROPERTIES = {
     "license",  # Distribution license (MIT, Apache-2.0, etc.)
-    "allowed-tools",  # Tool restrictions: space-separated string (spec), comma-separated, or YAML list
+    "allowed-tools",  # Pre-approved tools; blocks nothing. Space-separated string (spec), comma-separated, or YAML list
+    "disallowed-tools",  # Tools Claude Code denies while the skill is active
     "compatibility",  # Environment requirements (agentskills.io spec, 1-500 chars)
     "metadata",  # Custom fields (author, domains, etc.)
     "model",  # Optional model alias; omit to inherit, bare alias only, no versioned id
     "model-rationale",  # ADR-080: justification for a bare cost-tier alias pin
     "context",  # Execution context ('fork' for isolated sub-agent)
     "agent",  # Agent type when context: fork
-    "hooks",  # Lifecycle hooks (PreToolUse, PostToolUse, Stop)
+    "background",  # false waits for a forked skill in the same turn (default: true)
+    "hooks",  # Lifecycle hooks, keyed by event name
     "user-invocable",  # Slash menu visibility (default: true)
+    "disable-model-invocation",  # true: only the user starts the skill
+    "when_to_use",  # Extra trigger text appended to description in the listing
+    "arguments",  # Named positional arguments for $name substitution
+    "effort",  # Effort level for the rest of the turn
+    "paths",  # Globs for the files that activate the skill
+    "shell",  # bash or powershell, for inline command blocks
     "version",  # Semantic version (e.g., 1.0.0)
     "argument-hint",  # Slash-command argument hint(s) for user-invocable skills
     "size-exception",  # Opt out of the 500-line skill_size block (justified overage)
+}
+
+# The only fields that claude.ai uploads, the Skills API, and the strict packaging
+# script accept. Any other field makes them reject the skill.
+# Source: "Using skill frontmatter outside Claude Code",
+# https://code.claude.com/docs/en/skills, read 2026-12-31.
+UPLOAD_PROPERTIES = {
+    "name",
+    "description",
+    "license",
+    "compatibility",
+    "metadata",
+    "allowed-tools",
 }
 
 # All allowed properties
@@ -45,14 +66,47 @@ RECOMMENDED_PROPERTIES = {"license"}
 # VALIDATION CONSTANTS
 # ===========================================================================
 
-# Valid agent types for context: fork
-VALID_AGENT_TYPES = {"Explore", "Plan", "general-purpose"}
+# Hook event names and handler types that Claude Code documents.
+# Source: https://code.claude.com/docs/en/hooks, read 2026-12-31.
+VALID_HOOK_EVENTS = {
+    "ConfigChange",
+    "CwdChanged",
+    "DirectoryAdded",
+    "Elicitation",
+    "ElicitationResult",
+    "FileChanged",
+    "InstructionsLoaded",
+    "Interrupt",
+    "MessageDisplay",
+    "Notification",
+    "PermissionDenied",
+    "PermissionRequest",
+    "PostCompact",
+    "PostModelSwitch",
+    "PostToolBatch",
+    "PostToolUse",
+    "PostToolUseFailure",
+    "PreCompact",
+    "PreModelSwitch",
+    "PreSkillShellCommand",
+    "PreToolUse",
+    "SessionEnd",
+    "SessionStart",
+    "Setup",
+    "Stop",
+    "StopFailure",
+    "SubagentStart",
+    "SubagentStop",
+    "TaskCompleted",
+    "TaskCreated",
+    "TeammateIdle",
+    "UserPromptExpansion",
+    "UserPromptSubmit",
+    "WorktreeCreate",
+    "WorktreeRemove",
+}
 
-# Valid hook event names
-VALID_HOOK_EVENTS = {"PreToolUse", "PostToolUse", "Stop"}
-
-# Valid hook types
-VALID_HOOK_TYPES = {"command", "prompt"}
+VALID_HOOK_TYPES = {"command", "http", "mcp_tool", "prompt", "agent"}
 
 # Known tool names for allowed-tools validation (warning only, not error)
 KNOWN_TOOLS = {

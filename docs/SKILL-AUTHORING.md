@@ -21,7 +21,10 @@ Every skill lives in a `SKILL.md` file inside a directory under `.claude/skills/
 |-------|------|-------------|---------|
 | `model` | string | Bare rolling alias only (`haiku`), never a versioned id. Requires `model-rationale`. See [Model Selection](#model-selection). | Overrides the harness-inherited model. |
 | `model-rationale` | string | Required whenever `model` is set | One line justifying the cheaper tier ([ADR-080](../.project-toolkit/architecture/ADR-080-model-pin-justification-policy.md) rule 3). |
-| `allowed-tools` | string | Comma-separated tool names | Restricts which tools Claude can use during execution. |
+| `allowed-tools` | string | Space- or comma-separated tool names | Lets Claude use the tools without asking while the skill is active. It blocks nothing. |
+| `disallowed-tools` | string | Space- or comma-separated tool names | Denies the tools while the skill is active. |
+| `disable-model-invocation` | boolean | Default `false` | `true` lets only the user start the skill. Use it for a workflow with side effects. |
+| `user-invocable` | boolean | Default `true` | `false` hides the skill from the slash menu. Use it for background knowledge. |
 | `metadata` | object | Custom key-value pairs | Domain-specific configuration. |
 
 ### Minimum Valid Frontmatter
@@ -164,7 +167,11 @@ description: Static analysis with Roslyn analyzers. Use for "check code quality"
 
 ## Allowed-Tools Configuration
 
-Use `allowed-tools` to enforce least privilege.
+`allowed-tools` pre-approves tools: Claude uses them without a permission prompt while the
+skill is active. Every other tool stays callable under the user's permission settings. List
+only the tools the skill needs, because each entry removes a prompt. To block a tool, use
+`disallowed-tools` or a deny rule in the permission settings. Source:
+[Pre-approve tools for a skill](https://code.claude.com/docs/en/skills).
 
 ```yaml
 # Read-only analysis
@@ -331,7 +338,7 @@ metadata:
 | `lifecycle` | one of `spec`, `plan`, `build`, `test`, `review`, `ship` | A skill one of the six lifecycle skills selects. |
 | `conditional-adjunct` | any other skill or agent, not itself | Selected by another skill or agent under a condition. |
 | `nested-helper` | any other skill or agent, not itself | Selected internally by another skill or agent. |
-| `explicit-only` | `user` | Reachable only by the user naming it directly; requires `rationale`. |
+| `explicit-only` | `user` | Meant to run only when the user names it; requires `rationale`. This block is routing metadata that Claude Code ignores. Only `disable-model-invocation: true` stops Claude from starting the skill. |
 | `deprecated` | any, or absent | Requires `replaced-by` (a non-deprecated skill name) or a positive `removal-issue`. |
 
 `conditional-adjunct` and `nested-helper` may not be invoked by `user`,

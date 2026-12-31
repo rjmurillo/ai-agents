@@ -3,9 +3,11 @@
 The frontmatter parser here is deliberately small and standard-library only.
 It never uses PyYAML, so a verdict does not depend on what is installed. It
 reads block mappings, block sequences, plain and quoted scalars, and literal
-or folded block scalars. Anything else (anchors, aliases, tags, complex flow
-collections) raises UnsupportedError, and the checks that need typed values then
-report NOT_EVALUATED instead of guessing.
+or folded block scalars. The top-level `hooks` field may also list mappings,
+because Claude Code documents that shape for it. Anything else (anchors, aliases,
+tags, complex flow collections, a list of mappings elsewhere) raises
+UnsupportedError, and the checks that need typed values then report NOT_EVALUATED
+instead of guessing.
 """
 
 from __future__ import annotations
@@ -56,6 +58,10 @@ _CORE_TYPES = (
         ),
     ),
 )
+
+
+# The one top-level field whose documented shape lists mappings.
+RECORD_LIST_FIELD = "hooks"
 
 
 class UnsupportedError(Exception):
@@ -243,7 +249,18 @@ def _plain_continuation(
     return Scalar(" ".join(parts), plain=True), i
 
 
-def _sequence(lines: list[str], start: int, indent: int) -> tuple[list[object], int]:
+def _record(lines: list[str], i: int, rest: str) -> tuple[object, int]:
+    """Read the mapping that starts on a '- key: value' line."""
+    indent = lines[i].index(rest)
+    if "\t" in lines[i][:indent]:
+        raise ParseError(f"line {i + 1}: tabs are not allowed in YAML indentation")
+    unmarked = [*lines[:i], " " * indent + rest, *lines[i + 1 :]]
+    return _mapping(unmarked, i, indent, records=True)
+
+
+def _sequence(
+    lines: list[str], start: int, indent: int, records: bool = False
+) -> tuple[list[object], int]:
     items: list[object] = []
     i = start
     while i < len(lines):
@@ -257,7 +274,13 @@ def _sequence(lines: list[str], start: int, indent: int) -> tuple[list[object], 
         if not rest:
             raise UnsupportedError(f"line {i + 1}: nested sequence items are not supported")
         if KEY_RE.match(rest):
-            raise UnsupportedError(f"line {i + 1}: mappings inside a sequence are not supported")
+            if not records:
+                raise UnsupportedError(
+                    f"line {i + 1}: mappings inside a sequence are not supported"
+                )
+            item, i = _record(lines, i, rest)
+            items.append(item)
+            continue
         items.append(_scalar(rest, i + 1))
         i += 1
     return items, i
@@ -284,7 +307,9 @@ def _inline_value(lines: list[str], i: int, indent: int, rest: str) -> tuple[obj
     return value, i
 
 
-def _nested_value(lines: list[str], i: int, indent: int) -> tuple[object, int]:
+def _nested_value(
+    lines: list[str], i: int, indent: int, records: bool = False
+) -> tuple[object, int]:
     """Read the block under a bare 'key:', or None when there is no block."""
     j = i
     while j < len(lines) and _is_skippable(lines[j]):
@@ -296,11 +321,13 @@ def _nested_value(lines: list[str], i: int, indent: int) -> tuple[object, int]:
     if child < indent or (child == indent and not is_item):
         return None, i
     if is_item:
-        return _sequence(lines, j, child)
-    return _mapping(lines, j, child)
+        return _sequence(lines, j, child, records)
+    return _mapping(lines, j, child, records)
 
 
-def _mapping(lines: list[str], start: int, indent: int) -> tuple[dict[str, object], int]:
+def _mapping(
+    lines: list[str], start: int, indent: int, records: bool = False
+) -> tuple[dict[str, object], int]:
     result: dict[str, object] = {}
     i = start
     while i < len(lines):
@@ -320,7 +347,8 @@ def _mapping(lines: list[str], start: int, indent: int) -> tuple[dict[str, objec
         if rest and not rest.startswith("#"):
             result[key], i = _inline_value(lines, i + 1, indent, rest)
         else:
-            result[key], i = _nested_value(lines, i + 1, indent)
+            in_records = records or (indent == 0 and key == RECORD_LIST_FIELD)
+            result[key], i = _nested_value(lines, i + 1, indent, in_records)
     return result, i
 
 

@@ -19,6 +19,7 @@ Example:
 import argparse
 import fnmatch
 import os
+import re
 import sys
 import zipfile
 from dataclasses import dataclass
@@ -66,13 +67,30 @@ def is_ignored(file_path: Path, skill_path: Path, patterns: list[str]) -> bool:
 
 # Import validation from quick_validate
 try:
-    from quick_validate import validate_skill
+    from _constants import UPLOAD_PROPERTIES
+    from quick_validate import split_frontmatter, validate_skill
 except ImportError:
     # If running from different directory, try relative import
     import os
 
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from quick_validate import validate_skill
+    from _constants import UPLOAD_PROPERTIES
+    from quick_validate import split_frontmatter, validate_skill
+
+
+_TOP_LEVEL_KEY = re.compile(r"^([A-Za-z0-9_][A-Za-z0-9_.-]*)[ \t]*:", re.MULTILINE)
+
+
+def upload_note(skill_text: str) -> str | None:
+    """Name the frontmatter fields that a claude.ai or Skills API upload rejects."""
+    raw = split_frontmatter(skill_text).raw or ""
+    rejected = sorted(set(_TOP_LEVEL_KEY.findall(raw)) - UPLOAD_PROPERTIES)
+    if not rejected:
+        return None
+    return (
+        f"Note: Claude Code reads this skill, but claude.ai uploads and the Skills API reject "
+        f"these frontmatter fields: {', '.join(rejected)}. Remove them from the copy you upload."
+    )
 
 
 def package_skill(skill_path, output_dir=None) -> PackageResult:
@@ -112,6 +130,9 @@ def package_skill(skill_path, output_dir=None) -> PackageResult:
     if not valid:
         return PackageResult(False, f"Validation failed: {message}")
     print(f"✅ {message}\n")
+    note = upload_note(skill_md.read_text(encoding="utf-8"))
+    if note:
+        print(note, file=sys.stderr)
 
     # Determine output location
     skill_name = skill_path.name

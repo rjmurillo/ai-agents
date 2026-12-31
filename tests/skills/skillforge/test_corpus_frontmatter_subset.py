@@ -3,7 +3,8 @@
 `_conformance_parse.py` reads frontmatter without PyYAML on purpose, so a
 consumer's verdict does not depend on what is installed. It supports block
 mappings, block sequences, plain and quoted scalars, block scalars, and flow
-lists of plain scalars. A flow mapping or a mapping inside a sequence raises
+lists of plain scalars. A flow mapping, or a mapping inside a sequence anywhere but the
+top-level `hooks` field, raises
 UnsupportedError, and conformance then reports every MUST rule NOT_EVALUATED
 and exits 1.
 

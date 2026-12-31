@@ -12,7 +12,7 @@ Skill creation does not end at generation. The best skills are shaped by real us
    Read the execution trace, not only the final output.
 3. IDENTIFY whether the fix belongs in SKILL.md, a reference file, a script, or an asset
 4. IMPLEMENT the change
-5. TEST by re-running the same task (or a similar one)
+5. TEST the same task in two fresh sessions: one with the skill, one with it turned off. Keep the change only if the skill's run is better
 6. REPEAT until the skill handles the task cleanly
 ```
 
@@ -28,7 +28,7 @@ Source: [agentskills.io best practices](https://agentskills.io/skill-creation/be
 |--------|-----------|
 | Claude asks a question the skill should answer | Add the answer to SKILL.md or a reference |
 | Output structure varies between runs | Add a low-freedom template or example |
-| Claude skips a step | Make the step explicit with a checkpoint |
+| Claude skips a step | Make the step explicit with a checkpoint. If the step must hold every time, move it into a hook |
 | Claude invents its own approach | Tighten instructions (lower degrees of freedom) |
 | Claude follows instructions but the result is wrong | Fix the instructions, not Claude |
 | Trace shows each run writing the same helper logic | Bundle it as a tested script in the skill's scripts directory |
@@ -78,7 +78,9 @@ Keep SKILL.md focused on the workflow. Move detailed knowledge into references. 
 
 **Expanding references.** When Claude lacks domain knowledge, add a reference file rather than bloating SKILL.md. Reference files are loaded into context but keep the main skill readable.
 
-**Adding checkpoints.** When Claude skips steps, add explicit verification points: "Before proceeding, confirm X is true." Checkpoints break long workflows into verifiable segments.
+**Adding checkpoints.** When Claude skips steps, add explicit verification points: "Before proceeding, confirm X is true." Checkpoints break long workflows into verifiable segments. A checkpoint is still a request. Use a hook or a deny rule for a rule that must hold every time, not capital letters or repetition.
+
+Source: [Claude Code skills](https://code.claude.com/docs/en/skills) and [best practices](https://code.claude.com/docs/en/best-practices).
 
 **Narrowing scope.** When a skill tries to do too much, split it. A focused skill that does one thing well beats a sprawling skill that does many things poorly.
 

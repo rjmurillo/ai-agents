@@ -68,6 +68,34 @@ except ImportError:
     from _yaml_scalars import typed_scalar as _typed_scalar
     from _yaml_scalars import unquote_scalar as _unquote_scalar
 
+try:
+    from _constants import (
+        ALLOWED_PROPERTIES,
+        COMPATIBILITY_MAX_LENGTH,
+        DESCRIPTION_MAX_LENGTH,
+        NAME_MAX_LENGTH,
+        NAME_REGEX,
+        RECOMMENDED_PROPERTIES,
+        REQUIRED_PROPERTIES,
+        SEMVER_REGEX,
+        VALID_HOOK_EVENTS,
+        VALID_HOOK_TYPES,
+    )
+except ImportError:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from _constants import (
+        ALLOWED_PROPERTIES,
+        COMPATIBILITY_MAX_LENGTH,
+        DESCRIPTION_MAX_LENGTH,
+        NAME_MAX_LENGTH,
+        NAME_REGEX,
+        RECOMMENDED_PROPERTIES,
+        REQUIRED_PROPERTIES,
+        SEMVER_REGEX,
+        VALID_HOOK_EVENTS,
+        VALID_HOOK_TYPES,
+    )
+
 
 def split_allowed_tools(value: str) -> list[str]:
     """Split an allowed-tools string on commas and whitespace outside parentheses.
@@ -285,45 +313,6 @@ class SkillValidator:
 
     def validate_frontmatter(self):
         """Validate frontmatter fields."""
-        # Import or define constants
-        try:
-            from _constants import (
-                ALLOWED_PROPERTIES,
-                COMPATIBILITY_MAX_LENGTH,
-                DESCRIPTION_MAX_LENGTH,
-                NAME_MAX_LENGTH,
-                NAME_REGEX,
-                RECOMMENDED_PROPERTIES,
-                REQUIRED_PROPERTIES,
-                SEMVER_REGEX,
-                VALID_AGENT_TYPES,
-            )
-        except ImportError:
-            ALLOWED_PROPERTIES = {  # noqa: N806
-                "name",
-                "description",
-                "license",
-                "allowed-tools",
-                "compatibility",
-                "metadata",
-                "model",
-                "context",
-                "agent",
-                "hooks",
-                "user-invocable",
-                "version",
-                "argument-hint",
-                "size-exception",
-            }
-            REQUIRED_PROPERTIES = {"name", "description"}  # noqa: N806
-            RECOMMENDED_PROPERTIES = {"license"}  # noqa: N806
-            VALID_AGENT_TYPES = {"Explore", "Plan", "general-purpose"}  # noqa: N806
-            NAME_MAX_LENGTH = 64  # noqa: N806
-            DESCRIPTION_MAX_LENGTH = 1024  # noqa: N806
-            COMPATIBILITY_MAX_LENGTH = 500  # noqa: N806
-            SEMVER_REGEX = r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(\+[0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*)?\Z"  # noqa: N806
-            NAME_REGEX = r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"  # noqa: N806
-
         # Check required fields
         for field in REQUIRED_PROPERTIES:
             self.check(
@@ -443,8 +432,8 @@ class SkillValidator:
             agent = self.frontmatter["agent"]
             self.check(
                 "frontmatter.agent.value",
-                agent in VALID_AGENT_TYPES,
-                f"agent should be one of {VALID_AGENT_TYPES} (got '{agent}')",
+                isinstance(agent, str) and bool(agent.strip()),
+                f"agent should name a built-in or custom subagent (got '{agent}')",
                 warning=True,
             )
             # Agent requires context: fork
@@ -456,14 +445,15 @@ class SkillValidator:
                     warning=True,
                 )
 
-        # Validate user-invocable field
-        if "user-invocable" in self.frontmatter:
-            value = self.frontmatter["user-invocable"]
-            self.check(
-                "frontmatter.user-invocable.type",
-                isinstance(value, bool),
-                f"user-invocable must be a boolean (got {type(value).__name__})",
-            )
+        # Validate the boolean fields
+        for key in ("user-invocable", "disable-model-invocation", "background"):
+            if key in self.frontmatter:
+                value = self.frontmatter[key]
+                self.check(
+                    f"frontmatter.{key}.type",
+                    isinstance(value, bool),
+                    f"{key} must be a boolean (got {type(value).__name__})",
+                )
 
         # Validate allowed-tools field
         self.validate_allowed_tools()
@@ -560,20 +550,13 @@ class SkillValidator:
             )
             return
 
-        # Import valid hook events
-        try:
-            from _constants import VALID_HOOK_EVENTS, VALID_HOOK_TYPES
-        except ImportError:
-            VALID_HOOK_EVENTS = {"PreToolUse", "PostToolUse", "Stop"}  # noqa: N806
-            VALID_HOOK_TYPES = {"command", "prompt"}  # noqa: N806
-
         # Validate each hook event
         for hook_name, hook_config in hooks.items():
             # Check hook name is valid
             self.check(
                 f"frontmatter.hooks.{hook_name}.name",
                 hook_name in VALID_HOOK_EVENTS,
-                f"Unknown hook event: '{hook_name}'. Valid events: {VALID_HOOK_EVENTS}",
+                f"Unknown hook event: '{hook_name}'. Valid events: {sorted(VALID_HOOK_EVENTS)}",
             )
 
             # Hook config should be a list
@@ -595,12 +578,12 @@ class SkillValidator:
                     )
                     continue
 
-                # PreToolUse and PostToolUse require matcher field
+                # Claude Code runs a tool hook that has no matcher for every tool
                 if hook_name in {"PreToolUse", "PostToolUse"}:
                     self.check(
                         f"frontmatter.hooks.{hook_name}[{i}].matcher",
                         "matcher" in matcher_config,
-                        f"'{hook_name}' hook requires 'matcher' field",
+                        f"'{hook_name}' hook has no 'matcher', so it runs for every tool",
                         warning=True,
                     )
 
@@ -624,7 +607,7 @@ class SkillValidator:
                         self.check(
                             f"frontmatter.hooks.{hook_name}[{i}].hooks[{j}].type",
                             hook_type in VALID_HOOK_TYPES,
-                            f"Hook type should be one of {VALID_HOOK_TYPES} (got '{hook_type}')",
+                            f"Hook type should be one of {sorted(VALID_HOOK_TYPES)} (got '{hook_type}')",
                         )
 
                     # command type requires command field
@@ -643,6 +626,15 @@ class SkillValidator:
                             "'once' field must be a boolean",
                         )
 
+    def _is_reference_skill(self) -> bool:
+        """Report whether the skill holds background knowledge, not a task.
+
+        Claude Code documents ``user-invocable: false`` for knowledge that is not
+        actionable as a command. Such a skill has no steps to list or verify, so a
+        missing task section is a warning for it.
+        """
+        return self.frontmatter.get("user-invocable") is False
+
     def validate_triggers(self):
         """Validate trigger phrases section."""
         # Find triggers section
@@ -650,7 +642,12 @@ class SkillValidator:
             r"##\s*Triggers\s*\n(.*?)(?=\n##|\Z)", self.content, re.DOTALL | re.IGNORECASE
         )
 
-        self.check("section.triggers", triggers_match is not None, "Missing Triggers section")
+        self.check(
+            "section.triggers",
+            triggers_match is not None,
+            "Missing Triggers section",
+            warning=self._is_reference_skill(),
+        )
 
         if triggers_match:
             triggers_section = triggers_match.group(1)
@@ -687,6 +684,7 @@ class SkillValidator:
             "section.process",
             has_process or has_phases,
             "Missing Process section or Phase definitions",
+            warning=self._is_reference_skill(),
         )
 
         # Count phases if present
@@ -711,6 +709,7 @@ class SkillValidator:
             "section.verification",
             has_verification,
             "Missing Verification/Success Criteria section",
+            warning=self._is_reference_skill(),
         )
 
         # Check for checkboxes
