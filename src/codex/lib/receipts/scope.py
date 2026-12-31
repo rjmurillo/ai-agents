@@ -267,12 +267,13 @@ def _shows_base(claim: Claim, name: str, item: Evidence) -> bool:
     return bases == {_local_name(name)}
 
 
-# The remote and the refs that a push names. Git uses ``--repo`` only when no plain word names one.
+# The remote and the refs that a push names. Git uses ``--repo`` only when no plain word names a
+# remote. A remote with another name than "origin" can look like a branch.
 def _push_words(argv: list[str]) -> list[str]:
     pairs = list(pairwise(argv))
     plain = [w for before, w in pairs if w[:1] != "-" and not _PUSH_VALUE.fullmatch(before)]
-    named = [w for before, w in pairs if before == "--repo"]
-    return plain or named + [w.removeprefix("--repo=") for w in argv if w.startswith("--repo=")]
+    named = ("--repo", "origin") in pairs or "--repo=origin" in argv
+    return plain or ["origin"] * named
 
 
 # The places that a push went to. Only the right side of ``main:staging`` and
