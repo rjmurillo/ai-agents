@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import re
 from itertools import pairwise, takewhile
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from .commands import flags, is_dry_run, place_flags
 
 if TYPE_CHECKING:
-    from .facts import Evidence
     from .shell import Segment
 
 _PROGRAMS = {"tsc", "msbuild", "webpack", "esbuild", "ninja", "build_all.py"}
@@ -100,9 +99,11 @@ def is_build(segment: Segment) -> bool:
 
 
 # Whether a part of a word is a build verb, or a task that can build too, such as "assembleDebug".
-def _names_build(segment: Segment, part: str) -> bool:
-    can_build = segment.program in _TASK_RUNNERS and _BUILD_TASK.fullmatch(part) is not None
-    return can_build or part in _verbs(segment)
+# Each read of ``program`` copies the words, so this reads it once and not for each word.
+def _names_build(segment: Segment, words: list[str]) -> bool:
+    parts = {part for word in words for part in _PARTS.split(word)}
+    can_build = segment.program in _TASK_RUNNERS and any(map(_BUILD_TASK.fullmatch, parts))
+    return can_build or not parts.isdisjoint(_verbs(segment))
 
 
 # Whether the segment can be a build, such as "build:web" or ":app:build", but does not say so in
@@ -112,13 +113,24 @@ def may_build(segment: Segment) -> bool:
     if dry or is_build(segment):
         return False
     words = _words(segment) if segment.program in _TASK_RUNNERS or segment.program in _LEADS else []
-    named = any(_names_build(segment, part) for word in words for part in _PARTS.split(word))
-    named = named or (segment.program == "make" and all(map(_NO_TARGET.fullmatch, words)))
+    named = _names_build(segment, words) or (
+        segment.program == "make" and all(map(_NO_TARGET.fullmatch, words))
+    )
     # ``docker compose up --build`` builds the images before it starts them.
     named = named or (segment.program.startswith("docker") and "--build" in segment.argv)
     return named or _BUILD_FILE.fullmatch(segment.program) is not None
 
 
-# The commands of a call that can be a build, but do not say so in a known form.
-def unclear_builds(item: Evidence) -> list[Segment]:
-    return [segment for segment in item.segments if may_build(segment)]
+class Builds(NamedTuple):
+    """The build commands of one call: the clear ones, and those with an unknown form."""
+
+    clear: list[Segment]
+    unclear: list[Segment]
+
+
+# The build commands among the segments of a call.
+def find_builds(segments: list[Segment]) -> Builds:
+    return Builds(
+        clear=[segment for segment in segments if is_build(segment)],
+        unclear=[segment for segment in segments if may_build(segment)],
+    )

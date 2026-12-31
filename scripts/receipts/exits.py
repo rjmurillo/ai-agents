@@ -5,7 +5,7 @@ from __future__ import annotations
 from itertools import dropwhile, starmap, takewhile
 from typing import TYPE_CHECKING
 
-from . import builds, outputs
+from . import outputs
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -68,7 +68,6 @@ def every_build_succeeded(calls: Iterable[Evidence]) -> bool:
 # The builds of each call. An unclear build can add a doubt, but it settles no folder.
 def _builds(calls: Iterable[Evidence]) -> Iterator[tuple[Evidence, list[Segment]]]:
     for item in calls:
-        unclear = builds.unclear_builds(item)
-        if unclear and not all_succeeded(item, unclear):
-            yield item, unclear
-        yield item, item.build_segments
+        if item.builds.unclear and not all_succeeded(item, item.builds.unclear):
+            yield item, item.builds.unclear
+        yield item, item.builds.clear

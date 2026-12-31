@@ -7,7 +7,8 @@ import re
 from functools import cached_property
 from itertools import pairwise
 
-from . import builds, commands, shell
+from . import commands, shell
+from .builds import Builds, find_builds
 from .commands import git_verb
 from .model import Receipt, ToolCall, whole_number
 
@@ -60,9 +61,9 @@ class CallFacts:
         return [segment for segment in self.segments if commands.is_test(segment)]
 
     @cached_property
-    def build_segments(self) -> list[shell.Segment]:
-        """The commands that start a build."""
-        return [segment for segment in self.segments if builds.is_build(segment)]
+    def builds(self) -> Builds:
+        """The commands that start a build, and those that can be one."""
+        return find_builds(self.segments)
 
     @cached_property
     def lists_objects(self) -> bool:
@@ -165,12 +166,12 @@ class CallFacts:
             return False
         if self.reads_text:
             return len(self._shown_files) <= 1
-        return self._shows_only([*self.test_segments, *self.build_segments])
+        return self._shows_only([*self.test_segments, *self.builds.clear])
 
     @property
     def shows_deploy(self) -> bool:
         """Whether a deploy line can only come from the runs of this call."""
-        runs = [*self.test_segments, *self.build_segments, *self.deploy_segments]
+        runs = [*self.test_segments, *self.builds.clear, *self.deploy_segments]
         return not self.reads_text and self._shows_only(runs)
 
     @property
