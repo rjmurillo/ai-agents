@@ -180,9 +180,12 @@ input_data = json.load(sys.stdin)
 if input_data.get("tool_name") == "Bash":
     command = input_data.get("tool_input", {}).get("command", "")
     if command.startswith("gh "):
-        print("Blocked: Use the github skill instead of raw gh commands")
-        sys.exit(1)
+        print("Blocked: Use the github skill instead of raw gh commands", file=sys.stderr)
+        sys.exit(2)
 ```
+
+Exit 2 blocks the call, and Claude reads the reason from stderr. Exit 1 does not block: Claude Code reports a hook error and runs the command. See the
+[hooks reference](https://code.claude.com/docs/en/hooks#exit-code-output).
 
 ## Project-Level Overrides
 

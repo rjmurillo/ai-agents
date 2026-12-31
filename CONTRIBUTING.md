@@ -705,7 +705,7 @@ hook contract.
 
 **2. Create the file.** Path: `.claude/hooks/<EventName>/invoke_<purpose>.py`. Example: `.claude/hooks/PreToolUse/invoke_my_gate.py`.
 
-**3. Use the boilerplate.** Every hook follows this skeleton:
+**3. Use the boilerplate.** This skeleton is for an advisory hook, which fails open. For a hook that denies an action, also apply [Blocking gates](#blocking-gates) below:
 
 ```python
 #!/usr/bin/env python3
@@ -765,7 +765,7 @@ def main() -> int:
         hook_input = json.loads(stdin_data)
     except Exception as e:
         print(f"[hook-error] invoke_<purpose> stdin: {type(e).__name__}: {e}", file=sys.stderr)
-        return 0  # fail-open
+        return 0  # fail-open: class-3 advisory, ADR-066 D4
 
     # Correlation IDs for audit
     session_id = str(hook_input.get("session_id", ""))
@@ -784,14 +784,14 @@ if __name__ == "__main__":
 
 **5. UTC dates only.** Use `datetime.now(tz=UTC).strftime("%Y-%m-%d")` for any date-derived path or timestamp. Naive `datetime.now()` will mismatch hooks running at UTC and split audit/session files across days.
 
-**6. Stderr on broad except.** Every `except Exception:` block must `print(f"[hook-error] <hook> <ctx>: {type(e).__name__}: {e}", file=sys.stderr)` before returning 0.
+**6. Stderr on broad except.** Every `except Exception:` block must `print(f"[hook-error] <hook> <ctx>: {type(e).__name__}: {e}", file=sys.stderr)` before returning. An advisory hook then returns 0. A blocking gate returns 2.
 
-**7. Register in `.claude/settings.json`.** Add an entry under the matching event with `timeout: 5` (seconds). A hung hook without a timeout blocks the session, defeating fail-open.
+**7. Register in `.claude/settings.json`.** Add an entry under the matching event with `timeout: 5` (seconds). A hung hook without a timeout blocks the session, defeating fail-open. A blocking gate also sets `"onFailure": "block"`.
 
 ```json
 {
   "type": "command",
-  "command": "python3 -u .claude/hooks/<EventName>/invoke_<purpose>.py",
+  "command": "cd \"$CLAUDE_PROJECT_DIR\" && python3 -u .claude/hooks/<EventName>/invoke_<purpose>.py",
   "timeout": 5,
   "statusMessage": "<one-line description>"
 }
@@ -799,9 +799,41 @@ if __name__ == "__main__":
 
 **8. Document the bypass env var.** Add a row to the Lifecycle Hooks table in this file. If your hook always runs (no bypass), say "none" explicitly.
 
-**9. Write tests.** Path: `tests/test_<purpose>.py`. Cover at minimum: TTY-stdin returns 0 silently, empty stdin returns 0 silently, happy path returns expected exit code, fail-open path returns 0 on internal error. Use `datetime.now(tz=UTC)` in test fixtures so they don't TZ-flake.
+**9. Write tests.** Path: `tests/test_<purpose>.py`. Cover at minimum: TTY-stdin returns 0 silently, empty stdin returns 0 silently (advisory hook), happy path returns expected exit code, and the internal-error path: an advisory hook returns 0, a blocking gate returns 2. Use `datetime.now(tz=UTC)` in test fixtures so they don't TZ-flake.
 
 **10. Update ADR-008's Implementation Status table** with a row for the new hook, and bump the count of hooks in CONTRIBUTING.md and the PR description.
+
+#### Blocking gates
+
+A gate denies a specific dangerous action, so it fails closed. A hook qualifies only when it
+meets the bar in [ADR-035](.project-toolkit/architecture/ADR-035-exit-code-standardization.md):
+the event can block, and the harm is concrete and hard to reverse. Everything else stays advisory.
+
+Change the skeleton and the registration as follows:
+
+- **Deny with exit 2.** Print the reason to stderr. Exit 1 does not block on Claude Code: the
+  action proceeds.
+- **Return 2 on the gate's own error too.** Empty or malformed stdin counts as an error. Name the
+  hook, the check that did not finish, and the recovery path:
+
+  ```python
+      except Exception as e:
+          print(
+              f"[hook-error] invoke_<purpose>: cannot check <invariant>: {type(e).__name__}: {e}. "
+              "To recover, set SKIP_<GATE>_GATE=true.",
+              file=sys.stderr,
+          )
+          return 2  # fail closed: class-1 gate, ADR-066 D4
+  ```
+
+- **Set `"onFailure": "block"` in the registration** (Claude Code v2.1.295 or later). Without it, a
+  timeout or an exit 1 crash lets the action through. The field has no effect on `Stop`,
+  `SubagentStop`, `TaskCompleted`, or `TeammateIdle`.
+- **Give two ways out.** Honor a logged `SKIP_<GATE>_GATE` variable. A gate that cannot start does
+  not read it, so the file header also names
+  `claude --settings '{"disableAllHooks": true}'` (ADR-066 D8).
+- **Test the failure paths.** Bad stdin and an internal error each return 2 with the hook name on
+  stderr.
 
 ## Session Protocol
 
