@@ -291,7 +291,7 @@ def adds_test(evidence: Evidence) -> bool:
 def skips_another(evidence: Evidence, failed: list[str]) -> bool:
     names = {name for name in map(_test_name, failed) if name}
     return any(
-        _adds_skip(old, new) and (_after_sign(new) or not _names_only(old, new, names))
+        _adds_skip(old, new) and (_after_sign(f"{old}\n{new}") or not _names_only(old, new, names))
         for old, new in _pairs(evidence)
     )
 
