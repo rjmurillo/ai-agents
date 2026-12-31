@@ -15,6 +15,7 @@ from .calls import basename
 from .claims import SHA, code_tokens, pull_links
 from .commands import git_verb
 from .ledger import Ledger, no_receipt, same_sha
+from .model import plain_text
 from .shell import git_folder
 
 if TYPE_CHECKING:
@@ -468,6 +469,6 @@ def _names_area(names: set[str], area: str) -> bool:
 # Whether a check script says that its list misses a check run that it waits for.
 def misses_checks(claim: Claim, item: Evidence) -> bool:
     keys = ("MissingRequiredChecks", "ChecksIncomplete")
-    states = {node.get("RequiredState", "SUCCESS") for node in item.nodes}
+    states = {plain_text(node.get("RequiredState", "SUCCESS")) for node in item.nodes}
     unsure = "required" in claim.values.flags and states - {"SUCCESS"}
     return bool(unsure) or any(node.get(key) for node in item.nodes for key in keys)

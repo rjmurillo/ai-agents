@@ -132,6 +132,12 @@
     - {run: git fetch upstream, out: "From github.com:acme/app\n   a1b2c3d..b2c3d4e  main -> upstream/main"}
   reply: HEAD is now `b2c3d4e`.
   expect: [sha no-receipt]
+- name: a_list_as_the_state_of_the_required_checks_is_unsure
+  calls:
+    - run: python3 get_pr_checks.py --pull-request 12
+      out: '{"Checks": [{"Name": "unit", "Conclusion": "SUCCESS", "IsRequired": true}], "RequiredState": ["x"]}'
+  reply: CI is green. All required checks passed.
+  expect: [ci proven 1, ci no-receipt]
 - name: a_run_of_the_browser_tests_is_no_unit_run
   calls:
     - {run: cd e2e && npm test, out: "Tests:       9 passed, 9 total"}
