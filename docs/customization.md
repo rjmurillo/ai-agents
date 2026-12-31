@@ -173,18 +173,22 @@ A pre-tool hook that blocks raw `gh` commands in favor of skills:
 
 ```python
 #!/usr/bin/env python3
-import sys
 import json
+import sys
 
-input_data = json.load(sys.stdin)
-if input_data.get("tool_name") == "Bash":
-    command = input_data.get("tool_input", {}).get("command", "")
-    if command.startswith("gh "):
-        print("Blocked: Use the github skill instead of raw gh commands", file=sys.stderr)
-        sys.exit(2)
+try:
+    call = json.load(sys.stdin)
+    raw_gh = call["tool_name"] == "Bash" and call["tool_input"]["command"].startswith("gh ")
+except Exception as e:
+    print(f"[hook-error] cannot read the tool call: {type(e).__name__}: {e}", file=sys.stderr)
+    sys.exit(2)
+if raw_gh:
+    print("Blocked: Use the github skill instead of raw gh commands", file=sys.stderr)
+    sys.exit(2)
 ```
 
-Exit 2 blocks the call, and Claude reads the reason from stderr. By default, exit 1 with no JSON does not block: Claude Code reports a hook error and runs the command. See the
+Exit 2 blocks the call, and Claude reads the reason from stderr. By default, exit 1 with no JSON does not block: Claude Code reports a hook error and runs the command.
+That is why the example also exits 2 when it cannot read its input. See the
 [hooks reference](https://code.claude.com/docs/en/hooks#exit-code-output).
 
 ## Project-Level Overrides

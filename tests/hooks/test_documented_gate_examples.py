@@ -88,3 +88,13 @@ def test_customization_example_blocks_raw_gh(command: str, code: int) -> None:
 
     expect_equal(result.returncode, code)
     expect(("Blocked" in result.stderr) == (code == BLOCKS), result.stderr)
+
+
+@pytest.mark.parametrize(
+    "stdin", ["", "{", "[]", "{}", '{"tool_name": "Bash", "tool_input": null}']
+)
+def test_customization_example_fails_closed(stdin: str) -> None:
+    result = _run(_python_block("docs/customization.md", "### Example hook"), stdin)
+
+    expect_equal(result.returncode, BLOCKS)
+    expect_in("[hook-error]", result.stderr)
