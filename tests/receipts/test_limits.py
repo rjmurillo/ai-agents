@@ -260,6 +260,34 @@ def test_nested_json_is_read_in_time(field: str) -> None:
     expect(time.process_time() - start < SCAN_SECONDS, "nested JSON is slow")
 
 
+@pytest.mark.parametrize(
+    ("run", "level", "field", "reply"),
+    [
+        ("gh pr view 12", {"state": "open"}, "number", "PR #12 is merged."),
+        ("gh pr checks 12", {"name": "a", "state": "x"}, "isRequired", "CI is green."),
+        ("gh api x", {"sha": "a1b2c3d"}, "url", "The head of PR #12 is `a1b2c3d`."),
+        ("gh api x", {"sha": "a1b2c3d", "number": 13}, "x", "The head of PR #12 is `a1b2c3d`."),
+        ("gh api x", {"oid": "b2c3d4e", "number": 12}, "x", "The head of PR #12 is `a1b2c3d`."),
+    ],
+)
+def test_nested_objects_of_a_pull_request_are_read_in_time(
+    run: str, level: dict[str, JsonValue], field: str, reply: str
+) -> None:
+    node: JsonValue = [1] * 30_000
+    for _ in range(900):
+        node = {**level, field: node}
+    shown = json.dumps([{"sha": "a1b2c3d"}, node])
+    call: CallSpec = {"run": run, "out": shown}
+    session = read_session(lines(claude_records([{"calls": [call], "reply": reply}])))
+
+    start = time.process_time()
+    judge_turn(session, session.turns[0])
+
+    # Clock kept: the cost was the text of each nested value, which no count sees. It takes under
+    # 0.1 s of CPU, and took 2.8 to 10.6 s before (2026-12-31).
+    expect(time.process_time() - start < SCAN_SECONDS, "nested objects are slow")
+
+
 def test_a_command_with_thousands_of_printed_values_gives_no_receipt() -> None:
     call: CallSpec = {
         "run": 'pytest -q; echo "' + "b$\n" * 6000 + '"',

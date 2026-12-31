@@ -42,6 +42,7 @@ _WHERE = re.compile(
 )
 _PLAIN_PATH = re.compile(r"(?<![\w./:-])[\w-]{1,80}(?:/[\w-]{1,80}){1,5}(?![\w/])")
 _PART_END = re.compile(r",[ \t]| and | then |; |\. ")
+_TEST_FOLDERS = {"e2e", "integration", "test", "tests"}
 _PLACE_TEXT = """
     branch ci commit full github head it less new pipeline pr project pull python remote repo
     repository same suite this total under worktree
@@ -408,7 +409,7 @@ def covers_tests(claim: Claim, segments: Iterable[Segment], *, whole: bool) -> b
 # Whether a run without a path is one of the area: by its runner, or by the folder it ran in. A
 # whole run has the unit tests, but a run in a test folder is no whole run.
 def _is_home(segment: Segment, area: str) -> bool:
-    whole = "" if "test" in segment.cwd else "unit"
+    whole = "unit" if _TEST_FOLDERS.isdisjoint(segment.cwd.split("/")) else ""
     return _names_area({whole, segment.program, basename(segment.cwd)}, area)
 
 

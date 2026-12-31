@@ -11,7 +11,7 @@ import re
 from operator import itemgetter
 from typing import TYPE_CHECKING, NamedTuple
 
-from .model import whole_number
+from .model import plain_text, whole_number
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -55,6 +55,7 @@ _REFUSED = re.compile(r"[ \t]{0,8}! \[(?:remote )?rejected\]|error: failed to pu
 _LEADING_SHA = re.compile(
     r"[*|/\\ ]{0,12}(?:commit |HEAD is now at |Updating )?([0-9a-f]{7,40})(?=\s|$|\.\.)"
 )
+_UPDATING = re.compile(r"Updating ([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})")
 _ONE_LINE = re.compile(r"[*|/\\ ]{0,12}([0-9a-f]{7,12}) (?=[A-Za-z(])")
 _LABELED_SHA = re.compile(
     r"\b(?:HEAD|head|sha|SHA|commit)(?: is now at)?[=: ]{1,3}([0-9a-f]{7,40})\b"
@@ -312,9 +313,12 @@ def subject_shas(rows: list[str]) -> set[str]:
 # The first SHA at the start of a line, or an empty string. A row ``a..b`` moved a ref to ``b``.
 # A row of ``git fetch`` shows a branch of the remote, not the local one.
 def first_sha(rows: list[str]) -> str:
-    local = (row for row in rows if " -> origin/" not in row)
+    fetched = {m.string for m in map(_RANGE.match, rows) if m and _is_fetched(m, 3)}
+    local = (row for row in rows if row not in fetched)
     row = next(filter(_LEADING_SHA.match, local), "")
-    moved, shown = _RANGE.match(row), _LEADING_SHA.match(row)
+    moved, shown = _RANGE.match(row) or _UPDATING.match(row), _LEADING_SHA.match(row)
+    if row.startswith("Updating") and "Fast-forward" not in rows:
+        return ""  # The merge stopped, or the output does not show its end.
     return moved.group(2) if moved else shown.group(1) if shown else ""
 
 
@@ -420,7 +424,7 @@ def _check_row(node: JsonObject) -> CheckRow | None:
     first = next((value for value in states if isinstance(value, str) and value), None)
     if not isinstance(name, str) or first is None:
         return None
-    known = {"True": True, "False": False}.get(str(lowered.get("isrequired")))
+    known = {"True": True, "False": False}.get(plain_text(lowered.get("isrequired")))
     return CheckRow(name, _CHECK_STATES.get(first.lower(), "pending"), known)
 
 

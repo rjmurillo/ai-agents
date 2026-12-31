@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from itertools import islice
 from typing import TYPE_CHECKING
 
 from .calls import AGENT_TOOLS, READ_TOOLS, WHOLE_FILE_TOOLS, WRITE_TOOLS
@@ -10,6 +11,7 @@ from .claims import SHA, pulls_in
 from .commands import git_verb
 from .edits import removed_paths, updated_paths
 from .ledger import Ledger, no_receipt, proven, same_sha
+from .model import plain_text
 from .outputs import Push, commits, first_sha, push_result
 
 if TYPE_CHECKING:
@@ -29,6 +31,8 @@ _LINK_END = r"(?![\w/?=&%#~:@+-]|[.,]\w)"
 _IS_OPEN = re.compile(r"\b(?:is|stays)\b", re.IGNORECASE)
 _FORCES_BRANCH = {"-B", "-C", "--force-create"}
 _OLDER = re.compile(r"[~^]|^--(?:$|author|before|grep|reverse|skip|until)")
+# The first objects hold the later ones, so a few are enough. Each one is read as a whole.
+_MAX_PULL_NODES = 8
 _FILTERS = {"awk", "grep", "rg", "sed", "sort", "tac", "tail"}
 _LISTS_COMMITS = {"log", "reflog", "rev-list", "show"}
 _QUIET_TOOLS = READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS
@@ -47,13 +51,12 @@ def _names_pulls(item: Evidence, sha: str, refs: tuple[int, ...]) -> bool:
 
 def _is_beside(item: Evidence, sha: str, ref: int) -> bool:
     rows = [row for row in item.rows if sha in row and not row.startswith(("{", "["))]
-    return any(ref in pulls_in(row) for row in rows) or any(
-        _is_pull(node, ref) and sha in str(node) for node in item.nodes
-    )
+    about = islice((node for node in item.nodes if _is_pull(node, ref)), _MAX_PULL_NODES)
+    return any(ref in pulls_in(row) for row in rows) or any(sha in str(node) for node in about)
 
 
 def _is_pull(node: JsonObject, ref: int) -> bool:
-    return node.get("number") == ref or ref in pulls_in(str(node.get("url", "")))
+    return node.get("number") == ref or ref in pulls_in(plain_text(node.get("url")))
 
 
 def _is_newest(claim: Claim) -> bool:

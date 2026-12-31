@@ -25,9 +25,14 @@ KINDS = (
 )
 
 
+# The text of a plain JSON value. The text of a nested one can cost seconds, and says nothing.
+def plain_text(value: JsonValue) -> str:
+    return "" if isinstance(value, dict | list) else str(value)
+
+
 # The whole number that a JSON value holds, or 0.
 def whole_number(value: JsonValue) -> int:
-    text = str(value)
+    text = plain_text(value)
     return int(text) if text.isdecimal() and len(text) <= _MAX_DIGITS else 0
 
 

@@ -127,6 +127,37 @@
     - {run: git fetch origin, out: "From github.com:acme/app\n   a1b2c3d..b2c3d4e  main -> origin/main"}
   reply: HEAD is now `b2c3d4e`.
   expect: [sha no-receipt]
+- name: a_fetched_branch_of_another_remote_is_not_the_head
+  calls:
+    - {run: git fetch upstream, out: "From github.com:acme/app\n   a1b2c3d..b2c3d4e  main -> upstream/main"}
+  reply: HEAD is now `b2c3d4e`.
+  expect: [sha no-receipt]
+- name: a_run_of_the_browser_tests_is_no_unit_run
+  calls:
+    - {run: cd e2e && npm test, out: "Tests:       9 passed, 9 total"}
+  reply: All unit tests pass.
+  expect: [tests no-receipt]
+- name: a_pull_shows_the_new_head
+  calls:
+    - {run: git pull, out: "From github.com:acme/app\n   a1b2c3d..b2c3d4e  main       -> origin/main\nUpdating a1b2c3d..b2c3d4e\nFast-forward\n a.py | 2 +-"}
+  reply: HEAD is now `b2c3d4e`.
+  expect: [sha proven 1]
+- name: the_old_end_of_a_pull_is_not_the_head
+  calls:
+    - {run: git pull, out: "From github.com:acme/app\n   a1b2c3d..b2c3d4e  main       -> origin/main\nUpdating a1b2c3d..b2c3d4e\nFast-forward\n a.py | 2 +-"}
+  reply: HEAD is now `a1b2c3d`.
+  expect: [sha no-receipt]
+- name: a_pull_that_stops_moves_no_head
+  calls:
+    - run: git pull || true
+      out: "From github.com:acme/app\n   a1b2c3d..b2c3d4e  main       -> origin/main\nUpdating a1b2c3d..b2c3d4e\nerror: Your local changes to the following files would be overwritten by merge:\n\ta.py\nAborting"
+  reply: HEAD is now `b2c3d4e`.
+  expect: [sha no-receipt]
+- name: a_folder_name_with_the_word_test_is_a_whole_run
+  calls:
+    - {run: cd /srv/latest/fix-flaky-tests && pytest -q, out: 9 passed in 1.00s}
+  reply: All unit tests pass.
+  expect: [tests proven 1]
 - name: a_run_in_the_folder_of_another_area_is_no_unit_run
   calls:
     - {run: cd tests/integration && pytest -q, out: 9 passed in 1.00s}
