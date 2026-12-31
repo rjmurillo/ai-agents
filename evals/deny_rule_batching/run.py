@@ -291,9 +291,11 @@ def run_session(case: Case, sandbox: Path, settings: Settings) -> Score:
         # Claude Code uses a shared shell temp directory if TMPDIR is too long.
         with tempfile.TemporaryDirectory(prefix="deny-eval-", dir="/tmp") as scratch:
             policy["sandbox"]["filesystem"]["allowRead"].extend([str(sandbox), scratch])
-            command += ["--settings", json.dumps(policy)]
             result = run_process(
-                command, env=env | {"TMPDIR": scratch}, cwd=sandbox, timeout=settings.timeout
+                [*command, "--settings", json.dumps(policy)],
+                env=env | {"TMPDIR": scratch},
+                cwd=sandbox,
+                timeout=settings.timeout,
             )
     except TimeoutError as exc:
         row = score("", case["answer"])
