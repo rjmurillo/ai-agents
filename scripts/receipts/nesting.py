@@ -8,29 +8,29 @@ from functools import lru_cache
 
 _HEREDOC = r"<<-?[ \t]{0,8}(?:(['\"])([^'\"\n]{1,60})\1|\\?([A-Za-z_][\w.-]{0,60}))"
 HEREDOC_OPEN = re.compile(_HEREDOC)
-_TABS = "\n"  # Starts the key of a ``<<-`` mark. No line can hold it.
+_TABS = "\n"  # Starts the marker of ``<<-``. No other marker can hold it.
 _PLAIN = re.compile(rf"\\.|'[^']*'?|\$?\(|[)\"\n]|<<<|{_HEREDOC}|(?<![^\s;&|(])#[^\n]*", re.DOTALL)
 _IN_QUOTES = re.compile(r"\\.|\$\(|\"", re.DOTALL)
 
 
 # The place of each line, and the place after it, by the text of the line. With ``closer``, the
 # text ends before it. One scan serves all marks, because a command can open thousands of them.
-# Bash ignores tabs before the marker of ``<<-``, but never spaces. Such a mark has its own key.
+# Bash ignores tabs before the marker of ``<<-``, but never spaces.
 @lru_cache(maxsize=8)
-def _line_places(text: str, closer: str) -> dict[str, list[tuple[int, int]]]:
+def _line_places(text: str, closer: str, *, tabs: bool) -> dict[str, list[tuple[int, int]]]:
     places: dict[str, list[tuple[int, int]]] = {}
     start = 0
     for line in text.split("\n"):
         name = line.split(closer, 1)[0] if closer else line
         cut = name != line
         after = len(name) if cut else len(line) + 1
-        for key in (name, _TABS + name.lstrip("\t")):
-            places.setdefault(key, []).append((start, min(start + after, len(text))))
+        key = name.lstrip("\t") if tabs else name
+        places.setdefault(key, []).append((start, min(start + after, len(text))))
         start += len(line) + 1
     return places
 
 
-# The key of the line that ends the here-document that ``opened`` starts.
+# The marker that ends the here-document that ``opened`` starts.
 def heredoc_marker(opened: re.Match[str]) -> str:
     tabs = _TABS if opened.group().startswith("<<-") else ""
     return tabs + (opened.group(2) or opened.group(3))
@@ -39,7 +39,8 @@ def heredoc_marker(opened: re.Match[str]) -> str:
 # The end of the here-document that starts at ``start``, and the place after its last line. Bash
 # also takes a last line such as ``EOF)`` inside ``$(...)``, where ``closer`` follows the marker.
 def heredoc_end(text: str, start: int, marker: str, closer: str = "") -> tuple[int, int] | None:
-    places = _line_places(text, closer).get(marker)
+    tabs = marker.startswith(_TABS)
+    places = _line_places(text, closer, tabs=tabs).get(marker.removeprefix(_TABS))
     place = bisect_left(places, (start, 0)) if places else 0
     return places[place] if places and place < len(places) else None
 
