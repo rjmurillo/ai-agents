@@ -283,6 +283,12 @@ class TestValidateAllowedTools:
         # Extended Claude Code tool surface used by skills under .claude/skills/.
         assert validate_allowed_tools("Bash,Task,WebFetch,WebSearch,NotebookEdit") == []
 
+    def test_tools_with_documented_permission_rules(self) -> None:
+        # https://code.claude.com/docs/en/permissions, read 2026-12-31.
+        tools = ["PowerShell", "PowerShell(Get-ChildItem)", "Agent(Explore)", "Monitor", "Skill"]
+        assert validate_allowed_tools(tools) == []
+        assert validate_allowed_tools(" ".join(tools)) == []
+
     def test_none_is_optional(self) -> None:
         assert validate_allowed_tools(None) == []
 

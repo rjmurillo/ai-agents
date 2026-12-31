@@ -172,13 +172,14 @@ time Claude finishes a response, not when the skill is done.
 |-------|-------------|
 | `matcher` | Tool name only: `Bash`, `Edit\|Write`, or a regular expression |
 | `if` | One permission rule that filters by argument, such as `"Bash(python*)"`. Tool events only |
-| `type` | `command`, `http`, `mcp_tool`, `prompt`, or `agent` |
+| `type` | `command`, `http`, `mcp_tool`, `prompt`, or `agent`. Some events take fewer types, and Claude Code skips the others. `validate-skill.py` checks the pair |
 | `command` | Shell command to run (for `type: command`) |
 | `onFailure` | `"block"` makes a crash or a timeout block the action |
 | `once` | If `true`, Claude Code removes the hook after its first successful run. It works only in skill frontmatter |
 
 The hook script reads one JSON object from stdin, with `tool_name` and `tool_input` in it.
-Exit 2 blocks the call and sends stderr to Claude. Exit 1 does not block. Do not put
+Exit 2 blocks the call and sends stderr to Claude. Exit 1 with no JSON does not block
+unless `onFailure` is `"block"`. Do not put
 untrusted tool input into a shell command string.
 
 **When to use hooks:** use one for a rule that must hold every time. Prose in `SKILL.md`

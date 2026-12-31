@@ -564,7 +564,7 @@ Copilot CLI differs: any non-zero exit denies a `preToolUse` call.
 hook_validator.py - Validate a tool call before it runs
 
 A PreToolUse hook runs this script with the event JSON on stdin.
-Exit 0 to allow, exit 2 to block. Exit 1 would not block.
+Exit 0 to allow, exit 2 to block. Exit 1 does not block by default.
 """
 
 import json

@@ -108,6 +108,36 @@ VALID_HOOK_EVENTS = {
 
 VALID_HOOK_TYPES = {"command", "http", "mcp_tool", "prompt", "agent"}
 
+# Claude Code skips a handler whose type the event does not support, so a gate
+# written that way never runs. These events take fewer than the five types.
+_HOOK_TYPES_BY_EVENT = {
+    "PermissionRequest": VALID_HOOK_TYPES - {"agent"},
+    "SessionStart": {"command", "mcp_tool"},
+    "Setup": {"command"},
+}
+_ALL_HOOK_TYPE_EVENTS = {
+    "PermissionDenied",
+    "PostToolBatch",
+    "PostToolUse",
+    "PostToolUseFailure",
+    "PreToolUse",
+    "Stop",
+    "SubagentStop",
+    "TaskCompleted",
+    "TaskCreated",
+    "TeammateIdle",
+    "UserPromptExpansion",
+    "UserPromptSubmit",
+}
+
+
+def hook_types_for(event: str) -> set[str]:
+    """Return the handler types that Claude Code runs for a hook event."""
+    if event in _ALL_HOOK_TYPE_EVENTS:
+        return VALID_HOOK_TYPES
+    return _HOOK_TYPES_BY_EVENT.get(event, VALID_HOOK_TYPES - {"prompt", "agent"})
+
+
 # Known tool names for allowed-tools validation (warning only, not error)
 KNOWN_TOOLS = {
     "Read",
@@ -116,7 +146,11 @@ KNOWN_TOOLS = {
     "Write",
     "Edit",
     "Bash",
-    "Task",
+    "PowerShell",
+    "Monitor",
+    "Agent",
+    "Task",  # alias of Agent
+    "Skill",
     "WebFetch",
     "WebSearch",
     "TodoWrite",

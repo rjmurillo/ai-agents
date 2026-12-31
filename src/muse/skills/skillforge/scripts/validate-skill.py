@@ -81,13 +81,14 @@ try:
         ALLOWED_PROPERTIES,
         COMPATIBILITY_MAX_LENGTH,
         DESCRIPTION_MAX_LENGTH,
+        KNOWN_TOOLS,
         NAME_MAX_LENGTH,
         NAME_REGEX,
         RECOMMENDED_PROPERTIES,
         REQUIRED_PROPERTIES,
         SEMVER_REGEX,
         VALID_HOOK_EVENTS,
-        VALID_HOOK_TYPES,
+        hook_types_for,
     )
 except ImportError:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -95,13 +96,14 @@ except ImportError:
         ALLOWED_PROPERTIES,
         COMPATIBILITY_MAX_LENGTH,
         DESCRIPTION_MAX_LENGTH,
+        KNOWN_TOOLS,
         NAME_MAX_LENGTH,
         NAME_REGEX,
         RECOMMENDED_PROPERTIES,
         REQUIRED_PROPERTIES,
         SEMVER_REGEX,
         VALID_HOOK_EVENTS,
-        VALID_HOOK_TYPES,
+        hook_types_for,
     )
 
 
@@ -556,25 +558,6 @@ class SkillValidator:
             )
             return
 
-        # Import known tools
-        try:
-            from _constants import KNOWN_TOOLS
-        except ImportError:
-            KNOWN_TOOLS = {  # noqa: N806
-                "Read",
-                "Glob",
-                "Grep",
-                "Write",
-                "Edit",
-                "Bash",
-                "Task",
-                "WebFetch",
-                "WebSearch",
-                "TodoWrite",
-                "NotebookEdit",
-                "AskUserQuestion",  # Claude Code tool name
-            }
-
         # Check for unknown tools (warning only - custom tools may exist)
         # A scoped entry such as Bash(git:*) is checked by its base tool name.
         unknown_tools = [t for t in tools if t.split("(", 1)[0] not in KNOWN_TOOLS]
@@ -659,8 +642,9 @@ class SkillValidator:
                     if hook_type:
                         self.check(
                             f"frontmatter.hooks.{hook_name}[{i}].hooks[{j}].type",
-                            hook_type in VALID_HOOK_TYPES,
-                            f"Hook type should be one of {sorted(VALID_HOOK_TYPES)} (got '{hook_type}')",
+                            hook_type in hook_types_for(hook_name),
+                            f"Hook type should be one of {sorted(hook_types_for(hook_name))} "
+                            f"on {hook_name} (got '{hook_type}')",
                         )
 
                     # command type requires command field

@@ -184,7 +184,7 @@ if input_data.get("tool_name") == "Bash":
         sys.exit(2)
 ```
 
-Exit 2 blocks the call, and Claude reads the reason from stderr. Exit 1 does not block: Claude Code reports a hook error and runs the command. See the
+Exit 2 blocks the call, and Claude reads the reason from stderr. By default, exit 1 with no JSON does not block: Claude Code reports a hook error and runs the command. See the
 [hooks reference](https://code.claude.com/docs/en/hooks#exit-code-output).
 
 ## Project-Level Overrides

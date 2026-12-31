@@ -833,8 +833,8 @@ def main() -> int:
     return 0
 ```
 
-- **Deny with exit 2.** Print the reason to stderr. Exit 1 does not block on Claude Code: the
-  action proceeds.
+- **Deny with exit 2.** Print the reason to stderr. By default, exit 1 with no JSON
+  does not block on Claude Code: the action proceeds.
 - **Return 2 on the gate's own error too.** Empty or malformed stdin is an error, so this version
   has no early `return 0` for it. All of the gate's logic runs inside the `try`.
 - **Set `"onFailure": "block"` in the registration** (Claude Code v2.1.295 or later). Without it, a

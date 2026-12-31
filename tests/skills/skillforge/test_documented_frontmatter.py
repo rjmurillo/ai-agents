@@ -174,6 +174,13 @@ def test_other_values_are_not_booleans(tmp_path: Path, value: str, flags: tuple[
     assert "background must be a boolean" in result.stdout + result.stderr
 
 
+def test_tools_with_documented_permission_rules_draw_no_warning(tmp_path: Path) -> None:
+    tools = "allowed-tools: PowerShell(Get-ChildItem) Agent(Explore) Monitor Skill\n"
+    result = _validate(tmp_path, "validate-skill.py", tools)
+
+    assert "Unknown tool" not in result.stdout + result.stderr
+
+
 def test_custom_subagent_name_draws_no_warning(tmp_path: Path) -> None:
     result = _validate(tmp_path, "validate-skill.py", "context: fork\nagent: my-reviewer\n")
 
@@ -228,6 +235,29 @@ def test_wrong_hook_value_is_rejected(
 
     assert result.returncode != 0
     assert message in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ("event", "hook_type", "accepted"),
+    [
+        ("PermissionRequest", "prompt", True),
+        ("PermissionRequest", "agent", False),
+        ("PreToolUse", "agent", True),
+        ("SessionEnd", "http", True),
+        ("SessionEnd", "prompt", False),
+        ("SessionStart", "mcp_tool", True),
+        ("SessionStart", "http", False),
+        ("Setup", "mcp_tool", False),
+    ],
+)
+def test_hook_type_must_run_on_its_event(
+    tmp_path: Path, event: str, hook_type: str, accepted: bool
+) -> None:
+    hooks = f"hooks:\n  {event}:\n    - matcher: x\n      hooks:\n        - type: {hook_type}\n"
+    result = _validate(tmp_path, "validate-skill.py", hooks)
+
+    assert (result.returncode == 0) is accepted, result.stdout + result.stderr
+    assert (f"on {event} (got '{hook_type}')" in result.stdout + result.stderr) is not accepted
 
 
 REFERENCE_BODY = "# Demo\n\nThe API uses snake case names.\n"
