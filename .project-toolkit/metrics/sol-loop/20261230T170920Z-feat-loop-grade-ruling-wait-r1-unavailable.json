@@ -1,0 +1,26 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/loop-grade-ruling-wait",
+  "completes": "20261230T165757Z-feat-loop-grade-ruling-wait-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "2d72395536ac7a386d9b88349c3689d6694585f9f2e0a18359c095f318bfe327",
+  "dropped": [],
+  "failure_class": "unknown",
+  "findings": [],
+  "head_sha": "a9fc7096dd4bb1d028e3b3382bfe7787375866c7",
+  "key": "feat/loop-grade-ruling-wait",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "unavailable",
+  "timestamp": "2026-12-30T17:09:20Z",
+  "verdict": ""
+}
