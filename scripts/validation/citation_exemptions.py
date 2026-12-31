@@ -41,7 +41,7 @@ _EVAL_RUN_RECORD = re.compile(
     r"|^\.project-toolkit/factory/cradle/scenarios/[^/]+\.json$"
     # The record of a loop proof run quotes files of its own throwaway
     # repository. A changed quote would change the evidence.
-    r"|^\.project-toolkit/factory/improvement-loop/proof/(?:pilots|runs)/[^/]+\.json$"
+    r"|^\.project-toolkit/factory/improvement-loop/proof/(?:pilots|runs/[0-9a-f]{12})/[^/]+\.json$"
 )
 
 # Historical trees this gate exempts beyond stale_script_refs's tuple:

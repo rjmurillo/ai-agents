@@ -27,8 +27,9 @@ POLICED = (1, "not tracked at HEAD")
         (".project-toolkit/factory/cradle/registrations/run.json", POLICED),
         # The record of a loop proof run quotes files of its own throwaway repository.
         (".project-toolkit/factory/improvement-loop/proof/pilots/noise-1.json", EXEMPT),
-        (".project-toolkit/factory/improvement-loop/proof/runs/noise-1.json", EXEMPT),
+        (".project-toolkit/factory/improvement-loop/proof/runs/6c628eb1043e/noise-1.json", EXEMPT),
         (".project-toolkit/factory/improvement-loop/proof/runs/nested/noise-1.json", POLICED),
+        (".project-toolkit/factory/improvement-loop/proof/runs/noise-1.json", POLICED),
         (".project-toolkit/factory/improvement-loop/proof/README.md", POLICED),
         # Issue #5768: raw replies in a live run report quote invented paths.
         ("evals/durable-outcome-live/run-1/cont-a/report.json", EXEMPT),
