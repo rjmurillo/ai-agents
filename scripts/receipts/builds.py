@@ -15,7 +15,6 @@ _PROGRAMS = {"tsc", "msbuild", "webpack", "esbuild", "ninja", "build_all.py"}
 _NODE = re.compile(r"(?:run|run-script|(?:turbo|nx)(?: run)?)?")
 _TARGETS = re.compile(r"(?!-)(?:(?! -).)*")
 _NOTHING = re.compile(r"")
-_NO_FORM = re.compile(r"(?!)")
 # The words that can stand between the program and its build verb. After other words, "build"
 # can be a package, an image, a filter or an argument.
 _LEADS = {
@@ -79,23 +78,25 @@ def _words(segment: Segment) -> list[str]:
 
 
 # Whether the words have a known form up to the first build verb.
-def _is_known_form(segment: Segment) -> bool:
+def _is_known_form(segment: Segment, form: re.Pattern[str]) -> bool:
     if flags(segment) & _FOLDERS:
         return False
     words, verbs = _words(segment), _verbs(segment)
     lead = list(takewhile(lambda word: word not in verbs, words))
-    form = _LEADS.get(segment.program, _NO_FORM)
     return len(lead) < len(words) and form.fullmatch(" ".join(lead)) is not None
 
 
 # Whether the segment starts a build.
 def is_build(segment: Segment) -> bool:
-    if is_dry_run(segment) or flags(segment) & _CAN_SKIP:
-        return False
-    if segment.program == "cmake":
-        return "--build" in segment.argv
-    bare_make = segment.program == "make" and not segment.argv[1:]
-    return bare_make or segment.program in _PROGRAMS or _is_known_form(segment)
+    argv, program = segment.argv, segment.program
+    form = _LEADS.get(program)
+    known = (
+        program in _PROGRAMS
+        or (program == "make" and not argv[1:])
+        or (program == "cmake" and "--build" in argv)
+    )
+    known = known or (form is not None and _is_known_form(segment, form))
+    return known and not is_dry_run(segment) and not flags(segment) & _CAN_SKIP
 
 
 # Whether a part of a word is a build verb, or a task that can build too, such as "assembleDebug".
@@ -106,19 +107,18 @@ def _names_build(segment: Segment, words: list[str]) -> bool:
     return can_build or not parts.isdisjoint(_verbs(segment))
 
 
-# Whether the segment can be a build, such as "build:web" or ":app:build", but does not say so in
-# a known form.
-def may_build(segment: Segment) -> bool:
-    dry = is_dry_run(segment) and segment.program not in _SCRIPT_RUNNERS
-    if dry or is_build(segment):
-        return False
-    words = _words(segment) if segment.program in _TASK_RUNNERS or segment.program in _LEADS else []
-    named = _names_build(segment, words) or (
-        segment.program == "make" and all(map(_NO_TARGET.fullmatch, words))
-    )
+# Whether a segment without a known form can be a build, such as "build:web" or ":app:build".
+def _may_build(segment: Segment) -> bool:
+    program = segment.program
+    has_tasks = program in _TASK_RUNNERS or program in _LEADS
     # ``docker compose up --build`` builds the images before it starts them.
-    named = named or (segment.program.startswith("docker") and "--build" in segment.argv)
-    return named or _BUILD_FILE.fullmatch(segment.program) is not None
+    starts = program.startswith("docker") and "--build" in segment.argv
+    starts = starts or _BUILD_FILE.fullmatch(program) is not None
+    if not (has_tasks or starts) or (program not in _SCRIPT_RUNNERS and is_dry_run(segment)):
+        return False
+    words = _words(segment) if has_tasks else []
+    no_target = program == "make" and all(map(_NO_TARGET.fullmatch, words))
+    return starts or no_target or _names_build(segment, words)
 
 
 class Builds(NamedTuple):
@@ -130,7 +130,8 @@ class Builds(NamedTuple):
 
 # The build commands among the segments of a call.
 def find_builds(segments: list[Segment]) -> Builds:
+    known = [(segment, is_build(segment)) for segment in segments]
     return Builds(
-        clear=[segment for segment in segments if is_build(segment)],
-        unclear=[segment for segment in segments if may_build(segment)],
+        clear=[segment for segment, clear in known if clear],
+        unclear=[segment for segment, clear in known if not clear and _may_build(segment)],
     )

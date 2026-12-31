@@ -1,35 +1,67 @@
-"""Build commands with thousands of words are judged in bounded time (REQ-050 AC-7)."""
+"""The build rule reads a command once, however many words or claims there are (REQ-050 AC-7)."""
 
 from __future__ import annotations
 
-import time
+from inspect import getattr_static
 from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.receipts import judge_turn, last_reply_turn, read_session
+from scripts.receipts import read_session
+from scripts.receipts.builds import find_builds
+from scripts.receipts.facts import Evidence
+from scripts.receipts.shell import Segment, parse
 from tests.lib.expectations import expect, expect_equal
-from tests.receipts.transcripts import claude_records, lines, present
+from tests.receipts.transcripts import claude_records, lines
 
 if TYPE_CHECKING:
-    from tests.receipts.transcripts import CallSpec, TurnSpec
+    from collections.abc import Callable
 
-WORDS = 9_500
-CALLS = 25
-CLAIMS = 50
-JUDGE_SECONDS = 3.0
+    from tests.receipts.transcripts import TurnSpec
+
+FEW_WORDS = 10
+MANY_WORDS = 1_000
 
 
-@pytest.mark.parametrize("command", ["turbo a", "npm a", "make a", "gradle -k", "docker a"])
-def test_long_build_commands_are_judged_in_bounded_time(command: str) -> None:
-    """Many claims read the same long commands, and each command is read once."""
+@pytest.fixture
+def count_reads(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], int]:
+    """Count how often the build rule copies the words of a command."""
+    stored = getattr_static(Segment, "argv")
+
+    def count(command: str) -> int:
+        reads: list[Segment] = []
+
+        def argv(segment: Segment) -> list[str]:
+            reads.append(segment)
+            words: list[str] = stored.__get__(segment)
+            return words
+
+        segments = parse(command)
+        with monkeypatch.context() as patch:
+            patch.setattr(Segment, "argv", property(argv))
+            find_builds(segments)
+        return len(reads)
+
+    return count
+
+
+@pytest.mark.parametrize(
+    "command", ["turbo a", "npm a", "make a", "make -k", "gradle a", "docker a"]
+)
+def test_more_words_need_no_more_reads(command: str, count_reads: Callable[[str], int]) -> None:
+    """Each read copies all words, so one read for each word is slow."""
     program, word = command.split()
-    call: CallSpec = {"run": " ".join([program, *[word] * WORDS])[:19_000], "out": "ok"}
-    reply = "\n\n".join(["The build passes."] * CLAIMS)
-    turn: TurnSpec = {"calls": [call] * CALLS, "reply": reply}
+    few, many = (
+        count_reads(" ".join([program, *[word] * words])) for words in (FEW_WORDS, MANY_WORDS)
+    )
+    expect(few > 0, "the rule did not read the command")
+    expect_equal(many, few)
+
+
+def test_the_builds_of_a_call_are_found_once() -> None:
+    """Many claims can ask for the builds of the same call."""
+    turn: TurnSpec = {"calls": [{"run": "make", "out": "ok"}], "reply": "Done."}
     session = read_session(lines(claude_records([turn])))
-    start = time.perf_counter()
-    stamps = judge_turn(session, present(last_reply_turn(session)))
-    seconds = time.perf_counter() - start
-    expect_equal(len(stamps), CLAIMS)
-    expect(seconds < JUDGE_SECONDS, f"{command} took {seconds:.1f} s")
+    item = Evidence(session.turns[0].calls[0])
+    expect_equal(len(item.builds.clear), 1)
+    expect(item.builds is item.builds, "the call was read twice")
