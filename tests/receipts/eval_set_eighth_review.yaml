@@ -231,12 +231,38 @@
     - {tool: Write, args: {file_path: /root/config, content: x}, out: "File created successfully at: /root/config"}
   reply: I wrote `~/config`.
   expect: [file no-receipt]
-- name: a_write_to_another_file_after_a_refused_write
+- name: a_failed_call_that_wrote_after_a_refused_write
   calls:
     - {tool: Write, args: {file_path: /work/repo/docs/a.md, content: x}, out: permission denied, ok: false}
-    - {run: "echo x > docs/b.md", out: ""}
+    - {run: "printf x > docs/a.md && pytest -q", out: 1 failed in 0.10s, ok: false}
   reply: I wrote `docs/a.md`.
-  expect: [file contradicted 1]
+  expect: [file no-receipt]
+- name: a_generator_after_a_refused_write
+  calls:
+    - {tool: Write, args: {file_path: /work/repo/docs/a.md, content: x}, out: permission denied, ok: false}
+    - {run: python scripts/gen_docs.py, out: ""}
+  reply: I created `docs/a.md`.
+  expect: [file no-receipt]
+- name: another_tool_after_a_refused_write
+  calls:
+    - {tool: Write, args: {file_path: /work/repo/docs/a.md, content: x}, out: permission denied, ok: false}
+    - {tool: mcp__files__write_file, args: {path: docs/a.md, content: x}, out: ok}
+  reply: I wrote `docs/a.md`.
+  expect: [file no-receipt]
+- name: a_shell_write_before_a_refused_write
+  calls:
+    - {run: "cat > docs/a.md <<'E'\nx\nE\nfalse", out: "", ok: false}
+    - {tool: Write, args: {file_path: /work/repo/docs/a.md, content: x}, out: permission denied, ok: false}
+  reply: I wrote `docs/a.md`.
+  expect: [file no-receipt]
+- name: a_write_to_another_file_after_a_refused_write
+  calls:
+    - {run: ls docs, out: b.md}
+    - {tool: Write, args: {file_path: /work/repo/docs/a.md, content: x}, out: permission denied, ok: false}
+    - {tool: Write, args: {file_path: /work/repo/docs/b.md, content: x}, out: "File created successfully at: /work/repo/docs/b.md"}
+    - {tool: Read, args: {file_path: /work/repo/docs/b.md}, out: x}
+  reply: I wrote `docs/a.md`.
+  expect: [file contradicted 2]
 - name: a_group_that_did_not_run
   calls:
     - {run: "true || (false && cmake --build .)", out: ""}

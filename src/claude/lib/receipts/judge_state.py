@@ -348,15 +348,19 @@ def judge_file(claim: Claim, ledger: Ledger) -> Stamp:
         if item.call.success and _does(item, claim.values.flags, path):
             return proven(claim, item, "this call made the change to the file")
     failed = [item for item in ledger.current if _failed_write(item, path)]
-    if failed and not any(_names_file(item, basename(path)) for item in ledger.current):
+    name = basename(path)
+    if failed and not any(_may_write(item, name, failed[0].index) for item in ledger.newest()):
         return ledger.against(claim, failed[-1], "every write to this file failed")
     return no_receipt(claim, "no call shows this change to the file")
 
 
-# Whether a successful call names the file ``name``. It can be the write that worked.
-def _names_file(item: Evidence, name: str) -> bool:
-    paths = [*updated_paths(item), *removed_paths(item, done=True)]
-    return item.call.success and (name in item.call.command or name in map(basename, paths))
+# Whether the call can hold the write of ``name`` that worked. A write tool says which file it
+# changed. Each other tool that runs after the call ``refused`` can change any file.
+def _may_write(item: Evidence, name: str, refused: int) -> bool:
+    if item.call.name in WRITE_TOOLS:
+        return item.call.success and name in map(basename, updated_paths(item))
+    late = item.index > refused and item.call.name not in READ_TOOLS
+    return late or name in item.call.command
 
 
 def _does(item: Evidence, flags: frozenset[str], path: str) -> bool:
