@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.grading import __main__ as cli
-from scripts.grading import rulings
+from scripts.grading import rulings, run
 from scripts.grading.tree import Pair, merge_from_ci
 from tests.grading.conftest import (
     GATE,
@@ -101,7 +101,7 @@ def test_no_dispute_is_offered_after_the_last_one(repo: Repo) -> None:
 
     shown = cli.explain(record)
 
-    expect("Open an exception with the step `grade`" in shown, "the way out must be named")
+    expect("Stop, and abandon the work" in shown, "the way out must be named")
     expect(rulings.DISPUTE not in shown, "no third dispute may be offered")
 
 
@@ -135,6 +135,8 @@ def test_ci_grades_the_merge_that_github_made(
     event.write_text(json.dumps({"number": 7}), encoding="utf-8")
     monkeypatch.setattr(rulings, "gh", lambda *_: "")
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    # A test run for a push to main has this value.
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
     monkeypatch.setenv("GITHUB_SHA", merge)
     path = tmp_path / "record.json"
@@ -161,7 +163,48 @@ def test_ci_finds_the_parents_in_a_checkout_of_one_commit(repo: Repo, tmp_path: 
     expect_equal(merge_from_ci(shallow, merge), Pair(base, head, merge))
 
 
-def test_ci_has_nothing_to_grade_on_a_push(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
+@pytest.mark.parametrize(("ref", "code"), [("refs/heads/work", 2), ("refs/heads/main", 0)])
+def test_a_start_by_hand_on_a_branch_does_not_pass(
+    ref: str, code: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    monkeypatch.setenv("GITHUB_REF", ref)
+
+    expect_equal(cli.main(["--ci"]), code)
+
+
+@pytest.mark.parametrize("event", ["push", "merge_group"])
+def test_ci_has_nothing_to_grade_without_a_pull_request(
+    event: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/work")
 
     expect_equal(cli.main(["--ci"]), 0)
+
+
+def test_an_error_cannot_give_the_runner_an_order(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def fails(*_: str | Path) -> None:
+        message = "npm said\n::add-mask::a"
+        raise OSError(message)
+
+    monkeypatch.setattr(cli, "merge_of", fails)
+
+    expect_equal(cli.main([]), 3)
+    shown = capsys.readouterr().err
+    expect("npm said" in shown, shown)
+    expect("\n::" not in shown, shown)
+
+
+def test_the_summary_names_a_run_that_stopped(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo.commit({TEST_FILE: f"{GATE_TEST}\n"})
+    monkeypatch.setattr(run, "RUN_SECONDS", 0)
+
+    expect_equal(cli.main(["--base", "main"]), 1)
+    shown = capsys.readouterr().out
+    expect("The base run stopped after " in shown, shown)
+    expect(" s with code -1: " in shown, shown)

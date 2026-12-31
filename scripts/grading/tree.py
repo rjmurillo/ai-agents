@@ -15,7 +15,7 @@ from scripts.recheck.tools import Done, OutsideError, RecheckError, call, git, r
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
 
-SETUP_SECONDS = 600
+SETUP_SECONDS = 90
 #: Names that give head code a login, or a way to steer the next step of the job.
 WITHHELD = ("GH_", "GITHUB_", "ACTIONS_", "VIRTUAL_ENV", "PYTEST_", "UV_PROJECT")
 #: Some tests run only in CI.

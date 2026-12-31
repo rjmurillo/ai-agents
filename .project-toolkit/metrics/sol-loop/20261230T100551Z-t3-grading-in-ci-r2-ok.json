@@ -1,0 +1,39 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/grading-in-ci",
+  "completes": "20261230T100043Z-t3-grading-in-ci-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 1,
+    "sol_only": 1
+  },
+  "critic_sha256": "adf94096bfcf940e2b2bbd59fea091f63230431b22e201ef4273e2c3fa073f40",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The new message tells the worker to abandon while the first dispute can still clear the grade",
+      "evidence": "b8988e28a: the message and grading.md wait for a ruling on both disputes; test_each_dispute_gets_its_ruling_before_the_work_ends fails on the old text",
+      "file": "scripts/grading/__main__.py",
+      "fix": "Tell the worker to wait for all outstanding rulings before abandoning, and update the guide to match.",
+      "id": "S7",
+      "line": 124,
+      "outcome": "fixed",
+      "repro": "Post two disputes for the same edit, leave the first pending, and reject the second. The CLI says to abandon. Accepting the first then passes the same grade",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "505c826419dfc820d4274d57dc543c35cd579843",
+  "key": "t3/grading-in-ci",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-30T10:05:51Z",
+  "verdict": "CHANGES"
+}

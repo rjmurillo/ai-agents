@@ -55,6 +55,7 @@ SCHEMA_PATH = f"{FACTORY}/dispatcher/state.schema.json"
 # The files that a cycle reads as its rules. A schema only checks the record.
 CONFIG_PATHS = (
     f"{FACTORY}/director.md",
+    f"{FACTORY}/grading.md",
     f"{FACTORY}/protocol.md",
     f"{FACTORY}/threads.md",
     f"{FACTORY}/dispatcher",
