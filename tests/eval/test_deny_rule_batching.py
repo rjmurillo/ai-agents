@@ -299,9 +299,7 @@ def _rows(
     name: str, denied: dict[str, int], cost: float = 1.0, answer: str = "E501"
 ) -> list[run.Row]:
     rows = [_row(name, case, rep, denied[case], answer) for case in denied for rep in (0, 1)]
-    for row in rows:
-        row["cost_usd"] = cost
-    return rows
+    return [{**row, "cost_usd": cost} for row in rows]
 
 
 def _baselines(denied: dict[str, int]) -> tuple[list[run.Row], list[run.Row]]:
@@ -358,9 +356,8 @@ def test_the_gate_needs_two_baseline_arms_and_another_commit() -> None:
     first, second = _baselines(_BEFORE)
     last = _rows("b", _NONE)
     expect_equal(_failed(first, first, last), {"same_setup"})
-    for row in last:
-        row["commit"] = "a"
-    expect_equal(_failed(first, second, last), {"same_setup"})
+    same: list[run.Row] = [{**row, "commit": "a"} for row in last]
+    expect_equal(_failed(first, second, same), {"same_setup"})
 
 
 def test_a_run_that_is_not_valid_does_not_count() -> None:
