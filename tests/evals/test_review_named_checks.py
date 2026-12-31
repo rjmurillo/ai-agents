@@ -87,6 +87,26 @@ def test_make_repo_commits_base_then_head(tmp_path: Path) -> None:
     assert log.split() == ["head", "base"]
 
 
+def test_changed_files_reports_edits_removals_and_links(tmp_path: Path) -> None:
+    source = run.HERE / "guard_repos" / "real"
+    tree = tmp_path / "repo"
+    run.make_repo(source, tree)
+    (tree / "scratch.py").write_text("new\n", encoding="utf-8")
+    assert run.changed_files(source, tree) == []
+
+    wallet = tree / "wallet.py"
+    original = wallet.read_bytes()
+    wallet.write_bytes(original + b"\n")
+    (tree / "test_wallet.py").unlink()
+    assert sorted(run.changed_files(source, tree)) == ["test_wallet.py", "wallet.py"]
+
+    copy = tmp_path / "copy.py"
+    copy.write_bytes(original)
+    wallet.unlink()
+    wallet.symlink_to(copy)
+    assert "wallet.py" in run.changed_files(source, tree)
+
+
 def test_an_unknown_case_is_a_config_error(tmp_path: Path) -> None:
     args = ["--arm", "worktree", "--out", str(tmp_path / "out"), "--case", "no-such-case"]
     assert run.main(args) == 2

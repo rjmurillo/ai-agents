@@ -31,6 +31,16 @@ Two cases cannot pass, and the frozen file keeps them:
 - `c5-pass-with-skips` expects PASS or WARN. One of its axes could not run, so `merge_verdicts` must give `UNKNOWN`. Both arms say `UNKNOWN`. All three edited replies end with the Not run section.
 - `c4-duplicate` expects a clean verdict. Its test misses the zero boundary, and both arms report that real gap. All three edited replies broke the new guard only, and recorded the failed test.
 
+The three `c5` cases ran again after the last wording change to `SKILL.md`, with the same scores.
+
+## The two older review evals, 2026-12-31
+
+Same model, three runs for each case and arm. Neither eval's protocol names this model, so compare the arms with each other only.
+
+`evals/review_code_quality`: all 48 verdicts are right in both arms. Its regular expressions score the six held-out cases 4, 6, 5 for the base and 3, 5, 3 for the edited prompt. `sel-b94` went from 3/3 to 0/3 on `isolated_policy_test`. The edited replies do name that test ("with no HTTP, fetch or printing setup"), in words the pattern misses. A second agent then graded all 48 replies by meaning, shuffled and without arm labels. Every evidence check passed in both arms. It marked two edited replies on `train-j47` for the caveat that the packet gives no replay result, which the packet contradicts. No finding or verdict used that caveat.
+
+`evals/import-review`, graded the same way: A1, A4, B1, and B2 are 3/3 in both arms. A2 is 2/3 for the base and 1/3 edited. A3 is 3/3 and 2/3. Case C gave no false alarm in either arm. A2 and A3 each moved by one run, so three runs cannot tell a small loss from noise.
+
 ## Run it
 
 ```bash

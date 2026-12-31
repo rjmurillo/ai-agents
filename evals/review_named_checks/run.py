@@ -82,6 +82,28 @@ def make_repo(source: Path, target: Path) -> None:
         subprocess.run([*git, "commit", "-q", "-m", side], check=True)
 
 
+def changed_files(source: Path, tree: Path) -> list[str]:
+    """Return committed files of *source* that *tree* no longer holds as they were.
+
+    The reviewer's shell can write `tree/.git`, and git runs commands that a
+    repository's config names. So this reads the files and never runs git there.
+    """
+    expected = {
+        path.relative_to(source / side): path.read_bytes()
+        for side in ("base", "head")
+        for path in sorted((source / side).rglob("*"))
+        if path.is_file()
+    }
+    top = tree.resolve()
+    return [
+        name.as_posix()
+        for name, content in expected.items()
+        if (tree / name).resolve() != top / name
+        or not (tree / name).is_file()
+        or (tree / name).read_bytes() != content
+    ]
+
+
 def shell_settings(root: Path) -> str:
     """Return the sandbox policy, opened for reads and writes under *root* only."""
     policy = json.loads((HERE / "sandbox.json").read_text(encoding="utf-8"))
@@ -132,12 +154,9 @@ def run_case(case: dict[str, Any], run: int, args: argparse.Namespace) -> dict[s
         (args.out / f"{stem}.md").write_text(reply, encoding="utf-8")
         failures = grade(reply, case)
         if case.get("repo"):
-            status = subprocess.run(
-                ["git", "-C", str(cwd), "status", "--porcelain", "--untracked-files=no"],
-                capture_output=True, text=True, check=True,
-            ).stdout  # fmt: skip
-            if status:
-                failures.append(f"reviewed tree left changed: {status.strip()}")
+            changed = changed_files(REPO / case["repo"], cwd)
+            if changed:
+                failures.append(f"reviewed tree left changed: {', '.join(changed)}")
         return record | {"pass": not failures, "failures": failures}
 
 
