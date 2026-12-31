@@ -418,7 +418,7 @@ def _verb_match(segment: Segment, table: dict[str, set[str]]) -> bool:
     verbs = table.get(segment.program, set())
     pairs = pairwise(segment.argv[:5])
     places = _PLACE_FLAGS - ({"-f", "-p"} if segment.program in _NODE_TOOLS else set())
-    head = ["" if flag in places else word for flag, word in pairs if word != "run"]
+    head = [word for flag, word in pairs if word != "run" and flag not in places]
     return any(word in verbs for word in head[:2])
 
 

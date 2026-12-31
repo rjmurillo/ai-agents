@@ -85,6 +85,7 @@ def test_heredoc_text_belongs_to_its_command() -> None:
         ("cat <<'A B'\nA\n A B \nA B\nls", "A\n A B \n"),
         ("cat <<-A\n A.\n\tA\nls", " A.\n"),
         ("cat <<A\n\tA\nA\nls", "\tA\n"),
+        ("cat <<-A\n<<-A\nA\nls", "<<-A\n"),
     ],
 )
 def test_a_heredoc_ends_at_the_line_with_its_marker(command: str, body: str) -> None:

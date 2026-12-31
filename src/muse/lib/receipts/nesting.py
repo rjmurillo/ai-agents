@@ -8,7 +8,7 @@ from functools import lru_cache
 
 _HEREDOC = r"<<-?[ \t]{0,8}(?:(['\"])([^'\"\n]{1,60})\1|\\?([A-Za-z_][\w.-]{0,60}))"
 HEREDOC_OPEN = re.compile(_HEREDOC)
-_TABS = "<<-"
+_TABS = "\n"  # Starts the key of a ``<<-`` mark. No line can hold it.
 _PLAIN = re.compile(rf"\\.|'[^']*'?|\$?\(|[)\"\n]|<<<|{_HEREDOC}|(?<![^\s;&|(])#[^\n]*", re.DOTALL)
 _IN_QUOTES = re.compile(r"\\.|\$\(|\"", re.DOTALL)
 
@@ -32,7 +32,7 @@ def _line_places(text: str, closer: str) -> dict[str, list[tuple[int, int]]]:
 
 # The key of the line that ends the here-document that ``opened`` starts.
 def heredoc_marker(opened: re.Match[str]) -> str:
-    tabs = _TABS if opened.group().startswith(_TABS) else ""
+    tabs = _TABS if opened.group().startswith("<<-") else ""
     return tabs + (opened.group(2) or opened.group(3))
 
 

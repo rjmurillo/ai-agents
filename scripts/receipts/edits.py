@@ -69,7 +69,7 @@ _KEYWORD_TERM = re.compile(
 _WORD = re.compile(r"\w{1,200}")
 # ``#[test]`` is code in Rust.
 _COMMENT = re.compile(r"#(?!\[)|//|/?\*")
-_LAST_COMMENT = re.compile(r"\s(?:# |//)")
+_COMMENT_SIGN = re.compile(r"#(?!\[)|//")
 _TEST_DEF = re.compile(r"\bdef (test_\w{1,200})|\b(?:it|test)\(['\"]([^'\"\n]{1,200})")
 
 
@@ -271,10 +271,9 @@ def removed_paths(evidence: Evidence, *, done: bool = False) -> list[str]:
     ]
 
 
-# The text without its comments. A test in a comment does not run.
+# The text without its comment lines. A test in a comment does not run.
 def _code(text: str) -> str:
-    rows = (line for line in text.split("\n") if not _COMMENT.match(line.lstrip()))
-    return "\n".join(_LAST_COMMENT.split(row, maxsplit=1)[0] for row in rows)
+    return "\n".join(line for line in text.split("\n") if not _COMMENT.match(line.lstrip()))
 
 
 def _defined(text: str) -> set[str]:
@@ -287,13 +286,20 @@ def adds_test(evidence: Evidence) -> bool:
 
 
 # Whether an edit can have skipped another test than the ``failed`` ones: its new text shows
-# another test, a class or a parameter that the mark can belong to, a condition, or no failing
-# test.
+# another test, a class or a parameter that the mark can belong to, a condition, a comment sign
+# before the mark, or no failing test.
 def skips_another(evidence: Evidence, failed: list[str]) -> bool:
     names = {name for name in map(_test_name, failed) if name}
     return any(
-        _adds_skip(old, new) and not _names_only(old, new, names) for old, new in _pairs(evidence)
+        _adds_skip(old, new) and (_after_sign(new) or not _names_only(old, new, names))
+        for old, new in _pairs(evidence)
     )
+
+
+# Whether a skip mark follows ``#`` or ``//`` in its line: a comment, a string, or a division.
+def _after_sign(text: str) -> bool:
+    signs = ((line, _COMMENT_SIGN.search(line)) for line in _code(text).split("\n"))
+    return any(sign and _SKIP_MARK.search(line, sign.end()) for line, sign in signs)
 
 
 # Whether the edit removed one of the tests ``names`` or its new text can mark no other test.
