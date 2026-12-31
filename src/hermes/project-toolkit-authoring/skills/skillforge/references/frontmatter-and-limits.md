@@ -112,6 +112,10 @@ and gained triggers. In the rjmurillo/ai-agents repository the pre-PR gate
 - **Lead with the invocation condition.** Put the trigger situation first, for
   example "Invoke before you write or edit any ADR file, even when nobody names an
   ADR." Agents often reach a skill's work through a plan step, not a phrase.
+- **Put the user's words in the first 70 characters.** Claude Code shortens a long
+  skill list. On 2026-12-31, version 2.1.358 cut 194 of 234 entries, each at the last
+  whole word inside 70 characters. Text after the cut, a closing `Do NOT use` clause
+  included, reaches the model only when the list is short.
 - **Name the sibling it is not.** When two skills share words, a model picks wrong
   unless one description says which to use instead. End with
   `Do NOT use for X (use Y).`, naming the sibling a reader is most likely to confuse
