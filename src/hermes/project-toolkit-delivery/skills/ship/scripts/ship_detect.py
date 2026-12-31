@@ -219,7 +219,14 @@ def _checkout(cwd: Path | None) -> tuple[Path, str, str, str, str] | Halt:
         return Halt("detached-head", common.EXIT_CONFIG, "HEAD is not on a branch")
     if not common.safe_ref(branch):
         return Halt("bad-arguments", common.EXIT_CONFIG, "branch name is not a plain ref")
-    head = common.git(["rev-parse", "HEAD"], cwd=root).stdout.strip()
+    # publish pushes this commit id, and an empty push source deletes the remote
+    # branch, so a branch with no readable commit stops here.
+    ref = f"refs/heads/{branch}"
+    head_done = common.git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=root)
+    head = head_done.stdout.strip()
+    if head_done.returncode != 0 or not head:
+        detail = f"no commit at {ref}; a tag with the branch name also causes this"
+        return Halt("detached-head", common.EXIT_CONFIG, detail)
     return root, common.classify_host(host_name), host_name, branch, head
 
 

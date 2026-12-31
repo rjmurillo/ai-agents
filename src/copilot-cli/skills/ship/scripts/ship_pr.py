@@ -15,6 +15,8 @@ The host create lives in ``_ship_pr_create.py``.
 unreviewed HEAD, and any failed ``check``. ``--draft`` skips the review
 marker only for a new draft PR or an open PR the host reports as a draft. It never creates a commit and
 never force-pushes: a rejected push is ``STOP: push-rejected`` for a human.
+It pushes the commit id on the ``HEAD:`` line, the one the review gate judged.
+A commit made later stays local, and a ``WARNING:`` line names it.
 ``--background`` gives the push up to an hour for slow pre-push hooks. Pass it
 only from a background command with a host time limit above 4140 seconds: the
 host ends a foreground call at 600 seconds.
@@ -92,6 +94,7 @@ BACKGROUND_PUSH_SECONDS = 3600
 PR_RESERVE_SECONDS = 120
 _UNSURE_PUSH_NOTE = "check the remote, then rerun publish"
 _LOCK_BUSY = "another push of this branch holds the shared push lock; rerun publish after it ends"
+_OBJECT_ID_RE = re.compile(r"(?!0+$)(?:[0-9a-f]{40}|[0-9a-f]{64})")
 _BRANCH_RE = re.compile(
     r"^(feat|fix|docs|refactor|test|chore|ci|build|perf|style|revert)/[a-z0-9][a-z0-9-]{1,60}$"
 )
@@ -259,9 +262,20 @@ def _push(ctx: Context, result: common.Result, limit: float) -> bool:
 
 
 def _push_now(ctx: Context, result: common.Result, limit: float) -> bool:
+    """Push ``ctx.head``, the commit the review gate judged, to the branch on origin.
+
+    A branch name would send a commit made after the gate, and a bare id would send a
+    tag of that name. An empty or all-zero source would delete the remote branch.
+
+    Returns:
+        True when the push succeeded; False after a STOP.
+    """
+    if _OBJECT_ID_RE.fullmatch(ctx.head) is None:
+        detail = "HEAD is not a full commit id; no push ran"
+        result.stop("detached-head", common.EXIT_CONFIG, detail)
+        return False
     timeout = min(limit, common.remaining_seconds() - PR_RESERVE_SECONDS)
-    ref = f"refs/heads/{ctx.branch}"
-    push = ["push", "--set-upstream", "origin", f"{ref}:{ref}"]
+    push = ["push", "origin", f"{ctx.head}^{{commit}}:refs/heads/{ctx.branch}"]
     try:
         done = common.git(push, cwd=ctx.root, timeout=timeout, group=not common.on_windows())
     except (KeyboardInterrupt, SystemExit) as exc:  # run killed it (process group off Windows)
@@ -270,13 +284,14 @@ def _push_now(ctx: Context, result: common.Result, limit: float) -> bool:
         return False
     if done.returncode == 0:
         result.add("PUSH", "pushed")
+        _after_push(ctx, result)
         return True
     lowered = done.stderr.lower()
     if any(signal in lowered for signal in _REJECTED_SIGNALS):
         result.stop(
             "push-rejected",
             common.EXIT_LOGIC,
-            "remote has commits the branch lacks; a force push is a human action",
+            "remote has commits the pushed commit lacks; a force push is a human action",
         )
     elif any(signal in lowered for signal in _PUSH_AUTH_SIGNALS):
         result.stop("auth-failed", common.EXIT_AUTH, "push was not authorized")
@@ -287,6 +302,28 @@ def _push_now(ctx: Context, result: common.Result, limit: float) -> bool:
         cause = common.cause_line(done.stderr, f"exit {done.returncode}")
         result.stop("push-failed", common.EXIT_EXTERNAL, cause)
     return False
+
+
+def _after_push(ctx: Context, result: common.Result) -> None:
+    """Track the pushed branch and name a commit that stayed local; warn, never stop.
+
+    Git sets no upstream when the push source is a commit id.
+    """
+    ref = f"refs/heads/{ctx.branch}"
+    for key, value in (("remote", "origin"), ("merge", ref)):
+        name = f"branch.{ctx.branch}.{key}"
+        done = common.git(["config", "--replace-all", name, value], cwd=ctx.root)
+        if done.returncode != 0:
+            cause = common.cause_line(done.stderr, f"exit {done.returncode}")
+            result.add("WARNING", f"pushed, but upstream not set: {name}={value}: {cause}")
+            break
+    done = common.git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=ctx.root)
+    tip = done.stdout.strip()
+    if tip != ctx.head:
+        now = tip[:12] or f"unreadable ({common.cause_line(done.stderr, 'no commit')})"
+        detail = f"pushed {ctx.head[:12]}, but local {ctx.branch} is now {now}"
+        redo = "review it, then publish again; discharge cannot pass before that"
+        result.add("WARNING", f"{detail}; {redo}")
 
 
 def _review_gate(ctx: Context, args: argparse.Namespace, result: common.Result) -> bool:

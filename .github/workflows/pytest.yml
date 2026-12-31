@@ -378,6 +378,12 @@ jobs:
           - partition: split-6
             coverage_file: artifacts/.coverage.split-6
             junit_file: artifacts/pytest-results-split-6.xml
+          - partition: split-7
+            coverage_file: artifacts/.coverage.split-7
+            junit_file: artifacts/pytest-results-split-7.xml
+          - partition: split-8
+            coverage_file: artifacts/.coverage.split-8
+            junit_file: artifacts/pytest-results-split-8.xml
           - partition: safe-push
             coverage_file: artifacts/.coverage.safe-push
             junit_file: artifacts/pytest-results-safe-push.xml
@@ -699,6 +705,8 @@ jobs:
             --main-data artifacts/.coverage.split-4 \
             --main-data artifacts/.coverage.split-5 \
             --main-data artifacts/.coverage.split-6 \
+            --main-data artifacts/.coverage.split-7 \
+            --main-data artifacts/.coverage.split-8 \
             --main-data artifacts/.coverage.safe-push \
             --main-data artifacts/.coverage.pr-autofix \
             --pin-data artifacts/.coverage.pin-verdict \
@@ -718,7 +726,7 @@ jobs:
       # Issue #5382. pytest-split cuts a file across split groups, so no single
       # leg's JUnit report holds a whole budgeted suite. Every leg's report is
       # downloaded here, and slow_test_budget.py sums the seconds per module
-      # across them, so a split file cannot slip under its budget. The seven
+      # across them, so a split file cannot slip under its budget. The ten
       # reports are named, not globbed: a missing leg report makes the script
       # exit 3 instead of undercounting. They mirror the matrix junit_file
       # values (a test pins that). It runs
@@ -750,6 +758,8 @@ jobs:
           artifacts/pytest-results-split-4.xml
           artifacts/pytest-results-split-5.xml
           artifacts/pytest-results-split-6.xml
+          artifacts/pytest-results-split-7.xml
+          artifacts/pytest-results-split-8.xml
           artifacts/pytest-results-safe-push.xml
           artifacts/pytest-results-pr-autofix.xml
           --budget pyproject.toml
@@ -802,6 +812,8 @@ jobs:
           artifacts/pytest-results-split-4.xml
           artifacts/pytest-results-split-5.xml
           artifacts/pytest-results-split-6.xml
+          artifacts/pytest-results-split-7.xml
+          artifacts/pytest-results-split-8.xml
           artifacts/pytest-results-safe-push.xml
           artifacts/pytest-results-pr-autofix.xml
           --breach-policy consecutive-main
@@ -881,7 +893,7 @@ jobs:
           restore-keys: test-duration-history-
 
       # pytest-split durations for the next run. Each split leg wrote only its own
-      # tests to artifacts/durations-split-N.json, so the six files union into
+      # tests to artifacts/durations-split-N.json, so the eight files union into
       # the full map. The merge runs on every event so a wiring break shows on a
       # pull request. The save runs only on a push to main. Actions scopes a
       # cache to the ref that wrote it and a pull request can read the base
@@ -898,6 +910,8 @@ jobs:
           artifacts/durations-split-4.json
           artifacts/durations-split-5.json
           artifacts/durations-split-6.json
+          artifacts/durations-split-7.json
+          artifacts/durations-split-8.json
           --output .pytest-split/durations.json
 
       - name: Save pytest-split durations
@@ -990,6 +1004,7 @@ jobs:
       - context-output-guard
       - count-ratchet-guard
       - mutation-harness-guard
+      - grading-restore-guard
       - semantic-hooks-import
     # !cancelled() keeps superseded runs from leaving a red required check
     # on the PR head (issue #5097). Failed and skipped dependencies still
@@ -1023,6 +1038,7 @@ jobs:
           CONTEXT_OUTPUT_RESULT: ${{ needs.context-output-guard.result }}
           COUNT_RATCHET_RESULT: ${{ needs.count-ratchet-guard.result }}
           MUTATION_HARNESS_RESULT: ${{ needs.mutation-harness-guard.result }}
+          GRADING_RESTORE_RESULT: ${{ needs.grading-restore-guard.result }}
           SEMANTIC_HOOKS_IMPORT_RESULT: ${{ needs.semantic-hooks-import.result }}
         run: >-
           python scripts/ci/require_job_results.py
@@ -1033,6 +1049,7 @@ jobs:
           --check CONTEXT_OUTPUT_RESULT success "context-output-guard failed or was cancelled: {value}"
           --check COUNT_RATCHET_RESULT success "count-ratchet-guard failed or was cancelled: {value}"
           --check MUTATION_HARNESS_RESULT success "mutation-harness-guard failed or was cancelled: {value}"
+          --check GRADING_RESTORE_RESULT success "grading-restore-guard failed or was cancelled: {value}"
           --check SEMANTIC_HOOKS_IMPORT_RESULT success "semantic-hooks-import failed or was cancelled: {value}"
 
       # ADR-113 decision 2: persist this job's typed result for the promotion gate.
@@ -1241,3 +1258,57 @@ jobs:
           PYTHONPATH: packages/semantic-hooks/src
           PYTHON_VERSION: ${{ matrix.python-version }}
         run: uv run --no-project --python "$PYTHON_VERSION" python -c 'import semantic_hooks.core'
+
+  grading-restore-guard:
+    name: Grade with the base tests (blocking)
+    # Issue #8615. A pull request that edits a test can edit it to green.
+    # scripts/grading runs the base text of each test, pytest setting, and
+    # frozen eval asset that the pull request touched, on the merged code.
+    # A failure names the files and the text of the dispute to post.
+    #
+    # The grader comes from main, so the head cannot change it. The head can
+    # still edit this file (plane P0 of ADR-101), so the merge rule in
+    # .project-toolkit/factory/grading.md asks for a second grade.
+    #
+    # No `needs:` and no `if:`: `test-result` needs this job, and a skipped job
+    # fails it. The grader exits 0 for main and the merge queue, and refuses a
+    # start by hand on another branch.
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup code environment
+        uses: ./.github/actions/setup-code-env
+        with:
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+          enable-git-hooks: false
+
+      - name: Grade with the base tests (blocking)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          mkdir -p artifacts &&
+          uv run --frozen --extra dev python -m scripts.grading --ci
+          --record artifacts/grade-record.json
+
+      - name: Upload the run record
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: grade-record-${{ github.run_attempt }}
+          path: artifacts/
+          if-no-files-found: ignore
+          retention-days: 7

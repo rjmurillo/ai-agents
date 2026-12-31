@@ -100,8 +100,18 @@ def explain(record: Record) -> str:
     if record["left_out"]:
         lines += ["New files kept out of the run:", *(f"  {path}" for path in record["left_out"])]
     lines += [
+        f"Base tests that the head no longer has in {path}: {', '.join(names)}"
+        for path, names in record["dropped_tests"].items()
+    ]
+    lines += [
         f"Accepted by a ruling: {path}: {'; '.join(reasons)}"
         for path, reasons in record["accepted"].items()
+    ]
+    lines += [
+        f"The {name} run stopped after {facts['seconds']} s with code {facts['code']}:"
+        f" {facts['output']}"
+        for name, facts in record["runs"].items()
+        if "output" in facts
     ]
     if not waiting:
         return "\n".join(lines)
@@ -111,13 +121,20 @@ def explain(record: Record) -> str:
     if record["disputes_used"] >= rulings.MAX_DISPUTES:
         lines.append(
             f"{rulings.MAX_DISPUTES} disputes have no acceptance, so this pull request can"
-            " have no more. Open an exception with the step `grade`."
+            " have no more. If one of them has no ruling yet, wait for the ruling and grade"
+            " again. After a rejection of each one, the work ends here. Stop, and abandon the"
+            " work as .project-toolkit/factory/grading.md says."
         )
     else:
         option = "" if record["pull_request"] else " with `--pull-request <number>`"
         count = f"{record['disputes_used'] + 1} of {rulings.MAX_DISPUTES}"
+        if record["disputes_used"]:
+            lines.append(
+                "If a dispute on this edit has no ruling yet, do not post a new one."
+                " Wait for the ruling and grade again."
+            )
         lines += [
-            f"If the edit is right, post this comment. It is dispute {count}:",
+            f"If the edit is right, post this comment. It is dispute {count} on this one:",
             "",
             rulings.dispute_text(record["digests"]),
             "",
@@ -138,10 +155,16 @@ def from_ci(repo: Path) -> Record | None:
         The record for the event that started the job, or None when it has no pull request.
 
     Raises:
-        RecheckError: The event is a pull request without a number.
+        RecheckError: The event is a pull request without a number, or a start by hand on a
+            branch. Its green check would count for the pull request of that branch.
     """
-    if os.environ.get("GITHUB_EVENT_NAME") != "pull_request":
+    name = os.environ.get("GITHUB_EVENT_NAME")
+    by_hand_on_main = ("workflow_dispatch", "refs/heads/main")
+    if name in {"push", "merge_group"} or (name, os.environ.get("GITHUB_REF")) == by_hand_on_main:
         return None
+    if name != "pull_request":
+        message = f"a {name} event on a branch has no pull request, so push to the pull request"
+        raise RecheckError(message)
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     number = event.get("number")
     if not isinstance(number, int):
@@ -169,7 +192,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             record = grade_pair(repo, merge_of(repo, args.base, args.head), args.pull_request)
     except (OSError, ValueError, KeyError) as exc:
-        print(f"Not graded: {exc}", file=sys.stderr)
+        print(no_orders(f"Not graded: {exc}"), file=sys.stderr)
         if isinstance(exc, LoginError):
             return 4
         return 3 if isinstance(exc, (OutsideError, OSError)) else 2
