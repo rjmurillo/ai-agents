@@ -79,6 +79,7 @@ def _create_github(
         if common.on_windows()
         else ["--body-file", str(body)]
     )
+    argv.extend(["--head", ctx.branch])  # the checkout may switch branch during the push
     if args.draft:
         argv.append("--draft")
     done = _run_create(argv, ctx)
@@ -114,6 +115,8 @@ def _create_ado(
         args.title,
         "--description",
         f"@{body}",
+        "--source-branch",
+        ctx.branch,
         "--target-branch",
         ctx.base,
         "--draft",

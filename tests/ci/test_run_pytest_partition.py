@@ -21,6 +21,8 @@ _EXPECTED_PARTITIONS = {
     "split-4",
     "split-5",
     "split-6",
+    "split-7",
+    "split-8",
     "safe-push",
     "pr-autofix",
 }

@@ -31,7 +31,7 @@ Remote CI timing, release cadence, and readiness scoring require separate verifi
 | `duplicate_code_detection` | Python token-based detector with a shrink-only baseline | [Detector guide](duplicate-code-detection.md), [workflow](../.github/workflows/duplicate-code.yml) |
 | `unused_dependencies_detection` | deptry checks each Python manifest | [Checker](../scripts/validation/check_unused_dependencies.py), [workflow](../.github/workflows/dependency-hygiene.yml) |
 | `version_drift_detection` | Shared Python and npm dependency constraints are compared | [Checker](../scripts/validation/check_dependency_drift.py), [policy](../.github/dependency-hygiene/policy.toml) |
-| `fast_ci_feedback` | Six balanced test groups; remote timing remains unverified | [Test workflow](../.github/workflows/pytest.yml), [partition runner](../scripts/ci/run_pytest_partition.py) |
+| `fast_ci_feedback` | Balanced test groups; remote timing remains unverified | [Test workflow](../.github/workflows/pytest.yml), [partition runner](../scripts/ci/run_pytest_partition.py) |
 | `issue_templates` | Structured bug and feature forms require actionable details | [Forms](../.github/ISSUE_TEMPLATE/), [contract tests](../tests/ci/test_issue_templates.py) |
 | `error_to_insight_pipeline` | Unattended workflow failures create or update actionable issues | [Alert workflow](../.github/workflows/workflow-failure-alert.yml), [runbook](runbooks/workflow-failure-alert.md) |
 | `deployment_observability` | Release-impact checks link workflow results, registry checks, and alerts | [Deploy impact checks](runbooks/deploy-impact-checks.md) |

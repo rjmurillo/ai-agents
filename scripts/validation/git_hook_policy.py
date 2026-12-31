@@ -53,6 +53,7 @@ from scripts.validation import (
     host_headroom,
     pytest_deferral,
     pytest_lanes,
+    semgrep_copies,
     testmon_lane_db,
 )
 from scripts.validation.adr_debate_evidence import (
@@ -136,10 +137,9 @@ from scripts.validation.sha_pinning import LOCAL_ACTION_PATTERN, VERSION_TAG_PAT
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROHIBITED_DASHES = ("\N{EN DASH}", "\N{EM DASH}")
-# Repo-root filenames that remain valid when HEAD cannot be read (issue #4600).
-# When HEAD is readable, existing root files pass by identity and root dotfiles
-# pass by prefix. This fallback list matters only for unborn or unreadable HEAD,
-# or for the rare newly introduced root filename.
+# Repo-root filenames that remain valid when HEAD cannot be read (issue #4600). When HEAD is
+# readable, existing root files pass by identity and root dotfiles pass by prefix. This fallback
+# list matters only for unborn or unreadable HEAD, or for the rare newly introduced root filename.
 ROOT_SCRATCH_ALLOWLIST = frozenset(
     {
         "AGENTS.md",
@@ -546,10 +546,10 @@ def _semgrep_env(platform: str) -> dict[str, str]:
 
 
 SEMGREP_ENV = _semgrep_env(sys.platform)
-# The longest a semgrep push waits for load to drop (issue #6609) and for a slot (#7843).
-# Both spend the scan's own deadline: the security-scan cap (15m) is only 60s above it.
+# The longest a semgrep push waits for load to drop (issue #6609) and for a slot (#7843), both
+# on the scan's own deadline. The load wait is short: a foreground ship push gets about 420s in all.
 # The slot wait leaves 240s to scan; one job scanned 100 files in 93 seconds.
-SEMGREP_HEADROOM_WAIT_SECONDS = SEMGREP_TIMEOUT_SECONDS // 2
+SEMGREP_HEADROOM_WAIT_SECONDS = 20
 SEMGREP_SLOT_WAIT_SECONDS = 600
 # Scoped to files differing from origin/main, so this is a handful of files,
 # not the tree. Measured 2.73s in-hook and 1.07s cold. Was 840s, which forced
@@ -5207,12 +5207,17 @@ def _run_semgrep_tree(
     push. None keeps the legacy per-batch budget and is the shape direct unit
     callers use; production passes the job's deadline down from
     `scan_pushed_heads`.
+
+    Identical plugin copies share one scan target. Batches are cut from the full path
+    list and then lose their copies, so a scan error stops the same batch as before.
+    Each report is expanded to every copy before the target check covers each path.
     """
-    targets = [str(tree / path) for path in paths]
-    finding: subprocess.CompletedProcess[str] | None = None
-    last_result: subprocess.CompletedProcess[str] | None = None
+    groups, unscanned = semgrep_copies.group_copies(tree, paths), len(paths)
+    results: list[subprocess.CompletedProcess[str]] = []
     try:
-        for batch in _semgrep_target_batches(targets, repo_root):
+        targets = [str(tree / path) for path in paths]
+        full_batches = _semgrep_target_batches(targets, repo_root)
+        for batch in semgrep_copies.drop_copies(full_batches, groups):
             if deadline is None:
                 allowance = float(SEMGREP_TIMEOUT_SECONDS)
             else:
@@ -5223,7 +5228,7 @@ def _run_semgrep_tree(
                         1,
                         "",
                         "security scan exceeded its budget before scanning "
-                        f"{len(batch)} remaining target(s)\n",
+                        f"{unscanned} remaining target(s)\n",
                     )
             result = _run_command(
                 _semgrep_command("auto", batch, repo_root),
@@ -5232,20 +5237,24 @@ def _run_semgrep_tree(
                 timeout_seconds=allowance,
             )
             if result.returncode not in {0, 1}:
-                return _classify_semgrep_failure(result)
-            verified = _verify_semgrep_targets(result, batch, repo_root)
+                return semgrep_copies.add_finished(_classify_semgrep_failure(result), results)
+            batch_groups = {target: groups[target] for target in batch}
+            covered = [path for group in batch_groups.values() for path in group]
+            expanded = semgrep_copies.expand_result(result, batch_groups)
+            verified = _verify_semgrep_targets(expanded, covered, repo_root)
             if verified.returncode == 2:
-                return verified
-            last_result = verified
-            if verified.returncode == 1 and finding is None:
-                finding = verified
+                return semgrep_copies.add_finished(verified, results)
+            unscanned -= len(covered)
+            results.append(verified)
     except FileNotFoundError:
         return subprocess.CompletedProcess([], 2, "", "semgrep executable not found\n")
     except _SemgrepExecutableError as error:
         return subprocess.CompletedProcess([], 2, "", str(error))
     except OSError as error:
         return subprocess.CompletedProcess([], 2, "", f"cannot execute semgrep: {error}\n")
-    return finding or last_result or subprocess.CompletedProcess([], 0, "", "")
+    if not results:
+        return subprocess.CompletedProcess([], 0, "", "")
+    return semgrep_copies.join_results(results)
 
 
 # Issue #6609: what semgrep prints when its core engine dies before it lists or
@@ -7187,10 +7196,10 @@ def warn_if_push_files_incomplete(
         if push_base.returncode == 0 and ref.remote_sha == push_base.stdout.strip():
             return
         # Quiet path 2: explicit refspec push (HEAD -> differently-named remote
-        # branch). The local commit is checked-out HEAD, so Lefthook {push_files}
-        # does cover the pushed files. The @{push} target is irrelevant here
-        # because the caller named the destination explicitly.
-        if ref.local_ref != ref.remote_ref:
+        # branch). The local commit is checked-out HEAD, so {push_files} covers the
+        # pushed files, and the caller named the destination, so @{push} is moot.
+        # A push by commit id has that id as its local ref: no branch, so not quiet.
+        if ref.local_ref.removesuffix("^{commit}") not in {ref.remote_ref, ref.local_sha}:
             return
         # Quiet path 3: first push of a new branch at checked-out HEAD with no
         # @{push} (a worktree cut from origin/main has no remote branch of its

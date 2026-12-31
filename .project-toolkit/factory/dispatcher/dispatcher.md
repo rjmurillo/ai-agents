@@ -173,12 +173,14 @@ when OpenAI has no quota, the worker continues to its merge on a fresh
 critic's review of the current head, with every open finding answered, under
 the same exact-head gate. It does not wait, park, or ask because of the quota.
 
-Autoplan first, implement, and run the tests and covering eval. Record the
-before number at the launch base and the after number on the change, both with
-that base's graders. Iterate, but stop after two consecutive iterations without
-improvement. Then do the [pre-PR self-review](#pre-pr-self-review), and run
-`uv run python -m scripts.grading`. If red, repair the code, not the test, or
-[dispute](../grading.md). Open a PR with scores, changed surfaces, and evidence.
+For an instruction change, the brief names the change type and its evidence. The worker
+follows the `skillopt` skill, Instruction changes. Autoplan first, implement, and run
+the tests and covering eval. Record the before number at the launch base and the after
+number on the change, both with that base's graders. Iterate, but stop after two
+consecutive iterations without improvement. Then do the
+[pre-PR self-review](#pre-pr-self-review), and run `uv run python -m scripts.grading`.
+If red, repair the code, not the test, or [dispute](../grading.md). Open a PR with
+scores, changed surfaces, and evidence.
 
 - **Before cutover.** The local worker refreshes its branch against `main` and
   owns integration and merge under the full-send exact-head gate and the
@@ -264,12 +266,11 @@ never-started run, and the quota outage canary.
 This budget binds the calls of one cycle. The [dispatch guard](#dispatch-guard)
 holds the count for each issue, and that count does not restart.
 
-A friction filing that shows a factory run past the budget is a rule defect,
-not a worker defect. June owns the fix: a reviewed PR that changes the wording
-or the reach of this rule. A filing for the overrun names
-`factory definition: .project-toolkit/factory/dispatcher/dispatcher.md` as its
-fix target. A broken tool that the run also retried keeps its own target in
-its own filing.
+A friction filing that shows a factory run past the budget is a rule defect, not a
+worker defect. June owns the fix: a reviewed PR that changes this rule by the
+`skillopt` skill, Instruction changes. A filing for the overrun names
+`factory definition: .project-toolkit/factory/dispatcher/dispatcher.md` as its fix
+target. A broken tool that the run also retried keeps its own target in its own filing.
 
 ## Dispatch guard
 

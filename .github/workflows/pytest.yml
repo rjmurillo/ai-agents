@@ -378,6 +378,12 @@ jobs:
           - partition: split-6
             coverage_file: artifacts/.coverage.split-6
             junit_file: artifacts/pytest-results-split-6.xml
+          - partition: split-7
+            coverage_file: artifacts/.coverage.split-7
+            junit_file: artifacts/pytest-results-split-7.xml
+          - partition: split-8
+            coverage_file: artifacts/.coverage.split-8
+            junit_file: artifacts/pytest-results-split-8.xml
           - partition: safe-push
             coverage_file: artifacts/.coverage.safe-push
             junit_file: artifacts/pytest-results-safe-push.xml
@@ -699,6 +705,8 @@ jobs:
             --main-data artifacts/.coverage.split-4 \
             --main-data artifacts/.coverage.split-5 \
             --main-data artifacts/.coverage.split-6 \
+            --main-data artifacts/.coverage.split-7 \
+            --main-data artifacts/.coverage.split-8 \
             --main-data artifacts/.coverage.safe-push \
             --main-data artifacts/.coverage.pr-autofix \
             --pin-data artifacts/.coverage.pin-verdict \
@@ -718,7 +726,7 @@ jobs:
       # Issue #5382. pytest-split cuts a file across split groups, so no single
       # leg's JUnit report holds a whole budgeted suite. Every leg's report is
       # downloaded here, and slow_test_budget.py sums the seconds per module
-      # across them, so a split file cannot slip under its budget. The seven
+      # across them, so a split file cannot slip under its budget. The ten
       # reports are named, not globbed: a missing leg report makes the script
       # exit 3 instead of undercounting. They mirror the matrix junit_file
       # values (a test pins that). It runs
@@ -750,6 +758,8 @@ jobs:
           artifacts/pytest-results-split-4.xml
           artifacts/pytest-results-split-5.xml
           artifacts/pytest-results-split-6.xml
+          artifacts/pytest-results-split-7.xml
+          artifacts/pytest-results-split-8.xml
           artifacts/pytest-results-safe-push.xml
           artifacts/pytest-results-pr-autofix.xml
           --budget pyproject.toml
@@ -802,6 +812,8 @@ jobs:
           artifacts/pytest-results-split-4.xml
           artifacts/pytest-results-split-5.xml
           artifacts/pytest-results-split-6.xml
+          artifacts/pytest-results-split-7.xml
+          artifacts/pytest-results-split-8.xml
           artifacts/pytest-results-safe-push.xml
           artifacts/pytest-results-pr-autofix.xml
           --breach-policy consecutive-main
@@ -881,7 +893,7 @@ jobs:
           restore-keys: test-duration-history-
 
       # pytest-split durations for the next run. Each split leg wrote only its own
-      # tests to artifacts/durations-split-N.json, so the six files union into
+      # tests to artifacts/durations-split-N.json, so the eight files union into
       # the full map. The merge runs on every event so a wiring break shows on a
       # pull request. The save runs only on a push to main. Actions scopes a
       # cache to the ref that wrote it and a pull request can read the base
@@ -898,6 +910,8 @@ jobs:
           artifacts/durations-split-4.json
           artifacts/durations-split-5.json
           artifacts/durations-split-6.json
+          artifacts/durations-split-7.json
+          artifacts/durations-split-8.json
           --output .pytest-split/durations.json
 
       - name: Save pytest-split durations

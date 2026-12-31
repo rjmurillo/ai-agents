@@ -414,7 +414,7 @@ dedicated workflows instead:
 | Local gate | CI workflow |
 |------------|-------------|
 | Count Ratchets | `pr-validation.yml` |
-| pytest (CI only since 2026-11-26) | `pytest.yml` (8 parallel matrix legs) |
+| pytest (CI only since 2026-11-26) | `pytest.yml` (10 parallel matrix legs) |
 | Path Normalization | `validate-paths.yml` |
 | Agent Drift Detection | `drift-detection.yml` |
 | Generated Artifact Staleness | `validate-generated-agents.yml` |

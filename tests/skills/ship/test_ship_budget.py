@@ -34,7 +34,7 @@ def clock(scripts, monkeypatch):
     common = scripts[0]
     clock = SimpleNamespace(now=0.0)
     monkeypatch.setattr(common, "time", SimpleNamespace(monotonic=lambda: clock.now))
-    monkeypatch.setattr(common, "_RUN_DEADLINE", float(common.RUN_BUDGET_SECONDS))
+    monkeypatch.setattr(common.run_budget, "_deadline", float(common.RUN_BUDGET_SECONDS))
     return clock
 
 
