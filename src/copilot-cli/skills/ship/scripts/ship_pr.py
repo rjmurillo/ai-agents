@@ -264,9 +264,8 @@ def _push(ctx: Context, result: common.Result, limit: float) -> bool:
 def _push_now(ctx: Context, result: common.Result, limit: float) -> bool:
     """Push ``ctx.head``, the commit the review gate judged, to the branch on origin.
 
-    The branch name would send any commit made after the gate. An empty or
-    all-zero source deletes the remote branch, so only a full object id passes.
-    ``^{commit}`` keeps git from pushing a tag or branch that has the id as its name.
+    A branch name would send a commit made after the gate, and a bare id would send a
+    tag of that name. An empty or all-zero source would delete the remote branch.
 
     Returns:
         True when the push succeeded; False after a STOP.
@@ -319,14 +318,11 @@ def _after_push(ctx: Context, result: common.Result) -> None:
             cause = common.cause_line(done.stderr, f"exit {done.returncode}")
             result.add("WARNING", f"pushed, but upstream not set: {name}={value}: {cause}")
             break
-    read = ["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"]
-    done = common.git(read, cwd=ctx.root)
+    done = common.git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=ctx.root)
     tip = done.stdout.strip()
-    if done.returncode != 0:
-        cause = common.cause_line(done.stderr, f"exit {done.returncode}")
-        result.add("WARNING", f"pushed, but local {ctx.branch} is unreadable: {cause}")
-    elif tip != ctx.head:
-        detail = f"pushed {ctx.head[:12]}, but local {ctx.branch} is now {tip[:12]}"
+    if tip != ctx.head:
+        now = tip[:12] or f"unreadable ({common.cause_line(done.stderr, 'no commit')})"
+        detail = f"pushed {ctx.head[:12]}, but local {ctx.branch} is now {now}"
         redo = "review it, then publish again; discharge cannot pass before that"
         result.add("WARNING", f"{detail}; {redo}")
 

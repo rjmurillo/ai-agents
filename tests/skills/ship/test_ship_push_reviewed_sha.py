@@ -171,7 +171,9 @@ def test_an_unreadable_local_tip_is_reported_after_the_push(owner, scripts, caps
     code, lines = publish(scripts, capsys, body)
 
     assert code == 0, lines
-    assert values(lines, "WARNING") == [f"pushed, but local {BRANCH} is unreadable: timed out"]
+    warning = values(lines, "WARNING")
+    assert len(warning) == 1
+    assert f"local {BRANCH} is now unreadable (timed out)" in warning[0]
 
 
 @pytest.mark.parametrize("length", [40, 64])
