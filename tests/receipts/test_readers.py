@@ -16,7 +16,9 @@ from scripts.receipts import (
     last_reply_turn,
     read_session,
 )
+from scripts.receipts.claims import find_claims
 from scripts.receipts.readers import MAX_OUTPUT_CHARS, open_transcript
+from scripts.receipts.text import MAX_REPLY_CHARS
 from tests.lib.expectations import expect, expect_equal
 from tests.receipts.transcripts import (
     CallSpec,
@@ -113,6 +115,7 @@ def test_a_long_line_of_another_type_is_skipped() -> None:
         _claude("assistant", [{"type": "text", "text": "limit"}], isApiErrorMessage=True),
         _claude("assistant", ["loose"]),
         {"type": "assistant", "message": "loose"},
+        {"type": ["assistant"], "message": {"content": "loose"}},
     ],
 )
 def test_claude_records_outside_the_main_thread_change_nothing(record: Record) -> None:
@@ -229,6 +232,65 @@ def test_a_log_of_an_unfinished_background_command_proves_nothing() -> None:
     (stamp,) = judge_turn(session, present(last_reply_turn(session)))
 
     expect_equal(stamp.verdict, "no receipt")
+
+
+@pytest.mark.parametrize(
+    ("output", "result"),
+    [
+        ("Command was manually backgrounded by user with ID: b1.", {}),
+        ("9 passed in 1.00s", {"backgroundTaskId": "b1"}),
+        ("9 passed in 1.00s", {"backgroundOutputPath": LOG}),
+    ],
+)
+def test_a_background_command_without_a_log_note_proves_nothing(
+    output: str, result: Record
+) -> None:
+    calls: list[CallSpec] = [{"run": "npm run build", "out": output}]
+    records = claude_records([{"calls": calls, "reply": "The build passes."}])
+    records[2]["toolUseResult"] = result
+    session = read_session(lines(records))
+
+    (stamp,) = judge_turn(session, session.turns[0])
+
+    expect_equal(stamp.verdict, "no receipt")
+
+
+@pytest.mark.parametrize(
+    ("extra", "turns"),
+    [
+        ({"source": "system", "delivery": "steering"}, 1),
+        ({"source": "skill-a"}, 1),
+        ({"delivery": "idle"}, 2),
+        ({"source": ["system"]}, 2),
+        ({"source": "user"}, 2),
+    ],
+)
+def test_an_injected_copilot_message_starts_no_turn(extra: Record, turns: int) -> None:
+    records = copilot_records([TURN])
+    message: Record = {"type": "user.message", "data": {"content": "note", **extra}}
+
+    session = read_session(lines([*records[:4], message, *records[4:]]))
+
+    expect_equal(len(session.turns), turns)
+    expect_equal(session.turns[-1].reply, "Done.")
+
+
+@pytest.mark.parametrize("code", [0, 2])
+def test_a_copilot_exit_code_in_the_last_line(code: int) -> None:
+    content = f"built\n<shellId: 1 completed with exit code {code}>"
+    records = copilot_records([TURN])
+    result: Record = {"content": content}
+    records[3]["data"] = {"toolCallId": "c0-0", "success": True, "result": result}
+
+    (turn,) = read_session(lines(records)).turns
+
+    expect_equal((turn.calls[0].success, turn.calls[0].exit_code), (code == 0, code))
+
+
+def test_a_reply_over_the_limit_loses_its_partial_last_line() -> None:
+    reply = "\n" * (MAX_REPLY_CHARS - 16) + "All tests passed?"
+
+    expect_equal(find_claims(reply), [])
 
 
 def test_claude_write_results_give_the_changed_path() -> None:

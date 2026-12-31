@@ -30,6 +30,7 @@
     ".claude/lib/github_core/**",
     ".claude/lib/hook_utilities/**",
     ".claude/lib/failure_classifier/**",
+    ".claude/lib/receipts/**",
     ".claude/lib/bootstrap.py",
     ".claude/lib/paths.py",
     ".claude/hooks/**"

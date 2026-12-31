@@ -47,6 +47,7 @@ MIRRORED_PACKAGES = (
     "github_core",
     "hook_utilities",
     "memory_enhancement",
+    "receipts",
 )
 
 

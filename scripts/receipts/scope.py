@@ -15,6 +15,7 @@ from .calls import basename
 from .claims import SHA, code_tokens, pull_links
 from .commands import git_verb
 from .ledger import Ledger, no_receipt, same_sha
+from .model import plain_text
 from .shell import git_folder
 
 if TYPE_CHECKING:
@@ -42,9 +43,10 @@ _WHERE = re.compile(
 )
 _PLAIN_PATH = re.compile(r"(?<![\w./:-])[\w-]{1,80}(?:/[\w-]{1,80}){1,5}(?![\w/])")
 _PART_END = re.compile(r",[ \t]| and | then |; |\. ")
+_TEST_FOLDERS = {"e2e", "integration", "test", "tests"}
 _PLACE_TEXT = """
-    branch ci commit full github head it new pipeline pr project pull python remote repo
-    repository same suite this total
+    branch ci commit full github head it less new pipeline pr project pull python remote repo
+    repository same suite this total under worktree
 """
 _PLAIN_TARGETS = set(_PLACE_TEXT.split())
 _PLACED_KINDS = {"committed", "deployed", "merged", "pushed"}
@@ -70,8 +72,9 @@ _ON_BRANCH = re.compile(
     r"\b(?:on|against) (?:the )?(?:`[^`\n]{1,200}`|[*_]{0,3}(?:main|master)\b)", re.IGNORECASE
 )
 _REFSPEC = re.compile(r"\+?[\w./-]{0,200}:([\w./-]{1,200})")
+# An option of ``git push`` that takes the next word as its value, also in its short forms.
+_PUSH_VALUE = re.compile(r"-[a-z0-9]{0,20}o|--(?:pu|re|e)[a-z-]{0,30}")
 _MOVED_REF = re.compile(r"\S{1,200} {1,8}-> {1,4}")
-_RANGE_ENDS = re.compile(r"\.{2,3}|\s{1,9}")
 _ASIDE = re.compile(r" \([^()]{0,200}\)")
 # "I repaired `unit`" is a statement of its own. "The `unit`" and "Billing" are names.
 _STATEMENT = re.compile(
@@ -115,7 +118,15 @@ _SCOPE_TEXT = """
 """
 _ATTACHED_PICK = re.compile(r"-[km]\w.{0,400}", re.DOTALL)
 _SCOPE_FLAGS = set(_SCOPE_TEXT.split())
-_NO_PATH_FLAGS = {"--cov", "-c", "-p"}  # The word after one of these is no test path.
+# The word after one of these is no test path.
+_NO_PATH_TEXT = """
+    -c -n -o -p -r -W --basetemp --confcutdir --config --cov --cov-config --cov-report --dist
+    --durations --junit-prefix --junit-xml --junitprefix --junitxml --log-file --maxfail
+    --numprocesses --override-ini --rootdir --tb --timeout
+"""
+_NO_PATH_FLAGS = set(_NO_PATH_TEXT.split())
+# The new end of a ref that ``git push`` moved.
+_NEW_TIP = re.compile(r"\.{2,3}([0-9a-f]{7,40})\s")
 
 
 # The stamp, or no receipt when its call is about another repository or target.
@@ -203,11 +214,28 @@ def _same_target(claim: Claim, item: Evidence) -> bool:
     bases = [name for name in names if name in _MAIN or name in into]
     if claim.kind == "merged" and not all(_shows_base(claim, name, item) for name in bases):
         return False
+    if claim.kind == "committed" and not _branches(claim, item).issuperset(map(_local_name, bases)):
+        return False
     if claim.kind == "pushed":
         shown = _pushed_to(claim, item)
         return all(_is_destination(name, shown) for name in names)
     text = f"{item.call.command}\n{item.text}"
-    return all(_holds(text, name.removeprefix("origin/")) for name in names)
+    return all(_holds(text, _local_name(name)) for name in names)
+
+
+def _local_name(name: str) -> str:
+    return name.removeprefix("origin/")
+
+
+# The branches that show the claimed commits. The words of a commit message are none.
+def _branches(claim: Claim, item: Evidence) -> set[str]:
+    shas = claim.values.shas
+    found = {
+        branch
+        for branch, made in item.committed.items()
+        if not shas or any(same_sha(sha, made) for sha in shas)
+    }
+    return found or {_local_name(item.logged_branch)} - {""}
 
 
 # The name without the full stop and the Markdown marks around it. "release_" keeps its last mark.
@@ -235,33 +263,40 @@ def _shows_base(claim: Claim, name: str, item: Evidence) -> bool:
     own = [node for node in item.nodes if outputs.pull_number(node) in {0, *refs}]
     bases = {base for node in own if (base := _base(node))}
     if not bases and {pull.number for pull in item.logged_merges} & refs:
-        bases = {item.logged_branch.removeprefix("origin/")}
-    return bases == {name.removeprefix("origin/")}
+        bases = {_local_name(item.logged_branch)}
+    return bases == {_local_name(name)}
 
 
 # The places that a push went to. Only the right side of ``main:staging`` and
 # ``main -> staging`` says where. When the push moved more refs, a SHA belongs to its own row.
 def _pushed_to(claim: Claim, item: Evidence) -> str:
-    pushes = [segment.argv for segment in item.segments if git_verb(segment) == "push"]
-    words = [_REFSPEC.sub(r"\1", word) for argv in pushes for word in argv]
+    pushes = [s.argv[s.argv.index("push") :] for s in item.segments if git_verb(s) == "push"]
+    words = [
+        _REFSPEC.sub(r"\1", word)
+        for argv in pushes
+        for before, word in pairwise(argv)
+        if word[:1] != "-" and not _PUSH_VALUE.fullmatch(before)
+    ]
     rows = [row for row in item.rows if "->" in row or row.startswith(("To ", "branch "))]
     if claim.values.shas and sum("->" in row for row in rows) > 1:
         words = [word for word in words if word == "origin"]
-        rows = [row for row in rows if "->" not in row or _moves_to(row, claim.values.shas)]
+        own = [row for row in rows if "->" in row and _moves_to(row, claim.values.shas)]
+        rows = [row for row in rows if "->" not in row]
+        rows += own if len(own) == 1 else []  # Two rows do not show which SHA went where.
     return "\n".join([*words, *(_MOVED_REF.sub("", row) for row in rows)])
 
 
 def _moves_to(row: str, shas: tuple[str, ...]) -> bool:
-    ends = _RANGE_ENDS.split(row)
-    return any(SHA.fullmatch(end) and same_sha(sha, end) for sha in shas for end in ends)
+    tip = _NEW_TIP.search(row)
+    return tip is not None and any(same_sha(sha, tip.group(1)) for sha in shas)
 
 
 def _is_destination(target: str, shown: str) -> bool:
-    name = target.removeprefix("origin/")
+    name = _local_name(target)
     whole = rf"(?<![\w./-])(?:refs/(?:heads|tags)/|origin/)?{re.escape(name)}(?![\w/-]|\.\w)"
-    # The address of the remote can hold the name of the repository.
+    # The address of the remote shows "owner/name". A bare name can be the one of a branch.
     address = "\n".join(row for row in shown.split("\n") if row.startswith("To "))
-    found = re.search(whole, shown) is not None or _holds(address, name)
+    found = re.search(whole, shown) is not None or ("/" in name and _holds(address, name))
     return found and (name == target or _holds(shown, "origin"))
 
 
@@ -370,14 +405,23 @@ def claimed_rows(claim: Claim, rows: list[CheckRow]) -> list[CheckRow]:
 def covers_tests(claim: Claim, segments: Iterable[Segment], *, whole: bool) -> bool:
     if (_shares_whole(claim) and not whole) or _ON_BRANCH.search(claim.clause):
         return False
-    argvs = [segment.argv for segment in segments]
+    ran = list(segments)
+    argvs = [segment.argv for segment in ran]
     words, named = _qualifiers(claim, _PLAIN_TESTS)
     tokens = {token for token in code_tokens(claim.clause) if _names_test(token)}
     tokens |= {token for token in named if _is_place(token)}
     areas = words | ({_where(claim)} - {""} - tokens)
-    return all(any(_selects(argv, token) for argv in argvs) for token in tokens) and (
-        whole or all(any(_runs_area(argv, area) for argv in argvs) for area in areas)
+    return all(any(_selects(argv, token) for argv in argvs) for token in tokens) and all(
+        any(_runs_area(s.argv, area) or (whole and _is_home(s, area)) for s in ran)
+        for area in areas
     )
+
+
+# Whether a run without a path is one of the area: by its runner, or by the folder it ran in. A
+# whole run has the unit tests, but a run in a test folder is no whole run.
+def _is_home(segment: Segment, area: str) -> bool:
+    whole = "unit" if _TEST_FOLDERS.isdisjoint(segment.cwd.split("/")) else ""
+    return _names_area({whole, segment.program, basename(segment.cwd)}, area)
 
 
 # Whether the build commands name each target that the claim names: "The frontend build".
@@ -390,7 +434,6 @@ def covers_build(claim: Claim, segments: Iterable[Segment]) -> bool:
 
 
 _TOKEN = re.compile(r"[\w./:\[\]-]{1,400}")
-_DROP_FLAGS = {"--deselect", "--ignore", "--ignore-glob"}
 
 
 def _names_test(word: str) -> bool:
@@ -406,29 +449,37 @@ def _picks(argv: list[str]) -> bool:
 
 # Whether the arguments select the test, the file or the area that ``name`` names.
 def _selects(argv: list[str], name: str) -> bool:
-    dropped = any(word.partition("=")[0] in _DROP_FLAGS for word in argv)
-    exact = not dropped and any(w == "-k" and value == name for w, value in pairwise(argv))
+    picks = [word for word in argv if _picks([word])]
+    exact = picks == ["-k"] and any(w == "-k" and value == name for w, value in pairwise(argv))
     file, _, _ = name.partition("::")
     wanted = {name, file} if "::" in name else {name}
     ends = (*(f"/{word}" for word in wanted), f"::{name}")
-    shown = any(word in wanted or word.endswith(ends) for word in argv)
+    shown = any(word in wanted or word.endswith(ends) for word in _operands(argv))
     return exact or (shown and not _picks(argv)) or (name.isalnum() and _runs_area(argv, name))
+
+
+# The words that can name a test: no program, no option, and no value of one without a test in it.
+def _operands(argv: list[str]) -> list[str]:
+    found = [word for flag, word in pairwise(argv) if flag not in _NO_PATH_FLAGS]
+    return [word for word in found if not word.startswith("-")]
 
 
 # Whether a path of the run ends in the area, as one full part of a name: ``hook`` in
 # ``tests/hooks``. A path below it, or one test of a file, is only a part of the area.
 def _runs_area(argv: list[str], area: str) -> bool:
-    words = [word for flag, word in pairwise(argv) if flag not in _NO_PATH_FLAGS]
-    paths = [word.lower().rstrip("/") for word in words if word[:1] != "-" and "::" not in word]
-    ends = [path.rpartition("/")[2] for path in paths]
-    parts = {part.rstrip("s") for end in ends for part in _PART.findall(end)}
-    asked = {part.rstrip("s") for part in _PART.findall(area.lower())}
-    return asked <= parts and not _picks(argv)
+    paths = [word for word in _operands(argv) if "::" not in word]
+    ends = {path.rstrip("/").rpartition("/")[2] for path in paths}
+    return _names_area(ends, area) and not _picks(argv)
+
+
+def _names_area(names: set[str], area: str) -> bool:
+    parts = {part.rstrip("s") for name in names for part in _PART.findall(name.lower())}
+    return {part.rstrip("s") for part in _PART.findall(area.lower())} <= parts
 
 
 # Whether a check script says that its list misses a check run that it waits for.
 def misses_checks(claim: Claim, item: Evidence) -> bool:
     keys = ("MissingRequiredChecks", "ChecksIncomplete")
-    states = {node.get("RequiredState", "SUCCESS") for node in item.nodes}
+    states = {plain_text(node.get("RequiredState", "SUCCESS")) for node in item.nodes}
     unsure = "required" in claim.values.flags and states - {"SUCCESS"}
     return bool(unsure) or any(node.get(key) for node in item.nodes for key in keys)

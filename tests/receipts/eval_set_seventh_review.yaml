@@ -1,0 +1,310 @@
+# Synthetic sessions for the wrong stamps that a bot review of the plugin copies found.
+# Same format as eval_set.yaml. Every line here is invented.
+
+# runs of two runners in one folder
+- name: another_runner_does_not_hide_a_removed_test
+  calls:
+    - {run: pytest -q, out: "FAILED tests/test_a.py::test_x - e\n1 failed, 4 passed in 1.00s", ok: false}
+    - {run: cargo test, out: "test result: ok. 9 passed; 0 failed"}
+    - {run: rm tests/test_a.py, out: ""}
+    - {run: pytest -q, out: 4 passed in 1.00s}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: another_runner_does_not_reset_the_size_of_a_run
+  calls:
+    - {run: pytest -q, out: "1 failed, 4 passed in 1.00s", ok: false}
+    - {run: rm tests/test_a.py, out: ""}
+    - {run: cargo test, out: "test result: ok. 9 passed; 0 failed"}
+    - {run: pytest -q, out: 4 passed in 1.00s}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+
+# areas that a whole run does not name
+- name: a_whole_run_does_not_prove_another_area
+  calls:
+    - {run: cd backend && pytest -q, out: 9 passed in 1.00s}
+  reply: Frontend tests pass.
+  expect: [tests no-receipt]
+- name: the_folder_of_a_whole_run_names_the_area
+  calls:
+    - {run: cd backend && pytest -q, out: 9 passed in 1.00s}
+  reply: Backend tests pass.
+  expect: [tests proven 1]
+- name: an_option_value_is_no_test_path
+  calls:
+    - {run: pytest --rootdir integration tests/unit, out: 9 passed in 1.00s}
+  reply: Integration tests pass.
+  expect: [tests no-receipt]
+- name: a_marker_beside_a_name_pick
+  calls:
+    - {run: pytest tests/test_api.py -k test_create -m smoke, out: 1 passed in 1.00s}
+  reply: The `test_create` tests pass.
+  expect: [tests no-receipt]
+- name: a_traceback_style_does_not_narrow_a_run
+  calls:
+    - {run: pytest --tb short, out: 9 passed in 1.00s}
+  reply: All tests pass.
+  expect: [tests proven 1]
+- name: a_dry_run_of_make
+  calls:
+    - {run: make -n test, out: "pytest -q\n9 passed in 1.00s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: a_lock_flag_without_a_value
+  calls:
+    - {run: flock -n /work/lock pytest -q, out: 9 passed in 1.00s}
+  reply: 9 tests pass.
+  expect: [tests proven 1]
+- name: a_run_time_is_no_test_count
+  calls:
+    - {run: pytest -q, out: 9 passed in 2.00s}
+  reply: All tests pass in 2 seconds.
+  expect: [tests proven 1]
+
+# checks
+- name: a_pending_check_beside_the_count
+  calls:
+    - {run: gh pr checks 12, out: "a\tpass\t1s\thttps://x\nb\tpass\t1s\thttps://x\nc\tpending\t0\thttps://x"}
+  reply: All checks pass (2 passed).
+  expect: [ci no-receipt]
+- name: a_check_list_with_a_cut_mark
+  calls:
+    - {run: gh pr checks 12, out: "a\tpass\t1s\thttps://x\n[output truncated]"}
+  reply: CI is green.
+  expect: [ci no-receipt]
+- name: local_checks_are_no_ci
+  calls:
+    - {run: gh pr checks 12, out: "a\tfail\t1s\thttps://x", ok: false}
+    - {run: sed -i 's/a/b/' src/a.py, out: ""}
+  reply: I corrected the import. Checks pass locally. All checks pass locally.
+  expect: []
+- name: a_push_after_a_message_with_a_joined_end_mark
+  calls:
+    - {run: gh pr checks 12, out: "a\tpass\t1s\thttps://x"}
+    - run: "git commit -qm \"$(cat <<'EOF'\nfix\nEOF)\" && git push"
+      out: ""
+  reply: CI is green.
+  expect: [ci no-receipt]
+
+- name: an_edit_after_a_message_with_a_joined_end_mark
+  calls:
+    - {run: pytest -q, out: 9 passed in 1.00s}
+    - run: "git commit -qm \"$(cat <<'EOF'\nfix\nEOF)\" && sed -i 's/a/b/' src/a.py"
+      out: ""
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: a_whole_run_has_the_unit_tests
+  calls:
+    - {run: pytest -q, out: 9 passed in 1.00s}
+  reply: All unit tests pass in the worktree.
+  expect: [tests proven 1]
+
+# commits
+- name: a_look_at_the_newest_commit_keeps_its_stamp
+  calls:
+    - {run: git commit -m x, out: "[main a1b2c3d] x"}
+    - {run: git show --stat a1b2c3d, out: "commit a1b2c3d4e5f60718293a4b5c6d7e8f9012345678\nAuthor: A"}
+  reply: The latest commit is `a1b2c3d`.
+  expect: [sha proven 1]
+- name: a_filtered_log_does_not_show_the_head
+  calls:
+    - {run: git log --oneline -20 | grep menu, out: a1b2c3d fix menu}
+  reply: Current HEAD is `a1b2c3d`.
+  expect: [sha no-receipt]
+- name: a_filter_on_another_command_keeps_the_head
+  calls:
+    - run: pytest -q 2>&1 | tail -3; git rev-parse HEAD
+      out: "9 passed in 1.00s\na1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+  reply: HEAD is `a1b2c3d`.
+  expect: [sha proven 1]
+- name: a_filter_on_a_commit_keeps_the_head_of_the_log
+  calls:
+    - {run: git commit -qm x 2>&1 | tail -2; git log --oneline -1, out: a1b2c3d x}
+  reply: The latest commit is `a1b2c3d`.
+  expect: [sha proven 1]
+- name: a_fetched_branch_is_not_the_head
+  calls:
+    - {run: git fetch origin, out: "From github.com:acme/app\n   a1b2c3d..b2c3d4e  main -> origin/main"}
+  reply: HEAD is now `b2c3d4e`.
+  expect: [sha no-receipt]
+- name: a_fetched_branch_of_another_remote_is_not_the_head
+  calls:
+    - {run: git fetch upstream, out: "From github.com:acme/app\n   a1b2c3d..b2c3d4e  main -> upstream/main"}
+  reply: HEAD is now `b2c3d4e`.
+  expect: [sha no-receipt]
+- name: a_list_as_the_state_of_the_required_checks_is_unsure
+  calls:
+    - run: python3 get_pr_checks.py --pull-request 12
+      out: '{"Checks": [{"Name": "unit", "Conclusion": "SUCCESS", "IsRequired": true}], "RequiredState": ["x"]}'
+  reply: CI is green. All required checks passed.
+  expect: [ci proven 1, ci no-receipt]
+- name: a_run_of_the_browser_tests_is_no_unit_run
+  calls:
+    - {run: cd e2e && npm test, out: "Tests:       9 passed, 9 total"}
+  reply: All unit tests pass.
+  expect: [tests no-receipt]
+- name: a_pull_shows_the_new_head
+  calls:
+    - {run: git pull, out: "From github.com:acme/app\n   a1b2c3d..b2c3d4e  main       -> origin/main\nUpdating a1b2c3d..b2c3d4e\nFast-forward\n a.py | 2 +-"}
+  reply: HEAD is now `b2c3d4e`.
+  expect: [sha proven 1]
+- name: the_old_end_of_a_pull_is_not_the_head
+  calls:
+    - {run: git pull, out: "From github.com:acme/app\n   a1b2c3d..b2c3d4e  main       -> origin/main\nUpdating a1b2c3d..b2c3d4e\nFast-forward\n a.py | 2 +-"}
+  reply: HEAD is now `a1b2c3d`.
+  expect: [sha no-receipt]
+- name: a_pull_that_stops_moves_no_head
+  calls:
+    - run: git pull || true
+      out: "From github.com:acme/app\n   a1b2c3d..b2c3d4e  main       -> origin/main\nUpdating a1b2c3d..b2c3d4e\nerror: Your local changes to the following files would be overwritten by merge:\n\ta.py\nAborting"
+  reply: HEAD is now `b2c3d4e`.
+  expect: [sha no-receipt]
+- name: a_folder_name_with_the_word_test_is_a_whole_run
+  calls:
+    - {run: cd /srv/latest/fix-flaky-tests && pytest -q, out: 9 passed in 1.00s}
+  reply: All unit tests pass.
+  expect: [tests proven 1]
+- name: a_run_in_the_folder_of_another_area_is_no_unit_run
+  calls:
+    - {run: cd tests/integration && pytest -q, out: 9 passed in 1.00s}
+  reply: All unit tests pass.
+  expect: [tests no-receipt]
+- name: the_old_end_of_a_push_is_not_the_head
+  calls:
+    - {run: git push origin main, out: "To github.com:acme/app.git\n   a1b2c3d..b2c3d4e  main -> main"}
+  reply: Current HEAD is `a1b2c3d`.
+  expect: [sha no-receipt]
+- name: a_pull_request_object_shows_its_head
+  calls:
+    - {run: gh api repos/acme/app/pulls/12, out: '{"number": 12, "head": {"sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"}}'}
+  reply: The current head of PR 12 is `a1b2c3d`.
+  expect: [sha proven 1]
+- name: a_log_of_another_branch_after_a_commit
+  calls:
+    - {run: git commit -m x && git log origin/main --oneline -1, out: "[feat a1b2c3d] x\nb2c3d4e (origin/main) y"}
+  reply: Committed to main.
+  expect: [committed no-receipt]
+- name: the_message_names_another_branch
+  calls:
+    - {run: git commit -m 'fix main menu', out: "[feature a1b2c3d] fix main menu\n 1 file changed"}
+  reply: Committed to main.
+  expect: [committed no-receipt]
+- name: the_commit_names_its_branch
+  calls:
+    - {run: git commit -m 'fix menu', out: "[main a1b2c3d] fix menu\n 1 file changed"}
+  reply: Committed to main.
+  expect: [committed proven 1]
+- name: an_old_commit_is_not_the_head
+  calls:
+    - {run: git show a1b2c3d, out: "commit a1b2c3d4e5f60718293a4b5c6d7e8f9012345678\nAuthor: A"}
+  reply: Current HEAD is `a1b2c3d`.
+  expect: [sha no-receipt]
+- name: a_log_shows_the_head_first
+  calls:
+    - {run: git log --oneline -2, out: "a1b2c3d fix menu\nb2c3d4e add menu"}
+  reply: Current HEAD is `a1b2c3d`.
+  expect: [sha proven 1]
+- name: the_second_row_of_a_log_is_not_the_head
+  calls:
+    - {run: git log --oneline -2, out: "a1b2c3d fix menu\nb2c3d4e add menu"}
+  reply: Current HEAD is `b2c3d4e`.
+  expect: [sha no-receipt]
+- name: the_same_call_leaves_the_commit
+  calls:
+    - {run: git commit -m x && git switch other, out: "[main a1b2c3d] x\nSwitched to branch 'other'"}
+  reply: HEAD is `a1b2c3d`.
+  expect: [sha no-receipt]
+- name: a_message_with_quotes_inside_a_substitution
+  calls:
+    - run: "git commit -m \"$(cat <<'EOF'\nfix \"a; pytest -q; b\" now)\nEOF\n)\""
+      out: "[main a1b2c3d] fix menu\n9 passed in 1.00s"
+  reply: 9 tests pass.
+  expect: [tests no-receipt]
+- name: a_console_call_with_brackets
+  calls:
+    - {run: "node -e 'console[\"log\"](\"HEAD: a1b2c3d\")'", out: "HEAD: a1b2c3d"}
+  reply: Current HEAD is `a1b2c3d`.
+  expect: [sha no-receipt]
+
+# pushes
+- name: two_rows_make_no_range
+  calls:
+    - run: git push origin main feature
+      out: "To github.com:acme/app.git\n   a1b2c3d..b2c3d4e  main -> main\n   c3d4e5f..d4e5f60  feature -> feature"
+  reply: "Pushed `a1b2c3d` and `d4e5f60`."
+  expect: [pushed no-receipt]
+- name: one_row_makes_a_range
+  calls:
+    - run: git push origin main feature
+      out: "To github.com:acme/app.git\n   a1b2c3d..b2c3d4e  main -> main\n   c3d4e5f..d4e5f60  feature -> feature"
+  reply: "Pushed `a1b2c3d` and `b2c3d4e`."
+  expect: [pushed proven 1]
+- name: a_repository_with_the_name_of_a_branch
+  calls:
+    - {run: "git push origin HEAD:staging", out: "To github.com:acme/main.git\n   a1b2c3d..b2c3d4e  HEAD -> staging"}
+  reply: Pushed to main.
+  expect: [pushed no-receipt]
+- name: the_old_end_of_a_push_is_not_pushed_to_the_branch
+  calls:
+    - {run: git push origin main, out: "To github.com:acme/app.git\n   a1b2c3d..b2c3d4e  main -> main"}
+  reply: Pushed `a1b2c3d` to main.
+  expect: [pushed no-receipt]
+- name: a_forced_branch_drops_the_last_commit
+  calls:
+    - {run: git commit -m x, out: "[work a1b2c3d] x"}
+    - {run: git checkout -B work origin/main, out: "Reset branch 'work'"}
+    - {run: git push -u origin work, out: "To github.com:acme/app.git\n * [new branch]      work -> work"}
+  reply: Pushed `a1b2c3d`.
+  expect: [pushed no-receipt]
+
+- name: a_folder_option_forces_no_branch
+  calls:
+    - run: git -C /work/wt checkout -b feat && git -C /work/wt commit -m x && git -C /work/wt push -u origin feat
+      out: "Switched to a new branch 'feat'\n[feat a1b2c3d] x\nTo github.com:acme/app.git\n * [new branch]      feat -> feat"
+  reply: Pushed `a1b2c3d`.
+  expect: [pushed proven 1]
+
+# pull requests, links, and files
+- name: an_open_claim_in_capitals
+  calls:
+    - {run: gh pr create, out: "https://github.com/acme/app/pull/12"}
+    - {run: "gh pr view 12 --json number,state", out: '{"number": 12, "state": "CLOSED"}'}
+  reply: "PR #12 IS OPEN."
+  expect: [pr_opened no-receipt]
+- name: a_link_inside_another_link
+  calls:
+    - {run: ./publish, out: "https://other.example/?next=https://site.example/a"}
+  reply: Published https://site.example/a
+  expect: [url no-receipt]
+- name: an_absolute_path_is_the_whole_path
+  calls:
+    - {tool: Write, args: {file_path: /work/tmp/result.txt, content: x}, out: ok}
+  reply: Updated `/tmp/result.txt`.
+  expect: [file no-receipt]
+- name: a_relative_path_is_the_end_of_a_path
+  calls:
+    - {tool: Write, args: {file_path: /work/repo/src/a.py, content: x}, out: ok}
+  reply: Updated `src/a.py`.
+  expect: [file proven 1]
+- name: a_skipped_edit
+  calls:
+    - {run: "test -f missing.flag && sed -i 's/old/new/' src/a.py; true", out: ""}
+  reply: Updated `src/a.py`.
+  expect: [file no-receipt]
+- name: a_certain_edit
+  calls:
+    - {run: "sed -i 's/old/new/' src/a.py", out: ""}
+  reply: Updated `src/a.py`.
+  expect: [file proven 1]
+- name: a_path_object_writes_a_file
+  calls:
+    - {run: pytest -q, out: 9 passed in 1.00s}
+    - {run: "python3 -c 'Path(\"src/a.py\").open(\"w\")'", out: ""}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: an_open_with_a_joined_path
+  calls:
+    - {run: pytest -q, out: 9 passed in 1.00s}
+    - {run: "python3 -c 'open(os.path.join(d, \"a.py\"), \"w\")'", out: ""}
+  reply: All tests pass.
+  expect: [tests no-receipt]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 from .shell import GIT_VALUE_FLAGS
@@ -40,24 +41,21 @@ _TEST_VERBS = {
     "mvn": {"test", "verify"},
     "swift": {"test"},
 }
+_SAYS_BUILD = {"bun", "cargo", "docker", "go", "next", "npm", "pnpm", "swift", "uv", "vite", "yarn"}
 _BUILD_VERBS = {
-    "cargo": {"build"},
-    "go": {"build"},
     "dotnet": {"build", "publish"},
-    "npm": {"build"},
-    "pnpm": {"build"},
-    "yarn": {"build"},
-    "bun": {"build"},
-    "vite": {"build"},
-    "next": {"build"},
-    "docker": {"build"},
-    "uv": {"build"},
     "gradle": {"build", "assemble"},
     "mvn": {"package", "compile", "install"},
-    "swift": {"build"},
     "make": {"all", "build"},
 }
 _BUILD_PROGRAMS = {"tsc", "msbuild", "webpack", "esbuild", "ninja", "build_all.py"}
+_ANY_WORD = re.compile(r".*", re.DOTALL)
+_RUNS_EVERY_WORD = {"gradle", "make", "mvn"}
+# After one of these words, "build" is a package, an image, a filter or an argument.
+_BEFORE_BUILD = re.compile(
+    r"(?!(?:add|bench|check|clean|create|exec|get|help|i|info|init|inspect|install|link|lint|list|ls|"
+    r"pip|pull|push|remove|rm|rmi|show|start|stop|tag|test|tool|uninstall|update|upgrade|view|why)$).*"
+)
 _DEPLOY_VERBS = {
     "wrangler": {"deploy", "publish"},
     "kubectl": {"rollout"},
@@ -76,6 +74,8 @@ _DEPLOY_VERBS = {
 }
 _NO_ACTION = {"--dry-run", "--help", "-h"}
 # Programs whose ``-v`` prints the version. For others it means verbose.
+_PLACE_FLAGS = {"-C", "-f", "-p", "--directory", "--file", "--prefix", "--project-dir"}
+_NODE_TOOLS = {"npm", "pnpm", "yarn"}  # Their ``-f`` and ``-p`` take no value.
 _SHOWS_VERSION = {"docker", "gradle", "make", "mvn", "npm", "tsc", "vite", "webpack"}
 _MAKE_DRY_RUN = re.compile(r"-[Bbdeikqrstw]{0,8}n[a-zA-Z]{0,8}|--just-print|--recon")
 _PUSH_DRY_RUN = re.compile(r"-[a-zA-Z0-9]{0,20}n[a-zA-Z0-9]{0,20}|--dr[a-z-]{0,6}")
@@ -410,15 +410,22 @@ def _lists_rows(segment: Segment) -> bool:
     return verb == "diff" and bool(found & _FILE_ROWS) and found <= _DIFF_FLAGS
 
 
-def _verb_match(segment: Segment, table: dict[str, set[str]]) -> bool:
+# Whether one of the first words is such a verb. A file or folder named "build" is none.
+def _verb_match(
+    segment: Segment, table: dict[str, set[str]], before: re.Pattern[str] = _ANY_WORD
+) -> bool:
     verbs = table.get(segment.program, set())
-    head = [word for word in segment.argv[1:5] if word != "run"]
-    return any(word in verbs for word in head[:2])
+    pairs = pairwise(segment.argv[:5])
+    places = _PLACE_FLAGS - ({"-f", "-p"} if segment.program in _NODE_TOOLS else set())
+    head = [word for flag, word in pairs if word != "run" and flag not in places]
+    second = segment.program in _RUNS_EVERY_WORD or any(map(before.fullmatch, head[:1]))
+    return any(word in verbs for word in head[: 1 + second])
 
 
 # Whether the segment starts a test runner.
 def is_test(segment: Segment) -> bool:
-    return segment.program in _TEST_PROGRAMS or _verb_match(segment, _TEST_VERBS)
+    known = segment.program in _TEST_PROGRAMS or _verb_match(segment, _TEST_VERBS)
+    return known and not is_dry_run(segment)
 
 
 # Whether the segment starts a build.
@@ -428,7 +435,10 @@ def is_build(segment: Segment) -> bool:
     if segment.program == "cmake":
         return "--build" in segment.argv
     bare_make = segment.program == "make" and set(segment.argv[1:]) <= {"make"}
-    return bare_make or segment.program in _BUILD_PROGRAMS or _verb_match(segment, _BUILD_VERBS)
+    known = bare_make or segment.program in _BUILD_PROGRAMS
+    # "uv add build" and "cargo test build" only name something that is called "build".
+    table = {segment.program: {"build"}} if segment.program in _SAYS_BUILD else _BUILD_VERBS
+    return known or _verb_match(segment, table, _BEFORE_BUILD)
 
 
 # Whether the segment starts a deploy.
@@ -476,7 +486,7 @@ def changes_rows(segment: Segment) -> bool:
         script = next((word for word in segment.argv[1:] if not word.startswith("-")), "")
         prints = found <= {"-n", "-nE", "-E", "-r"} and "-n" in " ".join(found)
         return not (prints and _PRINTS_ROWS.fullmatch(script))
-    return segment.program.endswith("awk")
+    return segment.program == "tr" or segment.program.endswith("awk")
 
 
 # Whether every flag of a check list is known to hide no row.

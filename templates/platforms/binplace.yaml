@@ -80,6 +80,7 @@ rows:
       - PreToolUse
       - SessionEnd
       - SessionStart
+      - invoke_receipts.py
       - session-start.sh
   - class: hooks-github
     # No independent source: the Copilot plugin tree is rendered from the
@@ -205,6 +206,26 @@ rows:
   - class: lib-failure_classifier-codex
     source: scripts/failure_classifier
     plugin_tree: src/codex/lib/failure_classifier
+    install_tree: null
+    compile: lib_mirror
+  - class: lib-receipts
+    source: scripts/receipts
+    plugin_tree: src/claude/lib/receipts
+    install_tree: null
+    compile: lib_mirror
+  - class: lib-receipts-copilot
+    source: scripts/receipts
+    plugin_tree: src/copilot-cli/lib/receipts
+    install_tree: null
+    compile: lib_mirror
+  - class: lib-receipts-cursor
+    source: scripts/receipts
+    plugin_tree: src/cursor/lib/receipts
+    install_tree: null
+    compile: lib_mirror
+  - class: lib-receipts-codex
+    source: scripts/receipts
+    plugin_tree: src/codex/lib/receipts
     install_tree: null
     compile: lib_mirror
   - class: lib-memory_enhancement
