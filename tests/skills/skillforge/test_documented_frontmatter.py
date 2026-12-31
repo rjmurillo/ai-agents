@@ -98,6 +98,23 @@ def test_boolean_field_rejects_text(tmp_path: Path, field: str) -> None:
     assert f"{field} must be a boolean" in result.stdout + result.stderr
 
 
+@pytest.mark.parametrize("field", ["allowed-tools", "disallowed-tools"])
+@pytest.mark.parametrize("value", [" Read Grep", " Read, Grep", "\n  - Read\n  - Grep"])
+def test_tool_list_accepts_each_documented_form(tmp_path: Path, field: str, value: str) -> None:
+    result = _validate(tmp_path, "validate-skill.py", f"{field}:{value}\n")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Unknown tool" not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("field", ["allowed-tools", "disallowed-tools"])
+def test_tool_list_rejects_a_mapping(tmp_path: Path, field: str) -> None:
+    result = _validate(tmp_path, "validate-skill.py", f"{field}:\n  Bash: true\n")
+
+    assert result.returncode != 0
+    assert f"{field} should be string or list" in result.stdout + result.stderr
+
+
 # `-S` skips site-packages, so PyYAML is absent and the fallback parser runs.
 WITH_AND_WITHOUT_PYYAML = pytest.mark.parametrize("flags", [(), ("-S",)], ids=["pyyaml", "stdlib"])
 

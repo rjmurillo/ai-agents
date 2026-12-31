@@ -506,7 +506,7 @@ class SkillValidator:
                 )
 
         # Validate allowed-tools field
-        self.validate_allowed_tools()
+        self.validate_tool_lists()
 
         # Validate hooks field
         self.validate_hooks()
@@ -533,12 +533,15 @@ class SkillValidator:
             f"compatibility too long ({len(text)} chars, max {max_length})",
         )
 
-    def validate_allowed_tools(self):
-        """Validate allowed-tools field if present."""
-        if "allowed-tools" not in self.frontmatter:
-            return
+    def validate_tool_lists(self):
+        """Validate allowed-tools and disallowed-tools, which take the same shapes."""
+        for field in ("allowed-tools", "disallowed-tools"):
+            if field in self.frontmatter:
+                self._validate_tool_list(field)
 
-        tools_value = self.frontmatter["allowed-tools"]
+    def _validate_tool_list(self, field: str):
+        """Check one tool list field's type, and warn on a tool name it does not know."""
+        tools_value = self.frontmatter[field]
 
         # Parse as space-separated string (spec), comma-separated string, or YAML list
         if isinstance(tools_value, str):
@@ -547,9 +550,9 @@ class SkillValidator:
             tools = [str(t) for t in tools_value]
         else:
             self.check(
-                "frontmatter.allowed-tools.type",
+                f"frontmatter.{field}.type",
                 False,
-                f"allowed-tools should be string or list (got {type(tools_value).__name__})",
+                f"{field} should be string or list (got {type(tools_value).__name__})",
             )
             return
 
@@ -577,7 +580,7 @@ class SkillValidator:
         unknown_tools = [t for t in tools if t.split("(", 1)[0] not in KNOWN_TOOLS]
         if unknown_tools:
             self.check(
-                "frontmatter.allowed-tools.values",
+                f"frontmatter.{field}.values",
                 False,
                 f"Unknown tool(s): {unknown_tools}. Known tools: {sorted(KNOWN_TOOLS)}. "
                 "This may be intentional for custom tools.",
