@@ -22,7 +22,7 @@ DOCUMENTED_HOOKS = """hooks:
     - matcher: "Bash"
       hooks:
         - type: command
-          if: "Bash(python *)"
+          if: "Bash(python*)"
           command: '"${CLAUDE_PROJECT_DIR}"/scripts/security-check.sh'
           args: []
   Stop:
@@ -38,7 +38,11 @@ TASK_BODY = (
 
 
 def _validate(
-    tmp_path: Path, script: str, frontmatter: str = "", body: str = TASK_BODY
+    tmp_path: Path,
+    script: str,
+    frontmatter: str = "",
+    body: str = TASK_BODY,
+    flags: tuple[str, ...] = (),
 ) -> subprocess.CompletedProcess[str]:
     """Run one validator on a demo skill. `-I` keeps the scripts directory off sys.path."""
     skill = tmp_path / "demo"
@@ -49,7 +53,7 @@ def _validate(
         encoding="utf-8",
     )
     return subprocess.run(
-        [sys.executable, "-I", str(SCRIPTS / script), str(skill)],
+        [sys.executable, "-I", *flags, str(SCRIPTS / script), str(skill)],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -94,6 +98,56 @@ def test_boolean_field_rejects_text(tmp_path: Path, field: str) -> None:
     assert f"{field} must be a boolean" in result.stdout + result.stderr
 
 
+# `-S` skips site-packages, so PyYAML is absent and the fallback parser runs.
+WITH_AND_WITHOUT_PYYAML = pytest.mark.parametrize("flags", [(), ("-S",)], ids=["pyyaml", "stdlib"])
+
+
+def test_stdlib_flag_removes_pyyaml() -> None:
+    result = subprocess.run(
+        [sys.executable, "-I", "-S", "-c", "import yaml"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert "ModuleNotFoundError" in result.stderr
+
+
+@WITH_AND_WITHOUT_PYYAML
+@pytest.mark.parametrize("value", ["false", "no", "off", "0", "No", "OFF", "nO"])
+def test_every_documented_false_spelling_marks_a_reference_skill(
+    tmp_path: Path, value: str, flags: tuple[str, ...]
+) -> None:
+    result = _validate(
+        tmp_path, "validate-skill.py", f"user-invocable: {value}\n", REFERENCE_BODY, flags
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@WITH_AND_WITHOUT_PYYAML
+@pytest.mark.parametrize("value", ["true", "yes", "on", "1", "Yes", "ON", "yEs"])
+def test_every_documented_true_spelling_is_a_boolean(
+    tmp_path: Path, value: str, flags: tuple[str, ...]
+) -> None:
+    field = f"user-invocable: {value}\n"
+    task = _validate(tmp_path, "validate-skill.py", field, flags=flags)
+    (tmp_path / "other").mkdir()
+    reference = _validate(tmp_path / "other", "validate-skill.py", field, REFERENCE_BODY, flags)
+
+    assert task.returncode == 0, task.stdout + task.stderr
+    assert reference.returncode != 0
+
+
+@WITH_AND_WITHOUT_PYYAML
+@pytest.mark.parametrize("value", ["2", "sometimes", "[true]"])
+def test_other_values_are_not_booleans(tmp_path: Path, value: str, flags: tuple[str, ...]) -> None:
+    result = _validate(tmp_path, "validate-skill.py", f"background: {value}\n", flags=flags)
+
+    assert result.returncode != 0
+    assert "background must be a boolean" in result.stdout + result.stderr
+
+
 def test_custom_subagent_name_draws_no_warning(tmp_path: Path) -> None:
     result = _validate(tmp_path, "validate-skill.py", "context: fork\nagent: my-reviewer\n")
 
@@ -107,12 +161,25 @@ def test_empty_agent_draws_a_warning(tmp_path: Path) -> None:
     assert "agent should name" in result.stdout + result.stderr
 
 
-def test_documented_hooks_block_passes_the_structural_validator(tmp_path: Path) -> None:
-    result = _validate(tmp_path, "validate-skill.py", DOCUMENTED_HOOKS)
+@WITH_AND_WITHOUT_PYYAML
+def test_documented_hooks_block_passes_the_structural_validator(
+    tmp_path: Path, flags: tuple[str, ...]
+) -> None:
+    hooks = DOCUMENTED_HOOKS + "effort: high\n"
+    result = _validate(tmp_path, "validate-skill.py", hooks, flags=flags)
 
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_hooks_block_the_stdlib_parser_refuses_is_an_error(tmp_path: Path) -> None:
+    hooks = DOCUMENTED_HOOKS.replace("args: []", 'args: ["a", "b"]')
+    result = _validate(tmp_path, "validate-skill.py", hooks, flags=("-S",))
+
+    assert result.returncode != 0
+    assert "Failed to parse the hooks field without PyYAML" in result.stdout + result.stderr
+
+
+@WITH_AND_WITHOUT_PYYAML
 @pytest.mark.parametrize(
     ("hooks", "message"),
     [
@@ -121,11 +188,17 @@ def test_documented_hooks_block_passes_the_structural_validator(tmp_path: Path) 
             "hooks:\n  Stop:\n    - hooks:\n        - type: shell\n",
             "Hook type should be one of",
         ),
+        (
+            "hooks:\n  Stop:\n    - hooks:\n        - type: command\n          once: maybe\n",
+            "'once' field must be a boolean",
+        ),
     ],
-    ids=["event", "type"],
+    ids=["event", "type", "once"],
 )
-def test_unknown_hook_name_is_rejected(tmp_path: Path, hooks: str, message: str) -> None:
-    result = _validate(tmp_path, "validate-skill.py", hooks)
+def test_wrong_hook_value_is_rejected(
+    tmp_path: Path, hooks: str, message: str, flags: tuple[str, ...]
+) -> None:
+    result = _validate(tmp_path, "validate-skill.py", hooks, flags=flags)
 
     assert result.returncode != 0
     assert message in result.stdout + result.stderr
@@ -186,7 +259,7 @@ def test_hooks_block_parses_to_the_documented_structure() -> None:
                     "hooks": [
                         {
                             "type": "command",
-                            "if": "Bash(python *)",
+                            "if": "Bash(python*)",
                             "command": '"${CLAUDE_PROJECT_DIR}"/scripts/security-check.sh',
                             "args": [],
                         }

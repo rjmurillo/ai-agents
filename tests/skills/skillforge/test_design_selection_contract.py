@@ -310,23 +310,16 @@ def test_regression_gate_and_synthesis_rubric_name_the_independent_check() -> No
     assert "independently verifiable" in rubric
 
 
-def test_script_header_marker_admits_the_one_real_script() -> None:
+def test_every_script_the_file_calls_reusable_exists() -> None:
+    """The file tells the reader to reuse these two scripts, so both must be real."""
     text = _REF.read_text(encoding="utf-8")
+    skills = _REPO / ".claude" / "skills"
     assert "do not exist in this repository" not in text
+    assert "the one real script" not in text
     assert _INSTRUMENT in text
-    real = _REPO / ".claude" / "skills" / "github" / "scripts" / "pr" / _INSTRUMENT
-    assert real.is_file(), "marker names a script that must exist"
-
-
-def test_script_header_marker_names_every_real_script_the_file_cites() -> None:
-    """The file cites validate-skill.py as reused; the marker must not call it unreal."""
-    text = _REF.read_text(encoding="utf-8")
-    marker = text.splitlines()[2]
-    assert marker.startswith("<!-- vendor-portability-exec:")
-    assert "the one real script" not in marker
-    assert _VALIDATOR in marker
+    assert (skills / "github" / "scripts" / "pr" / _INSTRUMENT).is_file()
     assert f"skillforge/scripts/{_VALIDATOR}" in text
-    assert (_REPO / ".claude" / "skills" / "skillforge" / "scripts" / _VALIDATOR).is_file()
+    assert (skills / "skillforge" / "scripts" / _VALIDATOR).is_file()
 
 
 def test_pattern_one_sample_is_named_for_a_fast_fail_check() -> None:

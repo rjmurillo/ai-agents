@@ -125,7 +125,8 @@ from the copy you upload ([source](https://code.claude.com/docs/en/skills)).
 - The `model` field is a Claude Code-specific feature for optimizing skill execution
 - Official standard is platform-agnostic (supports multiple AI platforms)
 - ai-agents project exclusively uses Claude Code, so extension is justified
-- Field does not conflict with standard (arbitrary top-level fields allowed)
+- Claude Code documents `model` as a skill field. The agentskills.io specification does not,
+  so the upload limit under Conflict 1 applies to it too
 
 **Guidance** (rewritten 2026-08-14; [ADR-080](./ADR-080-model-pin-justification-policy.md) supersedes the ADR-040-era rule that made `model` required and allowed dated ids):
 

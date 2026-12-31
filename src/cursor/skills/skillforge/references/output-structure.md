@@ -171,7 +171,7 @@ time Claude finishes a response, not when the skill is done.
 | Field | Description |
 |-------|-------------|
 | `matcher` | Tool name only: `Bash`, `Edit\|Write`, or a regular expression |
-| `if` | One permission rule that filters by argument, such as `"Bash(python *)"`. Tool events only |
+| `if` | One permission rule that filters by argument, such as `"Bash(python*)"`. Tool events only |
 | `type` | `command`, `http`, `mcp_tool`, `prompt`, or `agent` |
 | `command` | Shell command to run (for `type: command`) |
 | `onFailure` | `"block"` makes a crash or a timeout block the action |
@@ -193,7 +193,8 @@ is a request that Claude can miss.
 
 ### Example: Script Validation Hook
 
-This hook checks the `python` commands of a skill and lets other Bash calls pass:
+This hook checks the `python` and `python3` commands of a skill and lets other Bash calls
+pass. `Bash(python *)`, with a space, would miss `python3`:
 
 ```yaml
 hooks:
@@ -201,7 +202,7 @@ hooks:
     - matcher: "Bash"
       hooks:
         - type: command
-          if: "Bash(python *)"
+          if: "Bash(python*)"
           command: 'python3 "${CLAUDE_PROJECT_DIR}/.claude/skills/my-skill/scripts/check_params.py"'
           onFailure: "block"
 ```

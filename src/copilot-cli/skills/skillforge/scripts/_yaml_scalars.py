@@ -38,6 +38,31 @@ YAML_BOOL = {
 }
 
 
+# Claude Code reads these spellings, in any letter case, as a boolean frontmatter
+# value: https://code.claude.com/docs/en/skills (frontmatter reference).
+BOOLEAN_WORDS = {
+    "true": True,
+    "yes": True,
+    "on": True,
+    "1": True,
+    "false": False,
+    "no": False,
+    "off": False,
+    "0": False,
+}
+
+
+def documented_bool(value: object) -> bool | None:
+    """Return the boolean Claude Code reads from a frontmatter value, or None.
+
+    PyYAML turns ``yes`` into a bool, ``1`` into an int, and leaves ``yEs`` as
+    text. The fallback parser leaves all three as text. This gives one answer.
+    """
+    if isinstance(value, (bool, int, str)):
+        return BOOLEAN_WORDS.get(str(value).strip().lower())
+    return None
+
+
 def typed_scalar(value: str) -> Any:
     """Read an inline value with the YAML types a type check needs.
 

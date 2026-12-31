@@ -61,12 +61,20 @@ _FENCE_REGEX = re.compile(r"^\s*(```|~~~)")
 
 
 try:
+    from _yaml_scalars import documented_bool as _documented_bool
     from _yaml_scalars import typed_scalar as _typed_scalar
     from _yaml_scalars import unquote_scalar as _unquote_scalar
 except ImportError:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from _yaml_scalars import documented_bool as _documented_bool
     from _yaml_scalars import typed_scalar as _typed_scalar
     from _yaml_scalars import unquote_scalar as _unquote_scalar
+
+try:
+    import _conformance_parse
+except ImportError:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import _conformance_parse
 
 try:
     from _constants import (
@@ -121,6 +129,29 @@ def split_allowed_tools(value: str) -> list[str]:
     if current:
         tokens.append("".join(current))
     return tokens
+
+
+def _top_level_block(frontmatter_text: str, key: str) -> str:
+    """Return the lines of one top-level field, its nested lines included."""
+    kept: list[str] = []
+    inside = False
+    for line in frontmatter_text.splitlines():
+        if line and line[0] not in " \t-#":
+            inside = line.split(":", 1)[0].strip() == key
+        if inside:
+            kept.append(line)
+    return "\n".join(kept)
+
+
+def _typed_tree(value: Any) -> Any:
+    """Give the plain scalars of a parsed tree the types PyYAML would give them."""
+    if isinstance(value, dict):
+        return {key: _typed_tree(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_typed_tree(item) for item in value]
+    if isinstance(value, _conformance_parse.Scalar) and value.plain:
+        return _typed_scalar(value)
+    return value
 
 
 def _strip_fenced_code(content: str) -> str:
@@ -221,11 +252,30 @@ class SkillValidator:
             return True
         except ImportError:
             # Parse basic fields without yaml library (handles folded scalars)
-            self._parse_frontmatter_fallback(split.raw.strip("\r\n"))
-            return True
+            block = split.raw.strip("\r\n")
+            self._parse_frontmatter_fallback(block)
+            return self._parse_hooks_fallback(block)
         except Exception as e:
             self.errors.append(f"Failed to parse frontmatter: {e}")
             return False
+
+    def _parse_hooks_fallback(self, frontmatter_text: str) -> bool:
+        """Read the nested ``hooks`` field with the stdlib conformance parser.
+
+        The basic reader below sees one level, so it would report a documented
+        ``hooks`` block as a list.
+        """
+        if "hooks" not in self.frontmatter:
+            return True
+        try:
+            hooks = _conformance_parse.parse_frontmatter(
+                _top_level_block(frontmatter_text, "hooks")
+            )
+        except (_conformance_parse.ParseError, _conformance_parse.UnsupportedError) as e:
+            self.errors.append(f"Failed to parse the hooks field without PyYAML: {e}")
+            return False
+        self.frontmatter["hooks"] = _typed_tree(hooks["hooks"])
+        return True
 
     def _parse_frontmatter_fallback(self, frontmatter_text: str) -> None:
         """Fallback YAML parser for when PyYAML is not available."""
@@ -451,7 +501,7 @@ class SkillValidator:
                 value = self.frontmatter[key]
                 self.check(
                     f"frontmatter.{key}.type",
-                    isinstance(value, bool),
+                    _documented_bool(value) is not None,
                     f"{key} must be a boolean (got {type(value).__name__})",
                 )
 
@@ -633,7 +683,7 @@ class SkillValidator:
         actionable as a command. Such a skill has no steps to list or verify, so a
         missing task section is a warning for it.
         """
-        return self.frontmatter.get("user-invocable") is False
+        return _documented_bool(self.frontmatter.get("user-invocable")) is False
 
     def validate_triggers(self):
         """Validate trigger phrases section."""

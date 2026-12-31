@@ -531,7 +531,7 @@ hooks:
     - matcher: "Bash"
       hooks:
         - type: command
-          if: "Bash(python *)"
+          if: "Bash(python*)"
           command: 'python3 "${CLAUDE_PROJECT_DIR}/.claude/skills/validated-generator/scripts/validate_params.py"'
           onFailure: "block"
   PostToolUse:

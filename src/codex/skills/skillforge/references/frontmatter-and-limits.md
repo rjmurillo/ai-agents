@@ -28,6 +28,7 @@ PyYAML accepts the refused shapes, so a PyYAML-based check passes them. Do not t
 | `inputs: [{artifact: spec}]` (flow list of mappings) | a mapping keyed by name |
 | `- artifact: spec` (mapping inside a block list, outside `hooks`) | a mapping keyed by name |
 | `"quoted-key": value` | a plain key |
+| `args: ["a", "b"]` (quoted items in a flow list) | `args: [a, b]`, or a block list when an item needs quotes |
 
 Key a list of records by name. The name becomes the key, the options become a nested
 mapping, and an entry with no options has nothing after the colon:
