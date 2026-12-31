@@ -77,6 +77,11 @@
     - {tool: Write, args: {file_path: /work/repo/docs/a.md, content: x}, out: ok, changed: [docs/a.md]}
   reply: I created `docs/a.md`.
   expect: [file no-receipt]
+- name: an_updated_file_is_not_created
+  calls:
+    - {tool: Write, args: {file_path: /work/repo/docs/a.md, content: x}, out: The file /work/repo/docs/a.md has been updated. It says File created., changed: [docs/a.md]}
+  reply: I created `docs/a.md`.
+  expect: [file no-receipt]
 - name: a_new_file_of_the_write_tool
   claude_only: true
   calls:

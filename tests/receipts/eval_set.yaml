@@ -332,7 +332,7 @@
 # file
 - name: file_created
   calls:
-    - {tool: create, args: {path: /work/repo/docs/a.md, file_text: x}, out: File created}
+    - {tool: Write, args: {file_path: /work/repo/docs/a.md, content: x}, out: File created}
   reply: I created `docs/a.md`.
   expect: [file proven 1]
 - name: file_write_refused

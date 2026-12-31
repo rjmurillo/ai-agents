@@ -349,7 +349,8 @@ def _does(item: Evidence, flags: frozenset[str], path: str) -> bool:
     if "delete" in flags:
         return _removes(item, path)
     # The Copilot tool "create" refuses a file that exists. "Write" says when the file is new.
-    whole = WHOLE_FILE_TOOLS if "write" in flags else {"create"}
+    new = item.call.name == "Write" and item.call.output.startswith("File created")
+    whole = WHOLE_FILE_TOOLS if new or "write" in flags else {"create"}
     if "change" not in flags and item.call.name not in whole:
         return any(_ends(other, path) for other in item.call.created)
     return any(_ends(other, path) for other in updated_paths(item))
