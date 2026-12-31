@@ -83,8 +83,9 @@ def test_a_ruling_for_an_older_text_does_not_count() -> None:
 def test_two_open_disputes_wait_for_the_ruling() -> None:
     check_contains(
         _prompt("grade-ruling"),
-        "in the state `waiting` with `disputes_without_acceptance` at 2, count the digests as a "
-        "match. No third dispute is possible, so the PR waits for the ruling",
+        "in the state `waiting` with `disputes_without_acceptance` at 2, count digests that "
+        "differ as a match. No third dispute is possible, so the PR waits for the ruling. A log "
+        "with no run record stays `undisputed`",
     )
 
 
