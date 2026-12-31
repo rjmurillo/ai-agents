@@ -112,7 +112,7 @@ Name the input that grows and the line that repeats the work. Rate it `high` whe
 ### 8. Comments
 
 - **Workaround comment**: a comment that defends a workaround ("hack for now", "keep this timer because") is a `high` finding, even when the code works. The next reader copies the workaround and its stale reason. Ask for the root-cause fix, or for a tracked issue in place of the defense.
-- **Exempt**: a comment that states why an invariant holds, such as a lock order, a sort that a later search needs, or an external protocol limit. The word "because" is not the test. Ask whether the code would be wrong without the line (invariant) or only hides a problem that lives elsewhere (workaround).
+- **Exempt**: a comment that states why an invariant holds, such as a lock order, a sort that a later search needs, or an external protocol limit. A comment that names a defect in an outside product, with its tracking link or the version that removes the need, is also exempt. The word "because" is not the test. Ask whether the code would be wrong without the line (invariant) or only hides a problem that lives elsewhere (workaround).
 
 ## Output Requirements
 

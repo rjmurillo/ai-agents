@@ -90,9 +90,9 @@ Test execution results (Pester and pytest) are provided as additional context wh
 
 **When test results are NOT provided (skipped or unavailable):**
 
-- Perform static analysis of test files only
+- Read the test files. Run no code except a guard break
 - Note in your verdict that empirical test results were not available
-- Judge what evidence you have, and list the tests you did not run under `Not run`
+- List the tests you did not run under `Not run`
 
 ## Analysis Focus Areas
 
@@ -134,16 +134,18 @@ and which diagnostic the user sees. Include a control where the primary
 record is invalid or a read fails. The recovery must not hide that failure.
 
 **Break each new guard**, in every review, standard or deep. A guard is a check
-the diff adds that rejects, stops, or filters.
+the diff adds that rejects, stops, or filters. Run code from a fork or an
+unknown author only in a shell with no credentials or network.
 
-1. Work in a scratch copy, never the reviewed tree. See the guard's test pass.
-2. Make one change that should trip that test, such as removing the check. It
-   must match exactly one place: zero or two matches are not evidence.
+1. Copy the files, without `.git`, to a new temporary folder. Never edit the
+   reviewed tree. See the guard's test pass.
+2. Make one change that should trip that test. It must match exactly one place:
+   zero or two matches are not evidence.
 3. The test must now fail. Restore the file and see the test pass again.
 
-A test that still passes does not pin the guard: record a HIGH `test-coverage`
-finding. With no shell or test runner, or code you do not trust to run, list
-the break under `Not run` with the reason. Never predict its result.
+If the test still passes, record a HIGH `test-coverage` finding. If it cannot
+run, or hangs, list the break under `Not run` with the reason. Never predict
+its result.
 
 ### 2. Code Quality (For CODE PRs)
 
@@ -161,7 +163,7 @@ the break under `Not run` with the reason. Never predict its result.
 - [ ] Errors are silently swallowed (empty catch blocks)
 - [ ] A read lacks the soft-delete filter its siblings use, so deleted rows resurface
 - [ ] A default or fallback masks a changed upstream contract (a renamed, missing, or retyped field). A documented default for an optional field is fine
-- [ ] A path with several writes lost its transaction, so a partial write survives
+- [ ] A path with several writes lost its transaction
 - [ ] Generic exceptions hide specific failures
 - [ ] User-facing error messages expose internals
 - [ ] Resources not cleaned up on error (missing try/finally or using)
@@ -241,12 +243,13 @@ Use `CRITICAL_FAIL` if ANY of these are true:
 | Condition | Rationale |
 |-----------|-----------|
 | Zero tests for new executable code (>10 lines) | Untested code is broken code |
-| Empty catch blocks swallowing exceptions | Hides failures in production |
+| Empty catch blocks, or a masked contract change | Hides failures in production |
 | Untested error handling for I/O, network, or file operations | These WILL fail in production |
 | New code with user input but no validation tests | Injection/crash vectors |
 | Tests without assertions (call function, check nothing) | False confidence |
 | Breaking changes without migration path or tests | Production outage risk |
-| Data mutation without rollback capability | Data loss scenario |
+| Data mutation without rollback, or a lost transaction | Data loss scenario |
+| Deleted rows resurface | Data exposure |
 | Functions over 100 lines with no tests | Untestable complexity |
 
 #### For DOCS-only PRs

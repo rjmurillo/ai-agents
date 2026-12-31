@@ -8,7 +8,6 @@ fail when a check moves or a kind is duplicated, not only when a sentence change
 from __future__ import annotations
 
 import re
-from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -19,6 +18,7 @@ REVIEW = ROOT / "src" / "claude" / "skills" / "review"
 QA = REVIEW / "references" / "qa.md"
 CODE_QUALITY = REVIEW / "references" / "code-quality.md"
 LABELS = REVIEW / "resources" / "finding-severity.md"
+AXIS_SELECTION = REVIEW / "resources" / "axis-selection.md"
 PR_QUALITY = REVIEW / "resources" / "pr-quality.md"
 TEMPLATE = ROOT / "templates" / "skills" / "review.SKILL.md.tmpl"
 MIRRORS = [
@@ -63,12 +63,26 @@ class TestQaAxis:
         procedure = text[start : text.index("Never predict its result.", start)]
         for rule in (
             "in every review, standard or deep",
-            "scratch copy, never the reviewed tree",
+            "from a fork or an unknown author only in a shell with no credentials or network",
+            "without `.git`, to a new temporary folder. Never edit the reviewed tree",
             "zero or two matches are not evidence",
             "must now fail. Restore the file",
+            "cannot run, or hangs",
             "under `Not run` with the reason",
         ):
             assert rule in procedure
+
+    def test_each_silent_failure_shape_blocks_the_merge(self) -> None:
+        section = _section(QA.read_text(encoding="utf-8"), "### CRITICAL_FAIL (Merge Blocked)")
+        for condition in ("masked contract change", "lost transaction", "Deleted rows resurface"):
+            assert re.search(rf"^\| [^|]*{condition} \| [^|]+ \|$", section, re.MULTILINE), (
+                condition
+            )
+
+    def test_a_new_guard_selects_the_qa_axis(self) -> None:
+        text = _flat(AXIS_SELECTION.read_text(encoding="utf-8"))
+        assert "Declare `error-handling` also for a new guard" in text
+        assert "| `error-handling` | `reliability`, `qa` |" in text
 
     def test_no_rule_tells_the_reviewer_to_hide_an_unrun_test(self) -> None:
         text = QA.read_text(encoding="utf-8")
@@ -98,6 +112,12 @@ class TestCodeQualityAxis:
         assert "`high` finding" in workaround
         assert exempt.startswith("- **Exempt**")
         assert "invariant holds" in exempt
+        assert "outside product, with its tracking link" in exempt
+
+    def test_the_build_rule_does_not_ask_for_a_comment_that_review_rejects(self) -> None:
+        rule = REVIEW.parent / "build" / "references" / "rule-code-quality.md"
+        text = rule.read_text(encoding="utf-8")
+        assert "a workaround for a vendor bug with its tracking link or removal version" in text
 
     def test_json_enum_can_carry_the_new_categories(self) -> None:
         text = CODE_QUALITY.read_text(encoding="utf-8")
@@ -138,6 +158,11 @@ class TestKinds:
         assert "print `New kind: <kind>: <the mistake>`" in section
         assert "The marker commit holds verdicts, not kinds." in section
 
+    def test_who_needs_a_kind_and_when_it_repeats(self) -> None:
+        section = _section(LABELS.read_text(encoding="utf-8"), "## Kind")
+        assert "Every CRITICAL and IMPORTANT finding carries a **kind**" in section
+        assert "The same mistake gets the same words every time" in section
+
 
 class TestReport:
     def test_output_asks_for_a_kind_and_ends_with_not_run(self) -> None:
@@ -153,15 +178,24 @@ class TestReport:
         section = _section(LABELS.read_text(encoding="utf-8"), "## Not run")
         shape = re.search(r"```text\n(.*?)```", section, re.DOTALL)
         assert shape
-        lines = {
+        head, bullet = shape[1].splitlines()
+        reasons = {
             "security": "UNKNOWN, the axis crashed",
-            "qa": "SKIPPED after a local FAIL",
-            "guard break": "no shell, so no PASS or FAIL",
+            "qa verdict": "PASS",
+            "final verdict": "CRITICAL_FAIL not computed",
         }
-        head = shape[1].splitlines()[0]
-        tail = "\n".join([head, *(f"- {check}: {reason}" for check, reason in lines.items())])
+        lines = [
+            bullet.replace("<check>", check).replace("<reason>", reason)
+            for check, reason in reasons.items()
+        ]
+        assert "- qa verdict: PASS" in lines
         report = f"Verdict: {verdict}\n"
+        tail = "\n".join([head, *lines])
         assert extract_verdict(f"{report}\n{tail}\n") == extract_verdict(report) == verdict
+
+    def test_an_unrun_check_is_never_a_pass(self) -> None:
+        section = _section(LABELS.read_text(encoding="utf-8"), "## Not run")
+        assert "Never write that a check passed, or was clean, when it did not run." in section
 
     def test_pre_push_gate_uses_the_same_section(self) -> None:
         text = PR_QUALITY.read_text(encoding="utf-8")
@@ -169,16 +203,17 @@ class TestReport:
         output = _flat(_section(text, "## Output"))
         assert "End every run, with one axis or six, with the **Not run** section" in output
         assert "resources/finding-severity.md" in output
+        assert output.index("**Next Steps**") < output.index("End every run")
         assert "Not run section" in _section(text, "## Verification")
 
 
-@pytest.mark.parametrize("path", [QA, CODE_QUALITY, LABELS, PR_QUALITY], ids=lambda p: p.name)
+@pytest.mark.parametrize(
+    "path", [QA, CODE_QUALITY, LABELS, PR_QUALITY, AXIS_SELECTION], ids=lambda p: p.name
+)
 def test_mirrors_match_and_hold_no_unicode_dash(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     assert "\u2014" not in source
     assert "\u2013" not in source
     copies = [mirror / path.relative_to(REVIEW) for mirror in MIRRORS]
-    present = [copy for copy in copies if copy.is_file()]
-    assert len(present) >= len(MIRRORS) - 1
-    for first, second in pairwise([path, *present]):
-        assert first.read_bytes() == second.read_bytes(), second
+    for copy in copies:
+        assert copy.read_bytes() == path.read_bytes(), copy
