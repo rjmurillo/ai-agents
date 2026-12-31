@@ -8,7 +8,6 @@ from math import comb
 
 import pytest
 
-from scripts.eval import drop_simulation
 from scripts.friction_judge.merge_verdict import (
     AFTER_RUNS,
     LEVEL,
@@ -17,6 +16,7 @@ from scripts.friction_judge.merge_verdict import (
     most_failures,
     shows_drop,
 )
+from scripts.testing import drop_simulation
 from scripts.utils.resampling import sample_stream
 from tests.lib.expectations import expect, expect_equal
 
