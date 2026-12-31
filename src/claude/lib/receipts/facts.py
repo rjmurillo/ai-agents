@@ -207,7 +207,7 @@ class Evidence(CallFacts):
     @cached_property
     def checks_complete(self) -> bool:
         """Whether the check list is whole: nothing filtered or cut it."""
-        cut = self.call.truncated or len(self.check_segments) != 1 or not self._lists_only_checks
+        cut = self._is_cut or len(self.check_segments) != 1 or not self._lists_only_checks
         cut = cut or any(
             segment.targets or not commands.lists_all_checks(segment)
             for segment in self.check_segments
@@ -224,7 +224,7 @@ class Evidence(CallFacts):
     @cached_property
     def checks_tallied(self) -> bool:
         """Whether the output counts the check runs by state, and no command cut the rows."""
-        cut = self.call.truncated or any(map(commands.cuts_rows, self.segments))
+        cut = self._is_cut or any(map(commands.cuts_rows, self.segments))
         cut = cut or not self._lists_only_checks
         return not cut and not any(row.name for row in self.checks)
 

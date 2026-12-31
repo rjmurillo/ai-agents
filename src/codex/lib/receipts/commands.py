@@ -418,7 +418,8 @@ def _verb_match(segment: Segment, table: dict[str, set[str]]) -> bool:
 
 # Whether the segment starts a test runner.
 def is_test(segment: Segment) -> bool:
-    return segment.program in _TEST_PROGRAMS or _verb_match(segment, _TEST_VERBS)
+    known = segment.program in _TEST_PROGRAMS or _verb_match(segment, _TEST_VERBS)
+    return known and not is_dry_run(segment)
 
 
 # Whether the segment starts a build.

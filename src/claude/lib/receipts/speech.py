@@ -18,7 +18,7 @@ _MAX_CHARS = 20_000
 _MAX_PATTERNS = 100
 _INTERPRETERS = ("python", "node", "ruby", "perl", "php", "bun", "deno", "bash", "sh", "zsh")
 _PRINTS = re.compile(
-    r"\bprint|\bstd(?:out|err)\b|\bconsole\.|\bputs\b|\becho\b|\bsay\b|\bos\.write\b|\blogging\b|/dev/"
+    r"\bprint|\bstd(?:out|err)\b|\bconsole\b|\bputs\b|\becho\b|\bsay\b|\bos\.write\b|\blogging\b|/dev/"
 )
 _EXIT_STATUS = re.compile(
     r"\$\{?(?:\?|PIPESTATUS\[\d\]|pipestatus\[\d\]|(?:rc|ec|ret|status|code|exit)\b)\}?"

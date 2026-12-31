@@ -8,7 +8,7 @@ from fnmatch import fnmatchcase
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
-from . import shell
+from . import exits, shell
 from .calls import WHOLE_FILE_TOOLS, WRITE_TOOLS, copy_sides
 from .commands import edited_in_place, git_verb, rewrites_tree
 
@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from .facts import Evidence
+    from .model import JsonObject, JsonValue
 
 EVERYTHING = "*"
 _HOME_DEPTH = 2
@@ -44,7 +45,8 @@ _SCRATCH = re.compile(
     r"|^(?:/\.[\w.-]{1,40})?/(?:scratch|coverage)/"
 )
 _SCRIPT_WRITE = re.compile(
-    r"\.write_text\(|\.write_bytes\(|writeFileSync\(|\bopen\([^()\n]{1,200}, ?(?:mode=)?['\"][wax]"
+    r"\.write_text\(|\.write_bytes\(|writeFileSync\(|\.open\((?:mode=)?['\"][wax]"
+    r"|\bopen\((?:[^()\n]|\([^()\n]{0,200}\)){1,200}, ?(?:mode=)?['\"][wax]"
 )
 _SKIP_MARK = re.compile(
     r"mark\.(?:skip|skipif|xfail)\b|pytest\.(?:skip|xfail)\(|@unittest\.skip|\b(?:it|test|describe)\.skip\("
@@ -114,21 +116,32 @@ def _names_branch(argv: list[str], verb: str) -> bool:
     return len(names) == 1 and bool({"-b", "-B", "-c", "-C", "--create"} & set(words))
 
 
-# Absolute paths this call may have changed. ``EVERYTHING`` means unknown.
-def changed_paths(evidence: Evidence) -> set[str]:
+# The absolute paths that the harness recorded, or that a write tool names.
+def _recorded_paths(evidence: Evidence) -> set[str]:
     call = evidence.call
     found = {path for path in (shell.resolve(p, call.cwd) for p in call.changed) if path}
     if call.name in WRITE_TOOLS and call.success:
         found.update(_tool_paths(evidence))
-    return (found | _shell_paths(evidence.segments)) - {"/dev/null"}
+    return found
 
 
-# The paths that this call names and can have given new text. A removed file and the source of
-# a copy got none, and the folder of a command that names no file says nothing about it.
+# Absolute paths this call may have changed. ``EVERYTHING`` means unknown.
+def changed_paths(evidence: Evidence) -> set[str]:
+    return (_recorded_paths(evidence) | _shell_paths(evidence.segments)) - {"/dev/null"}
+
+
+# The commands that are known to have run without an error.
+def _done(evidence: Evidence) -> list[shell.Segment]:
+    return [s for s in evidence.segments if exits.all_succeeded(evidence, [s])]
+
+
+# The paths that this call named and gave new text. A removed file and the source of a copy got
+# none, and the folder of a command that names no file says nothing about it.
 def updated_paths(evidence: Evidence) -> set[str]:
     old = {path for segment in evidence.segments for path in _left_behind(segment)}
     folders = {path for s in evidence.segments for path in (s.cwd, shell.git_folder(s))}
-    return changed_paths(evidence) - old - folders
+    found = _recorded_paths(evidence) | _shell_paths(_done(evidence))
+    return found - old - folders - {"/dev/null"}
 
 
 def _left_behind(segment: shell.Segment) -> list[str]:
@@ -189,6 +202,11 @@ def _test_name(test_id: str) -> str:
     return test_id.rsplit("::", 1)[-1].split("[", 1)[0] if "::" in test_id else ""
 
 
+# The text of a call that writes a whole file. Copilot CLI has its own name for it.
+def _whole_text(args: JsonObject) -> JsonValue:
+    return args.get("content", args.get("file_text", ""))
+
+
 # The old and new text of an edit call.
 def _pairs(evidence: Evidence) -> list[tuple[str, str]]:
     args = evidence.call.args
@@ -198,7 +216,7 @@ def _pairs(evidence: Evidence) -> list[tuple[str, str]]:
     for item in items:
         if isinstance(item, dict):
             old = item.get("old_string", item.get("old_str", ""))
-            new = item.get("new_string", item.get("new_str", item.get("content", "")))
+            new = item.get("new_string", item.get("new_str", _whole_text(item)))
             pairs.append((str(old or ""), str(new or "")))
     return pairs
 
@@ -229,8 +247,8 @@ def hides_failure(evidence: Evidence, failed: list[str], files: set[str]) -> boo
         if not evidence.call.success or not _names_one_of(_tool_paths(evidence), files):
             return False
         if replaces_file(evidence):
-            text = _code(str(evidence.call.args.get("content", "")))
-            return _SKIP_MARK.search(text) is not None or any(name not in text for name in names)
+            text = _code(str(_whole_text(evidence.call.args)))
+            return _SKIP_MARK.search(text) is not None or not names <= set(_WORD.findall(text))
         return any(_hides(old, new, names) for old, new in _pairs(evidence))
     return _names_one_of(removed_paths(evidence), files)
 
@@ -240,11 +258,12 @@ def replaces_file(evidence: Evidence) -> bool:
     return evidence.call.name in WHOLE_FILE_TOOLS
 
 
-# The files that the call's ``rm``, ``trash`` and ``git rm`` commands name.
-def removed_paths(evidence: Evidence) -> list[str]:
+# The files that the call's ``rm``, ``trash`` and ``git rm`` commands name. With ``done``, only
+# those of commands that are known to have run.
+def removed_paths(evidence: Evidence, *, done: bool = False) -> list[str]:
     return [
         path
-        for segment in evidence.segments
+        for segment in (_done(evidence) if done else evidence.segments)
         for path in shell.removed_paths(segment, git_verb(segment))
     ]
 

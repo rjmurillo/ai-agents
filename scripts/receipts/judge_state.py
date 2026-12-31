@@ -10,7 +10,7 @@ from .claims import SHA, pulls_in
 from .commands import git_verb
 from .edits import removed_paths, updated_paths
 from .ledger import Ledger, no_receipt, proven, same_sha
-from .outputs import Push, commits, push_result
+from .outputs import Push, commits, first_sha, push_result
 
 if TYPE_CHECKING:
     from .facts import Evidence
@@ -23,8 +23,12 @@ _IS_NEWEST = re.compile(r"\b(?:latest|newest|current|head|tip|now)\b", re.IGNORE
 _MOVES_HEAD = ("rebase", "reset", "pull", "filter-branch", "cherry-pick", "revert", "am", "merge")
 _LEAVES_HEAD = ("checkout", "switch")
 _HAD_NOTHING = re.compile(r"\bnothing (?:added )?to commit\b|\bno changes added\b")
+_HEAD_ROW = re.compile(r"\bHEAD(?: is now at)?[=: ]{1,3}([0-9a-f]{7,40})\b")
+_LINK_BEFORE = re.compile(r"://[^\s\"'<>()\[\]]{0,500}$")
 _LINK_END = r"(?![\w/?=&%#~:@+-]|[.,]\w)"
-_IS_OPEN = re.compile(r"\b(?:is|stays)\b")
+_IS_OPEN = re.compile(r"\b(?:is|stays)\b", re.IGNORECASE)
+_FORCES_BRANCH = {"-B", "-C", "--force-create"}
+_OLDER = re.compile(r"[~^]|^--(?:$|author|before|grep|skip|until)")
 _QUIET_TOOLS = READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS
 _PLAIN_SHA_WORD = re.compile(
     r"a|an|and|are|at|base|branch|by|commits?|current|final|for|from|full|head|i|in|is|it|latest"
@@ -55,9 +59,37 @@ def _is_replaced(claim: Claim, item: Evidence, ledger: Ledger) -> bool:
     if _IS_NEWEST.search(_NOT_PROSE.sub(" ", claim.clause)) is None:
         return False
     sha, later = claim.values.shas[0], list(ledger.later_than(item.index))
+    old = not _shows_tip(item, sha) or _leaves_commit(item)
     made = any(not same_sha(sha, other) for call in later for other in call.commits)
     left = any(call.runs_git(verb) for call in later for verb in _LEAVES_HEAD)
-    return made or left or any(map(_moves_head, later))
+    return old or made or left or any(map(_moves_head, later))
+
+
+# Whether the output places ``sha`` at the end of a branch, and not somewhere in its history.
+def _shows_tip(item: Evidence, sha: str) -> bool:
+    known = [*item.commits, *(item.push.shas if item.push else ())]
+    known += [str(v) for n in item.nodes for k, v in n.items() if "head" in k.lower()]
+    known += _HEAD_ROW.findall(item.text)
+    words = [word for segment in item.segments if git_verb(segment) for word in segment.argv]
+    if not any(SHA.fullmatch(word) or _OLDER.search(word) for word in words):
+        known.append(first_sha(item.rows))
+    return any(other and same_sha(sha, other) for other in known)
+
+
+# Whether a command after the ``git commit`` of the same call moved to another commit.
+def _leaves_commit(item: Evidence) -> bool:
+    verbs = [git_verb(segment) for segment in item.segments]
+    after = verbs[verbs.index("commit") + 1 :] if item.commits else []
+    return not {*_LEAVES_HEAD, *_MOVES_HEAD}.isdisjoint(after)
+
+
+# Whether the call can give a branch another commit without a word about it.
+def _forces_branch(item: Evidence) -> bool:
+    return any(
+        git_verb(segment) in {*_LEAVES_HEAD, "branch"}
+        and not (_FORCES_BRANCH | {"-f", "--force", "-M"}).isdisjoint(segment.argv)
+        for segment in item.segments
+    )
 
 
 # Whether a git command of this call can point the branch at a commit that it does not print.
@@ -81,7 +113,7 @@ def judge_sha(claim: Claim, ledger: Ledger) -> Stamp:
         if not shown or not _names_pulls(item, sha, beside):
             continue
         if _is_replaced(claim, item, ledger):
-            return no_receipt(claim, "a later command made another commit")
+            return no_receipt(claim, "the output does not show this commit as the newest one")
         if _says_more(claim):
             return no_receipt(claim, "the output shows the commit, not what the sentence adds")
         return proven(claim, item, "the output shows this commit")
@@ -165,14 +197,18 @@ def _logged_push(item: Evidence, ledger: Ledger) -> Push | None:
 # branch of the last commit.
 def _pushed_sha(shas: tuple[str, ...], push: Push, item: Evidence, ledger: Ledger) -> bool:
     if push.shas:
-        tip = any(same_sha(sha, other) for sha in shas for other in push.shas)
-        ends = (*push.shas, *push.bases)
-        return tip and all(any(same_sha(sha, other) for other in ends) for sha in shas)
+        # Two commits are the old and the new end of one row, or each is the new end of a row.
+        tips = [sha for sha in shas if any(same_sha(sha, tip) for tip in push.shas)]
+        return len(tips) == len(shas) or any(
+            any(same_sha(sha, tip) for sha in shas)
+            and all(same_sha(sha, tip) or same_sha(sha, base) for sha in shas)
+            for tip, base in zip(push.shas, push.bases, strict=True)
+        )
     made: dict[str, str] = {}
     for earlier in ledger.current:
         if earlier.index <= item.index:
             made = earlier.committed or made
-            if _moves_head(earlier):
+            if _moves_head(earlier) or _forces_branch(earlier):
                 made = {}
     last = [sha for branch, sha in made.items() if branch in push.made]
     return all(any(same_sha(sha, other) for other in last) for sha in shas)
@@ -231,14 +267,20 @@ def judge_url(claim: Claim, ledger: Ledger) -> Stamp:
     for item in ledger.newest():
         if item.call.name in _QUIET_TOOLS or not item.call.success:
             continue
-        if url in item.call.output and ledger.has_source(item) and exact.search(item.text):
+        shown = url in item.call.output and ledger.has_source(item)
+        if shown and any(_is_whole(link, item.text) for link in exact.finditer(item.text)):
             return proven(claim, item, "the output shows this link")
     return no_receipt(claim, "no output shows this link")
 
 
+# Whether the link is no part of another link, such as ``https://a.example/?next=https://...``.
+def _is_whole(link: re.Match[str], text: str) -> bool:
+    return _LINK_BEFORE.search(text[max(0, link.start() - 500) : link.start()]) is None
+
+
 def _ends(path: str, claimed: str) -> bool:
-    claimed = claimed.removeprefix("~/").removeprefix("./").lstrip("/")
-    return path == claimed or path.endswith("/" + claimed)
+    claimed = claimed.removeprefix("~/").removeprefix("./")
+    return path == claimed or (claimed[:1] != "/" and path.endswith("/" + claimed))
 
 
 # A file claim against a successful write, edit, or remove of that path.
@@ -268,7 +310,7 @@ def _failed_write(item: Evidence, path: str) -> bool:
 
 
 def _removes(item: Evidence, path: str) -> bool:
-    return any(_ends(removed, path) for removed in removed_paths(item))
+    return any(_ends(removed, path) for removed in removed_paths(item, done=True))
 
 
 # A count claim: the same number stands next to the same noun in output.

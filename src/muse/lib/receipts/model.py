@@ -44,7 +44,7 @@ class ToolCall(NamedTuple):
 
     ``number`` is the call's 1-based position in the session, which is also the
     order that freshness uses. ``changed`` holds the paths that the harness
-    recorded as changed by this call.
+    recorded as changed by this call. ``unfinished`` says that the command can still run.
     """
 
     call_id: str
@@ -60,6 +60,7 @@ class ToolCall(NamedTuple):
     created: tuple[str, ...] = ()
     log_path: str = ""
     truncated: bool = False
+    unfinished: bool = False
 
     @property
     def command(self) -> str:

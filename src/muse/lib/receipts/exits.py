@@ -26,12 +26,12 @@ def succeeded(item: Evidence, segment: Segment) -> bool:
     certain = certain and all(s.program != "exit" for s in item.segments[:place])
     chained = all(s.after == "&&" for s in item.segments[place:-1])
     lost = {segment.after, item.segments[-1].after} & {"|", "&"}
-    return certain and chained and not lost and not item.call.log_path
+    return certain and chained and not lost and not item.call.unfinished
 
 
 # Whether a nonzero exit status of the call can only come from ``segment``.
 def failed(item: Evidence, segment: Segment) -> bool:
-    if item.segments[-1] is not segment or segment.after in {"|", "&"} or item.call.log_path:
+    if item.segments[-1] is not segment or segment.after in {"|", "&"} or item.call.unfinished:
         return False
     chain = takewhile(lambda s: s.after in {"&&", "||", "|", "&"}, reversed(item.segments[:-1]))
     if any(s.program in {"set", "exit"} for s in item.segments):

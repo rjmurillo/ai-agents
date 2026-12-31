@@ -86,6 +86,7 @@ _TESTS_PASS = re.compile(
 _COUNT_AFTER = re.compile(
     rf"(?<![\w.,#/:-])(?<!exit )(?<!code )(?<!status )({_NUMBER})"
     rf"(?:(?:/| of | out of )(?:the )?({_NUMBER}))?(?![\w.,/:%-]*\w)"
+    r"(?![ \t]{1,3}(?:m?s|min|sec|(?:millisecond|second|minute|hour)s?|secs|mins)\b)"
 )
 _COUNT_BEFORE = re.compile(rf"(?<![\w.,#/:-])({_NUMBER}) (?:[\w-]{{1,40}} ){{0,2}}tests?\b")
 _PLACE_PHRASE = re.compile(
@@ -95,9 +96,10 @@ _PLACE_PHRASE = re.compile(
 _CI_PASS = re.compile(
     rf"\b(?:CI|checks|pipeline|workflows?)\b{_WORDS}{{0,3}}?[ \t]{{1,3}}"
     r"(?:now |all |still |also ){0,2}"
-    r"(?:pass(?:es|ed)?|(?:is|are) (?:all |now |fully )?(?:green|passing)|green|succeeded)\b"
+    r"(?:pass(?:es|ed)?|(?:is|are) (?:all |now |fully )?(?:green|passing)|green|succeeded)\b",
+    re.IGNORECASE,
 )
-_CI_WORD = re.compile(r"\bCI\b|\b[Cc]hecks?\b|\b[Cc]heck[- ]runs?\b")
+_CI_WORD = re.compile(r"\b(?:CI|ci)\b|\b[Cc]hecks?\b|\b[Cc]heck[- ]runs?\b")
 _LOCAL_CHECK = re.compile(
     r"\b(?:local|lint(?:er)?|style|type|focused|pre-push|pre-commit|pre_pr|drift|smoke|hook|gates?"
     r"|sanity|health|validation|validators?)\b",

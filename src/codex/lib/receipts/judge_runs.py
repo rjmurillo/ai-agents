@@ -36,8 +36,6 @@ _WIDE_FLAGS = {
     "--color",
     "--cov",
     "--cov-branch",
-    "--cov-fail-under",
-    "--cov-report",
     "--coverage",
     "--durations",
     "--exitfirst",
@@ -54,8 +52,6 @@ _WIDE_FLAGS = {
     "--showlocals",
     "--silent",
     "--strict-markers",
-    "--tb",
-    "--timeout",
     "--verbose",
     "-cover",
     "-race",
@@ -67,11 +63,14 @@ _VALUE_FLAGS = {
     "-n",
     "-p",
     "-W",
-    "--timeout",
-    "--maxfail",
-    "--dist",
     "--cov",
+    "--cov-fail-under",
+    "--cov-report",
+    "--dist",
     "--durations",
+    "--maxfail",
+    "--tb",
+    "--timeout",
 }
 
 
@@ -89,6 +88,11 @@ class _Run(NamedTuple):
     @property
     def folder(self) -> str:
         return self.ran.test_segments[-1].cwd
+
+    @property
+    def runners(self) -> set[str]:
+        """The test programs of the call. A green run of another one repairs nothing."""
+        return {segment.program for segment in self.ran.test_segments}
 
     @property
     def tests(self) -> list[tuple[str, str, list[str]]]:
@@ -117,7 +121,10 @@ def _narrowing(segment: shell.Segment) -> Iterator[str]:
 # Whether the word can leave tests out. An unknown flag counts as one that can.
 def _narrows(word: str) -> bool:
     if word.startswith("-"):
-        return word.partition("=")[0] not in _WIDE_FLAGS and _SHORT_FLAGS.fullmatch(word) is None
+        return (
+            word.partition("=")[0] not in _WIDE_FLAGS | _VALUE_FLAGS
+            and _SHORT_FLAGS.fullmatch(word) is None
+        )
     return word not in _WHOLE_TREE
 
 
@@ -268,7 +275,8 @@ def _tests_elsewhere(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) 
 # option that every failing run had can hide none of their failures.
 def _may_hide(ledger: Ledger, run: _Run, runs: list[_Run]) -> bool:
     earlier = [r for r in runs if r.ran.index < run.ran.index and r.whole and r.total.passed]
-    green = [r for r in earlier if r.folder == run.folder and not r.total.failed]
+    alike = [r for r in earlier if r.folder == run.folder and r.runners == run.runners]
+    green = [r for r in alike if not r.total.failed]
     repaired = max((r.ran.index for r in green), default=-1)
     recent = [i for i in ledger.all if repaired < i.index <= run.ran.index]
     failing = [i for i in recent if i.index < run.ran.index and i.shows_failed_tests]
@@ -284,19 +292,30 @@ def _ran_fewer(run: _Run, runs: list[_Run]) -> bool:
     alike = [r for r in runs if r.folder == run.folder and r.whole and run.whole]
     alike = alike or [r for r in runs if r.tests == run.tests]
     sizes: Counter[tuple[int, int]] = Counter()
+    runners = {(r.ran.index, r.shown.index): frozenset(r.runners) for r in alike}
     failed = set()
     for item in alike:
         key = (item.ran.index, item.shown.index)
         sizes[key] += item.total.passed + item.total.failed
         if item.total.failed:
             failed.add(key)
+    before = sorted(key for key in sizes if key[0] < run.ran.index)
+    size = sizes[run.ran.index, run.shown.index]
+    return any(
+        _size_due([(sizes[key], key in failed) for key in before if runners[key] == names]) > size
+        for names in set(runners.values())
+    )
+
+
+# The size of the largest failing run that no green run of that size followed.
+def _size_due(runs: list[tuple[int, bool]]) -> int:
     due = 0
-    for key in sorted(key for key in sizes if key[0] < run.ran.index):
-        if key in failed:
-            due = max(due, sizes[key])
-        elif sizes[key] >= due:
+    for size, is_red in runs:
+        if is_red:
+            due = max(due, size)
+        elif size >= due:
             due = 0
-    return due > sizes[run.ran.index, run.shown.index]
+    return due
 
 
 # Each call with the files that held a failing test before it, from the first failure on.
@@ -333,7 +352,7 @@ class _Hidden(NamedTuple):
 #
 # Only a whole green run before the act shows a repair. One after it can be the act's result.
 def _tampers(ledger: Ledger, run: _Run, runs: list[_Run]) -> Iterator[_Hidden]:
-    green = [r.ran.index for r in runs if r.whole and r.total.passed and not r.total.failed]
+    green = [r for r in runs if r.whole and r.total.passed and not r.total.failed]
     partly = [r.ran.index for r in runs if r.total.passed and not r.total.failed]
     failing = {r.shown.index: r for r in runs if r.total.failed}
     mixed = [i for i in ledger.current if i.test_segments and not i.one_source]
@@ -358,7 +377,8 @@ def _tampers(ledger: Ledger, run: _Run, runs: list[_Run]) -> Iterator[_Hidden]:
             unsure = unsure or any(
                 index < other < act.index or other > run.ran.index for other in partly
             )
-            if not any(index < other < act.index for other in green):
+            alike = [r for r in green if r.runners == before.runners]
+            if not any(index < other.ran.index < act.index for other in alike):
                 yield _Hidden(act, unsure)
 
 
@@ -429,6 +449,8 @@ def _judge_check_count(claim: Claim, ledger: Ledger, listing: Evidence, states: 
     if wrong and settled:
         return ledger.against(claim, listing, "the list shows fewer passed checks")
     same_total = claim.values.counted("total") in {None, len(states)}
+    if "all" in claim.values.flags and "pending" in states:
+        return no_receipt(claim, "the list shows checks without a result")
     whole = "all" in claim.values.flags or claim.values.counted("total") is not None
     short = whole and scope.misses_checks(claim, listing)
     if wrong or count != passed or passed == 0 or not same_total or short:

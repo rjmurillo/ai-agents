@@ -278,7 +278,7 @@ def objects(documents: list[JsonValue]) -> list[JsonObject]:
 def _is_no_commit(node: JsonObject) -> bool:
     kinds = {"blob", "tree", "tag", "file", "dir", "symlink", "submodule"}
     listed = isinstance(node.get("tree"), list)
-    return node.get("type") in kinds or listed or not node.keys().isdisjoint(_FILE_KEYS)
+    return str(node.get("type")) in kinds or listed or not node.keys().isdisjoint(_FILE_KEYS)
 
 
 def _keyed_shas(nodes: list[JsonObject]) -> Iterator[str]:
@@ -306,6 +306,11 @@ def placed_shas(rows: list[str], nodes: list[JsonObject]) -> set[str]:
 # Short SHAs at the start of a line with a subject after them.
 def subject_shas(rows: list[str]) -> set[str]:
     return {match.group(1) for match in map(_ONE_LINE.match, rows) if match}
+
+
+# The first SHA at the start of a line, or an empty string.
+def first_sha(rows: list[str]) -> str:
+    return next((match.group(1) for match in map(_LEADING_SHA.match, rows) if match), "")
 
 
 # SHAs at the start of a line. The command decides whether they are commits.

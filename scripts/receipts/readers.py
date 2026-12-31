@@ -31,6 +31,11 @@ _LOG_NOTE = re.compile(
     r"Command (?:running in background|did not complete)\b[^\n]{0,400}?"
     r"Output is being written to: (\S{1,1000}?)\.?(?:\s|$)"
 )
+_BACKGROUND = re.compile(
+    r"Command (?:running in background|was (?:manually )?backgrounded|did not complete)\b"
+)
+# Copilot CLI writes the exit status of some commands only in the last line of the result.
+_COPILOT_EXIT = re.compile(r"completed with exit code (\d{1,3})>\s{0,9}$")
 _CLAUDE_MARKS = (b'"type":"user"', b'"type":"assistant"', b'"type": "user"', b'"type": "assistant"')
 
 
@@ -81,6 +86,7 @@ class _Facts(NamedTuple):
     changed: tuple[str, ...] = ()
     created: tuple[str, ...] = ()
     log_path: str = ""
+    unfinished: bool = False
 
 
 class _Builder:
@@ -138,6 +144,7 @@ class _Builder:
             changed=facts.changed,
             created=facts.created,
             log_path=facts.log_path,
+            unfinished=facts.unfinished,
         )
 
     def move(self, cwd: JsonValue) -> None:
@@ -172,12 +179,14 @@ def _claude_facts(part: JsonObject, result: JsonObject, output: str) -> _Facts:
     made = written if result.get("type") == "create" else ()
     note = _LOG_NOTE.match(output)
     logs = _strings([result.get("backgroundOutputPath")]) or (note.groups() if note else ())
+    started = result.get("backgroundTaskId") or _BACKGROUND.match(output)
     return _Facts(
         success=not failed,
         exit_code=int(code.group(1)) if code else None if failed else 0,
         changed=written or _strings(diff.get("changedFiles")),
         created=made if written else _strings(diff.get("createdFiles")),
         log_path="".join(logs),
+        unfinished=bool(logs or started),
     )
 
 
@@ -214,11 +223,19 @@ def _claude_reply(content: JsonValue, builder: _Builder) -> None:
             builder.start_call(str(part.get("id")), str(part.get("name")), part.get("input"))
 
 
-def _copilot_facts(data: JsonObject, result: JsonObject) -> _Facts:
+def _copilot_facts(data: JsonObject, result: JsonObject, output: str) -> _Facts:
     shell = _object(result.get("shellExecution")) or _object(data.get("shellExecution"))
     code = shell.get("exitCode")
-    exit_code = code if isinstance(code, int) else None
-    return _Facts(success=bool(data.get("success")) and not exit_code, exit_code=exit_code)
+    shown = _COPILOT_EXIT.search(output[-100:])
+    exit_code = code if isinstance(code, int) else int(shown.group(1)) if shown else None
+    good = bool(data.get("success")) and not exit_code
+    # Without an exit status, a command can still run in the background.
+    return _Facts(success=good, exit_code=exit_code, unfinished=exit_code is None)
+
+
+# Whether Copilot CLI put this message into a running turn. The user did not write it.
+def _is_injected(data: JsonObject) -> bool:
+    return data.get("source") not in {None, "", "user"} and data.get("delivery") != "idle"
 
 
 def _copilot_record(record: JsonObject, builder: _Builder) -> None:
@@ -229,7 +246,8 @@ def _copilot_record(record: JsonObject, builder: _Builder) -> None:
     if kind == "session.start":
         builder.move(_object(data.get("context")).get("cwd"))
     elif kind == "user.message":
-        builder.open_turn()
+        if not _is_injected(data):
+            builder.open_turn()
     elif kind == "assistant.message":
         builder.say(_text(data.get("content")))
     elif kind == "tool.execution_start":
@@ -237,8 +255,8 @@ def _copilot_record(record: JsonObject, builder: _Builder) -> None:
         builder.start_call(str(data.get("toolCallId")), name, data.get("arguments"))
     elif kind == "tool.execution_complete":
         result = _object(data.get("result"))
-        call_id = str(data.get("toolCallId"))
-        builder.finish_call(call_id, _text(result.get("content")), _copilot_facts(data, result))
+        call_id, output = str(data.get("toolCallId")), _text(result.get("content"))
+        builder.finish_call(call_id, output, _copilot_facts(data, result, output))
 
 
 # A long line that is no message record of either format. Saves the parse.

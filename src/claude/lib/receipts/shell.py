@@ -11,8 +11,11 @@ import re
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
+from .nesting import HEREDOC_OPEN, heredoc_end, quoted_end, substitution_end
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from collections.abc import Set as AbstractSet
 
 MAX_COMMAND_CHARS = 20_000
 # Git options before the subcommand that take the next word.
@@ -22,9 +25,6 @@ _MAX_DEPTH = 3
 _MAX_GROUPS = 8
 _OPERATORS = ("&&", "||", ";;", "|&", ";", "|", "&", "\n")
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,80}=")
-_HEREDOC_OPEN = re.compile(
-    r"<<-?[ \t]{0,8}(?:(['\"])([^'\"\n]{1,60})\1|\\?([A-Za-z_][\w.-]{0,60}))"
-)
 _REDIRECT = re.compile(r"(?:&|\d)?>{1,2}\|?(?:&\d|&-)?")
 _DURATION = re.compile(r"\d{1,9}(?:\.\d{1,3})?[smhd]?")
 _INTERPRETER = re.compile(r"(?:python|pypy)(?:\d(?:\.\d{1,2})?)?")
@@ -77,6 +77,13 @@ _VALUE_FLAGS = {
     "-o",
     "-e",
     "-i",
+}
+# The flags of ``_VALUE_FLAGS`` that take no word after these wrappers.
+_BARE_FLAGS = {
+    "flock": {"-e", "-n", "-o", "-s", "-u"},
+    "setsid": {"-c", "-w"},
+    "sudo": {"-e", "-i", "-k", "-n", "-s"},
+    "time": {"-p"},
 }
 
 _HOME = re.compile(r"/(?:home|Users)/[^/]{1,64}(?=/|$)|/root(?=/|$)")
@@ -201,33 +208,24 @@ class _Lexer:
             self.in_word = True
 
     def _quote(self, quote: str) -> None:
-        end = self.pos + 1
-        while end < len(self.text) and self.text[end] != quote:
-            end += 2 if quote == '"' and self.text[end] == "\\" else 1
-        body = self.text[self.pos + 1 : end]
-        self.word.append(body)
+        start = self.pos + 1
+        end, nested = quoted_end(self.text, start) if quote == '"' else (-1, [])
+        end = self.text.find("'", start) if quote == "'" else end
+        end = len(self.text) if end < 0 else end
+        self.word.append(self.text[start:end])
         self.in_word = True
         self.pos = end + 1
-        if quote == '"' and "$(" in body:
-            self._nest(body[body.index("$(") + 2 :].rsplit(")", 1)[0])
+        for body in nested:
+            self._nest(body)
 
     def _substitution(self, char: str) -> None:
         start = self.pos + (1 if char == "`" else 2)
-        end = self.text.find("`", start) if char == "`" else self._closing(start)
+        end = self.text.find("`", start) if char == "`" else substitution_end(self.text, start)
         end = len(self.text) if end < 0 else end
         self._nest(self.text[start:end])
         self.word.append("$()")
         self.in_word = True
         self.pos = end + 1
-
-    def _closing(self, start: int) -> int:
-        level = 1
-        for position in range(start, len(self.text)):
-            char = self.text[position]
-            level += (char == "(") - (char == ")")
-            if level == 0:
-                return position
-        return -1
 
     def _nest(self, body: str) -> None:
         if self.depth < _MAX_DEPTH:
@@ -242,7 +240,7 @@ class _Lexer:
 
     def _input(self) -> None:
         self._end_word()
-        match = _HEREDOC_OPEN.match(self.text, self.pos)
+        match = HEREDOC_OPEN.match(self.text, self.pos)
         if self.text.startswith("<<<", self.pos):
             self.pos += 3
         elif match is not None:
@@ -282,15 +280,10 @@ class _Lexer:
 
     def _skip_heredocs(self) -> None:
         for marker, owner in self.heredocs:
-            start = self.pos
-            while self.pos < len(self.text):
-                end = self.text.find("\n", self.pos)
-                end = len(self.text) if end < 0 else end
-                line = self.text[self.pos : end]
-                body_end, self.pos = self.pos, end + 1
-                if line.strip() == marker:
-                    owner.heredoc = self.text[start:body_end]
-                    break
+            found = heredoc_end(self.text, self.pos, marker)
+            if found:
+                owner.heredoc = self.text[self.pos : found[0]]
+            self.pos = found[1] if found else len(self.text)
         self.heredocs = []
 
     def _end_word(self) -> None:
@@ -459,7 +452,7 @@ def _after_wrapper(words: list[str], index: int) -> int | None:
         return _after_interpreter(words, index)
     if name not in _WRAPPERS or (name == "command" and following in {"-v", "-V"}):
         return None
-    index = _skip_flags(words, index + 1)
+    index = _skip_flags(words, index + 1, _VALUE_FLAGS - _BARE_FLAGS.get(name, set()))
     if name == "timeout" and index < len(words) and _DURATION.fullmatch(words[index]):
         return index + 1
     return index + 1 if name == "flock" else index
@@ -476,7 +469,7 @@ def _after_interpreter(words: list[str], index: int) -> int | None:
     return position if position < len(words) else None
 
 
-def _skip_flags(words: list[str], index: int) -> int:
+def _skip_flags(words: list[str], index: int, valued: AbstractSet[str] = _VALUE_FLAGS) -> int:
     while index < len(words) and words[index].startswith("-"):
-        index += 2 if words[index] in _VALUE_FLAGS else 1
+        index += 2 if words[index] in valued else 1
     return index

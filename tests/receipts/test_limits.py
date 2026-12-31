@@ -55,6 +55,7 @@ SEEDS = (
     "build ", "def test_", "test('", "open(a", "--deselect ", "FAILED a::", "[a", "a1b2c3d",
     "a1b2c3d..", "a1b2c3d ", "* [new branch] ", "not ", "is ", "(#1", "/pull/", '"', "'", "\n",
     "\u2139 pass ", "Ran 1 test", "test result: ok. ", "Tests: ", "commit ", "HEAD ", "a, ",
+    "://", "HEAD is now at ", '.open("', "open((",
 )  # fmt: skip
 
 
