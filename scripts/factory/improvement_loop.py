@@ -52,6 +52,7 @@ from scripts.factory.loop_core import (
     LoopError,
     window_fits,
 )
+from scripts.factory.loop_grade import cmd_grade_state
 from scripts.factory.loop_intake import cmd_intake_sync, cmd_mark_attempted
 from scripts.factory.loop_job import DEFAULT_WAIT_MINUTES, cmd_job_start, cmd_job_wait, job_name
 from scripts.factory.loop_ledger import cmd_ledger
@@ -155,6 +156,8 @@ def build_parser() -> argparse.ArgumentParser:
     ledger.add_argument("--dry-run", action="store_true", help="Print the comment, post nothing.")
     claim = add("claim", cmd_claim, "Post a claim so an overlapping run skips the cycle.")
     claim.add_argument("--dry-run", action="store_true", help="Print the comment, post nothing.")
+    grade = add("grade-state", cmd_grade_state, "Say what a red grade of a PR needs next.")
+    grade.add_argument("--pull-request", required=True, type=issue_number, help="The PR number.")
     check = add("check-paths", cmd_check_paths, "Fail when a diff touches a protected path.")
     check.add_argument("--base", required=True, help="The eval commit.")
     check.add_argument(

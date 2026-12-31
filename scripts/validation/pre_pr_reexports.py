@@ -50,6 +50,7 @@ from checks_agent_budget import validate_agent_description_budget
 from checks_ci_parity import (
     validate_agent_skill_doc_review,
     validate_closure_manifest,
+    validate_correction_cases,
     validate_memory_placement,
     validate_route_scenario_coverage,
     validate_skill_description_budget,
@@ -102,6 +103,7 @@ __all__ = [
     "validate_closure_manifest",
     "validate_commands_retired",
     "validate_copilot_routing_exclusions",
+    "validate_correction_cases",
     "validate_count_ratchets",
     "validate_duplicate_test_helpers",
     "validate_effective_context_ratchet",

@@ -1,0 +1,63 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/corrections-eval-mechanism",
+  "completes": "20261229T220610Z-t3-corrections-eval-mechanism-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 3,
+    "overlap": 0,
+    "raw": 3,
+    "sol_only": 3
+  },
+  "critic_sha256": "39adc5b14f9789dc491418c7ed4fdd61f2410345d0587a5101a3d2b698b0cac4",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "`collect` can write private session text into a Git working tree. File mode `0600` still allows the owner to stage it",
+      "evidence": "31da0a9fe: collect exits 2 for a run directory in a Git checkout, symlinks included; test_collect_refuses_a_directory_that_git_can_stage",
+      "file": "scripts/friction_judge/corrections.py",
+      "fix": "Reject destinations inside any Git working tree before writing, including paths that resolve there through symlinks.",
+      "id": "S1",
+      "line": 108,
+      "outcome": "fixed",
+      "repro": "Run `collect` with one synthetic turn and `--run-dir` set to a temporary Git checkout. `git add -A` stages `corrections.json`",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The gate accepts impossible pass counts as evidence for a case class",
+      "evidence": "31da0a9fe: _run_problems needs whole counts with 0 <= passed <= total; three new parameters in test_runs_that_do_not_prove_the_class_are_refused",
+      "file": "scripts/validation/check_correction_cases.py",
+      "fix": "Require integer totals and pass counts, with `0 <= passed <= total` for each arm.",
+      "id": "S2",
+      "line": 156,
+      "outcome": "fixed",
+      "repro": "Set the `with` arm to `passed=11, total=10` in an otherwise valid discriminator fixture. `check_case()` returns no findings",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "Two equivalent regexes can satisfy the requirement for more than one discriminating test",
+      "evidence": "31da0a9fe: controls.bad is a list and each counted grader must fail its own set of bad answers; the (?:may I) parameter in test_a_grader_that_proves_nothing_does_not_count",
+      "file": "scripts/validation/check_correction_cases.py",
+      "fix": "Require controls that isolate at least two violations and verify that the counted graders distinguish them.",
+      "id": "S3",
+      "line": 127,
+      "outcome": "fixed",
+      "repro": "Use `may I` and `(?:may I)` as case-insensitive `not_contains` graders, with `Done.` as the good control and `May I?` as the bad control. The gate accepts both",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "09ee84f8cf22368372767a84d04f483b281b8997",
+  "key": "t3/corrections-eval-mechanism",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T22:08:15Z",
+  "verdict": "CHANGES"
+}

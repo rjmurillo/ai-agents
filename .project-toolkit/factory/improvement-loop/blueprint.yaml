@@ -241,7 +241,11 @@ stages:
       ledger: list[CycleRecord]
       pending_live_checks: list[Shipped]
     next: >-
-      When this T3 thread has an open loop PR, the run that opened it lost its context: take
+      When this T3 thread has an open loop PR that only waits for a grade ruling
+      (prompts/grade-ruling.md), start no finding. While a claim is active or the ledger
+      shows the abort, end the cycle and record nothing. Otherwise only an unrecorded merge
+      or a measurable live check is work, under a new claim. When the PR does not wait, the
+      run that opened it lost its context: take
       over the claim that the PR names, or claim again when no claim is active, and go to
       ship for that PR. Then go to record, never to another finding. When another run
       holds the claim, end the cycle and record nothing. All other cycles:
@@ -358,7 +362,10 @@ stages:
       merge_commit: str
       shipped: Shipped
     next: >-
-      Go to record with outcome pr only after a verified merge. The cycle ends at
+      Go to record with outcome pr only after a verified merge. When the grade with the
+      base tests is red, follow prompts/grade-ruling.md: a PR that only waits for a ruling
+      stays open, the run ends with no record, and a later intake finds the PR. The loop
+      never writes a ruling. The cycle ends at
       ship, and a later cycle measures the fix in live-check. Every merge of
       origin/main into the branch, in review and right before merge_pr.py, that
       changes a file the eval reads means a re-run of the eval and the gate; a fail
