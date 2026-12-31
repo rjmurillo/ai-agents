@@ -1,0 +1,63 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/live-check-fixed-window",
+  "completes": "20261230T164216Z-feat-live-check-fixed-window-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 3,
+    "overlap": 2,
+    "raw": 3,
+    "sol_only": 1
+  },
+  "critic_sha256": "90723cf42f450be54dc70bd90b78e1013803e298fb289d297608917e25d44e5f",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The Actions reader omits open runs, so a later completion can take an earlier run's place in the first 100 and produce a premature verdict",
+      "evidence": "Rare: only a workflow run that stays open for more than RUN_COMPLETION_SLACK (1 day) is missed, for example one that waits for an approval, and it moves 1 of 100 places. pattern-counts.md now says so.",
+      "file": "scripts/friction_judge/recount.py",
+      "fix": "Read open and completed runs together, select the first 100 by creation time, and use their actual completion status.",
+      "id": "S1",
+      "line": 259,
+      "outcome": "declined",
+      "repro": "Use a baseline of 10 failures in 20 runs. After the merge, leave run 1 waiting for environment approval and let runs 2 through 101 succeed. Once those successes are a day old, the command reports moved: true while run 1 is still open",
+      "severity": "blocker",
+      "sol_only": false
+    },
+    {
+      "claim": "The scorer comparison treats every scored session as ended and cannot reserve places for earlier open sessions",
+      "evidence": "The judge scores a sample (config.json max_sessions 4 for each cycle) and the ledger names only scored sessions, so the group is the first 100 scored sessions by design. pattern-counts.md now says so.",
+      "file": "scripts/friction_judge/recount.py",
+      "fix": "Select the cohort from session starts and join it to completion and scorer results before issuing a verdict.",
+      "id": "S2",
+      "line": 219,
+      "outcome": "disagree",
+      "repro": "Use a baseline of 10 failures in 20 scored sessions. After the merge, start one long session, then let 100 later sessions finish and receive passing scores before the first session gets a score. The command reports a drop even though only 99 of the first 100 sessions have ended",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The transcript baseline includes sessions that started before the seven-day window",
+      "evidence": "compare uses the start-time filter on both sides; test_a_session_that_started_before_the_7_days_does_not_count fails on the old code.",
+      "file": "scripts/friction_judge/recount.py",
+      "fix": "Apply the existing transcript start-time filter to the baseline too.",
+      "id": "S3",
+      "line": 301,
+      "outcome": "fixed",
+      "repro": "Start a session eight days before the merge and let it record the target failure six days before the merge. Add one passing session that starts inside the window and 100 passing sessions after the merge. The command uses a baseline of 1 failure in 2 runs and shows a drop. The in-window baseline is 0 failures in 1 run, which cannot show a drop",
+      "severity": "blocker",
+      "sol_only": false
+    }
+  ],
+  "head_sha": "da08c67549799431030efe9611f463489f3228f5",
+  "key": "feat/live-check-fixed-window",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-30T16:50:15Z",
+  "verdict": "CHANGES"
+}

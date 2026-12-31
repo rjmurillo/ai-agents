@@ -288,7 +288,8 @@ stages:
       Measure each measurable pending live check against the friction judge's scan
       after the merge, and leave a waiting entry pending. For a key
       that the judge's recurrence command counts, moved is the verdict of that
-      command. For any other key, set moved to true when the count dropped below
+      command: whether a fixed test shows a drop. A moved of false does not say that
+      the fix failed. For any other key, set moved to true when the count dropped below
       pre_count; record closes a moved entry's issue after
       the cycle record posts, so live-check changes no evidence. If it did not drop, file a friction issue
       that names the merged PR and both counts, once per PR: search first for the

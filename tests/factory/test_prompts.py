@@ -91,6 +91,8 @@ def test_live_check_prompt_states_the_moved_rule() -> None:
         "`sources` has `ok` for the source, and the key is not in `duplicates`",
         "recurrence --key <key> --merged-at <merged_at>",
         "`moved` is the verdict. Do not compare with `pre_count`",
+        "It does not say that the fix failed",
+        "quote its `reason`",
         "A manual close, a close before `merged_at`",
         "leave it pending",
         "friction issue that names the merged PR and both counts",
