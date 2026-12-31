@@ -240,9 +240,8 @@ class TestPublishGitHub:
         assert pushes == [
             [
                 "push",
-                "--set-upstream",
                 "origin",
-                "refs/heads/feat/ship-change:refs/heads/feat/ship-change",
+                f"{git(repo, 'rev-parse', 'HEAD')}:refs/heads/feat/ship-change",
             ]
         ]
         assert not any(arg.startswith(("+", "--force", "-f")) for arg in pushes[0])

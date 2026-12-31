@@ -116,7 +116,7 @@ def check_reviewed(ctx: Context, *, draft: bool, require_axes: list[str]) -> Che
     validator = common.skill_script("review", "validate_review_marker.py")
     if not validator.is_file():
         return Halt("validator-missing", common.EXIT_CONFIG, "review skill validator not found")
-    argv = [sys.executable, "-I", str(validator), "--ref", "HEAD", "--repo-root", str(ctx.root)]
+    argv = [sys.executable, "-I", str(validator), "--ref", ctx.head, "--repo-root", str(ctx.root)]
     for axis in require_axes:
         argv.extend(["--require-axis", axis])
     done = common.run(argv, cwd=ctx.root)
