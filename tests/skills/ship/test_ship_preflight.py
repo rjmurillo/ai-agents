@@ -101,7 +101,7 @@ def test_marker_pass_reports_declared_axes(github, fakes, scripts, capsys):
     assert code == 0
     assert values(lines, "CHECK") == ["reviewed=PASS axes=analyst,security"]
     call = fakes.calls("validate_review_marker")[0]
-    assert call[1:3] == ["--ref", "HEAD"]
+    assert call[1:3] == ["--ref", values(lines, "HEAD")[0]]
     assert call[-2:] == ["--require-axis", "security"]
     assert lines[-1] == "NEXT: write-body"
 
