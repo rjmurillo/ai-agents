@@ -2,11 +2,7 @@
   "schema_version": "1",
   "description": "Skill description trigger phrases that do not route through autoplan as advertised, one entry per check, skill, and phrase. Every added entry needs reviewer approval in the PR. Regenerate with: uv run python scripts/validation/check_skill_trigger_resolution.py --write-baseline",
   "violations": {
-    "own-phrase-unrouted": {
-      "programming-advisor": [
-        "is there a library for this"
-      ]
-    },
+    "own-phrase-unrouted": {},
     "phrase-routes-to-sibling": {},
     "front-door-phrases-without-intents": {
       "agent-harness-reference": [
@@ -31,15 +27,10 @@
         "create a PR"
       ],
       "memory-search": [
-        "recall prior context",
-        "search memory",
-        "what do we know about X"
+        "search memory"
       ],
       "plan": [
         "plan how to build this"
-      ],
-      "quality-grades": [
-        "grade quality"
       ],
       "security-scan": [
         "scan for command injection"

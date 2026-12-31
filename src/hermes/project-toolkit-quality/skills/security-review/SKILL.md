@@ -1,7 +1,7 @@
 ---
 name: security-review
 version: 0.1.1
-description: "Inline diff or snippet review: threat model, CWE/CVE risk, verdict. Use for a sensitive file edit. Do NOT use for STRIDE (use threat-modeling) or scans (use security-scan)."
+description: "Check code for security holes: diff or snippet, CWE/CVE. Do NOT use for STRIDE (use threat-modeling) or scans (use security-scan)."
 license: Apache-2.0
 ---
 

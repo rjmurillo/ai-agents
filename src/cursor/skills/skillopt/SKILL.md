@@ -1,7 +1,7 @@
 ---
 name: skillopt
 version: 1.0.0
-description: "Improve a skill or prompt via bounded patches and a held-out gate. Use for `optimize this skill`."
+description: "Tune a skill or prompt against a scored eval set. Do NOT use without one (use skillforge)."
 license: Apache-2.0
 metadata:
   capability:
@@ -17,7 +17,6 @@ metadata:
     user-facing: true
     intents:
       - optimize this skill
-      - make this skill better
       - compress these skills safely
       - tune this prompt against an eval
       - skill keeps failing
@@ -51,7 +50,6 @@ The bundled scripts decide whether an edit may exist. Route every candidate edit
 | Phrase | Action |
 |--------|--------|
 | `optimize this skill` | Run the Process below against a scored eval set |
-| `make this skill better` | Same, after the Preconditions pass |
 | `compress these skills safely` | Declare a resource task up front, then gate |
 | `tune this prompt against an eval` | Same loop on a prompt |
 | A skill keeps failing the same way | Mine sessions, confirm the defect, then gate |
@@ -62,6 +60,7 @@ The bundled scripts decide whether an edit may exist. Route every candidate edit
 | Need | Owner |
 |------|-------|
 | Create, find, or route to a skill | `skillforge` |
+| Improve a skill with no scored eval set (`make this skill better`) | `skillforge` |
 | Decide skill vs passive context, or compress markdown with no eval | `context-optimizer` |
 | Measured improvement of an existing skill, agent file, or prompt | this skill |
 | Held-out optimization of agents, rules, and hooks inside the `rjmurillo/ai-agents` checkout | `optimize-artifact.py` in that repo's eval tooling (not shipped) |

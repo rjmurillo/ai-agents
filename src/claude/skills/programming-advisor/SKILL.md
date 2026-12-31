@@ -1,7 +1,7 @@
 ---
 name: programming-advisor
 version: 1.0.0
-description: "Prior art and libraries before custom code. Use for \"should I build or use existing\" or \"is there a library for this\"."
+description: "Is there already a library or tool for this? Prior art first. Not cost models (buy-vs-build-framework)."
 license: Apache-2.0
 metadata:
   version: 1.0.0

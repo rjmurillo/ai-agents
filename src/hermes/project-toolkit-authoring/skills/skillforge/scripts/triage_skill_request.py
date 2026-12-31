@@ -602,7 +602,9 @@ def _skill_text_forms(skill: dict[str, Any]) -> set[str]:
     )
     forms: set[str] = set()
     for word in _TOKEN_PATTERN.findall(skill_text.lower()):
-        forms |= stem_forms(word)
+        # "Not for X" clauses must not explain "notes", which stems to "not".
+        if word != "not":
+            forms |= stem_forms(word)
     return forms
 
 
@@ -1108,7 +1110,9 @@ def _trigger_forms(skill: SkillRecord) -> set[str]:
     )
     forms: set[str] = set()
     for word in _TOKEN_PATTERN.findall(text.lower()):
-        forms |= stem_forms(word)
+        # "Not for X" clauses must not explain "notes", which stems to "not".
+        if word != "not":
+            forms |= stem_forms(word)
     return forms
 
 

@@ -2,7 +2,7 @@
 name: ai-agents-debugging-playbook
 version: 1.0.0
 license: Apache-2.0
-description: "Debug and triage failures: blocked pushes, drift or plugin bump reds, hook exit 143, NON_COMPLIANT logs. Use for `triage this failure`. Do NOT use for history (use ai-agents-failure-archaeology)."
+description: "Triage a rejected push, a git hook or gate that failed or missed an error, drift or plugin bump reds, exit 143. Do NOT use for bugs (use debug) or history (use ai-agents-failure-archaeology)."
 metadata:
   distribution: repo-local
   routing:

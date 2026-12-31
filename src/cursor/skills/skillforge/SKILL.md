@@ -1,7 +1,7 @@
 ---
 name: skillforge
 version: 4.1.0
-description: "Route/create/improve skills. Do NOT use for context placement/compression/optimization/indexing/audits (use context-optimizer) or eval (use skillopt)."
+description: "Create/find/improve skills. Do NOT use for context placement/compression/optimization/indexing/audits (use context-optimizer) or eval (use skillopt)."
 license: MIT
 metadata:
   domains: [meta-skill, automation, skill-creation, orchestration, agentic, routing]
@@ -24,6 +24,8 @@ metadata:
     invoker: autoplan
     trigger: autoplan routes requests for a new skill to skillforge
     user-facing: true
+    intents:
+      - make this skill better
 ---
 
 # SkillForge 4.1 - Intelligent Skill Router and Creator
@@ -77,7 +79,7 @@ do I have a skill for database migrations?
 - `{any input}`: analyze and route automatically
 - `do I have a skill for`: search existing skills
 - `which skill` or `what skill`: recommend matching skills
-- `improve {skill-name} skill`: improve an existing skill
+- `improve {skill-name} skill` or `make this skill better`: improve an existing skill
 - `help me with` or `I need to`: detect task and route
 
 Folded rule: before adding a per-call hook, read [tool-use-hook-bar](references/rule-tool-use-hook-bar.md).
