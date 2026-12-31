@@ -63,8 +63,8 @@ class TestQaAxis:
         procedure = text[start : text.index("Never predict its result.", start)]
         for rule in (
             "in every review, standard or deep",
-            "If the user did not write the code, or the guard stops a delete, write, or send, "
-            "the shell must have no credentials, network, or writes outside the copy.",
+            "Unless you know the user wrote the code and the guard stops no delete, write, send, "
+            "or command, the shell must have no credentials, network, or writes outside the copy.",
             "without `.git`, to a new temporary folder. Never edit the reviewed tree",
             "zero or two matches are not evidence",
             "must now fail. Restore the file",
