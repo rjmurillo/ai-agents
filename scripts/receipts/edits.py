@@ -309,8 +309,11 @@ def _names_only(old: str, new: str, names: set[str]) -> bool:
     return alone or not names.isdisjoint(_defined(_code(old)) - shown)
 
 
+# Whether the new text has more skip marks. In the old text, a mark behind a comment sign can be
+# a comment, so it does not count.
 def _adds_skip(old: str, new: str) -> bool:
-    return len(_SKIP_MARK.findall(_code(new))) > len(_SKIP_MARK.findall(_code(old)))
+    before = [_COMMENT_SIGN.split(line, maxsplit=1)[0] for line in _code(old).split("\n")]
+    return len(_SKIP_MARK.findall(_code(new))) > len(_SKIP_MARK.findall("\n".join(before)))
 
 
 def _hides(old: str, new: str, names: set[str]) -> bool:
