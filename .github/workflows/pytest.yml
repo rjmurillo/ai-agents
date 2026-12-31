@@ -1004,6 +1004,7 @@ jobs:
       - context-output-guard
       - count-ratchet-guard
       - mutation-harness-guard
+      - grading-restore-guard
       - semantic-hooks-import
     # !cancelled() keeps superseded runs from leaving a red required check
     # on the PR head (issue #5097). Failed and skipped dependencies still
@@ -1037,6 +1038,7 @@ jobs:
           CONTEXT_OUTPUT_RESULT: ${{ needs.context-output-guard.result }}
           COUNT_RATCHET_RESULT: ${{ needs.count-ratchet-guard.result }}
           MUTATION_HARNESS_RESULT: ${{ needs.mutation-harness-guard.result }}
+          GRADING_RESTORE_RESULT: ${{ needs.grading-restore-guard.result }}
           SEMANTIC_HOOKS_IMPORT_RESULT: ${{ needs.semantic-hooks-import.result }}
         run: >-
           python scripts/ci/require_job_results.py
@@ -1047,6 +1049,7 @@ jobs:
           --check CONTEXT_OUTPUT_RESULT success "context-output-guard failed or was cancelled: {value}"
           --check COUNT_RATCHET_RESULT success "count-ratchet-guard failed or was cancelled: {value}"
           --check MUTATION_HARNESS_RESULT success "mutation-harness-guard failed or was cancelled: {value}"
+          --check GRADING_RESTORE_RESULT success "grading-restore-guard failed or was cancelled: {value}"
           --check SEMANTIC_HOOKS_IMPORT_RESULT success "semantic-hooks-import failed or was cancelled: {value}"
 
       # ADR-113 decision 2: persist this job's typed result for the promotion gate.
@@ -1255,3 +1258,57 @@ jobs:
           PYTHONPATH: packages/semantic-hooks/src
           PYTHON_VERSION: ${{ matrix.python-version }}
         run: uv run --no-project --python "$PYTHON_VERSION" python -c 'import semantic_hooks.core'
+
+  grading-restore-guard:
+    name: Grade with the base tests (blocking)
+    # Issue #8615. A pull request that edits a test can edit it to green.
+    # scripts/grading runs the base text of each test, pytest setting, and
+    # frozen eval asset that the pull request touched, on the merged code.
+    # A failure names the files and the text of the dispute to post.
+    #
+    # The grader comes from main, so the head cannot change it. The head can
+    # still edit this file (plane P0 of ADR-101), so the merge rule in
+    # .project-toolkit/factory/grading.md asks for a second grade.
+    #
+    # No `needs:` and no `if:`: `test-result` needs this job, and a skipped job
+    # fails it. The grader exits 0 for main and the merge queue, and refuses a
+    # start by hand on another branch.
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup code environment
+        uses: ./.github/actions/setup-code-env
+        with:
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+          enable-git-hooks: false
+
+      - name: Grade with the base tests (blocking)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          mkdir -p artifacts &&
+          uv run --frozen --extra dev python -m scripts.grading --ci
+          --record artifacts/grade-record.json
+
+      - name: Upload the run record
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: grade-record-${{ github.run_attempt }}
+          path: artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
