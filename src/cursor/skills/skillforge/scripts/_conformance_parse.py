@@ -269,9 +269,12 @@ def _sequence(
                 raise UnsupportedError(
                     f"line {i + 1}: mappings inside a sequence are not supported"
                 )
-            # Blank the dash, so all keys of the item's mapping align.
-            unmarked = [*lines[:i], lines[i].replace("-", " ", 1), *lines[i + 1 :]]
-            item, i = _mapping(unmarked, i, lines[i].index(rest), records=True)
+            # Blank all but tabs up to the first key, so the keys of the mapping align.
+            # A tab stays, and _mapping refuses it.
+            column = line.index(rest)
+            unmarked = re.sub(r"[^\t]", " ", line[:column]) + line[column:]
+            shifted = [*lines[:i], unmarked, *lines[i + 1 :]]
+            item, i = _mapping(shifted, i, column, records=True)
             items.append(item)
             continue
         items.append(_scalar(rest, i + 1))

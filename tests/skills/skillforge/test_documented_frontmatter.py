@@ -337,6 +337,14 @@ def test_hooks_block_parses_to_the_documented_structure() -> None:
     expect_equal(parsed, expected)
 
 
+@pytest.mark.timeout(10)
+@pytest.mark.parametrize("space", ["\u00a0", "\u3000", "\f"], ids=["nbsp", "wide", "form-feed"])
+def test_other_whitespace_after_the_dash_does_not_hang_the_parser(space: str) -> None:
+    parsed = lint.subset.parse_frontmatter(f"hooks:\n  Stop:\n    -{space}matcher: x\n")
+
+    expect_equal(parsed, {"hooks": {"Stop": [{"matcher": "x"}]}})
+
+
 @pytest.mark.parametrize(
     "block",
     [

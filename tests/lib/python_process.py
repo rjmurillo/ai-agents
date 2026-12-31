@@ -20,6 +20,7 @@ def run_python(
     stdin: str | None = None,
     cwd: Path | None = None,
     env: Mapping[str, str] | None = None,
+    errors: str = "strict",
 ) -> subprocess.CompletedProcess[str]:
     """Run isolated Python: ``-I`` keeps the script directory off ``sys.path``.
 
@@ -32,7 +33,7 @@ def run_python(
         capture_output=True,
         text=True,
         encoding="utf-8",
-        errors="replace",
+        errors=errors,
         cwd=cwd,
         env=env,
         check=False,
