@@ -38,7 +38,7 @@
       "sol_only": true
     },
     {
-      "claim": "says exit 1 lets the action proceed while directing authors to register the gate with `onFailure: \"block\"`. [ADR-066](/home/richard/.t3/worktrees/ai-agents/t3-4044947e-b407822f0c42a2c2/.project-toolkit/architecture/ADR-066-hook-fail-open-reconciliation.md:87), [customization.md](/home/richard/.t3/worktrees/ai-agents/t3-4044947e-b407822f0c42a2c2/docs/customization.md:187), and the [SkillForge reference](/home/richard/.t3/worktrees/ai-agents/t3-4044947e-b407822f0c42a2c2/src/claude/skills/skillforge/references/output-structure.md:181) repeat the unconditional claim",
+      "claim": "says exit 1 lets the action proceed while directing authors to register the gate with `onFailure: \"block\"`. [ADR-066](.project-toolkit/architecture/ADR-066-hook-fail-open-reconciliation.md:87), [customization.md](docs/customization.md:187), and the [SkillForge reference](src/claude/skills/skillforge/references/output-structure.md:181) repeat the unconditional claim",
       "evidence": "CONTRIBUTING.md, customization.md, output-structure.md, script-integration-framework.md now say by default and with no JSON. ADR-066 line 87 unchanged: it points to its notes, and line 97 already says exit 1 with no JSON lets the tool proceed by default",
       "file": "CONTRIBUTING.md",
       "fix": "State the default behavior for exit 1 with empty stdout and describe how `onFailure` and valid JSON can change the outcome.",

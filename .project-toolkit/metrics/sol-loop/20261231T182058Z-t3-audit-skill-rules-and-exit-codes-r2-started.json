@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/audit-skill-rules-and-exit-codes",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "bd624a8af953188ce9c60fcb738c8b94096aa2ab123707d95613b220626195de",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "104e9d165b2a8592695977dd8f840b434a6ea2bb",
+  "key": "t3/audit-skill-rules-and-exit-codes",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-31T18:20:58Z",
+  "verdict": ""
+}
