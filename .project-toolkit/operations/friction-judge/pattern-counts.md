@@ -127,7 +127,7 @@ uv run --frozen python -m tests.friction_judge.drop_simulation
 
 The blocks have a mean length of 20 runs (`MEAN_BLOCK` in the script). Longer blocks keep more
 of a bad period. With `MEAN_BLOCK` set to 100, a useless fix passes in 35% of the trials over
-all 54 days, and with 200 in 36%.
+all 54 days, and still longer blocks give more: 39% with 500.
 
 The first number of a range is for a merge right after a cluster, the second for a merge at a
 random time. In the calm week, a fix that removes half of the failures passes in 53% of the
