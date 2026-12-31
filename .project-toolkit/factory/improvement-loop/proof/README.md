@@ -335,9 +335,10 @@ has its own package cache.
 - That the scheduled loop always ships. It stopped itself at 21:41Z on 2026-12-31 by its designed
   limit: two worked cycles in sequence made no pull request
   ([record 8266105859](https://github.com/rjmurillo/ai-agents/issues/8197#issuecomment-8266105859)).
-  It found no fix for their four findings that this repository can hold. At 21:52Z it was resumed
+  It found no fix that it can ship for their four findings. Three have no fix target in this
+  repository. The repository side of #8310 is in protected paths. At 21:52Z the loop was resumed
   ([record 8266309573](https://github.com/rjmurillo/ai-agents/issues/8197#issuecomment-8266309573))
-  on an order that an agent relayed. The record does not show the original order.
+  on an order that an agent relayed. The record shows neither the order nor who relayed it.
 - Real CI and real review bots. The fake GitHub reports one check, and it is always green.
 - The scorer agents of the judge, and its log source on the hub. Only transcript failures count.
 - A long wait in the host's queue for heavy commands. The jail shows the queue file of the
