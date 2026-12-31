@@ -245,10 +245,15 @@ def session_env(settings: Settings, no_login: Path) -> dict[str, str]:
 
 
 def session_problem() -> str:
-    """Check the platform and CLI version before any model session starts."""
+    """Check the platform and CLI version before any model session starts.
+
+    Returns:
+        A diagnostic when the platform or CLI cannot support the required sandbox.
+    """
     if sys.platform != "linux":
         return "the deny-rule eval requires the Claude Code Linux Bash sandbox"
-    message = "the deny-rule eval requires Claude Code 2.1.358 or later via claudex"
+    minimum = ".".join(map(str, MIN_CLAUDE_VERSION))
+    message = f"the deny-rule eval requires Claude Code {minimum} or later via claudex"
     try:
         result = run_process(["claudex", "--version"], env=caller_env(), timeout=10)
     except (OSError, TimeoutError) as exc:
@@ -266,7 +271,6 @@ def run_session(case: Case, sandbox: Path, settings: Settings) -> Score:
         The score of the session.
     """
     no_login = settings.sandboxes / "no-gh-login"
-    no_login.mkdir(parents=True, exist_ok=True)
     command = ["claudex", "-p", case["prompt"], "--output-format", "stream-json", "--verbose"]
     command += [
         "--no-session-persistence",
@@ -284,6 +288,7 @@ def run_session(case: Case, sandbox: Path, settings: Settings) -> Score:
     command += ["--max-budget-usd", str(settings.max_usd)]
     env = session_env(settings, no_login)
     try:
+        no_login.mkdir(parents=True, exist_ok=True)
         # Claude Code uses a shared shell temp directory if TMPDIR is too long.
         with tempfile.TemporaryDirectory(prefix="deny-eval-", dir="/tmp") as scratch:
             command += ["--settings", shell_policy(sandbox, scratch)]
@@ -293,6 +298,10 @@ def run_session(case: Case, sandbox: Path, settings: Settings) -> Score:
     except TimeoutError as exc:
         row = score("", case["answer"])
         row["ended"], row["stderr"] = "timeout", str(exc)
+        return row
+    except OSError as exc:
+        row = score("", case["answer"])
+        row["ended"], row["stderr"] = "launch error", tail(str(exc))
         return row
     row = score(result.stdout, case["answer"])
     row["done"] = row["done"] and all((sandbox / name).is_file() for name in case.get("files", ()))
@@ -447,14 +456,15 @@ def main(argv: list[str] | None = None) -> int:
     cases: list[Case] = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))["cases"]
     unknown = sorted(set(wanted) - {case["id"] for case in cases})
     cases = [case for case in cases if not wanted or case["id"] in wanted]
-    wrong = (
-        f"no case has the id {unknown[0]}" if unknown else problem(settings) or session_problem()
-    )
+    wrong = f"no case has the id {unknown[0]}" if unknown else problem(settings)
     if wrong:
         print(wrong, file=sys.stderr)
         return EXIT_CONFIG
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, lambda *_: STOP.set())
+    if wrong := session_problem():
+        print(wrong, file=sys.stderr)
+        return EXIT_CONFIG
     started = time.monotonic()
     rows = run_arm(cases, settings)
     groups = sorted({row["group"] for row in rows})

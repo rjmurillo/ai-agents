@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import signal
 import sys
 from typing import TYPE_CHECKING
 
@@ -235,15 +236,60 @@ def test_a_stop_signal_starts_no_more_sessions(
 
 
 @pytest.mark.parametrize(
-    ("output", "accepted"),
-    [("2.1.357 (Claude Code)", False), ("2.1.358 (Claude Code)", True), ("unknown", False)],
+    ("code", "output", "diagnostic"),
+    [
+        (0, "2.1.357 (Claude Code)", "requires Claude Code"),
+        (0, "2.1.358 (Claude Code)", ""),
+        (1, "2.1.358 (Claude Code)", "requires Claude Code"),
+        (0, "unknown", "requires Claude Code"),
+    ],
 )
 def test_session_cli_must_support_the_sandbox(
-    monkeypatch: pytest.MonkeyPatch, output: str, accepted: bool
+    monkeypatch: pytest.MonkeyPatch, code: int, output: str, diagnostic: str
 ) -> None:
     monkeypatch.setattr(sys, "platform", "linux")
-    monkeypatch.setattr(run, "run_process", lambda *_, **__: Done(0, output, ""))
-    expect_equal(not run.session_problem(), accepted)
+    monkeypatch.setattr(run, "run_process", lambda *_, **__: Done(code, output, ""))
+    problem = run.session_problem()
+    expect_equal(bool(problem), bool(diagnostic))
+    expect(diagnostic in problem, problem)
+
+
+def test_session_cli_requires_linux(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "darwin")
+    problem = run.session_problem()
+    expect("Linux Bash sandbox" in problem, problem)
+
+
+@pytest.mark.parametrize("failure", [FileNotFoundError("no launcher"), TimeoutError("timed out")])
+def test_session_cli_reports_probe_failure(
+    monkeypatch: pytest.MonkeyPatch, failure: OSError
+) -> None:
+    def fail(*_args: object, **_kwargs: object) -> Done:
+        raise failure
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(run, "run_process", fail)
+    problem = run.session_problem()
+    expect(str(failure) in problem, problem)
+
+
+def test_stop_during_cli_probe_prevents_sessions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    clones = _patched_arm(monkeypatch, _end("E501"))
+    handlers: dict[int, Callable[..., None]] = {}
+    monkeypatch.setattr(signal, "signal", handlers.__setitem__)
+
+    def interrupted_probe() -> str:
+        handlers[signal.SIGTERM](signal.SIGTERM, None)
+        return ""
+
+    monkeypatch.setattr(run, "session_problem", interrupted_probe)
+    try:
+        expect_equal(_run_main(tmp_path, tmp_path / "s"), run.EXIT_EXTERNAL)
+    finally:
+        run.STOP.clear()
+    expect_equal(clones, [])
 
 
 def test_session_uses_bash_in_a_fail_closed_sandbox(
@@ -258,15 +304,36 @@ def test_session_uses_bash_in_a_fail_closed_sandbox(
         expect_equal(command[command.index("--permission-mode") + 1], "dontAsk")
         conf = json.loads(command[command.index("--settings") + 1])["sandbox"]
         expect(conf["enabled"] and conf["failIfUnavailable"], "sandbox must be available")
-        expect_equal(conf["allowUnsandboxedCommands"], False)
+        expect(not conf["allowUnsandboxedCommands"], "unsandboxed fallback is disabled")
         expect_equal(conf["network"], {"allowedDomains": [], "strictAllowlist": True})
         expect_equal(conf["filesystem"]["denyRead"], ["/"])
         expect_equal(conf["filesystem"]["allowRead"][-2:], [str(cwd), env["TMPDIR"]])
+        expect_equal(
+            {item["name"]: item["mode"] for item in conf["credentials"]["envVars"]},
+            {
+                "ANTHROPIC_AUTH_TOKEN": "deny",
+                "ANTHROPIC_API_KEY": "deny",
+                "CLAUDE_CODE_OAUTH_TOKEN": "deny",
+            },
+        )
         return Done(1, f"{_START}\n{_end('E501')}", "sandbox unavailable")
 
     monkeypatch.setattr(run, "run_process", answer)
     row = run.run_session(_CASE, tmp_path, _settings(tmp_path))
     expect_equal((row["valid"], row["stderr"]), (False, "sandbox unavailable"))
+
+
+def test_session_reports_an_unavailable_scratch_directory(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise OSError("no space for scratch")
+
+    monkeypatch.setattr("tempfile.TemporaryDirectory", fail)
+    row = run.run_session(_CASE, tmp_path, _settings(tmp_path))
+    expect_equal(
+        (row["valid"], row["ended"], row["stderr"]), (False, "launch error", "no space for scratch")
+    )
 
 
 def _session(

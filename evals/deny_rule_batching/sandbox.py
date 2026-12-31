@@ -21,7 +21,11 @@ SYSTEM_READ_PATHS = (
 
 
 def shell_policy(sandbox: Path, scratch: str) -> str:
-    """Serialize the shell policy. The chat client keeps its own gateway connection."""
+    """Confine Bash while the chat client keeps its own gateway connection.
+
+    Returns:
+        The JSON settings passed to the CLI.
+    """
     return json.dumps(
         {
             "disableSkillShellExecution": True,
