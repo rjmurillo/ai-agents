@@ -271,9 +271,8 @@ def _push_now(ctx: Context, result: common.Result, limit: float) -> bool:
         True when the push succeeded; False after a STOP.
     """
     if _OBJECT_ID_RE.fullmatch(ctx.head) is None:
-        result.stop(
-            "push-failed", common.EXIT_EXTERNAL, "HEAD is not a full commit id; no push ran"
-        )
+        detail = "HEAD is not a full commit id; no push ran"
+        result.stop("detached-head", common.EXIT_CONFIG, detail)
         return False
     timeout = min(limit, common.remaining_seconds() - PR_RESERVE_SECONDS)
     push = ["push", "origin", f"{ctx.head}^{{commit}}:refs/heads/{ctx.branch}"]

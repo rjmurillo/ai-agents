@@ -208,10 +208,11 @@ def test_a_head_that_is_no_object_id_is_never_pushed(owner, scripts, capsys, mon
     answer = common.Completed(0, bad, "")
     seen = _git_spy(monkeypatch, common, lambda args: answer if args[-1] == TIP else None)
 
-    _code, lines = publish(scripts, capsys, body)
+    code, lines = publish(scripts, capsys, body)
 
     verify_equal([args for args in seen if args[0] == "push"], [])
-    verify(lines[-1].startswith("STOP: push-failed"), str(lines))
+    verify_equal(code, 2)
+    verify(lines[-1].startswith("STOP: detached-head"), str(lines))
     verify_equal(_remote_tip(repo), before)
 
 
