@@ -32,6 +32,10 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
+sys.path.insert(0, str(REPO / "scripts" / "eval"))
+
+from _claude_stream import parse_stream  # noqa: E402
+
 SKILL = "src/claude/skills/review"
 FLAGS = re.IGNORECASE | re.DOTALL
 READ_TOOLS = "Read,Grep,Glob"
@@ -59,9 +63,16 @@ def grade(reply: str, case: dict[str, Any]) -> list[str]:
 
 
 def git(folder: Path, *args: str) -> bytes:
-    """Run git in *folder* and return its output; raise when it fails or hangs."""
-    command = ["git", "-C", str(folder), *args]
-    done = subprocess.run(command, check=True, capture_output=True, timeout=GIT_TIMEOUT_SECONDS)
+    """Run git in *folder* and return its output; raise when it fails or hangs.
+
+    A caller's `GIT_DIR` overrides `-C`, so a run that starts in a git hook could
+    commit a fixture to the real repository. No `GIT_*` variable gets through.
+    """
+    done = subprocess.run(
+        ["git", "-C", str(folder), *args],
+        env={name: value for name, value in os.environ.items() if not name.startswith("GIT_")},
+        check=True, capture_output=True, timeout=GIT_TIMEOUT_SECONDS,
+    )  # fmt: skip
     return done.stdout
 
 
@@ -163,24 +174,6 @@ def system_prompt(skill: Path, axis: str) -> str:
     return f"{(skill / name).read_text(encoding='utf-8')}\n\nThe review skill is at {skill}.\n"
 
 
-def read_reply(stdout: str) -> tuple[str, str]:
-    """Return the final reply in a `stream-json` transcript, and why it cannot be graded."""
-    final: dict[str, Any] = {}
-    for line in stdout.splitlines():
-        if not line.startswith("{"):
-            continue
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError as exc:
-            return "", f"broken transcript line: {exc}"
-        if event.get("type") == "result":
-            final = event
-    reply = str(final.get("result") or "")
-    if final.get("is_error"):
-        return "", reply[-400:] or "the CLI reported an error"
-    return reply, "" if reply else "no result"
-
-
 def ask(case: dict[str, Any], root: Path, model: str, transcript: Path) -> str:
     """Send *case* to a fresh CLI process in *root*, save its *transcript*, return the reply.
 
@@ -205,13 +198,16 @@ def ask(case: dict[str, Any], root: Path, model: str, transcript: Path) -> str:
         done = subprocess.run(
             command,
             input=f"CONTEXT_MODE: full\n\n{case['packet']}",
-            stdout=sink, stderr=subprocess.PIPE, text=True, cwd=cwd, env=caller_env(root),
-            timeout=CALL_TIMEOUT_SECONDS, check=False,
+            stdout=sink, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
+            cwd=cwd, env=caller_env(root), timeout=CALL_TIMEOUT_SECONDS, check=False,
         )  # fmt: skip
-    reply, problem = read_reply(transcript.read_text(encoding="utf-8"))
+    facts = parse_stream(transcript.read_text(encoding="utf-8", errors="replace"))
+    problem = facts.failure or facts.limit_hit or ("" if facts.final_text else "empty reply")
     if done.returncode or problem:
-        cause = done.stderr[-400:] or problem or "no message"
-        raise RuntimeError(f"claude exited {done.returncode}: {cause}")
+        causes = (problem, facts.final_text[-400:], done.stderr[-400:].strip())
+        detail = "; ".join(cause for cause in causes if cause)
+        raise RuntimeError(f"claude exited {done.returncode}: {detail}")
+    reply: str = facts.final_text
     return reply
 
 
@@ -232,7 +228,7 @@ def run_case(case: dict[str, Any], run: int, model: str, out: Path) -> dict[str,
                 changed = changed_files(REPO / case["repo"], root / "repo")
                 if changed:
                     failures.append(f"reviewed tree left changed: {', '.join(changed)}")
-    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
         record["error"] = failure_text(exc)
         print(f"{stem}: error: {record['error']}", file=sys.stderr, flush=True)
         return record
@@ -278,9 +274,11 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         commit = resolve_arm(args.arm)
-        args.out.mkdir(parents=True)
-        export_skill(commit, args.out / "skill")
-    except (OSError, subprocess.SubprocessError) as exc:
+        # `--out` must be new, so a failed export must not create it.
+        with tempfile.TemporaryDirectory(prefix="named-check-") as raw:
+            export_skill(commit, Path(raw) / "skill")
+            shutil.copytree(Path(raw) / "skill", args.out / "skill")
+    except (OSError, subprocess.SubprocessError, tarfile.TarError) as exc:
         print(f"cannot export --arm {args.arm!r}: {failure_text(exc)}", file=sys.stderr)
         return 2
     jobs = [(case, run) for case in cases for run in range(1, args.runs + 1)]
