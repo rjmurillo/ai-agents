@@ -799,7 +799,7 @@ if __name__ == "__main__":
 
 **8. Document the bypass env var.** Add a row to the Lifecycle Hooks table in this file. If your hook always runs (no bypass), say "none" explicitly.
 
-**9. Write tests.** Path: `tests/test_<purpose>.py`. Cover at minimum: TTY-stdin returns 0 silently, empty stdin returns 0 silently (advisory hook), happy path returns expected exit code, and the internal-error path: an advisory hook returns 0, a blocking gate returns 2. Use `datetime.now(tz=UTC)` in test fixtures so they don't TZ-flake.
+**9. Write tests.** Path: `tests/test_<purpose>.py`. Cover at minimum the happy path, empty stdin, and an internal error. An advisory hook returns 0 on both failures, and it returns 0 silently on TTY stdin. A blocking gate returns 2 on both failures. Use `datetime.now(tz=UTC)` in test fixtures so they don't TZ-flake.
 
 **10. Update ADR-008's Implementation Status table** with a row for the new hook, and bump the count of hooks in CONTRIBUTING.md and the PR description.
 
