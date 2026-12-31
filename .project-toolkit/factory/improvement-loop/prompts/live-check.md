@@ -44,7 +44,7 @@ The command tests the first 100 runs that started after the merge against all ru
   `moved` is the verdict. Do not compare with `pre_count`. A `moved` of false says that no
   drop is shown. It does not say that the fix failed: `reason` tells why. A `moved` of true
   says that failures went down after the merge. It does not say that the fix caused it. A finding that is
-  too rare to show a drop in 100 runs gets this verdict 1 day after the merge, with
+  too rare to show a drop in 100 runs gets `moved: false` 1 day after the merge, with
   `most_failures` null.
 - A failed command: leave the entry pending.
 
