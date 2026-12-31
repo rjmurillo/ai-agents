@@ -90,9 +90,9 @@ For each measurable entry:
    `moved` is false, leave the judge's
    issue open and file a friction issue that names the merged PR and both counts
    and carries `<!-- factory-loop:followup {"pr": "<PR url>"} -->`. When the
-   `recurrence` command gave the verdict, name its `before` and `after` counts, not
-   `pre_count`, and quote its `reason`. Do not write that the fix failed or had no
-   effect. Before filing,
+   `recurrence` command gave the verdict, name its `before` and `after` counts, each
+   with its `total_runs`, not `pre_count`, and quote its `reason`. Do not write that the
+   fix failed or had no effect. Before filing,
    search the issues, open and closed, for that marker with the same PR url. When one
    exists, do not file again.
 5. Add `{"friction_key": ..., "pr": ..., "post_count": ..., "moved": ...}` to this

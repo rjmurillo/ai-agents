@@ -94,7 +94,7 @@ The verdict comes from Fisher's exact test, one-sided, at the level 0.025
 
 | Output | Meaning |
 |---|---|
-| `measurable: false` | Fewer than 100 of the first runs have ended, or the source has no run from before the merge. The entry stays pending. A failure that is too rare does not wait for the 100 runs: see the last row. |
+| `measurable: false` | Fewer than 100 of the first runs have ended, or the source has no run from before the merge. The entry stays pending. A failure that is too rare does not wait for the 100 runs. It stays `measurable: false` only until 1 day after the merge: see the last row. |
 | `moved: true` | A drop is shown: at most `most_failures` of the 100 runs failed. |
 | `moved: false` | No drop is shown. This does not say that the fix failed. |
 | `most_failures: null` with `measurable: true` | The failure is too rare: even 0 failures in 100 runs can be chance. The command says this 1 day after the merge, because a run from before it can still be open until then. An example is 10 failures in 300 runs. |
