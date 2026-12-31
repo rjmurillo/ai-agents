@@ -78,7 +78,8 @@ comes from the head, so the head can turn this gate off. For a pull request that
 touches one of these, do both steps below:
 
 - `.github/workflows/pytest.yml` or `.github/actions/`.
-- `scripts/ci/require_job_results.py` or `scripts/grading/`.
+- `scripts/ci/require_job_results.py`, `scripts/grading/`, or a module that the grader
+  loads. Examples: a file in `scripts/recheck/` or `scripts/oneshot_cases/`.
 - A script that chooses which tests CI runs or builds the pytest command, or a module
   that such a script loads. Examples: `scripts/ci/run_pytest_partition.py`,
   `scripts/ci/run_pytest_non_tmp.py`, `scripts/ci/pytest_module_split.py`,

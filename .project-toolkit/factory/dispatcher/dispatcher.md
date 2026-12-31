@@ -185,13 +185,12 @@ scores, changed surfaces, and evidence.
 - **Before cutover.** The local worker refreshes its branch against `main` and
   owns integration and merge under the full-send exact-head gate and the
   [steps before a merge](../grading.md#before-a-merge).
-- **After cutover.** Include the launch-base SHA and verify it before work.
-  Work from that base through PR preparation. Include the verification tier
-  and end the preparation run with the PR URL and full head SHA. Keep `main`
-  out of the worker branch until admission. Keep auto-merge disabled. While
-  waiting, handle actionable feedback and report a fresh head if it changes.
-  Only the active worker integrates and merges under the full-send exact-head
-  gate. No admin bypass or weakened CI.
+- **After cutover.** Include the launch-base SHA and verify it before work. Work from
+  that base through PR preparation. Include the verification tier and end the
+  preparation run with the PR URL and full head SHA. Keep `main` out of the worker
+  branch until admission. Keep auto-merge disabled. While waiting, handle actionable
+  feedback and report a fresh head if it changes. Only the active worker integrates and
+  merges under the full-send exact-head gate. No admin bypass or weakened CI.
 
 **Retry budget.** Three identical failures of one call end the loop. Make no
 fourth identical call. Identical means the same tool, target, and error, apart
