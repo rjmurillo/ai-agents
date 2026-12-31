@@ -299,7 +299,7 @@ has its own package cache.
   stop in the cycle. The live check compares the 7 days before the merge with the first 100
   sessions after it, and a drop does not prove its cause. In real history, bad periods last for
   days: a useless fix passes in 9% of the trials for a calm week, and in up to 28% for all 54 days
-  (`scripts/testing/drop_simulation.py`). The sessions here have no such periods. Each one
+  (`tests/friction_judge/drop_simulation.py`). The sessions here have no such periods. Each one
   starts fresh with the same files, and almost all of them fail before the merge, so a large drop
   is easy to show. When the judge counts 14 failures in 18 sessions before the merge, the check
   passes with at most 49 failures in 100 after it. This proof shows that the live check runs and
