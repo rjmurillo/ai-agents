@@ -141,11 +141,11 @@ no credentials, network, or writes outside the copy.
    reviewed tree. See the guard's test pass.
 2. Make one change that should trip that test. It must match one place: zero
    or two matches are not evidence.
-3. The test must now fail. Restore the file and see the test pass.
+3. The test must now fail. Restore the file and see it pass.
 
 If the test still passes, record a HIGH `test-coverage` finding. If it cannot
-run, or hangs, list it under `Not run` with the reason. Never predict its
-result.
+run as required, or hangs, list it under `Not run` with the reason. Never
+predict its result.
 
 ### 2. Code Quality (For CODE PRs)
 

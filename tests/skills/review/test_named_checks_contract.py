@@ -68,7 +68,7 @@ class TestQaAxis:
             "without `.git`, to a new temporary folder. Never edit the reviewed tree",
             "zero or two matches are not evidence",
             "must now fail. Restore the file",
-            "cannot run, or hangs",
+            "cannot run as required, or hangs",
             "under `Not run` with the reason",
         ):
             assert rule in procedure
