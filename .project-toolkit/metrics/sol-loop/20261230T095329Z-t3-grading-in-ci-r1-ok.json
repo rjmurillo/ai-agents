@@ -1,0 +1,100 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/grading-in-ci",
+  "completes": "20261230T094501Z-t3-grading-in-ci-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 5,
+    "overlap": 0,
+    "raw": 6,
+    "sol_only": 5
+  },
+  "critic_sha256": "fd8350dbb9c4ee28f50b2b45e76d2f1f2b542669f8ad1b1e8a7acdbb8c83f275",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The setup action already installs Python and the locked dev dependencies. The grading command creates another dev environment to launch the CLI",
+        "file": ".github/workflows/pytest.yml",
+        "fix": "Use the Python interpreter the setup action already prepared.",
+        "id": "S6",
+        "line": 1290,
+        "repro": "Follow setup-code-env through install_locked_deps.py, then the uv run invocation",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The first red grade uploads `grade-record`. The documented retry can then fail with an artifact name conflict even after the grader accepts the ruling",
+      "evidence": "872fa06e2: the artifact name holds github.run_attempt. Run 52549608523 uploaded one name in both attempts of a full rerun; a rerun of failed jobs only was not proved.",
+      "file": ".github/workflows/pytest.yml",
+      "fix": "Include github.run_attempt in the artifact name and document the name.",
+      "id": "S1",
+      "line": 1297,
+      "outcome": "fixed",
+      "repro": "Upload the record on a failed attempt, post an accepting ruling, and select Re-run failed jobs",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "During rollout, the job runs the grader from main, which accepts a manual branch run without grading it",
+      "evidence": "Only this PR can use a main without the refusal: the refusal reaches main in the same merge as the job. No other branch has the job before that. The merge rule in grading.md also asks for a grade from origin/main on the exact head, and I start no manual run.",
+      "file": ".github/workflows/pytest.yml",
+      "fix": "Reject manual runs on non-main refs before invoking the grader.",
+      "id": "S2",
+      "line": 1275,
+      "outcome": "disagree",
+      "repro": "With GITHUB_EVENT_NAME=workflow_dispatch and GITHUB_REF=refs/heads/t3/grading-in-ci, python -m scripts.grading --ci returned 0 on the pinned base and 2 on the reviewed head",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The job can time out before the grader writes its record. The pinned base allows 1,200 seconds per pytest process and 600 seconds per install command. Even the head's shorter limits apply to each process, while the budget test counts only one install",
+      "evidence": "A timeout fails the job, and test-result then fails, so nothing passes ungraded. The heaviest of 80 commits on main took 76 s and 85 s per run, and setup took 28 to 44 s in 12 jobs of run 52673274024. The 1200 s limits of main end when this PR merges.",
+      "file": ".github/workflows/pytest.yml",
+      "fix": "Budget checkout, every setup command, every test run, and artifact upload against the grader CI actually checks out.",
+      "id": "S3",
+      "line": 1263,
+      "outcome": "disagree",
+      "repro": "Three 135-second pytest runs, nine 20-second install commands, and 40 seconds of initial setup total 625 seconds against a 600-second job limit",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "The CLI tells the worker to abandon the PR while the second dispute is still awaiting a ruling",
+      "evidence": "872fa06e2: the message says to wait for the last ruling, and to abandon after a rejection. grading.md says the same. New test in test_grading_summary.py.",
+      "file": "scripts/grading/__main__.py",
+      "fix": "Tell the worker to wait for the second ruling and make abandonment conditional on its outcome. Update the worker instructions to match.",
+      "id": "S4",
+      "line": 121,
+      "outcome": "fixed",
+      "repro": "Reject dispute 1, post dispute 2, and rerun before the reviewer responds. The CLI prints \"Stop, and abandon the work.\" An acceptance on dispute 2 still makes the same grade eligible to pass",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "A GitHub comments API failure discards completed test evidence",
+      "evidence": "Exit 3 records no verdict, the check stays red, and a rerun gives the same evidence. The issue asks for the restored files in the record before a verdict, and there is none here.",
+      "file": "scripts/grading/__main__.py",
+      "fix": "Write the completed run evidence with a ruling lookup error and keep the exit nonzero.",
+      "id": "S5",
+      "line": 72,
+      "outcome": "disagree",
+      "repro": "Return completed base and merge runs with a restored test, then have rulings.fetch raise OutsideError. The CLI exits 3 and writes no record",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "1fb175b4364e44d6e813e89d3301c8e4bd7afb03",
+  "key": "t3/grading-in-ci",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-30T09:53:29Z",
+  "verdict": "CHANGES"
+}

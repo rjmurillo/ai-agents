@@ -6,13 +6,14 @@ Improves a skill, agent file, or prompt through small patches and a held-out, pe
 
 - You have a skill, agent file, or prompt with a scored eval set and want a measured improvement.
 - A skill keeps failing the same way.
+- A ruling, a measured failure, or an audit changed a rule, and every file that states the rule must change with it.
 - Trigger phrases: `optimize this skill`, `make this skill better`, `compress these skills safely`, `tune this prompt against an eval`.
 
 ## When not to use it
 
 - You want to create or route skills: use [`skillforge`](skillforge.md) instead.
 - You want to decide skill placement or compress markdown with no eval: use [`context-optimizer`](context-optimizer.md) instead.
-- You have no scored eval set. The skill stops and says so.
+- You have no scored eval set and no recorded ruling, failure, rate, or audit. The skill stops and says so.
 
 ## Quick start
 
@@ -32,6 +33,7 @@ The skill checks five preconditions: a target file, a scored eval set with a hel
 - Other verdicts: `REJECT`, `REJECT_UNVERIFIED`, `REJECT_NULL_CONTROL`, and `REJECT_CEILING` (the incumbent already passes every `sel` task, so no candidate can win; the edit is not bad and is not buffered).
 - A kept evidence trail: incumbent, candidate, patches, results, hashes, and `rejected.jsonl`.
 - `ACCEPTED_NOT_DEPLOYED` when you stop short of promotion. An eval-workspace candidate is never called installed.
+- `CHANGED_NOT_PROPAGATED` for a changed rule until the record check finds no open item.
 
 ## Advanced use
 
@@ -45,6 +47,7 @@ uv run python .claude/skills/skillopt/scripts/skillopt.py budget --step 0 --tota
 uv run python .claude/skills/skillopt/scripts/skillopt.py hash target.md
 uv run python .claude/skills/skillopt/scripts/skillopt.py pair-gate --eval eval.json --incumbent-results incumbent_results.json --candidate-results candidate_results.json
 uv run python .claude/skills/skillopt/scripts/mine_sessions.py sources
+uv run python .claude/skills/skillopt/scripts/change_record.py check --repo . --record change.json
 ```
 
 Subcommands: `budget`, `apply`, `run`, `gate`, `pair-gate`, `efficiency-gate`, `report`, `score`, `hash`, `buffer-check`, `buffer-add`, `weakness-check`, `manifesto-check`, `manifesto-verify`, `pin`, `pin-check`, `proposer-check`, `where`, and for plugin eval mode `trust`, `taxonomy`, `traces`, `plugin-gate`, `ledger-init`, `ledger-status`, `ledger-close`, `receipt-write`, `receipt-check`.
@@ -67,8 +70,11 @@ Subcommands: `budget`, `apply`, `run`, `gate`, `pair-gate`, `efficiency-gate`, `
 | `manifesto-verify` | `0` `PREDICTIONS_HELD`, `1` `PREDICTION_FALSIFIED` or `PREDICTION_UNVERIFIED`, `2` invalid |
 | `pin-check` | `0` `MATCH`, `1` `MISMATCH`, `2` invalid |
 | `proposer-check` | `0` `CAPABLE`, `1` `LIGHTWEIGHT` or `UNKNOWN` (warning), `2` usage error |
+| `change_record.py check` | `0` `PROPAGATED`, `1` `CHANGED_NOT_PROPAGATED` with open items, `2` invalid record or git error |
 
 `buffer-check` is inverted on purpose, so branch on the printed word, never on `&&`.
+
+**Instruction changes.** The held-out gate cannot say that an owner reversed a rule. For a change that recorded evidence already settled, the skill sorts it into one of six types: `ruling-reversal`, `superseded-route`, `escalation-path`, `failure-rule`, `gate-threshold`, and `schema-drift`. You write a JSON change record with the evidence, the files that carry the rule, the retired phrases, and a before and after result. `change_record.py check` then looks for the retired phrases in every file that git tracks or could add, and lists each open item. It ignores case, line breaks, quotes, and Markdown marks. A file, link, or nested repository that it cannot read is an open item, and so is a carrier that you did not commit. It edits nothing and never runs the command in the record. It does not read open branches, and it finds only the wordings you list. When the changed text has an eval set, you also run that set on the old and the new text. See [`references/instruction-changes.md`](../../src/claude/skills/skillopt/references/instruction-changes.md).
 
 **Evidence-driven edits.** Before proposing, check the proposer model with `proposer-check` and cluster failing train tasks into verifier-grounded patterns (`weakness-check`). Each patch carries a manifesto entry: failure evidence, root cause, targeted fix, predicted fixes, and at-risk regressions (`manifesto-check`). After the re-roll of an accuracy edit, `manifesto-verify` scores those predictions on train results. An efficiency-only edit skips the manifesto. At baseline, `pin` records sha256 digests of the eval set and of each verifier or tracer you pass as a `--surface`, plus the model name as text. Pass any effort or budget config file as a surface to pin it too. When `eval.json` names the pins file, `pair-gate` and `efficiency-gate` exit `2` if a pinned file changed. Only `pin-check --model` compares the model name. Read [`references/evidence-manifesto.md`](../../src/claude/skills/skillopt/references/evidence-manifesto.md).
 
@@ -105,7 +111,7 @@ The gate compares incumbent against candidate. It never measures skill against n
 ## Related
 
 - [`skillforge`](skillforge.md): creates and routes skills; hand back a first draft here.
-- [`skill-bootstrap`](skill-bootstrap.md): measures a skill against no skill.
+- [`skill-bootstrap`](skill-bootstrap.md): measures a skill against no skill, and finds the kinds of instruction change a team repeats.
 - [`skill-doctor`](skill-doctor.md): produces candidates for skillopt to evaluate.
 - [`context-optimizer`](context-optimizer.md): placement and compression with no eval.
 - Source: [`SKILL.md`](../../src/claude/skills/skillopt/SKILL.md)

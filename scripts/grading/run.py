@@ -22,7 +22,9 @@ if TYPE_CHECKING:
     from scripts.grading.files import Change, Plan
     from scripts.grading.tree import Pair
 
-RUN_SECONDS = 1200
+#: A job of pytest.yml has 10 minutes. Three of these and one install that hangs still fit,
+#: with two minutes for the checkout and the setup before the grader starts.
+RUN_SECONDS = 130
 WORKERS = "auto"
 SHOWN_CHARS = 600
 PASSED, SKIPPED, FAILED = "passed", "skipped", "failed"
