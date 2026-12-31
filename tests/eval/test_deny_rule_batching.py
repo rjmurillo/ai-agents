@@ -338,6 +338,15 @@ def test_session_reports_an_unavailable_scratch_directory(
     expect_equal((row["valid"], row["ended"], row["stderr"]), (False, "launch error", str(failure)))
 
 
+def test_session_fails_closed_without_its_policy(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(run, "HERE", tmp_path)
+    row = run.run_session(_CASE, tmp_path, _settings(tmp_path))
+    expect_equal((row["valid"], row["ended"]), (False, "launch error"))
+    expect("sandbox.json" in row["stderr"], row["stderr"])
+
+
 def _session(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, model: str = "m", start: str = _START
 ) -> tuple[bool, bool, str]:

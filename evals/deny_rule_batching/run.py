@@ -285,8 +285,8 @@ def run_session(case: Case, sandbox: Path, settings: Settings) -> Score:
     ]
     command += ["--max-budget-usd", str(settings.max_usd)]
     env = session_env(settings, no_login)
-    policy = json.loads((HERE / "sandbox.json").read_text(encoding="utf-8"))
     try:
+        policy = json.loads((HERE / "sandbox.json").read_text(encoding="utf-8"))
         no_login.mkdir(parents=True, exist_ok=True)
         # Claude Code uses a shared shell temp directory if TMPDIR is too long.
         with tempfile.TemporaryDirectory(prefix="deny-eval-", dir="/tmp") as scratch:
@@ -299,7 +299,7 @@ def run_session(case: Case, sandbox: Path, settings: Settings) -> Score:
         row = score("", case["answer"])
         row["ended"], row["stderr"] = "timeout", str(exc)
         return row
-    except OSError as exc:
+    except (OSError, json.JSONDecodeError) as exc:
         row = score("", case["answer"])
         row["ended"], row["stderr"] = "launch error", tail(str(exc))
         return row
