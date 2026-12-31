@@ -93,7 +93,7 @@ class TestFreshRoundFindings:
 
     def test_every_child_timeout_fits_the_run_budget(self, scripts, monkeypatch):
         common = scripts[0]
-        monkeypatch.setattr(common.run_budget, "deadline", common.time.monotonic() + 5)
+        monkeypatch.setattr(common.run_budget, "_deadline", common.time.monotonic() + 5)
         seen = []
         real = common.subprocess.Popen.communicate
 

@@ -103,6 +103,7 @@ remote_host = _remote.remote_host
 classify_host = _remote.classify_host
 cmd_rewrites = _windows.cmd_rewrites
 on_windows = _windows.on_windows
+RUN_BUDGET_SECONDS = 540  # the host kills a foreground tool call at 600 seconds
 CHILD_ENV_DROP = _remote.CHILD_ENV_DROP
 
 
@@ -354,20 +355,23 @@ def child_env() -> dict[str, str]:
     return {key: value for key, value in os.environ.items() if key not in CHILD_ENV_DROP}
 
 
-# The host kills a foreground tool call at 600 seconds. Every child call shares
-# this budget, so the run ends on a terminal line. `publish --background` adds time.
-RUN_BUDGET_SECONDS = 540
-
-
 class RunBudget:
-    """The deadline that every child call in this run shares."""
+    """The deadline every child call shares, so the run ends on a terminal line."""
 
     def __init__(self, seconds: float) -> None:
-        self.deadline = time.monotonic() + seconds
+        self._deadline = time.monotonic() + seconds
+
+    def extend(self, seconds: float) -> None:
+        """Move the deadline later, as `publish --background` does."""
+        self._deadline += seconds
+
+    def remaining(self) -> float:
+        """Seconds left in this run's shared budget, or zero once it expires."""
+        return max(0.0, self._deadline - time.monotonic())
 
 
 run_budget = RunBudget(RUN_BUDGET_SECONDS)
-
+remaining_seconds = run_budget.remaining
 
 # Lines a helper prints after the real cause: they name the failure, not why.
 _FOOTER_RE = re.compile(
@@ -380,11 +384,6 @@ def cause_line(stderr: str, fallback: str) -> str:
     lines = [line.strip() for line in stderr.splitlines() if line.strip()]
     causes = [line for line in lines if not _FOOTER_RE.match(line)]
     return (causes or lines or [fallback])[-1]
-
-
-def remaining_seconds() -> float:
-    """Seconds left in this run's shared budget, or zero once it expires."""
-    return max(0.0, run_budget.deadline - time.monotonic())
 
 
 def run(

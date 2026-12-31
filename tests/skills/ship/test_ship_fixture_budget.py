@@ -17,7 +17,7 @@ _NOOP = [sys.executable, "-c", "pass"]
 def expired_cached_deadline():
     """Expire the cached module before any function-scoped fixture runs."""
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(common.run_budget, "deadline", 0.0)
+        patch.setattr(common.run_budget, "_deadline", 0.0)
         yield
 
 

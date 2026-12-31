@@ -54,7 +54,7 @@ def fresh_run_budget(monkeypatch):
     common = sys.modules.get("_ship_common")
     if common is not None:
         monkeypatch.setattr(
-            common.run_budget, "deadline", time.monotonic() + common.RUN_BUDGET_SECONDS
+            common.run_budget, "_deadline", time.monotonic() + common.RUN_BUDGET_SECONDS
         )
 
 

@@ -130,7 +130,7 @@ def fresh_run_budget(scripts, monkeypatch):
     """Give every test a new deadline, even when the module was loaded at collection."""
     common = scripts[0]
     monkeypatch.setattr(
-        common.run_budget, "deadline", common.time.monotonic() + common.RUN_BUDGET_SECONDS
+        common.run_budget, "_deadline", common.time.monotonic() + common.RUN_BUDGET_SECONDS
     )
 
 

@@ -90,7 +90,7 @@ def test_slow_checks_shorten_a_background_push_and_keep_the_reserve(
 ) -> None:
     common, pr = scripts[0], scripts[3]
     monkeypatch.setattr(common, "time", SimpleNamespace(monotonic=lambda: 1000.0))
-    monkeypatch.setattr(common.run_budget, "deadline", 1000.0 + 50)  # 490 of 540s are spent
+    monkeypatch.setattr(common.run_budget, "_deadline", 1000.0 + 50)  # 490 of 540s are spent
     timeout = push_timeout("--background")
     verify_equal(timeout, pr.BACKGROUND_PUSH_SECONDS + 50 - pr.PR_RESERVE_SECONDS)
 

@@ -351,7 +351,7 @@ def cmd_publish(args: argparse.Namespace, result: common.Result, _root: Path) ->
     push_limit = PUSH_TIMEOUT_SECONDS
     if args.background:
         push_limit = BACKGROUND_PUSH_SECONDS
-        common.run_budget.deadline += BACKGROUND_PUSH_SECONDS
+        common.run_budget.extend(BACKGROUND_PUSH_SECONDS)
     ctx = _detect(args, result)
     if ctx is None:
         return result
