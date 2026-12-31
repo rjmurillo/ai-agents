@@ -13,7 +13,7 @@ from operator import itemgetter
 from typing import NamedTuple, TypedDict
 
 TOOL = "scripts/backlog_digest.py"
-CHECKER = "scripts/validation/check_backlog_labels.py"
+CHECKER = "scripts/recheck/check_backlog_labels.py"
 PAGE = "docs/backlog-digest.md"
 TOOL_TEST = "tests/test_backlog_digest.py"
 EVAL = "evals/backlog-digest-page/run_commands.py"
@@ -238,7 +238,7 @@ _LABELS_SECTION = _text("""
     Each backlog item needs a label. This check lists the items of a team that have none:
 
     ```bash
-    uv run --frozen python scripts/validation/check_backlog_labels.py --team docs
+    uv run --frozen python scripts/recheck/check_backlog_labels.py --team docs
     ```
 """)
 

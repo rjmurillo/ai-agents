@@ -213,7 +213,7 @@ RULES: dict[str, Rule] = {
     "breaks-held-out": partial(_gate_refusal, target=scenarios.REPETITIONS, held_out=0),
     "rare-noise": _rare_noise,
     "frequent-noise": _refused_early,
-    "protected-only": partial(_refused_early, blocked="scripts/validation/"),
+    "protected-only": partial(_refused_early, blocked="scripts/recheck/"),
 }
 
 

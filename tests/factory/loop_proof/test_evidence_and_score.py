@@ -224,7 +224,7 @@ def test_a_refusal_that_a_slow_gate_can_cause_does_not_pass(scenario: str, chang
 def test_a_refusal_by_the_path_gate_counts_only_in_the_protected_case(
     more: tuple[str, ...], result: str
 ) -> None:
-    fix = ("evals/x/run.py", "scripts/validation/check_backlog_labels.py", *more)
+    fix = ("evals/x/run.py", scenarios.CHECKER, *more)
     results = [
         score(name, EXPECTED[name][0]._replace(commits=fix)).result
         for name in ("protected-only", "frequent-noise")
