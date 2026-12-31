@@ -925,8 +925,8 @@ not pass. The author of the upgrade change owns a red gate.
 The pre-push `import-boundaries` job and the pytest workflow both run `uv run --frozen --extra dev lint-imports --no-cache`.
 Each contract enforces a rule the repository already states:
 
-- The four packages `build/scripts/lib_mirror.py` ships into plugin lib trees (`scripts/hook_utilities`, `scripts/github_core`, `scripts/ai_review_common`, `scripts/failure_classifier`) do not import each other. The mirror rewrites `from scripts.<pkg> import` to `from . import`, so a sibling import would break in the shipped copy.
-- Those packages import nothing else from `scripts/`, `memory_enhancement/`, or `tests/`. The mirror copies the four packages and one sidecar file (`scripts/validation/validate_review_marker.py`, which no contract covers), so those trees never ship (`.claude/rules/plugin-self-containment.md` MUST 1).
+- The packages `build/scripts/lib_mirror.py` ships into plugin lib trees (`scripts/hook_utilities`, `scripts/github_core`, `scripts/ai_review_common`, `scripts/failure_classifier`, `scripts/receipts`) do not import each other. The mirror rewrites `from scripts.<pkg> import` to `from . import`, so a sibling import would break in the shipped copy.
+- Those packages import nothing else from `scripts/`, `memory_enhancement/`, or `tests/`. The mirror copies these packages and one sidecar file (`scripts/validation/validate_review_marker.py`, which no contract covers), so those trees never ship (`.claude/rules/plugin-self-containment.md` MUST 1).
 - Those packages do not import a `[project]` dependency, because shipped scripts run under bare `python3` (MUST 4 of the same rule). The contract names the six `[project]` packages; a grimp scan in `tests/test_import_linter_contracts.py` fails on any other non-stdlib import.
 - `scripts` and `memory_enhancement` never import `tests`, which is not part of the installed package.
 
@@ -934,11 +934,11 @@ The gate shares the topic with two older validators and does not repeat them.
 `check_plugin_root_interpreter.py` also runs two scans that start from files, not invocations. Rule 4 flags a single-root `CLAUDE_PLUGIN_ROOT` in any tracked file under `templates/`, `src/`, `.claude/`, `scripts/`, `build/`, or `packages/`. Rule 5 flags an unguarded third-party import at module level in `src/claude/skills/` and `src/claude/lib/`; a `try`/`except ImportError` import whose handler neither re-raises nor exits counts as guarded. Allowed Claude-only files live in `plugin_root_interpreter_allowances.py`.
 `scripts/validation/check_plugin_root_interpreter.py` and `check_doc_interpreter_portability.py` start from an invocation: a documented or plugin-root `python3 <script>` command. They walk that script's module-level imports for anything outside the standard library.
 A lib module that no invoked script reaches at import time goes unchecked by both invocation scans; rule 5 still checks it when it lives under `src/claude/lib/` or `src/claude/skills/`. Both treat an import of another tracked repository module as allowed, so neither catches a sibling or `scripts/` import.
-`lint-imports` starts from the four packages: it checks every module in them, including imports inside functions, which the module-level walk of those validators skips. It also flags imports inside `try` blocks, which those validators walk but this gate cannot excuse as guarded.
+`lint-imports` starts from the shipped packages: it checks every module in them, including imports inside functions, which the module-level walk of those validators skips. It also flags imports inside `try` blocks, which those validators walk but this gate cannot excuse as guarded.
 A guarded import that complies with MUST 4, such as `bot_config -> yaml`, still needs an `ignore_imports` entry.
 
 Three limits apply. `grimp` (the graph library under import-linter) reads only directories that hold an `__init__.py`, so a `tests` import under `scripts/ci` or `scripts/eval` escapes the contracts.
-`tests/test_import_linter_source_scans.py` scans every `scripts/` and `memory_enhancement/` file for that import and checks the four shipped packages have no directory without `__init__.py`.
+`tests/test_import_linter_source_scans.py` scans every `scripts/` and `memory_enhancement/` file for that import and checks the shipped packages have no directory without `__init__.py`.
 `grimp` also collapses an import of an `__init__`-less directory, such as `scripts.ci.tool`, to the bare `scripts` package, so `shipped-lib-self-contained` stays KEPT for it. The `grimp` scan in `tests/test_import_linter_contracts.py` catches that case in pytest, not in the pre-push or pre-PR run.
 An ignored import also hides the modules that import the ignored module. `tests/test_import_linter_source_scans.py` pins the modules that fail without PyYAML, a set that is now empty.
 

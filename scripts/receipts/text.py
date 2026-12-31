@@ -32,7 +32,10 @@ class Clause(NamedTuple):
 def _lines(reply: str) -> Iterator[tuple[int, str]]:
     offset = 0
     opener = ""
-    for line in reply[:MAX_REPLY_CHARS].split("\n"):
+    # The rest of a cut line can deny its start.
+    whole = len(reply) <= MAX_REPLY_CHARS
+    text = reply if whole else reply[:MAX_REPLY_CHARS].rpartition("\n")[0]
+    for line in text.split("\n"):
         fence = _FENCE.match(line)
         if opener:
             closes = fence and fence.group(1).startswith(opener) and not fence.group(2).strip()

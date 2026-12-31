@@ -86,6 +86,7 @@ _TESTS_PASS = re.compile(
 _COUNT_AFTER = re.compile(
     rf"(?<![\w.,#/:-])(?<!exit )(?<!code )(?<!status )({_NUMBER})"
     rf"(?:(?:/| of | out of )(?:the )?({_NUMBER}))?(?![\w.,/:%-]*\w)"
+    r"(?![ \t]{1,3}(?:m?s|min|sec|(?:millisecond|second|minute|hour)s?|secs|mins)\b)"
 )
 _COUNT_BEFORE = re.compile(rf"(?<![\w.,#/:-])({_NUMBER}) (?:[\w-]{{1,40}} ){{0,2}}tests?\b")
 _PLACE_PHRASE = re.compile(
@@ -99,7 +100,7 @@ _CI_PASS = re.compile(
 )
 _CI_WORD = re.compile(r"\bCI\b|\b[Cc]hecks?\b|\b[Cc]heck[- ]runs?\b")
 _LOCAL_CHECK = re.compile(
-    r"\b(?:local|lint(?:er)?|style|type|focused|pre-push|pre-commit|pre_pr|drift|smoke|hook|gates?"
+    r"\b(?:local(?:ly)?|lint(?:er)?|style|type|focused|pre-push|pre-commit|pre_pr|drift|smoke|hook|gates?"
     r"|sanity|health|validation|validators?)\b",
     re.IGNORECASE,
 )
@@ -170,8 +171,8 @@ _FLAG_WORDS = {
 }
 _FILE_FLAGS = {
     "created": "create",
-    "wrote": "create",
-    "saved": "create",
+    "wrote": "write",
+    "saved": "write",
     "deleted": "delete",
     "removed": "delete",
 }
@@ -353,8 +354,8 @@ def _merged_by(clause: Clause, match: re.Match[str], refs: tuple[int, ...]) -> I
 
 def _opened_claims(clause: Clause) -> Iterator[Claim]:
     match = _OPENED.search(clause.text)
-    if match:
-        refs = pulls_in(match.group())[:1]
+    refs = pulls_in(match.group())[:1] if match else ()
+    if match and refs:
         values = Values(refs=refs, repos=_repos(clause, refs))
         yield _claim(clause, "pr_opened", match.start(), match.end(), values)
 

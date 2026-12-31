@@ -166,7 +166,7 @@ surfaces:
     relation: generated
     authority: templates/hooks
     generator: build/scripts/hook_templates.py
-    include: ["PreCompact/invoke_compact_checkpoint.py", "PreToolUse/_bootstrap.py", "SessionEnd/invoke_memory_reflection.py", "SessionStart/invoke_checkout_freshness_check.py", "SessionStart/invoke_context_loader.py", "SessionStart/invoke_plugin_hook_drift_check.py", "SessionStart/plugin_hook_drift_model.py", "SessionStart/plugin_hook_drift_record.py", "SessionStart/plugin_hook_drift_report.py", "SessionStart/plugin_hook_drift_safety.py", "SessionStart/plugin_hook_drift_state.py", "session-start.sh"]
+    include: ["PreCompact/invoke_compact_checkpoint.py", "PreToolUse/_bootstrap.py", "SessionEnd/invoke_memory_reflection.py", "SessionStart/invoke_checkout_freshness_check.py", "SessionStart/invoke_context_loader.py", "SessionStart/invoke_plugin_hook_drift_check.py", "SessionStart/plugin_hook_drift_model.py", "SessionStart/plugin_hook_drift_record.py", "SessionStart/plugin_hook_drift_report.py", "SessionStart/plugin_hook_drift_safety.py", "SessionStart/plugin_hook_drift_state.py", "invoke_receipts.py", "session-start.sh"]
     owner: build_all.py --check
     reason: Repo-only hooks render straight to .claude/hooks and ship in no plugin tree (ADR-109 amendment 2026-11-11).
   - id: hooks-claude-docs
@@ -322,6 +322,13 @@ surfaces:
     generator: build/scripts/lib_mirror.py
     owner: build_all.py --check
     reason: Absolute imports are rewritten to relative imports.
+  - id: lib-receipts-claude-plugin
+    path: src/claude/lib/receipts
+    relation: translated
+    authority: scripts/receipts
+    generator: build/scripts/lib_mirror.py
+    owner: build_all.py --check
+    reason: Absolute imports are rewritten to relative imports.
   - id: lib-memory-enhancement-claude-plugin
     path: src/claude/lib/memory_enhancement
     relation: translated
@@ -364,6 +371,13 @@ surfaces:
     generator: build/scripts/lib_mirror.py
     owner: build_all.py --check
     reason: Absolute imports are rewritten to relative imports.
+  - id: lib-receipts-copilot-plugin
+    path: src/copilot-cli/lib/receipts
+    relation: translated
+    authority: scripts/receipts
+    generator: build/scripts/lib_mirror.py
+    owner: build_all.py --check
+    reason: Absolute imports are rewritten to relative imports.
   - id: lib-bootstrap-copilot-plugin
     path: src/copilot-cli/lib/bootstrap.py
     relation: translated
@@ -396,6 +410,13 @@ surfaces:
     path: src/cursor/lib/failure_classifier
     relation: translated
     authority: scripts/failure_classifier
+    generator: build/scripts/lib_mirror.py
+    owner: build_all.py --check
+    reason: Absolute imports are rewritten to relative imports.
+  - id: lib-receipts-cursor-plugin
+    path: src/cursor/lib/receipts
+    relation: translated
+    authority: scripts/receipts
     generator: build/scripts/lib_mirror.py
     owner: build_all.py --check
     reason: Absolute imports are rewritten to relative imports.
@@ -434,6 +455,13 @@ surfaces:
     generator: build/scripts/lib_mirror.py
     owner: build_all.py --check
     reason: Absolute imports are rewritten to relative imports.
+  - id: lib-receipts-codex-plugin
+    path: src/codex/lib/receipts
+    relation: translated
+    authority: scripts/receipts
+    generator: build/scripts/lib_mirror.py
+    owner: build_all.py --check
+    reason: Absolute imports are rewritten to relative imports.
   - id: lib-bootstrap-codex-plugin
     path: src/codex/lib/bootstrap.py
     relation: translated
@@ -466,6 +494,13 @@ surfaces:
     path: src/muse/lib/failure_classifier
     relation: translated
     authority: scripts/failure_classifier
+    generator: build/scripts/lib_mirror.py
+    owner: build_all.py --check
+    reason: Absolute imports are rewritten to relative imports.
+  - id: lib-receipts-muse-plugin
+    path: src/muse/lib/receipts
+    relation: translated
+    authority: scripts/receipts
     generator: build/scripts/lib_mirror.py
     owner: build_all.py --check
     reason: Absolute imports are rewritten to relative imports.

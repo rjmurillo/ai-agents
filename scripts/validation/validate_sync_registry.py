@@ -29,6 +29,7 @@ The relevant fragment, copied verbatim:
         ("scripts/ai_review_common", ".claude/lib/ai_review_common"),
         ("scripts/failure_classifier", ".claude/lib/failure_classifier"),
         ("scripts/memory_enhancement", ".claude/lib/memory_enhancement"),
+        ("scripts/receipts", ".claude/lib/receipts"),
     ]
 
 See `.claude/rules/canonical-source-mirror.md`.
@@ -64,6 +65,7 @@ SOURCE_ROOTS: tuple[str, ...] = (
     "scripts/ai_review_common",
     "scripts/failure_classifier",
     "scripts/memory_enhancement",
+    "scripts/receipts",
 )
 
 # `.claude/lib/` package directories that are allowed to exist without a

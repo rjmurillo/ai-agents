@@ -4,7 +4,8 @@
 this module narrows it. ``memory_enhancement`` ships to the Claude plugin only:
 no other harness has a caller for per-prompt recall. It also carries a ``hooks``
 sub-package, and ``lib_mirror.sync_pair`` copies one directory's ``.py`` files,
-so each sub-package is its own source and destination pair.
+so each sub-package is its own source and destination pair. ``receipts`` names every
+plugin tree, which leaves out only the Hermes packs: Hermes excludes the skill.
 """
 
 from __future__ import annotations
@@ -15,6 +16,13 @@ from collections.abc import Iterator
 # absent here renders into every root.
 PACKAGE_ROOTS: dict[str, tuple[str, ...]] = {
     "memory_enhancement": ("src/claude/lib",),
+    "receipts": (
+        "src/claude/lib",
+        "src/copilot-cli/lib",
+        "src/cursor/lib",
+        "src/codex/lib",
+        "src/muse/lib",
+    ),
 }
 
 # Sub-packages a package carries below its top-level directory.

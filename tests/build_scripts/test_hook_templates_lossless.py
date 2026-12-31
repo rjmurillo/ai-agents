@@ -33,6 +33,7 @@ EXPECTED_HOOK_TREE_FILES = frozenset(
     {
         "dispatch_groups.json",
         "invoke_dispatch_claude.py",
+        "invoke_receipts.py",
         "session-start.sh",
         "PreCompact/invoke_compact_checkpoint.py",
         "PreToolUse/_bootstrap.py",
@@ -58,6 +59,7 @@ REPO_ONLY_TOP_LEVEL = frozenset(
         "PreToolUse",
         "SessionEnd",
         "SessionStart",
+        "invoke_receipts.py",
         "session-start.sh",
     }
 )
