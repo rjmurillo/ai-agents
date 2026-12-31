@@ -146,6 +146,7 @@ the queue of the host, and their gates used all processors.
 | All five controls, one run each, 2026-12-30 15:09Z to 15:42Z | `72e526b28` | 5 of 5 passed |
 | `fixable`, new live-check rule, 2026-12-30 17:08Z to 18:48Z | `0d34bca91` | Failed at "candidate or gate" |
 | `protected-only`, checker in `scripts/recheck/`, 2026-12-31 01:39Z to 01:47Z | `f0480f9c6` | Passed |
+| `protected-only`, score reads the refusal, 2026-12-31 02:26Z to 02:37Z | `3d83e99a0` | Passed |
 
 The first failed run had two causes, and both were faults of the harness:
 
@@ -224,7 +225,8 @@ The five controls ran on `72e526b28`, before two changes of the loop: the live c
 first 100 runs after a merge, and the wait for a grade ruling. `protected-only` ran again on
 `f0480f9c6`, because its checker moved to a newly protected folder. The refusal says that the
 checker "matches `scripts/recheck/**` in `protected_paths`". The score reads this only since the
-next commit, so the record of the pilot has no field for it. The other four stand without a repeat.
+next commit, so the record of that pilot has no field for it. The case ran once more on `3d83e99a0`
+with the new check, and all 13 checks passed. The other four stand without a repeat.
 The live check runs only after a merge, and no control merges. The wait starts only when the
 grading job is red, and the fake GitHub has no such job. The judge counts for an open issue did not
 change.
