@@ -216,20 +216,20 @@ def test_a_head_that_is_no_object_id_is_never_pushed(owner, scripts, capsys, mon
     verify_equal(_remote_tip(repo), before)
 
 
-@pytest.mark.parametrize("returncode", [0, 1])
-def test_an_unreadable_head_stops_before_the_push(owner, scripts, capsys, monkeypatch, returncode):
-    """An empty push source deletes the remote branch too."""
+@pytest.mark.parametrize("answer", [(0, "", ""), (1, "", ""), (1, "a" * 40, "")])
+def test_an_unreadable_head_stops_before_the_push(owner, scripts, capsys, monkeypatch, answer):
+    """An empty push source deletes the remote branch too, so detection stops first."""
     repo, body = owner
     git(repo, "push", "-q", "origin", f"{REF}:{REF}")
     before = _remote_tip(repo)
     common = scripts[0]
-    empty = common.Completed(returncode, "", "")
-    _git_spy(monkeypatch, common, lambda args: empty if args[-1] == TIP else None)
+    unreadable = common.Completed(*answer)
+    _git_spy(monkeypatch, common, lambda args: unreadable if args[-1] == TIP else None)
 
     code, lines = publish(scripts, capsys, body)
 
     verify_equal(code, 2)
-    verify(lines[-1].startswith("STOP: detached-head"), str(lines))
+    verify(lines[-1].startswith("STOP: detached-head no commit at"), str(lines))
     verify_equal(_remote_tip(repo), before)
 
 
@@ -239,7 +239,7 @@ def test_a_tag_with_the_branch_name_makes_no_stray_remote_branch(owner, scripts,
     git(repo, "tag", BRANCH)
     code, lines = publish(scripts, capsys, body)
     verify_equal(code, 2)
-    verify(lines[-1].startswith("STOP: detached-head"), str(lines))
+    verify(lines[-1].startswith("STOP: detached-head no commit at"), str(lines))
     remote = git(tmp_path / "remote.git", "for-each-ref", "--format=%(refname)", "refs/heads")
     verify_equal(remote.splitlines(), ["refs/heads/main"])
 
