@@ -546,13 +546,13 @@ class SkillValidator:
         # Parse as space-separated string (spec), comma-separated string, or YAML list
         if isinstance(tools_value, str):
             tools = split_allowed_tools(tools_value)
-        elif isinstance(tools_value, list):
-            tools = [str(t) for t in tools_value]
+        elif isinstance(tools_value, list) and all(isinstance(t, str) for t in tools_value):
+            tools = tools_value
         else:
             self.check(
                 f"frontmatter.{field}.type",
                 False,
-                f"{field} should be string or list (got {type(tools_value).__name__})",
+                f"{field} should be string or list of strings (got {tools_value!r})",
             )
             return
 
@@ -582,7 +582,7 @@ class SkillValidator:
             self.check(
                 f"frontmatter.{field}.values",
                 False,
-                f"Unknown tool(s): {unknown_tools}. Known tools: {sorted(KNOWN_TOOLS)}. "
+                f"Unknown tool(s) in {field}: {unknown_tools}. Known tools: {sorted(KNOWN_TOOLS)}. "
                 "This may be intentional for custom tools.",
                 warning=True,
             )

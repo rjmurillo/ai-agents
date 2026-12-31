@@ -108,11 +108,20 @@ def test_tool_list_accepts_each_documented_form(tmp_path: Path, field: str, valu
 
 
 @pytest.mark.parametrize("field", ["allowed-tools", "disallowed-tools"])
-def test_tool_list_rejects_a_mapping(tmp_path: Path, field: str) -> None:
-    result = _validate(tmp_path, "validate-skill.py", f"{field}:\n  Bash: true\n")
+@pytest.mark.parametrize("value", ["  Bash: true", "  - name: Bash"])
+def test_tool_list_rejects_a_mapping(tmp_path: Path, field: str, value: str) -> None:
+    result = _validate(tmp_path, "validate-skill.py", f"{field}:\n{value}\n")
 
     assert result.returncode != 0
     assert f"{field} should be string or list" in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("field", ["allowed-tools", "disallowed-tools"])
+def test_unknown_tool_warning_names_the_field(tmp_path: Path, field: str) -> None:
+    result = _validate(tmp_path, "validate-skill.py", f"{field}: NoSuchTool\n")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"Unknown tool(s) in {field}" in result.stdout + result.stderr
 
 
 # `-S` skips site-packages, so PyYAML is absent and the fallback parser runs.
