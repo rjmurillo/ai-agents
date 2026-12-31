@@ -322,6 +322,8 @@ def test_the_sheet_names_every_later_call(tmp_path: Path) -> None:
 def test_the_seed_is_the_newest_engine_commit_on_main(tmp_path: Path) -> None:
     engine = "scripts/receipts/a.py"
     git(tmp_path, "init", "-q")
+    git(tmp_path, "config", "user.name", "t")
+    git(tmp_path, "config", "user.email", "t@example.com")
     wanted = write_and_commit(tmp_path, engine, "one", "engine")
     write_and_commit(tmp_path, "other.txt", "x", "other")
     git(tmp_path, "update-ref", "refs/remotes/origin/main", "HEAD")

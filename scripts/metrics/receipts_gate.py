@@ -31,6 +31,8 @@ from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 from scripts.metrics.friction_fit import wilson_bounds
 from scripts.receipts import (
     KINDS,
