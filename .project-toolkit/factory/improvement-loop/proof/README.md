@@ -145,7 +145,7 @@ the queue of the host, and their gates used all processors.
 | `fixable`, old live-check rule, 2026-12-30 11:58Z to 19:29Z | `072cf1cb4` | Passed |
 | All five controls, one run each, 2026-12-30 15:09Z to 15:42Z | `72e526b28` | 5 of 5 passed |
 | `fixable`, new live-check rule, 2026-12-30 17:08Z to 18:48Z | `0d34bca91` | Failed at "candidate or gate" |
-| `fixable`, new live-check rule, 2026-12-30 19:03Z to 03:24Z | `255c91913` | Passed |
+| `fixable`, new live-check rule, 2026-12-30 19:03Z to 2026-12-31 03:24Z | `255c91913` | Passed |
 | `protected-only`, checker in `scripts/recheck/`, 2026-12-31 01:39Z to 01:47Z | `f0480f9c6` | Passed |
 | `protected-only`, score reads the refusal, 2026-12-31 02:26Z to 02:37Z | `3d83e99a0` | Passed |
 
@@ -212,7 +212,12 @@ new rule had to pass before the registration.
 
 The run on `255c91913` is that trial. It passed from start to live check with the new rule and no
 manual step. 18 of the 18 sessions before the merge failed, and 0 of the 112 that counted after it.
-The live check reads one key of the judge: 14 of 19 runs failed before the merge, and 0 of 100 after.
+
+The live check gave other numbers: 14 of 19 runs failed before the merge, and 0 of 100 after it. It
+counts one key of the judge, which is one error text. In four sessions, the first of each worktree,
+the setup output of `uv` came before the same usage error, so the judge gave them another key. The
+19th run is the loop's own cycle. After the merge, the check stops at the first 100 runs.
+
 The 112 sessions after the merge took 6 minutes and 47 seconds. The loop changed in two ways after
 this commit. The first is the path of a red grading job: `loop_grade.py`, `grade-ruling.md`, and one
 sentence each in `intake.md` and `ship.md`. The trial never took that path: its log of GitHub calls
