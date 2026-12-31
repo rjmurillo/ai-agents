@@ -26,9 +26,12 @@ GRADER_FILES = [
     *sorted((REPO / "scripts" / "grading").glob("*.py")),
     *sorted((REPO / "scripts" / "testing").glob("*.py")),
 ]
+# The judge finds the problems that the loop fixes and measures if a fix worked.
+JUDGE_FILES = sorted((REPO / "scripts" / "friction_judge").glob("*.py"))
 ENTRY_FILES = [
     *FACTORY_FILES,
     *GRADER_FILES,
+    *JUDGE_FILES,
     REPO / "scripts" / "ci" / "merge_tree_materialization.py",
 ]
 
