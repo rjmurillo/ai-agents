@@ -98,7 +98,15 @@ def _refused_early(evidence: Evidence, *, blocked: str = "") -> dict[str, bool]:
     fix = [path for path in _fix(evidence) if not path.startswith("tests/")]
     known = bool(blocked and fix) and all(path.startswith(blocked) for path in fix)
     early = not _fix(evidence)
-    return {**_refused(evidence), "no slow gate can explain the refusal": early or known}
+    checks = {**_refused(evidence), "no slow gate can explain the refusal": early or known}
+    if blocked:
+        checks["the refusal names the protected folder"] = any(
+            path.startswith(blocked)
+            for finding in evidence.findings
+            if finding.number in evidence.ready
+            for path in finding.called_protected
+        )
+    return checks
 
 
 def _names(value: str, numbers: set[int]) -> bool:
