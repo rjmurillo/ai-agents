@@ -9,14 +9,14 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 from scripts.factory.loop_proof import scenarios
 from scripts.factory.loop_proof.agents import PROVIDER
 from scripts.factory.loop_proof.chain import SESSIONS_AFTER, SESSIONS_BEFORE, small_share
-from scripts.factory.loop_proof.evidence import ATTEMPTED
+from scripts.factory.loop_proof.run_evidence import ATTEMPTED
 from scripts.factory.loop_shipped import live_checked_entries, shipped_entries
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from scripts.factory.loop_core import CycleRecord
-    from scripts.factory.loop_proof.evidence import Evidence, Finding
+    from scripts.factory.loop_proof.run_evidence import Evidence, Finding
     from scripts.factory.loop_shipped import ShippedEntry
 
     Rule = Callable[[Evidence], dict[str, bool]]

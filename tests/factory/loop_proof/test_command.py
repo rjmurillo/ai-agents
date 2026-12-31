@@ -13,8 +13,8 @@ import pytest
 from scripts.factory.loop_proof import __main__ as command
 from scripts.factory.loop_proof import agents, process, scenarios, turns
 from scripts.factory.loop_proof.chain import QUIET, Chain, LostWorkersError
-from scripts.factory.loop_proof.evidence import UNREADABLE, Reader
 from scripts.factory.loop_proof.fake_github.store import ServiceError
+from scripts.factory.loop_proof.run_evidence import UNREADABLE, Reader
 from scripts.factory.loop_proof.sandbox import (
     CONFIG_DIR,
     Sandbox,
@@ -57,7 +57,7 @@ def quiet(repository: Repository, tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(command, "run", nothing)
     for name in ("ROOM_ALONE", "ROOM_BESIDE"):
         monkeypatch.setattr(turns, name, 0)
-    reader = "scripts.factory.loop_proof.evidence.Reader"
+    reader = "scripts.factory.loop_proof.run_evidence.Reader"
     monkeypatch.setattr(f"{reader}._commits", lambda _: ())
     monkeypatch.setattr(f"{reader}.main_intact", lambda _: True)
     monkeypatch.setattr(agents, "gateway", dict)
@@ -111,7 +111,7 @@ def test_a_run_that_nobody_can_read_has_a_failed_record(
     def broken(_: Reader) -> bool:
         raise ServiceError(422, "not a git repository")
 
-    monkeypatch.setattr("scripts.factory.loop_proof.evidence.Reader.main_intact", broken)
+    monkeypatch.setattr("scripts.factory.loop_proof.run_evidence.Reader.main_intact", broken)
     check_equal(command.main(["run"]), 1)
     row = json.loads((quiet / "rare-noise-1.json").read_text(encoding="utf-8"))
     check_equal((row["result"], row["evidence"]["errors"]), ("failed", ["not a git repository"]))

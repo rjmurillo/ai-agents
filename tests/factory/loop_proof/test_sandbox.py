@@ -19,8 +19,8 @@ import pytest
 
 from scripts.factory.loop_proof import agents, process, sandbox, scenarios
 from scripts.factory.loop_proof.chain import SESSIONS_AFTER, Chain, LostWorkersError, small_share
-from scripts.factory.loop_proof.evidence import Reader
 from scripts.factory.loop_proof.fake_github.store import ServiceError
+from scripts.factory.loop_proof.run_evidence import Reader
 from scripts.factory.loop_proof.sandbox import (
     CONFIG_DIR,
     GIT_HTTPS,

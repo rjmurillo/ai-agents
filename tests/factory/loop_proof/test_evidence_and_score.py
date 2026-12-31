@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.factory.loop_proof import agents, record, scenarios
-from scripts.factory.loop_proof.evidence import (
+from scripts.factory.loop_proof.run_evidence import (
     ATTEMPTED,
     UNREADABLE,
     Evidence,

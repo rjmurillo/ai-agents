@@ -288,9 +288,15 @@ and of `registration.json` at that commit were public before the first run
 No run crashed, and no run was started again. In each `fixable` run, 18 of 18 sessions failed
 before the fix and 0 of 112 after it.
 
-One line of the harness changed after the counted runs and the repeat. The `gh` client now ends
-with an error message, not with a traceback, when a body file is not UTF-8. The exit code is 1 in
-both cases, and no log of those 26 runs holds that traceback.
+Three small parts of the harness changed after the counted runs and the repeat, and no run was
+repeated for them:
+
+- The `gh` client now ends with an error message, not with a traceback, when a body file is not
+  UTF-8. The exit code is 1 in both cases, and no log of those 26 runs holds that traceback.
+- `evidence.py` is now `run_evidence.py`, with the same content. Another script has the old name,
+  and a repository test finds scripts by their name.
+- `__main__.py` adds the root of the repository to the import path, so it also starts as a plain
+  script.
 
 ## The repeat on a newer loop
 

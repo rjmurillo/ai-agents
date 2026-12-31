@@ -11,8 +11,8 @@ from hashlib import sha256
 from typing import TYPE_CHECKING
 
 from scripts.factory.loop_proof import agents, scenarios
-from scripts.factory.loop_proof.evidence import measurements
 from scripts.factory.loop_proof.process import Setup
+from scripts.factory.loop_proof.run_evidence import measurements
 from scripts.factory.loop_proof.sandbox import (
     CHECKOUT,
     CLONE,

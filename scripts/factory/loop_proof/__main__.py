@@ -27,11 +27,13 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from typing import TYPE_CHECKING, NamedTuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
 from scripts.factory.loop_proof import process
 from scripts.factory.loop_proof.chain import Chain, LostWorkersError, now, run
-from scripts.factory.loop_proof.evidence import UNREADABLE, Reader, has_started
 from scripts.factory.loop_proof.fake_github.store import ServiceError
 from scripts.factory.loop_proof.record import write
+from scripts.factory.loop_proof.run_evidence import UNREADABLE, Reader, has_started
 from scripts.factory.loop_proof.sandbox import PROOF_DOCS, QUEUE, SCRATCH, Sandbox
 from scripts.factory.loop_proof.scenarios import SCENARIOS
 from scripts.factory.loop_proof.score import CRASHED, PASSED, Verdict, score

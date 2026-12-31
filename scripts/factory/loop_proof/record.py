@@ -13,8 +13,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from scripts.factory.loop_proof.chain import Chain
-    from scripts.factory.loop_proof.evidence import Evidence
     from scripts.factory.loop_proof.fake_github.store import Item
+    from scripts.factory.loop_proof.run_evidence import Evidence
     from scripts.factory.loop_proof.score import Verdict
 
 KEPT = 1500

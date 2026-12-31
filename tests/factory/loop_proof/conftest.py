@@ -27,14 +27,15 @@ IDENTITY = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
 class Repository:
     """A work tree, its bare origin, and the fake GitHub on top of it."""
 
-    def __init__(self, folder: Path) -> None:
-        self.tree = folder / "tree"
-        self.origin = folder / "origin.git"
+    def __init__(self, tmp_path: Path) -> None:
+        self.tree = tmp_path / "tree"
         self.tree.mkdir()
         self.git("init", "-q", "-b", "main")
         self.commit({"page.md": "one\n"}, "chore: import")
-        process.check(["git", "clone", "-q", "--bare", str(self.tree), str(self.origin)])
-        self.gh = Gh(Store(folder / "github.json", self.origin))
+        origin = str(tmp_path / "origin.git")
+        process.check(["git", "clone", "-q", "--bare", str(self.tree), origin])
+        self.origin = Path(origin)
+        self.gh = Gh(Store(tmp_path / "github.json", self.origin))
 
     def git(self, *args: str) -> str:
         return process.check(["git", "-C", str(self.tree), *IDENTITY, *args])
