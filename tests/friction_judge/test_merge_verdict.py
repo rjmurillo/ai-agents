@@ -16,8 +16,8 @@ from scripts.friction_judge.merge_verdict import (
     most_failures,
     shows_drop,
 )
-from scripts.testing import drop_simulation
 from scripts.utils.resampling import sample_stream
+from tests.friction_judge import drop_simulation
 from tests.lib.expectations import expect, expect_equal
 
 CLUSTER_SHARE = 0.5
