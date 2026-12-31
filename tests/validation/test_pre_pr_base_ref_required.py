@@ -25,6 +25,7 @@ import pre_pr
 _DIFF_GATES = (
     "validate_placeholder_identity",
     "validate_security_suppressions_diff",
+    "validate_correction_cases",
     "validate_memory_placement",
     "validate_route_scenario_coverage",
     "validate_agent_skill_doc_review",
