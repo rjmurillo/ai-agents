@@ -25,7 +25,8 @@ import yaml
 
 from scripts.validation import check_git_hook_health, lefthook_shim_staleness
 from scripts.validation import git_hook_policy as policy
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 from tests.support.lefthook_binary import resolve_lefthook
 
 pytestmark = pytest.mark.windows_path
@@ -6091,7 +6092,7 @@ def test_push_files_warning_is_quiet_for_new_branch_pushed_by_commit_id(
 
     policy.warn_if_push_files_incomplete(refs, tmp_path)
 
-    require_equal(capsys.readouterr().err, "")
+    verify_equal(capsys.readouterr().err, "")
 
 
 @pytest.mark.parametrize("suffix", ["", "^{commit}"])
@@ -6114,7 +6115,7 @@ def test_push_files_warning_emits_for_commit_id_push_with_stale_push_base(
 
     policy.warn_if_push_files_incomplete(refs, tmp_path)
 
-    require("quality coverage may be incomplete" in capsys.readouterr().err)
+    verify("quality coverage may be incomplete" in capsys.readouterr().err)
 
 
 def test_push_files_warning_emits_for_new_branch_off_head(
