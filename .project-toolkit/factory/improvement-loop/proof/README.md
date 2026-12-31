@@ -222,9 +222,9 @@ The five controls ran on `72e526b28`, before two changes of the loop: the live c
 first 100 runs after a merge, and the wait for a grade ruling. `protected-only` ran again on
 `f0480f9c6`, because its checker moved to a newly protected folder. The refusal says that the
 checker "matches `scripts/recheck/**` in `protected_paths`". The score reads this only since the
-next commit, so the record of the pilot has no field for it. The other four stand without a
-repeat. The live check runs only after a merge, and no control merges. The wait starts only when the grading
-job is red, and the fake GitHub has no such job. The judge counts for an open issue did not
+next commit, so the record of the pilot has no field for it. The other four stand without a repeat.
+The live check runs only after a merge, and no control merges. The wait starts only when the
+grading job is red, and the fake GitHub has no such job. The judge counts for an open issue did not
 change.
 
 ## What the jail allows
@@ -268,5 +268,10 @@ has its own package cache.
   that.
 - The CI job that grades a changed test with its base version, and the wait of the loop for a
   ruling on it. The fake GitHub has one green check. Unit tests cover the wait.
+- That the list of protected paths is complete. `protected-only` shows the refusal for one listed
+  path. The list does not hold `config.json` and `scorers/factory-efficiency.md` of the judge (in
+  `.project-toolkit/operations/friction-judge/`),
+  `src/claude/skills/friction/scripts/validate_issue.py`, `.python-version`, `package.json`,
+  `package-lock.json`, `.gitattributes`, or a new module in the root folder, such as `tomllib.py`.
 - How often a real finding has a fix in an allowed path. The seeded friction is simpler than most
   real ones.
