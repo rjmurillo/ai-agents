@@ -69,6 +69,7 @@ POLICY_SUPPORT_FILES = (
     "scripts/validation/git_hook_policy.py",
     "scripts/validation/push_ref_staleness.py",
     "scripts/validation/semgrep_constant_sql.py",
+    "scripts/validation/semgrep_copies.py",
     "scripts/validation/semgrep_findings.py",
     "scripts/validation/sha_pinning.py",
     "scripts/validation/__init__.py",

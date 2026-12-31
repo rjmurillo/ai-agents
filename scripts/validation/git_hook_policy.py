@@ -53,6 +53,7 @@ from scripts.validation import (
     host_headroom,
     pytest_deferral,
     pytest_lanes,
+    semgrep_copies,
     testmon_lane_db,
 )
 from scripts.validation.adr_debate_evidence import (
@@ -136,10 +137,9 @@ from scripts.validation.sha_pinning import LOCAL_ACTION_PATTERN, VERSION_TAG_PAT
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROHIBITED_DASHES = ("\N{EN DASH}", "\N{EM DASH}")
-# Repo-root filenames that remain valid when HEAD cannot be read (issue #4600).
-# When HEAD is readable, existing root files pass by identity and root dotfiles
-# pass by prefix. This fallback list matters only for unborn or unreadable HEAD,
-# or for the rare newly introduced root filename.
+# Repo-root filenames that remain valid when HEAD cannot be read (issue #4600). When HEAD is
+# readable, existing root files pass by identity and root dotfiles pass by prefix. This fallback
+# list matters only for unborn or unreadable HEAD, or for the rare newly introduced root filename.
 ROOT_SCRATCH_ALLOWLIST = frozenset(
     {
         "AGENTS.md",
@@ -5207,12 +5207,17 @@ def _run_semgrep_tree(
     push. None keeps the legacy per-batch budget and is the shape direct unit
     callers use; production passes the job's deadline down from
     `scan_pushed_heads`.
+
+    Identical plugin copies share one scan target. Each batch's report is expanded to
+    every copy before the target check, so that check still covers each path.
+    Sharing moves the batch edges, so one batch's report could miss a finding that
+    another batch holds. The result joins the reports of all batches.
     """
-    targets = [str(tree / path) for path in paths]
-    finding: subprocess.CompletedProcess[str] | None = None
-    last_result: subprocess.CompletedProcess[str] | None = None
+    groups = semgrep_copies.group_copies(tree, paths)
+    unscanned = len(paths)
+    results: list[subprocess.CompletedProcess[str]] = []
     try:
-        for batch in _semgrep_target_batches(targets, repo_root):
+        for batch in _semgrep_target_batches(list(groups), repo_root):
             if deadline is None:
                 allowance = float(SEMGREP_TIMEOUT_SECONDS)
             else:
@@ -5223,7 +5228,7 @@ def _run_semgrep_tree(
                         1,
                         "",
                         "security scan exceeded its budget before scanning "
-                        f"{len(batch)} remaining target(s)\n",
+                        f"{unscanned} remaining target(s)\n",
                     )
             result = _run_command(
                 _semgrep_command("auto", batch, repo_root),
@@ -5233,19 +5238,23 @@ def _run_semgrep_tree(
             )
             if result.returncode not in {0, 1}:
                 return _classify_semgrep_failure(result)
-            verified = _verify_semgrep_targets(result, batch, repo_root)
+            batch_groups = {target: groups[target] for target in batch}
+            covered = [path for group in batch_groups.values() for path in group]
+            expanded = semgrep_copies.expand_result(result, batch_groups)
+            verified = _verify_semgrep_targets(expanded, covered, repo_root)
             if verified.returncode == 2:
                 return verified
-            last_result = verified
-            if verified.returncode == 1 and finding is None:
-                finding = verified
+            unscanned -= len(covered)
+            results.append(verified)
     except FileNotFoundError:
         return subprocess.CompletedProcess([], 2, "", "semgrep executable not found\n")
     except _SemgrepExecutableError as error:
         return subprocess.CompletedProcess([], 2, "", str(error))
     except OSError as error:
         return subprocess.CompletedProcess([], 2, "", f"cannot execute semgrep: {error}\n")
-    return finding or last_result or subprocess.CompletedProcess([], 0, "", "")
+    if not results:
+        return subprocess.CompletedProcess([], 0, "", "")
+    return semgrep_copies.join_results(results)
 
 
 # Issue #6609: what semgrep prints when its core engine dies before it lists or
