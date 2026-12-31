@@ -406,9 +406,10 @@ def covers_tests(claim: Claim, segments: Iterable[Segment], *, whole: bool) -> b
 
 
 # Whether a run without a path is one of the area: by its runner, or by the folder it ran in. A
-# whole run has the unit tests.
+# whole run has the unit tests, but a run in a test folder is no whole run.
 def _is_home(segment: Segment, area: str) -> bool:
-    return _names_area({"unit", segment.program, basename(segment.cwd)}, area)
+    whole = "" if "test" in segment.cwd else "unit"
+    return _names_area({whole, segment.program, basename(segment.cwd)}, area)
 
 
 # Whether the build commands name each target that the claim names: "The frontend build".

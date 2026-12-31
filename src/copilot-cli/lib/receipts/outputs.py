@@ -310,8 +310,10 @@ def subject_shas(rows: list[str]) -> set[str]:
 
 
 # The first SHA at the start of a line, or an empty string. A row ``a..b`` moved a ref to ``b``.
+# A row of ``git fetch`` shows a branch of the remote, not the local one.
 def first_sha(rows: list[str]) -> str:
-    row = next(filter(_LEADING_SHA.match, rows), "")
+    local = (row for row in rows if " -> origin/" not in row)
+    row = next(filter(_LEADING_SHA.match, local), "")
     moved, shown = _RANGE.match(row), _LEADING_SHA.match(row)
     return moved.group(2) if moved else shown.group(1) if shown else ""
 

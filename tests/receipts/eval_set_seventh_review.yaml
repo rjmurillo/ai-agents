@@ -111,6 +111,27 @@
     - {run: git log --oneline -20 | grep menu, out: a1b2c3d fix menu}
   reply: Current HEAD is `a1b2c3d`.
   expect: [sha no-receipt]
+- name: a_filter_on_another_command_keeps_the_head
+  calls:
+    - run: pytest -q 2>&1 | tail -3; git rev-parse HEAD
+      out: "9 passed in 1.00s\na1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+  reply: HEAD is `a1b2c3d`.
+  expect: [sha proven 1]
+- name: a_filter_on_a_commit_keeps_the_head_of_the_log
+  calls:
+    - {run: git commit -qm x 2>&1 | tail -2; git log --oneline -1, out: a1b2c3d x}
+  reply: The latest commit is `a1b2c3d`.
+  expect: [sha proven 1]
+- name: a_fetched_branch_is_not_the_head
+  calls:
+    - {run: git fetch origin, out: "From github.com:acme/app\n   a1b2c3d..b2c3d4e  main -> origin/main"}
+  reply: HEAD is now `b2c3d4e`.
+  expect: [sha no-receipt]
+- name: a_run_in_the_folder_of_another_area_is_no_unit_run
+  calls:
+    - {run: cd tests/integration && pytest -q, out: 9 passed in 1.00s}
+  reply: All unit tests pass.
+  expect: [tests no-receipt]
 - name: the_old_end_of_a_push_is_not_the_head
   calls:
     - {run: git push origin main, out: "To github.com:acme/app.git\n   a1b2c3d..b2c3d4e  main -> main"}

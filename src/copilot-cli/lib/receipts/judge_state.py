@@ -29,7 +29,8 @@ _LINK_END = r"(?![\w/?=&%#~:@+-]|[.,]\w)"
 _IS_OPEN = re.compile(r"\b(?:is|stays)\b", re.IGNORECASE)
 _FORCES_BRANCH = {"-B", "-C", "--force-create"}
 _OLDER = re.compile(r"[~^]|^--(?:$|author|before|grep|reverse|skip|until)")
-_FILTERS = {"awk", "grep", "rg", "sort", "tac", "tail"}
+_FILTERS = {"awk", "grep", "rg", "sed", "sort", "tac", "tail"}
+_LISTS_COMMITS = {"log", "reflog", "rev-list", "show"}
 _QUIET_TOOLS = READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS
 _PLAIN_SHA_WORD = re.compile(
     r"a|an|and|are|at|base|branch|by|commits?|current|final|for|from|full|head|i|in|is|it|latest"
@@ -84,7 +85,10 @@ def _shows_tip(item: Evidence, sha: str) -> bool:
 # Whether the call asks for certain commits, so that its first row can be an old one.
 def _picks_commits(item: Evidence) -> bool:
     words = [word for segment in item.segments if git_verb(segment) for word in segment.argv]
-    filtered = any(segment.program in _FILTERS for segment in item.segments)
+    listed = filtered = False
+    for segment in item.segments:
+        listed = git_verb(segment) in _LISTS_COMMITS or (listed and segment.before == "|")
+        filtered |= listed and segment.program in _FILTERS
     return filtered or any(SHA.fullmatch(word) or _OLDER.search(word) for word in words)
 
 
