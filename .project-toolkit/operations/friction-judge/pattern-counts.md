@@ -94,7 +94,7 @@ The verdict comes from Fisher's exact test, one-sided, at the level 0.025
 
 | Output | Meaning |
 |---|---|
-| `measurable: false` | Fewer than 100 of the first runs have ended, or the source has no run from before the merge. The entry stays pending. |
+| `measurable: false` | Fewer than 100 of the first runs have ended, or the source has no run from before the merge. The entry stays pending. A failure that is too rare does not wait for the 100 runs: see the last row. |
 | `moved: true` | A drop is shown: at most `most_failures` of the 100 runs failed. |
 | `moved: false` | No drop is shown. This does not say that the fix failed. |
 | `most_failures: null` with `measurable: true` | The failure is too rare: even 0 failures in 100 runs can be chance. The command says this 1 day after the merge, because a run from before it can still be open until then. An example is 10 failures in 300 runs. |
@@ -105,7 +105,9 @@ still be open until then. A run that stays open longer, for example one that wai
 approval, is left out. When it ends, the command fails for that key, and the entry stays
 pending. A long open session among the first 100 holds the verdict back. For a
 scorer key, a run is a session that the judge scored: the judge scores a sample, and the
-ledger does not name the other sessions.
+ledger does not name the other sessions. The judge can score a session that is still open,
+and the command counts that session as ended. A failure that comes later is in the count
+only when a later cycle scores the same session again.
 A session that starts again after 6 quiet hours, or a rerun, can still change a count, and
 with it the verdict. The live check therefore records the first verdict and does not read
 again.
