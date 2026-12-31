@@ -63,6 +63,8 @@ class TestTheWorkflowWiring:
             "artifacts/pytest-results-split-4.xml",
             "artifacts/pytest-results-split-5.xml",
             "artifacts/pytest-results-split-6.xml",
+            "artifacts/pytest-results-split-7.xml",
+            "artifacts/pytest-results-split-8.xml",
         ]
         assert sorted(inputs) == sorted(expected)
 

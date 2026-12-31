@@ -6,7 +6,16 @@ import pytest
 
 from scripts.ci import run_pytest_partition as mod
 
-_SPLIT_PARTITIONS = ("split-1", "split-2", "split-3", "split-4", "split-5", "split-6")
+_SPLIT_PARTITIONS = (
+    "split-1",
+    "split-2",
+    "split-3",
+    "split-4",
+    "split-5",
+    "split-6",
+    "split-7",
+    "split-8",
+)
 
 
 def _path_flag(partition: str) -> str:

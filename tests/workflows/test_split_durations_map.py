@@ -143,7 +143,7 @@ def _check(root: Path, digests: Sequence[str | None]) -> int:
 def test_one_map_passes_and_is_named(
     tmp_path: Path, digest: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    expect_equal(_check(tmp_path, [f"{digest}\n"] * 6), 0)
+    expect_equal(_check(tmp_path, [f"{digest}\n"] * runner.SPLIT_COUNT), 0)
     out = capsys.readouterr().out
     expect(out.endswith(f"the same durations map: {digest}\n"), out)
 
@@ -160,13 +160,13 @@ def test_one_map_passes_and_is_named(
 def test_a_leg_that_differs_fails_and_is_named(
     tmp_path: Path, last: str | None, named: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    expect_equal(_check(tmp_path, [*[f"{MAP_A}\n"] * 5, last]), 1)
+    expect_equal(_check(tmp_path, [*[f"{MAP_A}\n"] * (runner.SPLIT_COUNT - 1), last]), 1)
     out = capsys.readouterr().out
-    expect(f"split-6={named}." in out and "Rerun all jobs" in out, out)
+    expect(f"{runner.split_names()[-1]}={named}." in out and "Rerun all jobs" in out, out)
 
 
 def test_no_report_from_any_leg_fails(tmp_path: Path) -> None:
-    expect_equal(_check(tmp_path, [None] * 6), 1)
+    expect_equal(_check(tmp_path, [None] * runner.SPLIT_COUNT), 1)
 
 
 def test_two_maps_leave_a_module_on_no_leg_and_one_map_does_not() -> None:
