@@ -5,7 +5,10 @@
       "report-SO09-plain-reject-next-command",
       "report-SO14-judge-scorer-gate-command",
       "report-SO15-judge-scorer-manifest-key",
-      "report-SO19-baseline-command-tasks"
+      "report-SO19-baseline-command-tasks",
+      "report-SO20-ruling-sweep-command",
+      "report-SO21-saturated-cases-type",
+      "report-SO22-old-rule-still-stated"
     ],
     "sel": [
       "S1",
@@ -31,8 +34,8 @@
   "exposed": [],
   "seed": "skillopt",
   "sel_ratio": "0.8",
-  "split_fingerprint": "5b497c19de2296cda2e92e32e0ed8508d40dc5f456546280c2730016489e6c52",
-  "corpus_sha256": "1a26118b190bf84e63b311ab6db99471427344595f6881fb6ef8655992983350",
+  "split_fingerprint": "1227065fb1762803a2b5c2d469f07757dadde746a6d9ab792a59d0b6d5c6ef2e",
+  "corpus_sha256": "0c74285fd8cd8c4dbd4d3772c9197e72dd986c39d9127cf363a7d7e6da982e3e",
   "sel_budget": 3,
   "tasks": {
     "S1": {
@@ -102,6 +105,15 @@
       "gated": true
     },
     "report-SO19-baseline-command-tasks": {
+      "gated": true
+    },
+    "report-SO20-ruling-sweep-command": {
+      "gated": true
+    },
+    "report-SO21-saturated-cases-type": {
+      "gated": true
+    },
+    "report-SO22-old-rule-still-stated": {
       "gated": true
     }
   }

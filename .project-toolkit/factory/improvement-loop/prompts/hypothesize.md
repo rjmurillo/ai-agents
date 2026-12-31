@@ -21,7 +21,11 @@ Goal: state one fix hypothesis for one finding, before any change.
    rule, take the exit below. Otherwise fix the call that failed at its own
    target.
 3. Write the hypothesis: the target file, the change, the metric it moves and in
-   which direction, and the regression it can cause.
+   which direction, and the regression it can cause. When the target is an
+   instruction (a skill, a rule, `AGENTS.md`, a prompt, or the director charter),
+   follow the `skillopt` skill, Instruction changes. Add the change type, its
+   evidence, and each carrier from
+   [factory instruction changes](../../instruction-changes.md) to the hypothesis.
 4. Before you change existing code or a constraint, run `chestertons-fence` on it.
 
 The path gate allows `.project-toolkit/factory/director.md` as the sole
