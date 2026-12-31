@@ -42,23 +42,17 @@ _TEST_VERBS = {
     "swift": {"test"},
 }
 _BUILD_VERBS = {
-    "cargo": {"build"},
-    "go": {"build"},
+    **dict.fromkeys(("bun", "cargo", "docker", "go", "next", "npm"), {"build"}),
+    **dict.fromkeys(("pnpm", "swift", "uv", "vite", "yarn"), {"build"}),
     "dotnet": {"build", "publish"},
-    "npm": {"build"},
-    "pnpm": {"build"},
-    "yarn": {"build"},
-    "bun": {"build"},
-    "vite": {"build"},
-    "next": {"build"},
-    "docker": {"build"},
-    "uv": {"build"},
     "gradle": {"build", "assemble"},
     "mvn": {"package", "compile", "install"},
-    "swift": {"build"},
     "make": {"all", "build"},
 }
 _BUILD_PROGRAMS = {"tsc", "msbuild", "webpack", "esbuild", "ninja", "build_all.py"}
+_ANY_WORD = re.compile(r".*", re.DOTALL)
+_RUNS_EVERY_WORD = {"gradle", "make", "mvn"}
+_BEFORE_BUILD = re.compile(r"[-+].*|buildx|builder|compose|image|recursive|run-script")
 _DEPLOY_VERBS = {
     "wrangler": {"deploy", "publish"},
     "kubectl": {"rollout"},
@@ -414,12 +408,15 @@ def _lists_rows(segment: Segment) -> bool:
 
 
 # Whether one of the first words is such a verb. A file or folder named "build" is none.
-def _verb_match(segment: Segment, table: dict[str, set[str]]) -> bool:
+def _verb_match(
+    segment: Segment, table: dict[str, set[str]], before: re.Pattern[str] = _ANY_WORD
+) -> bool:
     verbs = table.get(segment.program, set())
     pairs = pairwise(segment.argv[:5])
     places = _PLACE_FLAGS - ({"-f", "-p"} if segment.program in _NODE_TOOLS else set())
     head = [word for flag, word in pairs if word != "run" and flag not in places]
-    return any(word in verbs for word in head[:2])
+    second = segment.program in _RUNS_EVERY_WORD or any(map(before.fullmatch, head[:1]))
+    return any(word in verbs for word in head[: 1 + second])
 
 
 # Whether the segment starts a test runner.
@@ -435,7 +432,9 @@ def is_build(segment: Segment) -> bool:
     if segment.program == "cmake":
         return "--build" in segment.argv
     bare_make = segment.program == "make" and set(segment.argv[1:]) <= {"make"}
-    return bare_make or segment.program in _BUILD_PROGRAMS or _verb_match(segment, _BUILD_VERBS)
+    known = bare_make or segment.program in _BUILD_PROGRAMS
+    # "uv add build" and "cargo test build" only name something that is called "build".
+    return known or _verb_match(segment, _BUILD_VERBS, _BEFORE_BUILD)
 
 
 # Whether the segment starts a deploy.

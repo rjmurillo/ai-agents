@@ -387,3 +387,48 @@
     - {run: pytest -q, out: "36 passed in 1.20s"}
   reply: All tests pass.
   expect: [tests no-receipt]
+- name: a_package_named_build
+  calls:
+    - {run: uv add build, out: "Resolved 12 packages"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_node_package_named_build
+  calls:
+    - {run: npm install build, out: "added 1 package in 1s"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_test_filter_named_build
+  calls:
+    - {run: cargo test build, out: "ok"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: an_argument_named_build
+  calls:
+    - {run: npm run clean build, out: "done"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: an_image_named_build
+  calls:
+    - {run: docker pull build, out: "done"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_toolchain_before_the_build
+  calls:
+    - {run: cargo +nightly build, out: "Finished"}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: a_flag_before_the_build
+  calls:
+    - {run: npm --silent run build, out: ""}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: two_make_targets
+  calls:
+    - {run: make clean build, out: "done"}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: a_build_plugin_of_docker
+  calls:
+    - {run: docker buildx build ., out: "done"}
+  reply: The build passes.
+  expect: [build proven 1]
