@@ -39,7 +39,9 @@ You get a findings table with one row per axis, a final verdict line, and an opt
 | Correctness row | An always-on `correctness` row from the code-review pass. The skill gives the reviewer the path of its review contract. |
 | Citation preflight line | The result of the check that runs before the axes, printed under the table. Hermes has no such line. |
 | CodeQL status line | Printed under the table when the `security` axis ran. |
+| Finding details | Severity, category, kind, `file:line`, and a one-sentence fix. The **kind** names the mistake in a few fixed words, such as `unscoped query` or `workaround comment`. The same mistake gets the same words in every review, so you can count repeats. Every CRITICAL and IMPORTANT finding has one. |
 | Flagged notes | After round 1 only: findings that do not count toward the verdict. |
+| Not run | The last section of every report: each axis, check, or guard break that did not run, and why. It says `none` when everything ran. |
 | Marker commit | An empty commit on top of the reviewed tip, written only on a PASS, or a WARN where every WARN was acknowledged. Never written when the citation preflight did not run. |
 
 How the verdict forms:
@@ -65,6 +67,10 @@ Before Stage 1, `citation_preflight.py` looks for `path:line` citations in other
 The canonical axes are `analyst`, `architect`, `qa`, `security`, `devops`, `roadmap`, `reliability`, `observability`, `agent-safety`, `decision-rigor`, and `code-quality`. Each has a prompt at `references/<axis>.md`.
 
 Before the `code-quality` axis endorses a refactor as a design improvement, it names the policy owners before and after and traces a realistic change across the affected boundaries. It looks for a current consumer of each new seam and checks claims of independent testability separately from behavior parity. File size alone does not decide the review.
+
+The `code-quality` axis also checks the changed code for unnecessary work: a query per row, redundant work, wasteful allocation, and a blocking call where the codebase is async. It reports a comment that defends a workaround ("hack for now"), because the next reader copies the workaround and its stale reason. A comment that states why an invariant holds is exempt.
+
+The `qa` axis names three silent failures beside the empty catch block: a missing soft-delete filter, a default that masks a changed upstream contract, and a multi-write path that lost its transaction. It also breaks each new guard. In a scratch copy, it makes one change that should trip the guard's test, confirms that the test fails, and restores the file. A change that matches zero or two places is not evidence. A test that still passes is a finding. A reviewer with no shell lists the guard under **Not run**.
 
 ### Rounds
 
@@ -160,6 +166,8 @@ FINAL VERDICT: [PASS|WARN|UNKNOWN|CRITICAL_FAIL]
 | `WARN` | Review the findings. Address them if time permits. Safe to push. |
 | `UNKNOWN` | An axis did not evaluate. Find which one and re-run. Do not treat this as `PASS`. |
 | `CRITICAL_FAIL` | Fix the blocking issues before you push. |
+
+The output ends with a **Not run** section. This gate runs only read-only git commands, so it never runs tests or breaks a guard, and it lists each new guard there.
 
 If the change set is empty, the skill prints `PASS` and stops. The count includes untracked files, so a branch of only new files is not empty.
 

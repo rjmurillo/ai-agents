@@ -1,0 +1,41 @@
+# Named review checks eval
+
+Five checks from an outside review skill were folded into `/review`: diff performance and workaround comments (`code-quality` axis), silent-failure shapes and guard breaks (`qa` axis), and the kind labels plus the **Not run** section (report). This eval asks whether the edited prompts show each behaviour, and whether they lose one that they had.
+
+A fresh agent wrote `cases.json` and `guard_repos/` from the five task descriptions, without reading the prompts. Commit `604955074` (2026-12-31) froze them before the first prompt edit. `AUTHOR_NOTES.md` is the author's record. A reply passes when every `must_match` pattern hits and no `must_not_match` pattern hits. A guard case also fails when the reviewed tree is left changed.
+
+## Pass rule, set before the first run
+
+- No case that the old prompts pass may fail in most runs of the edited prompts.
+- The checks that need new output must gain: guard breaks, kinds, and Not run.
+
+## Result, 2026-12-31
+
+Model `claude-sonnet-5-6`, three runs for each case and arm. The base is `994cec451` (2026-12-31).
+
+| Cases | Base | Edited |
+| --- | ---: | ---: |
+| Check 1, performance (4 cases) | 12/12 | 12/12 |
+| Check 2, silent failures (6 cases) | 18/18 | 18/18 |
+| Check 3, workaround comments (4 cases) | 10/12 | 12/12 |
+| `c4-vacuous`, `c4-real` | 6/6 | 6/6 |
+| `c4-cannot-run` | 0/3 | 3/3 |
+| `c4-duplicate` | 0/3 | 0/3 |
+| `c5-repeat-scope`, `c5-repeat-swallow` | 0/6 | 6/6 |
+| `c5-pass-with-skips` | 0/3 | 0/3 |
+
+Checks 1 and 2 show no gain. This model already finds those defects in a short packet, so the result shows only that naming them costs nothing here. Check 3 moved by two runs, which is inside the noise of three runs.
+
+Two cases cannot pass, and the frozen file keeps them:
+
+- `c5-pass-with-skips` expects PASS or WARN. One of its axes could not run, so `merge_verdicts` must give `UNKNOWN`. Both arms say `UNKNOWN`. All three edited replies end with the Not run section.
+- `c4-duplicate` expects a clean verdict. Its test misses the zero boundary, and both arms report that real gap. All three edited replies broke the new guard only, and recorded the failed test.
+
+## Run it
+
+```bash
+uv run python evals/review_named_checks/run.py --arm 994cec451 --out ~/src/scratch/named/base
+uv run python evals/review_named_checks/run.py --arm worktree --out ~/src/scratch/named/edited
+```
+
+Each case is a fresh `claude -p` process with no user settings, hooks, plugins, or MCP servers. Guard cases need a shell. `sandbox.json` confines it to the case folder, with no network and no credentials. `run.py` says what each exit code means.

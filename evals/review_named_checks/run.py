@@ -2,8 +2,10 @@
 """Run the named-check review cases against one revision of the review skill.
 
 Each case gets a fresh `claude -p` process with no user settings, hooks, plugins, or MCP
-servers. Guard cases (`repo`) run in a throwaway two-commit git repository with a shell;
-every other case gets read-only tools over a copy of the skill under test.
+servers. Guard cases (`repo`) run in a throwaway two-commit git repository with a shell.
+`sandbox.json` confines that shell to the case folder, with no network and no credentials, and
+the call fails when the sandbox is not available. Every other case gets no shell, only read
+tools over a copy of the skill under test.
 
     uv run python evals/review_named_checks/run.py --arm HEAD --out ~/src/scratch/named/base
     uv run python evals/review_named_checks/run.py --arm worktree --out ~/src/scratch/named/cand
@@ -15,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -31,8 +34,12 @@ REPO = HERE.parents[1]
 SKILL = "src/claude/skills/review"
 FLAGS = re.IGNORECASE | re.DOTALL
 READ_TOOLS = "Read,Grep,Glob"
-SHELL_TOOLS = "Bash,Read,Edit,Write,Grep,Glob"
+SHELL_TOOLS = "Bash"
 CALL_TIMEOUT_SECONDS = 900
+KEPT_ENV = (
+    "PATH", "HOME", "USER", "LANG", "CLAUDE_CONFIG_DIR",
+    "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN",
+)  # fmt: skip
 IDENTITY = ("-c", "user.name=eval", "-c", "user.email=eval@example.invalid")
 
 
@@ -56,6 +63,14 @@ def export_skill(arm: str, target: Path) -> None:
         archive.extractall(target, filter="data")
 
 
+def caller_env(root: Path) -> dict[str, str]:
+    """Return the few variables the CLI needs, with its scratch space inside *root*."""
+    scratch = root / "tmp"
+    scratch.mkdir(exist_ok=True)
+    kept = {name: os.environ[name] for name in KEPT_ENV if name in os.environ}
+    return kept | {"TMPDIR": str(scratch)}
+
+
 def make_repo(source: Path, target: Path) -> None:
     """Build a repository whose first commit is `base/` and whose second is `head/`."""
     target.mkdir(parents=True)
@@ -65,6 +80,15 @@ def make_repo(source: Path, target: Path) -> None:
         shutil.copytree(source / side, target, dirs_exist_ok=True)
         subprocess.run([*git, "add", "-A"], check=True)
         subprocess.run([*git, "commit", "-q", "-m", side], check=True)
+
+
+def shell_settings(root: Path) -> str:
+    """Return the sandbox policy, opened for reads and writes under *root* only."""
+    policy = json.loads((HERE / "sandbox.json").read_text(encoding="utf-8"))
+    files = policy["sandbox"]["filesystem"]
+    files["allowRead"].append(str(root))
+    files["allowWrite"] = [str(root)]
+    return json.dumps(policy)
 
 
 def system_prompt(skill: Path, axis: str) -> str:
@@ -79,14 +103,15 @@ def run_case(case: dict[str, Any], run: int, args: argparse.Namespace) -> dict[s
         root = Path(raw)
         skill = root / "review"
         shutil.copytree(args.skill_copy, skill)
-        cwd, tools = skill, READ_TOOLS
+        cwd, tools, settings = skill, READ_TOOLS, "{}"
         if case.get("repo"):
-            cwd, tools = root / "repo", SHELL_TOOLS
+            cwd, tools, settings = root / "repo", SHELL_TOOLS, shell_settings(root)
             make_repo(REPO / case["repo"], cwd)
         prompt = root / "system.md"
         prompt.write_text(system_prompt(skill, case["axis"]), encoding="utf-8")
         command = [
             "claude", "-p", "--safe-mode", "--model", args.model, "--setting-sources", "",
+            "--settings", settings,
             "--strict-mcp-config", "--disable-slash-commands", "--tools", tools,
             "--allowedTools", tools, "--add-dir", str(root),
             "--system-prompt-file", str(prompt), "--output-format", "stream-json", "--verbose",
@@ -94,7 +119,7 @@ def run_case(case: dict[str, Any], run: int, args: argparse.Namespace) -> dict[s
         proc = subprocess.run(
             command,
             input=f"CONTEXT_MODE: full\n\n{case['packet']}",
-            capture_output=True, text=True, cwd=cwd, timeout=CALL_TIMEOUT_SECONDS, check=False,
+            capture_output=True, text=True, cwd=cwd, env=caller_env(root), timeout=CALL_TIMEOUT_SECONDS, check=False,
         )  # fmt: skip
         events = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]
         final = next((e for e in reversed(events) if e.get("type") == "result"), {})

@@ -92,7 +92,7 @@ Test execution results (Pester and pytest) are provided as additional context wh
 
 - Perform static analysis of test files only
 - Note in your verdict that empirical test results were not available
-- Do NOT claim you cannot run tests; focus on what evidence you have
+- Judge what evidence you have, and list the tests you did not run under `Not run`
 
 ## Analysis Focus Areas
 
@@ -133,6 +133,18 @@ Pair malformed optional data with a valid primary record. Verify what survives
 and which diagnostic the user sees. Include a control where the primary
 record is invalid or a read fails. The recovery must not hide that failure.
 
+**Break each new guard**, in standard and deep reviews. A guard is a check the
+diff adds that rejects, stops, or filters.
+
+1. Work in a scratch copy, never the reviewed tree. See the guard's test pass.
+2. Make one change that should trip that test, such as removing the check. It
+   must match exactly one place: zero or two matches are not evidence.
+3. The test must now fail. Restore the file and see the test pass again.
+
+A test that still passes does not pin the guard: record a HIGH `test-coverage`
+finding. With no shell or test runner, or code you do not trust to run, list
+the break under `Not run` with the reason. Never predict its result.
+
 ### 2. Code Quality (For CODE PRs)
 
 | Metric | Threshold | FAIL if |
@@ -147,6 +159,9 @@ record is invalid or a read fails. The recovery must not hide that failure.
 **FAIL if ANY of these are true**:
 
 - [ ] Errors are silently swallowed (empty catch blocks)
+- [ ] A read lacks the soft-delete filter its siblings use, so deleted rows resurface
+- [ ] A default or fallback masks a changed upstream contract (a renamed, missing, or retyped field). A documented default for an optional field is fine
+- [ ] A path with several writes lost its transaction, so a partial write survives
 - [ ] Generic exceptions hide specific failures
 - [ ] User-facing error messages expose internals
 - [ ] Resources not cleaned up on error (missing try/finally or using)
@@ -286,6 +301,8 @@ EVIDENCE:
 - Test execution: [PASS/FAIL/SKIPPED with counts from pre-executed results] (or "N/A")
 - Edge cases: [list categories covered/missing] (or "N/A")
 - Error handling: [tested/untested] for [list operations] (or "N/A")
+- Guard breaks: [guard: change made, test that failed or survived] (or "N/A")
+- Not run: [check: reason] (or "none")
 - Blocking issues: [count] (list if any)
 ```
 

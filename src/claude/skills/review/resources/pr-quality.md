@@ -94,7 +94,7 @@ AXIS: <name>
 VERDICT: [PASS|WARN|CRITICAL_FAIL]
 MESSAGE: [One sentence summary]
 
-[Findings, each citing path:line]
+[Findings, each citing path:line. A blocking or HIGH one also names its kind]
 ```
 
 Then a fenced JSON block conforming to
@@ -118,6 +118,10 @@ PASS and COMPLIANT are a check mark, WARN and PARTIAL a warning sign,
 CRITICAL_FAIL / REJECTED / FAIL / NEEDS_REVIEW / NON_COMPLIANT a cross mark, and
 UNKNOWN a question mark.
 
+End every run, with one axis or six, with the **Not run** section.
+`resources/finding-severity.md` in this skill defines it and the kind label. The
+tool limits above rule out tests and guard breaks, so list each new guard there.
+
 **Next Steps**:
 
 - **PASS**: Safe to commit and push.
@@ -136,6 +140,7 @@ UNKNOWN a question mark.
 - [ ] Each axis block starts with `AXIS:` and `VERDICT:`, with no preamble
 - [ ] Each JSON block validates against the schema and names its axis
 - [ ] No axis returning UNKNOWN was rolled up into PASS
+- [ ] The Not run section closes the output and implies no check that did not run
 
 ## Anti-Patterns
 

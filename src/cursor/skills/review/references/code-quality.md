@@ -98,6 +98,22 @@ State whether these facts demonstrate an improvement. Withhold endorsement when 
 - Is each drive-by cleanup tiny, in code the diff already edits, in its own commit, and named in the PR body? Does it name its readability gain and show that behavior is unchanged? The `avoiding-manufactured-work` skill's Drive-By Fixes section sets these limits.
 - Did "while I am here" cleanup expand the diff into unrelated files, cross-module renames, or a refactor with no named consumer? Flag that scope creep. A cleanup the author did not make is not a finding.
 
+### 7. Performance of the Diff
+
+Does the changed code do unnecessary work? Look for these four shapes:
+
+- **Query per row (N+1)**: a query or remote call inside a loop, where one batched call would do.
+- **Redundant work**: the same value computed, parsed, or fetched again in one path.
+- **Wasteful allocation**: a full copy, list, or buffer built to read one item, a count, or a stream.
+- **Blocking call**: synchronous I/O, a sleep, or a sync wait on a path where the codebase's pattern is async.
+
+Name the input that grows and the line that repeats the work. Rate it `high` when the cost grows with user data or stalls a shared thread. A bounded cost, such as one read at startup or a loop over a fixed list, is not a finding. Do not ask for a benchmark in place of the evidence.
+
+### 8. Comments
+
+- **Workaround comment**: a comment that defends a workaround ("hack for now", "keep this timer because") is a `high` finding, even when the code works. The next reader copies the workaround and its stale reason. Ask for the root-cause fix, or for a tracked issue in place of the defense.
+- **Exempt**: a comment that states why an invariant holds, such as a lock order, a sort that a later search needs, or an external protocol limit. The word "because" is not the test. Ask whether the code would be wrong without the line (invariant) or only hides a problem that lives elsewhere (workaround).
+
 ## Output Requirements
 
 Provide your analysis in this format:
@@ -112,6 +128,8 @@ Provide your analysis in this format:
 | Testability | | |
 | Non-Redundancy | | |
 | Boy Scout (scoped cleanup) | | |
+| Performance of the diff | | |
+| Comments | | |
 
 **Overall Maintainability Score**: X/5
 
@@ -130,7 +148,7 @@ Provide your analysis in this format:
 Choose ONE verdict:
 
 - `VERDICT: PASS` - Touched code is cohesive, loosely coupled, and left no worse than found
-- `VERDICT: WARN` - Maintainability gaps the author should address (weak cohesion, duplicated knowledge, or rot left behind)
+- `VERDICT: WARN` - Maintainability gaps the author should address (weak cohesion, duplicated knowledge, unnecessary work, a workaround comment, or rot left behind)
 - `VERDICT: CRITICAL_FAIL` - A change introduces a god class, duplicates a business rule across layers, or makes a core path untestable
 
 ```text
@@ -160,7 +178,7 @@ After your human-readable analysis, emit a fenced JSON block matching the inline
   "findings": [
     {
       "severity": "critical|high|medium|low",
-      "category": "cohesion|coupling|encapsulation|testability|redundancy|boy-scout",
+      "category": "cohesion|coupling|encapsulation|testability|redundancy|boy-scout|performance|comments",
       "description": "What was found",
       "location": "file:line",
       "recommendation": "Suggested fix"
