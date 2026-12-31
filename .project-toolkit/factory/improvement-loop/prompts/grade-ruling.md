@@ -22,7 +22,9 @@ also while the PR waits for a ruling. Take "Wait" only when the other checks fin
 `refused`, read the `digests` field of the run record in the log of the red job. The digests match
 when `files` has each of these files with the same digest. A file that is only in `files` does not
 matter. When they do not match, or the log has no run record, the dispute is for an older text, and
-so is its ruling: act as for `undisputed`.
+so is its ruling: act as for `undisputed`. One exception: in the state `waiting` with
+`disputes_without_acceptance` at 2, count digests that differ as a match. No third dispute is
+possible, so the PR waits for the ruling. A log with no run record stays `undisputed`.
 
 - `none` or `running`: no ruling is due. Go on in `ship.md`.
 - `undisputed`: read the log of the job.
@@ -62,8 +64,9 @@ so is its ruling: act as for `undisputed`.
 
 A wait uses none of the 3 fix rounds. Leave the PR open and watched, and end the turn.
 
-Append no record for the wait, also not for a live check that this run measured. A record answers
-the claim, and the claim of a waiting PR must stay visible in the abort streak.
+Append no record for the wait, also not for a live check that this run measured. The abort streak
+leaves out a claim that expires while the last dispute from its window has no ruling. So the record
+that ends the wait counts once. A claim whose ruling came before the expiry still counts.
 
 A comment on the PR wakes this thread: run `grade-state` again. When it is still `waiting`,
 `other_red` is empty, and the digests match, end the turn. In every other case follow the three `claim_active`

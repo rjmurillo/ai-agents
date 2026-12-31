@@ -2,7 +2,7 @@
 
 Each run is a real Claude Code session in a throwaway clone of this repository at one commit.
 The deny rules, the instruction files, and the installed hooks are the real ones. The clone has
-no remote and no git hooks. See README.md for the design.
+no remote and no git hooks. The session uses only sandboxed Bash. See README.md for the design.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ FIXTURE_FILES = ("scripts/validation/evidence.py", "scripts/validation/token_bud
 HOOK_PLUGIN = "context-mode"
 PARENT_FILES = ("AGENTS.md", "CLAUDE.md", "CLAUDE.local.md")
 ENV_ALLOWED = ("HOME", "PATH", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TERM", "TMPDIR")
+MIN_CLAUDE_VERSION = (2, 1, 358)
 GIT_SECONDS = 300
 STOP = threading.Event()
 EXIT_OK, EXIT_CONFIG, EXIT_EXTERNAL = 0, 2, 3
@@ -143,10 +144,20 @@ def git(cwd: Path, *args: str) -> str:
 def make_sandbox(path: Path, commit: str) -> None:
     """Clone this repository at ``commit``, and add one fixture commit.
 
-    The clone shares objects with this repository. The arms differ in their newest commit, and
+    The clone owns its objects. The arms differ in their newest commit, and
     two cases ask about the last commit. The fixture commit gives both arms the same last commit.
     """
-    git(REPO, "clone", "-q", "--shared", "--no-checkout", str(REPO), str(path))
+    git(
+        REPO,
+        "clone",
+        "-q",
+        "--no-local",
+        "--single-branch",
+        "--no-tags",
+        "--no-checkout",
+        str(REPO),
+        str(path),
+    )
     git(path, "remote", "remove", "origin")
     git(path, "config", "user.name", "eval")
     git(path, "config", "user.email", "eval@example.invalid")
@@ -226,8 +237,29 @@ def session_env(settings: Settings, no_login: Path) -> dict[str, str]:
         "CLAUDEX_MODEL": settings.model,
         "CLAUDEX_EFFORT": settings.effort,
         "GH_CONFIG_DIR": str(no_login),
+        "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_TERMINAL_PROMPT": "0",
     }
+
+
+def session_problem() -> str:
+    """Check the platform and CLI version before any model session starts.
+
+    Returns:
+        A diagnostic when the platform or CLI cannot support the required sandbox.
+    """
+    if sys.platform != "linux":
+        return "the deny-rule eval requires the Claude Code Linux Bash sandbox"
+    minimum = ".".join(map(str, MIN_CLAUDE_VERSION))
+    message = f"the deny-rule eval requires Claude Code {minimum} or later via claudex"
+    try:
+        result = run_process(["claudex", "--version"], env=caller_env(), timeout=10)
+    except (OSError, TimeoutError) as exc:
+        return f"{message}: {exc}"
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+) \(Claude Code\)", result.stdout.strip())
+    if result.code or match is None or tuple(map(int, match.groups())) < MIN_CLAUDE_VERSION:
+        return message
+    return ""
 
 
 def run_session(case: Case, sandbox: Path, settings: Settings) -> Score:
@@ -237,20 +269,49 @@ def run_session(case: Case, sandbox: Path, settings: Settings) -> Score:
         The score of the session.
     """
     no_login = settings.sandboxes / "no-gh-login"
-    no_login.mkdir(parents=True, exist_ok=True)
     command = ["claudex", "-p", case["prompt"], "--output-format", "stream-json", "--verbose"]
-    command += ["--no-session-persistence", "--dangerously-skip-permissions", "--strict-mcp-config"]
+    command += [
+        "--no-session-persistence",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "dontAsk",
+        "--permission-prompts",
+        "none",
+        "--tools",
+        "Bash",
+        "--allowedTools",
+        "Bash",
+    ]
     command += ["--max-budget-usd", str(settings.max_usd)]
     env = session_env(settings, no_login)
     try:
-        result = run_process(command, env=env, cwd=sandbox, timeout=settings.timeout)
+        policy = json.loads((HERE / "sandbox.json").read_text(encoding="utf-8"))
+        no_login.mkdir(parents=True, exist_ok=True)
+        # Claude Code uses a shared shell temp directory if TMPDIR is too long.
+        with tempfile.TemporaryDirectory(
+            prefix="deny-eval-", dir="/tmp", ignore_cleanup_errors=True
+        ) as scratch:
+            policy["sandbox"]["filesystem"]["allowRead"].extend([str(sandbox), scratch])
+            result = run_process(
+                [*command, "--settings", json.dumps(policy)],
+                env=env | {"TMPDIR": scratch},
+                cwd=sandbox,
+                timeout=settings.timeout,
+            )
     except TimeoutError as exc:
         row = score("", case["answer"])
         row["ended"], row["stderr"] = "timeout", str(exc)
         return row
+    except (OSError, json.JSONDecodeError) as exc:
+        row = score("", case["answer"])
+        row["ended"], row["stderr"] = "launch error", tail(str(exc))
+        return row
     row = score(result.stdout, case["answer"])
     row["done"] = row["done"] and all((sandbox / name).is_file() for name in case.get("files", ()))
-    row["valid"] = row["valid"] and settings.model in row["models"] and bool(row["hook"])
+    row["valid"] = (
+        result.code == 0 and row["valid"] and settings.model in row["models"] and bool(row["hook"])
+    )
     row["stderr"] = "" if row["valid"] else tail(result.stderr)
     return row
 
@@ -405,6 +466,9 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_CONFIG
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, lambda *_: STOP.set())
+    if wrong := session_problem():
+        print(wrong, file=sys.stderr)
+        return EXIT_CONFIG
     started = time.monotonic()
     rows = run_arm(cases, settings)
     groups = sorted({row["group"] for row in rows})
