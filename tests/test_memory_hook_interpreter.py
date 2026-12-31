@@ -123,6 +123,82 @@ class TestReexecUnderProjectVenv:
 
         assert os.environ[REENTRY_GUARD] == "1"
 
+    @staticmethod
+    def _record_windows_run(monkeypatch, returncode: int):
+        """Simulate the Windows handoff, recording the flush and run order.
+
+        Returns the ordered events and the calls made to ``subprocess.run``.
+        The interpreter module reads ``os.name`` at call time, so setting it
+        to "nt" selects the Windows branch on any host.
+        """
+        events: list[str] = []
+        runs: list[tuple[list[str], bool]] = []
+
+        class _Stdout:
+            def flush(self):
+                events.append("flush")
+
+        class _Completed:
+            def __init__(self, code: int):
+                self.returncode = code
+
+        def _run(command, check=False):
+            events.append("run")
+            runs.append((command, check))
+            return _Completed(returncode)
+
+        # running_under_venv is stubbed because Path.resolve follows os.name:
+        # under a simulated "nt" it would build Windows paths on a POSIX host.
+        monkeypatch.setattr("memory_enhancement.interpreter.running_under_venv", lambda _d: False)
+        monkeypatch.setattr("memory_enhancement.interpreter.os.name", "nt")
+        monkeypatch.setattr("memory_enhancement.interpreter.subprocess.run", _run)
+        monkeypatch.setattr("memory_enhancement.interpreter.sys.stdout", _Stdout())
+        return events, runs
+
+    @pytest.mark.unit
+    def test_windows_handoff_runs_the_child_and_raises_its_status(self, tmp_path, monkeypatch):
+        """Regression for PR #8549: the Windows branch had no direct test.
+
+        Only the shim test touched it, only on a Windows host, and only with
+        a small positive status, so the signed conversion below and the
+        flush before the run were untested anywhere.
+        """
+        interpreter = _make_venv(tmp_path, "Scripts/python.exe")
+        monkeypatch.setenv(REENTRY_GUARD, "0")
+        monkeypatch.setattr("memory_enhancement.interpreter.dependency_available", lambda: False)
+        events, runs = self._record_windows_run(monkeypatch, 7)
+
+        with pytest.raises(SystemExit) as raised:
+            reexec_under_project_venv(tmp_path, ["hook.py"])
+
+        assert raised.value.code == 7
+        assert runs == [([str(interpreter), "-u", "hook.py"], False)]
+        assert events == ["flush", "run"]
+        assert os.environ[REENTRY_GUARD] == "1"
+
+    @pytest.mark.unit
+    @pytest.mark.parametrize(
+        ("returncode", "expected"),
+        [
+            (0, 0),
+            (2**31, -(2**31)),
+            (3221225477, -1073741819),  # 0xC0000005 as an unsigned DWORD
+            (-1073741819, -1073741819),  # already signed: passes through
+        ],
+    )
+    def test_windows_handoff_converts_an_unsigned_status_to_a_signed_one(
+        self, tmp_path, monkeypatch, returncode, expected
+    ):
+        _make_venv(tmp_path, "Scripts/python.exe")
+        monkeypatch.setenv(REENTRY_GUARD, "0")
+        monkeypatch.setattr("memory_enhancement.interpreter.dependency_available", lambda: False)
+        self._record_windows_run(monkeypatch, returncode)
+
+        with pytest.raises(SystemExit) as raised:
+            reexec_under_project_venv(tmp_path, ["hook.py"])
+
+        assert raised.value.code == expected
+
     @pytest.mark.unit
     def test_does_nothing_when_the_dependency_imports(self, tmp_path, monkeypatch):
         _make_venv(tmp_path)
