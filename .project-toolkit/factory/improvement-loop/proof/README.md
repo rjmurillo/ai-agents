@@ -308,7 +308,8 @@ The registered commit does not hold these loop changes of `main` at `95f70af2f` 
 - #8668 adds the steps for an instruction change to two prompts.
 - #8661 adds the CI job that grades changed tests. It changes no loop code.
 
-The repeat holds the first three. A later change on `main` did not get a new repeat.
+The repeat holds the first three. A later change on `main` did not get a new repeat. Both commits
+already hold the live-check rule that this page describes.
 
 ## What the jail allows
 
