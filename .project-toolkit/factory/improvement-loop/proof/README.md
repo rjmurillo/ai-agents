@@ -24,7 +24,13 @@ interrupt a counted run, because it then counts as failed.
 as one of them. Do not use more for counted runs. A loop agent runs the whole `pre_pr.py` with no gate left out. The gates get one processor
 (`PYTHON_CPU_COUNT=1`), and all sandboxes share one queue file, so one sandbox runs `pre_pr.py`
 at a time. The gates have time limits, and a late cycle is a failed run, so start the runs on a
-quiet host. Each record holds the processor pressure of the host at its start and its end.
+quiet host.
+
+**The start rule.** `run` starts a new sandbox only when the load of the last minute is below 32,
+at least 10 GB of memory are available, and the disk has 25 GB free (30 GB beside another sandbox).
+Until then it waits. The rule decides only when a run starts. After the start, the result of the
+run stands, whatever the host does. A run that comes back from its wait for the live check does not
+wait for this rule. Each record holds the processor pressure of the host at its start and its end.
 
 You need Linux with `bwrap`, `git`, `jq`, `node`, and `claude`, plus an http model gateway on the
 same machine in `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`. `yamllint` must come from `pipx`.
@@ -195,7 +201,8 @@ its replay is no trial. The replay showed one more fault of the harness, before 
 live check counts a session only after it was quiet for 6 hours, and the harness started the live
 check some minutes after the last session. Now a run waits 6 hours and 5 minutes on the real clock.
 While it waits, no program runs in its sandbox, and another run can take its turn. A new sandbox
-starts only with 25 GB of free disk space, or with 30 GB beside another one.
+starts only with 25 GB of free disk space, or with 30 GB beside another one. The limits for the
+load and the memory in the start rule came after the last trial. Unit tests cover them.
 
 The run on `0d34bca91` failed on a real defect, and the gate found it. The loop found the cause, and
 its eval passed. Then the check for duplicate code stopped the gate: the new wait for a grade
@@ -305,5 +312,7 @@ has its own package cache.
   `.project-toolkit/operations/friction-judge/`),
   `src/claude/skills/friction/scripts/validate_issue.py`, `.python-version`, `package.json`,
   `package-lock.json`, `.gitattributes`, or a new module in the root folder, such as `tomllib.py`.
+  It also does not hold the scripts of the `github` skill in `src/claude/skills/github/scripts/`, or
+  the link `.claude/skills/github`, through which the loop calls them.
 - How often a real finding has a fix in an allowed path. The seeded friction is simpler than most
   real ones.

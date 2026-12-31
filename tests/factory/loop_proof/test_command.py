@@ -37,6 +37,7 @@ def quiet(repository: Repository, tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     Returns:
         The folder of the counted records.
     """
+    monkeypatch.setattr(turns, "calm", lambda: True)
     docs = repository.tree / "proof"
     plan = '{"rare-noise": {"runs": 2, "passes": 1}}'
     repository.commit({"proof/registration.json": plan}, "test: plan")

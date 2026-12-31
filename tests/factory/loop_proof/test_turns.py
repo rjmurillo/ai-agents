@@ -1,4 +1,4 @@
-"""A waiting run gives its turn away, and a new sandbox needs free disk space."""
+"""A waiting run gives its turn away, and a new sandbox needs disk space and a calm host."""
 
 from __future__ import annotations
 
@@ -41,6 +41,7 @@ def disk(monkeypatch: pytest.MonkeyPatch) -> list[int]:
         return Usage(value * turns.GIGABYTE)
 
     monkeypatch.setattr("shutil.disk_usage", usage)
+    monkeypatch.setattr(turns, "calm", lambda: True)
     monkeypatch.setattr(turns, "LOOK_AGAIN", 0.01)
     monkeypatch.setattr(process, "_stopped", Event())
     return values
@@ -90,6 +91,47 @@ def test_a_new_sandbox_waits_for_disk_space(
     given.boxes = boxes
     given.start()
     check_equal((disk, given.boxes), (free[-1:], boxes + 1))
+
+
+@pytest.mark.usefixtures("disk")
+def test_a_new_sandbox_waits_for_a_calm_host(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    answers = [False, False, True]
+    monkeypatch.setattr(turns, "calm", lambda: answers.pop(0))
+    given = turns.Turns(1, tmp_path)
+    given.start()
+    check_equal((answers, given.boxes), ([], 1))
+
+
+@pytest.mark.usefixtures("disk")
+def test_a_run_that_comes_back_does_not_wait_for_a_calm_host(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    given = turns.Turns(1, tmp_path)
+    given.start()
+    monkeypatch.setattr(turns, "calm", lambda: False)
+    given.rest(SHORT)
+    check_equal((given.free, given.boxes), (0, 1))
+
+
+@pytest.mark.parametrize(
+    ("load", "memory", "expected"),
+    [
+        (31.9, "MemAvailable:    9765625 kB", True),
+        (32.0, "MemAvailable:    9765625 kB", False),
+        (1.0, "MemAvailable:    9765624 kB", False),
+        (1.0, "MemFree:        90000000 kB", False),
+    ],
+)
+def test_a_calm_host_has_a_low_load_and_free_memory(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, load: float, memory: str, *, expected: bool
+) -> None:
+    info = tmp_path / "meminfo"
+    info.write_text(f"MemTotal:       90000000 kB\n{memory}\n", encoding="utf-8")
+    monkeypatch.setattr(turns, "MEMINFO", info)
+    monkeypatch.setattr("os.getloadavg", lambda: (load, 99.0, 99.0))
+    check_flag(turns.calm(), "the host is calm", expected=expected)
 
 
 @pytest.mark.usefixtures("disk")
