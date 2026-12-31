@@ -1,6 +1,6 @@
 window,model,thinking_level,runs,deliveries,accepted_outcomes,closed_unmerged,success_rate,success_low,success_high,spend_low_usd,spend_high_usd,cost_per_accepted_low_usd,cost_per_accepted_high_usd,cost_ci95_low_usd,cost_ci95_high_usd,cost_per_accepted_with_no_pr_high_usd,other_runs,other_spend_high_usd,other_deliveries_unknown_spend,mixed_delivery_runs,small_sample,position,provisional_because,dominated_by
 current,gpt-6.2-sol,medium,2,1,1,0,1.0000,0.2065,1.0000,18.0900,18.0900,18.0900,18.0900,,,18.0900,0,,0,0,yes,frontier,small sample,
-current,claude-opus-5-6,medium,50,6,7,0,1.0000,0.6457,1.0000,161.3600,161.3600,23.0514,23.0514,8.47,62.74,29.1658,7,49.6005,0,1,yes,dominated,small sample,GPT-6.2-sol / medium
+current,claude-opus-5-6,medium,47,3,3,0,1.0000,0.4385,1.0000,123.7000,123.7000,41.2333,41.2333,,,41.9516,3,2.1549,0,1,yes,dominated,small sample,GPT-6.2-sol / medium
 current,claude-opus-5-6,high,1863,28,76,0,1.0000,0.9519,1.0000,4827.8800,4827.8800,63.5247,63.5247,44.98,89.72,67.0291,452,643.6697,0,49,no,dominated,only small samples dominate it,GPT-6.2-sol / medium; Opus 5.6 / medium
 current,claude-fable-5-2,high,0,0,0,0,,,,,,,,,,,1,0.8774,0,0,yes,no outcome,,
 current,claude-fable-5-2,medium,0,0,0,0,,,,,,,,,,,1,0.8485,0,0,yes,no outcome,,

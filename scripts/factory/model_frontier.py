@@ -29,6 +29,7 @@ from scripts.factory.model_frontier_report import (
     coverage_table,
     no_outcome_table,
     pairs_csv,
+    read_routes,
     result_table,
     route_table,
     scope_table,
@@ -93,7 +94,8 @@ def naming(path: Path) -> Generator[str]:
     try:
         yield path.read_text(encoding="utf-8")
     except (ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:
-        message = f"{path.name}: {exc if isinstance(exc, ValueError) else repr(exc)}"
+        plain = isinstance(exc, (ValueError, yaml.YAMLError))
+        message = f"{path.name}: {exc if plain else repr(exc)}"
         raise InputError(message) from exc
 
 
@@ -109,10 +111,10 @@ def build(root: Path) -> dict[Path, str]:
     with naming(root / "router.yaml") as text:
         config = yaml.safe_load(text)
         InputError.unless(isinstance(config, dict), "the file is not a mapping")
-        routes, summary = route_table(config, found), verdict(config, found)
+        routes = read_routes(config)
     sections = (
         ("### Numbers behind each point", result_table(found)),
-        ("### Current factory routes", routes),
+        ("### Current factory routes", route_table(routes, found)),
         ("### Current window by repository", scope_table(found)),
         ("### Pairs without a point", no_outcome_table(found)),
         ("### Coverage", coverage_table(deliveries)),
@@ -120,7 +122,7 @@ def build(root: Path) -> dict[Path, str]:
     block = "\n\n".join(f"{title}\n\n{text}" for title, text in sections)
     document = root / "FRONTIER.md"
     with naming(document) as text:
-        page = fill(fill(text, "verdict", summary), "frontier", block)
+        page = fill(fill(text, "verdict", verdict(routes, found)), "frontier", block)
     return {
         root / "frontier/pairs.csv": pairs_csv(found),
         root / "frontier/frontier.svg": draw(points(found), WINDOWS),
@@ -143,7 +145,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         stale = [
             path
             for path, text in outputs.items()
-            if not path.is_file() or path.read_text(encoding="utf-8") != text
+            if not path.is_file() or path.read_bytes() != text.encode()
         ]
         for path in stale:
             if not args.check:

@@ -25,7 +25,7 @@ PANEL_TITLE = 34
 ROW = 19
 PLOT = 150
 PANEL_FOOT = 62
-# The label font is 12 px. This is a wide estimate, so real text is never longer.
+# The label font is 12 px. This is a wide estimate, so a label seldom needs more room.
 CHAR = 6.9
 SURFACE, INK, MUTED = "#ffffff", "#191919", "#666666"
 GRID, ACCENT, GREY = "#e4e4e4", "#257de0", "#767676"

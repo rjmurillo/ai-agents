@@ -18,11 +18,12 @@ What this means:
 - **The verdict is about a pair, not about a kind of task.** Few of the merged PRs come from tasks
   of the class that a route handles. The routes table shows how many.
 - **The current window ranks cost only.** Every decided PR in it merged, so it cannot rank quality.
-- **The work was not assigned at random.** Opus 5.6 / medium did 5 of its 7 PRs in private
-  repositories. PRs of both thinking levels cost less there, but the private samples are small, so
-  that too is provisional.
-- **Next candidate to test.** Opus 5.6 / medium for worker tasks. It needs 23 more decided PRs and
-  4 more deliveries, on tasks that are assigned without regard to size or repository.
+- **The work was not assigned at random.** Opus 5.6 / medium did 1 of its 3 PRs in a
+  private repository, and Opus 5.6 / high did 72 of its 76 PRs in this one. PRs of both thinking
+  levels cost less in the private repositories, but those samples are small, so that too is
+  provisional.
+- **Next candidate to test.** Opus 5.6 / medium for worker tasks. It needs 27 more decided PRs and
+  7 more deliveries, on tasks that are assigned without regard to size or repository.
 
 ![Two scatter panels of merge rate against list-price USD per merged PR, one per window. The table below has every number.](frontier/frontier.svg)
 
@@ -40,7 +41,7 @@ window. [deliveries.jsonl](frontier/deliveries.jsonl) holds the input.
 | Window | Model / thinking level | Runs | Deliveries | Merged of decided PRs | Success rate (95% interval) | Total spend, USD | USD per merged PR | 95% interval, high price | With no-PR threads, high price | Position |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Current | GPT-6.2-sol / medium | 2 | 1 | 1 of 1 | 100% (21% to 100%) | 18.09 | **18.09** | sample too small | 18.09 | Frontier, provisional: small sample |
-| Current | Opus 5.6 / medium | 50 | 6 | 7 of 7 | 100% (65% to 100%) | 161.36 | **23.05** | 8 to 63 | 29.17 | Dominated, provisional: small sample |
+| Current | Opus 5.6 / medium | 47 | 3 | 3 of 3 | 100% (44% to 100%) | 123.70 | **41.23** | sample too small | 41.95 | Dominated, provisional: small sample |
 | Current | Opus 5.6 / high | 1863 | 28 | 76 of 76 | 100% (95% to 100%) | 4,827.88 | **63.52** | 45 to 90 | 67.03 | Dominated, provisional: only small samples dominate it |
 | Earlier | GPT-6.2-sol / medium | 7 | 2 | 2 of 2 | 100% (34% to 100%) | 4.26 | **2.13** | sample too small | 2.13 | Frontier, provisional: small sample |
 | Earlier | GPT-6.2-sol / high | 12 | 2 | 3 of 3 | 100% (44% to 100%) | 18.18 | **6.06** | sample too small | 6.12 | Dominated, provisional: small sample |
@@ -52,8 +53,8 @@ window. [deliveries.jsonl](frontier/deliveries.jsonl) holds the input.
 
 | Route | Model / thinking level | Position of the pair | Merged of decided PRs | Merged PRs from tasks of its class | USD per merged PR | Proposed cap, USD | Dominated by |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `worker` | Opus 5.6 / high | Dominated, provisional: only small samples dominate it | 76 of 76, current | 17 | 63.52 | 5 | GPT-6.2-sol / medium (1 merged), Opus 5.6 / medium (7 merged) |
-| `worker_harder` | Opus 5.6 / high | Dominated, provisional: only small samples dominate it | 76 of 76, current | 17 | 63.52 | 5 | GPT-6.2-sol / medium (1 merged), Opus 5.6 / medium (7 merged) |
+| `worker` | Opus 5.6 / high | Dominated, provisional: only small samples dominate it | 76 of 76, current | 17 | 63.52 | 5 | GPT-6.2-sol / medium (1 merged), Opus 5.6 / medium (3 merged) |
+| `worker_harder` | Opus 5.6 / high | Dominated, provisional: only small samples dominate it | 76 of 76, current | 17 | 63.52 | 5 | GPT-6.2-sol / medium (1 merged), Opus 5.6 / medium (3 merged) |
 | `worker_fallback` | GPT-6.2-sol / high | Dominated, provisional: small sample | 3 of 3, earlier | 0 | 6.06 | 5 | GPT-6.2-sol / medium (2 merged) |
 | `judge` | Opus 5.5 / high | Not measured: `accepted_verdict_with_evidence` is not a merged PR |  |  |  | 5 |  |
 | `loop` | Opus 5.5 / high | Not measured: `accepted_cycle_receipt_and_required_checks` is not a merged PR |  |  |  | 5 |  |
@@ -67,7 +68,7 @@ window. [deliveries.jsonl](frontier/deliveries.jsonl) holds the input.
 | --- | --- | --- | --- | --- | --- |
 | GPT-6.2-sol / medium | this repository | 1 | 1 | 18.09 | small |
 | Opus 5.6 / medium | this repository | 2 | 2 | 48.23 | small |
-| Opus 5.6 / medium | private | 4 | 5 | 12.98 | small |
+| Opus 5.6 / medium | private | 1 | 1 | 27.23 | small |
 | Opus 5.6 / high | this repository | 26 | 72 | 65.34 | large |
 | Opus 5.6 / high | private | 1 | 2 | 22.40 | small |
 | Opus 5.6 / high | both | 1 | 2 | 39.35 | small |
@@ -111,9 +112,8 @@ window. [deliveries.jsonl](frontier/deliveries.jsonl) holds the input.
 
 | Window | Group | Deliveries | Runs | Merged | Closed | Open | Spend, USD, high price |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Current | One route, complete usage, a merged or closed PR | 35 | 1915 | 84 | 0 | 1 | 5,007.33 |
-| Current | No PR linked | 79 | 359 | 0 | 0 | 0 | 324.04 |
-| Current | Only open PRs | 1 | 1 | 0 | 0 | 1 | 6.80 |
+| Current | One route, complete usage, a merged or closed PR | 32 | 1912 | 80 | 0 | 1 | 4,969.67 |
+| Current | No PR linked | 76 | 356 | 0 | 0 | 0 | 283.40 |
 | Current | Continued work that existed before the first run | 1 | 167 | 8 | 0 | 0 | 377.34 |
 | Current | More than one model or thinking level led the work | 1 | 50 | 10 | 0 | 0 | 177.41 |
 | Earlier | One route, complete usage, a merged or closed PR | 19 | 171 | 22 | 3 | 0 | 577.15 |
@@ -142,11 +142,14 @@ early. Six Fable attempts recorded no cost.
 
 **The join.** A hub request has a native session ID. The T3 database maps that session to an
 attempt and a thread, and the thread to its linked PRs. GitHub gives the final state of each PR.
+Claude Code also writes a `pr-link` record, with the session ID and the PR number, into the session
+file. That record adds PRs that T3 did not link, and it is the only link of a session outside T3.
+In the current window, 2 of the 80 counted merges depend on it, both for Opus 5.6 / high.
 
 **A delivery** is the group of threads that share one or more PRs. Its spend includes the child
 threads, the Codex runs and the advisor calls that it started. The spend of one delivery cannot be
-split by PR or by helper model. The pair is therefore the model and thinking level that led the
-work, with all the help that it used. Haiku 5.5 led no thread in either window. Its spend is inside
+split by PR, and its merged PRs cannot be credited to a helper model. The pair is therefore the
+model and thinking level that led the work, with all the help that it used. Haiku 5.5 led no thread in either window. Its spend is inside
 the pairs that used it, so it has no row.
 
 | Column | Formula |
@@ -167,8 +170,9 @@ The spend of open PRs in a counted delivery stays in its total spend.
   Their spend is in its own column.
 - **Provisional.** A sample is small with fewer than 30 decided PRs or fewer than 10 deliveries.
   These floors are a judgment call, not a statistical test. A position is firm only when the pair
-  has a large sample and its cost interval does not overlap the interval of the large pair that it
-  is compared with. A pair that only small samples dominate is provisional.
+  and the pair that it is compared with have large samples. A firm dominated pair also has a cost
+  interval fully above the interval of a pair that dominates it. A firm frontier pair has, against
+  each other large pair, a cost interval fully below or a rate interval fully above.
 - **Price range.** One pair dominates another only when its high price is not above the low price of
   the other.
 - **Intervals.** The rate has a Wilson interval, which treats each PR as independent and is too
@@ -179,13 +183,21 @@ The spend of open PRs in a counted delivery stays in its total spend.
 
 | | Current | Earlier |
 | --- | --- | --- |
-| Time, UTC | 2026-12-21 00:00 to 2026-12-31 20:00 | 2026-11-10 to 2026-12-19 08:28 |
+| Time, UTC | 2026-12-26 14:08 to 2026-12-31 20:00 | 2026-11-10 to 2026-12-19 08:28 |
 | Token source | Hub log, and session files for sessions with few tokens | [dataset.jsonl](dataset.jsonl) |
 | Advisor calls and child threads | Included | Not recorded, so the true spend is higher |
 | Cache-write lifetime | Recorded | Not recorded: low is 5 minutes, high is 1 hour |
 | Served model | Recorded per request | Low and high are the cheapest and the dearest served model |
 
 The windows measure spend in different ways, so no comparison crosses them.
+
+The current window starts with the first record of the T3 database. The hub log holds older Claude
+requests, but no thread or PR for them, so the time from 2026-12-19 to 2026-12-26 is not measured.
+In a part of that time, `worker` ran on GPT-6.2-sol / high. Seven Opus 5.6 / medium sessions outside
+T3, from 2026-12-21 to 2026-12-24, do have complete records: 4 merged PRs in private repositories
+for 37.66 USD. They are left out, because they are the few that remain from a time with thousands
+of sessions. With them, the pair would have 7 of 7 PRs merged at 23.05 USD each, and no position
+would change.
 
 ### List prices
 
@@ -212,8 +224,12 @@ window has no prompt size, so it uses the base prices.
 ### Limits
 
 - **Descriptive, not causal.** Pairs did different work in different repositories.
-- **Coverage.** Most merged PRs of the earlier window are not in a counted delivery. The Coverage
-  table gives the numbers and the reasons.
+- **Coverage, current window.** `main` got 98 merged PRs in this time. The rows hold 83 of them.
+  Of the other 15, Renovate opened 14, and the records link no thread to #8549. The sessions in the
+  rows used 76% of the Claude tokens in the hub log. Most of the rest came from scripted SDK
+  sessions, which have no thread. If a thread started one, its delivery used more than the rows show.
+- **Coverage, earlier window.** Most merged PRs are not in a counted delivery. The Coverage table
+  gives the numbers and the reasons.
 - **Task class.** The class comes from the role marker or the scheduled task name of a T3 run, and
   `other` includes tasks with no class. A session outside T3 has the class `unknown`. No comparison
   here holds the class constant.

@@ -16,9 +16,11 @@ from scripts.factory.model_frontier_chart import draw
 from scripts.factory.model_frontier_pairs import Pair, cost_interval, dominates, doubt, pairs
 from scripts.factory.model_frontier_report import (
     COLUMNS,
+    Route,
     coverage_table,
     no_outcome_table,
     pairs_csv,
+    read_routes,
     result_table,
     route_row,
     route_table,
@@ -47,7 +49,6 @@ def _row(**changes: Json) -> JsonObject:
         "model": OPUS,
         "effort": "high",
         "status": "counted",
-        "scope": "public",
         "task_class": "worker",
         "led_by": [],
         "threads": 1,
@@ -60,8 +61,10 @@ def _row(**changes: Json) -> JsonObject:
         "spend_high_usd": 10.0,
         "advisor_usd": 0.0,
         "codex_usd": None,
+        **changes,
     }
-    return {**row, **changes}
+    prs = row["merged"] or row["closed"] or row["open"]
+    return {"scope": "private" if prs else "none", **row}
 
 
 def _pairs(*rows: JsonObject) -> list[Pair]:
@@ -76,12 +79,17 @@ def _large(cost: float, effort: str = "high", spread: float = 0) -> list[JsonObj
     ]
 
 
+def _failed(cost: float) -> JsonObject:
+    prices: JsonObject = {"spend_low_usd": cost, "spend_high_usd": cost}
+    return _row(merged=2, closed=1, effort="low", **prices)
+
+
 def _cells(table: str) -> list[list[str]]:
     return [line.strip("| ").split(" | ") for line in table.splitlines()[2:]]
 
 
-def _route(**changes: Json) -> JsonObject:
-    return {"model": OPUS, "effort": "high", "acceptable_outcome": MERGE, **changes}
+def _route(name: str = "worker", effort: str = "high", outcome: str = MERGE) -> Route:
+    return Route(name, OPUS, effort, outcome, "5")
 
 
 def _root(tmp_path: Path, text: str = "") -> Path:
@@ -177,13 +185,15 @@ def test_a_sample_is_small_below_either_floor(rows: list[JsonObject], *, small: 
     ("rows", "reason"),
     [
         ([_row()], "small sample"),
-        (_large(20), ""),
+        (_large(20), "no other large sample"),
         ([*_large(20), _row(effort="low", spend_low_usd=1, spend_high_usd=1)], "only small"),
         ([*_large(20), *_large(1, "low")], ""),
         ([*_large(20, spread=0.5), *_large(19, "low", spread=0.5)], "cost intervals overlap"),
-        ([*_large(19, spread=0.5), *_large(20, "low", spread=0.5)], "cost intervals overlap"),
+        ([*_large(19, spread=0.5), *_large(20, "low", spread=0.5)], "cost and rate intervals"),
         ([*_large(1), *_large(20, "low")], ""),
-        ([*_large(20), *[{**row, "window": "earlier"} for row in _large(20)]], ""),
+        ([*_large(20), *[{**row, "window": "earlier"} for row in _large(20)]], "no other"),
+        ([*_large(20), *_large(1, "low")[1:], _failed(1)], "cost and rate intervals"),
+        ([*_large(20), *[_failed(1)] * 10], ""),
     ],
     ids=[
         "small",
@@ -194,6 +204,8 @@ def test_a_sample_is_small_below_either_floor(rows: list[JsonObject], *, small: 
         "a little better than a large pair",
         "far better than a large pair",
         "another window does not count",
+        "one closed PR decides the rate",
+        "a far better rate",
     ],
 )
 def test_a_position_is_firm_only_when_large_samples_are_apart(
@@ -216,7 +228,7 @@ def test_the_chart_says_why_a_large_sample_is_provisional() -> None:
 def test_a_route_row_gives_the_position_the_class_and_the_better_pairs() -> None:
     other = _row(effort="medium", task_class="other", spend_low_usd=1, spend_high_usd=1)
     found = _pairs(*_large(20), {**_large(20)[0], "task_class": "other"}, other)
-    row = route_row("worker_harder", _route(), "5", found)
+    row = route_row(_route("worker_harder"), found)
     expect_equal(
         row[2:],
         (
@@ -228,7 +240,7 @@ def test_a_route_row_gives_the_position_the_class_and_the_better_pairs() -> None
             f"{MEDIUM} (1 merged)",
         ),
     )
-    text = verdict({"routes": {"worker": _route(), "judge": _route(acceptable_outcome="x")}}, found)
+    text = verdict([_route(), _route("judge", outcome="x")], found)
     expect_in(f"by {MEDIUM} (provisional: only small samples dominate it).", text)
     expect_in("- **Frontier, earlier window.** None.", text)
     expect_in("- **Routes not measured.** `judge`.", text)
@@ -239,15 +251,15 @@ def test_a_route_row_gives_the_position_the_class_and_the_better_pairs() -> None
     [
         (_route(), "No accepted outcome", "undefined"),
         (_route(effort="low"), "Not measured: no counted delivery used it", ""),
-        (_route(acceptable_outcome="x"), "Not measured: `x` is not a merged PR", ""),
+        (_route(outcome="x"), "Not measured: `x` is not a merged PR", ""),
     ],
     ids=["zero merges", "no PR", "other outcome"],
 )
-def test_a_route_row_says_what_is_missing(route: JsonObject, position: str, cost: str) -> None:
+def test_a_route_row_says_what_is_missing(route: Route, position: str, cost: str) -> None:
     found = _pairs(_row(merged=0, closed=2), _row(effort="low", status="no_pr", merged=0))
-    row = route_row("worker", route, "5", found)
+    row = route_row(route, found)
     expect_equal((row[2], row[5]), (position, cost))
-    expect_not_in("**Dominated current routes.** `", verdict({"routes": {"worker": route}}, found))
+    expect_not_in("**Dominated current routes.** `", verdict([route], found))
 
 
 def test_every_current_route_gets_one_row() -> None:
@@ -255,7 +267,7 @@ def test_every_current_route_gets_one_row() -> None:
     document = (ROUTER / "FRONTIER.md").read_text(encoding="utf-8")
     for name in config["routes"]:
         expect_equal(document.count(f"| `{name}` |"), 1)
-    expect_equal(route_table(config, []).count("Not measured"), len(config["routes"]))
+    expect_equal(route_table(read_routes(config), []).count("Not measured"), len(config["routes"]))
 
 
 def test_a_pair_with_zero_merged_prs_has_no_price_and_no_point() -> None:
@@ -288,11 +300,11 @@ def test_the_coverage_adds_every_count_by_window_and_group() -> None:
 
 
 def test_the_repository_table_splits_a_pair_and_marks_a_small_part() -> None:
-    private = _row(scope="private", merged=2, closed=1)
-    found = _pairs(*_large(20), private, _row(window="earlier"))
+    both = _row(scope="mixed", public_prs=[8], merged=2, closed=1)
+    found = _pairs(*_large(20), both, _row(window="earlier"))
     expect_equal(
         [row[1:] for row in _cells(scope_table(found))],
-        [["this repository", "10", "30", "20.00", "large"], ["private", "1", "2", "5.00", "small"]],
+        [["private", "10", "30", "20.00", "large"], ["both", "1", "2", "5.00", "small"]],
     )
 
 
@@ -319,28 +331,34 @@ def test_the_dataset_leaves_an_unknown_value_empty() -> None:
         ({"window": "later"}, "window must be one of"),
         ({"status": "ok"}, "status must be one of"),
         ({"scope": "a private name"}, "scope must be one of"),
-        ({"model": ""}, "model must be a public model ID"),
-        ({"model": "secret-repository"}, "model must be a public model ID"),
+        ({"model": ""}, "model must be one of"),
+        ({"model": "gpt-secret-repository"}, "model must be one of"),
         ({"effort": "a private name"}, "effort must be one of"),
         ({"task_class": "a private name"}, "task_class must be one of"),
         ({"led_by": [[OPUS, "high"]]}, "led_by must be a list of"),
-        ({"led_by": [["a private name", "high", 1]]}, "led_by must be a list of"),
+        ({"led_by": [["gpt-secret-repository", "high", 1]]}, "led_by must be a list of"),
         ({"led_by": [[OPUS, "a private name", 1]]}, "led_by must be a list of"),
         ({"led_by": [[OPUS, "high", 2]]}, "be empty on other rows"),
         ({"status": "mixed_route"}, "led_by must split the runs"),
-        ({"scope": "private", "public_prs": [8]}, "public_prs needs the scope"),
-        ({"status": "no_pr", **NO_SPEND}, "a no_pr row needs a spend"),
-        ({"spend_low_usd": 0, "spend_high_usd": 0}, "a counted row needs a spend"),
+        ({"public_prs": [8]}, "public_prs must list each PR"),
+        ({"scope": "public"}, "public_prs must list each PR"),
+        ({"scope": "mixed", "public_prs": [8]}, "public_prs must list each PR"),
+        ({"scope": "none"}, "the scope is none only"),
+        ({"model": "mixed"}, "the model is mixed only"),
+        ({"status": "no_pr"}, "a no_pr row needs a spend and no PR"),
+        ({"status": "no_pr", "merged": 0, **NO_SPEND}, "a no_pr row needs a spend"),
+        ({"spend_low_usd": 0}, "a counted row needs prices above 0"),
         ({"runs": -1}, "runs must be a count"),
         ({"merged": True}, "merged must be a count"),
         ({"advisor_usd": -1}, "advisor_usd must be null or a price"),
         ({"codex_usd": "1"}, "codex_usd must be null or a price"),
         ({"spend_low_usd": float("nan")}, "spend_low_usd must be null or a price"),
         ({"public_prs": ["8"]}, "public_prs must be a list"),
+        ({"public_prs": [8, 8]}, "a list of different PR numbers"),
         ({"spend_low_usd": 11}, "are not a range"),
         ({"spend_low_usd": None}, "are not a range"),
-        (NO_SPEND, "a counted row needs a spend"),
-        ({"merged": 0}, "a counted row needs a spend and a merged or closed PR"),
+        (NO_SPEND, "a counted row needs prices"),
+        ({"merged": 0}, "and a merged or closed PR"),
     ],
 )
 def test_a_row_that_does_not_fit_is_an_error_with_its_line(
@@ -354,9 +372,10 @@ def test_a_row_that_does_not_fit_is_an_error_with_its_line(
 def test_a_missing_field_a_second_use_of_a_pr_and_an_empty_file_are_errors() -> None:
     short = _row()
     del short["runs"]
+    shared = _row(scope="public", public_prs=[7])
     for rows, message in (
         ((short,), "line 1: fields that do not fit: \\['runs'\\]"),
-        ((_row(public_prs=[7]), _row(public_prs=[7])), "line 2: PR 7 is also on line 1"),
+        ((shared, shared), "line 2: PR 7 is also on line 1"),
         ((), "no rows"),
     ):
         with pytest.raises(ValueError, match=message):
@@ -427,7 +446,7 @@ def test_the_command_reports_an_input_that_does_not_fit(
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        ("routes: [", "router.yaml: ParserError"),
+        ("routes: [", "line 1, column 10"),
         ("[]", "router.yaml: the file is not a mapping"),
         ("policy: {tiers: {}}\nroutes: []", "router.yaml: AttributeError"),
         ("policy: {tiers: {}}", "router.yaml: KeyError('routes')"),

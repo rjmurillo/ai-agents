@@ -6,6 +6,7 @@ import math
 from typing import NamedTuple
 
 from scripts.factory.model_frontier_rows import WINDOWS, Delivery, Lead, spend
+from scripts.oneshot_cases.rules import wilson
 
 # A judgment call, not a statistical test: below either floor, a cell counts as thin data.
 MIN_DECIDED = 30
@@ -43,6 +44,11 @@ class Pair(NamedTuple):
     def rate(self) -> float:
         """Divide the merged PRs by the decided PRs."""
         return self.merged / self.decided
+
+    @property
+    def rate_ends(self) -> tuple[float, float]:
+        """Give the 95% interval of the rate."""
+        return wilson(self.merged, self.decided)
 
     @property
     def low(self) -> float:
@@ -144,7 +150,8 @@ def cost_interval(pair: Pair) -> tuple[float, float] | None:
     This is the jackknife of the log price, so the low end cannot go below zero.
 
     Returns:
-        The 95% interval of the high price per merged PR, or None for a small sample.
+        The 95% interval of the high price per merged PR. None below ``MIN_FOR_INTERVAL``
+        deliveries, or when one delivery holds every merged PR or all the spend.
     """
     count = len(pair.counted)
     rests = [pair.counted[:n] + pair.counted[n + 1 :] for n in range(count)]
@@ -187,12 +194,11 @@ def doubt(pair: Pair, others: list[Pair]) -> str:
     if pair.small_sample:
         return "small sample"
     better = dominators(pair, others)
-    large = [
-        o for o in better or others if o.window == pair.window and o.merged and not o.small_sample
-    ]
-    if better and not large:
-        return "only small samples dominate it"
+    window = [o for o in others if o.window == pair.window and o != pair]
+    large = [o for o in better or window if o.merged and not o.small_sample]
+    if not large:
+        return "only small samples dominate it" if better else "no other large sample"
     if better:
         return "" if any(cheaper(o, pair) for o in large) else "cost intervals overlap"
-    clear = all(cheaper(o, pair) or cheaper(pair, o) for o in large if o != pair)
-    return "" if clear else "cost intervals overlap"
+    apart = all(cheaper(pair, o) or pair.rate_ends[0] > o.rate_ends[1] for o in large)
+    return "" if apart else "cost and rate intervals overlap"

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 from scripts.factory.dispatch_rules import InputError, is_count
@@ -14,7 +13,7 @@ if TYPE_CHECKING:
     from scripts.factory.loop_core import Json, JsonObject
 
 WINDOWS = {
-    "current": "2026-12-21 to 2026-12-31",
+    "current": "2026-12-26 to 2026-12-31",
     "earlier": "2026-11-10 to 2026-12-19",
 }
 STATUSES = {
@@ -29,7 +28,25 @@ STATUSES = {
 SCOPES = ("public", "private", "mixed", "none")
 CLASSES = ("worker", "loop", "orchestrator", "judge", "verify", "other", "unknown", "mixed")
 EFFORTS = ("low", "medium", "high", "xhigh", "max", "unknown", "mixed")
-MODEL = re.compile(r"(claude|gemini|gpt|grok|muse)-[a-z0-9.-]+|mixed")
+# A closed list, because a pattern would also accept a private name that starts with a vendor.
+MODELS = (
+    "claude-fable-5-2",
+    "claude-opus-4-8",
+    "claude-opus-5-5",
+    "claude-opus-5-6",
+    "claude-sonnet-5-5",
+    "claude-sonnet-5-6",
+    "gemini-4-argon",
+    "gemini-4-neon",
+    "gemini-pro-orchestrator-neon",
+    "gpt-6-luna",
+    "gpt-6.1-sol",
+    "gpt-6.2-astra",
+    "gpt-6.2-sol",
+    "gpt-6.3-astra",
+    "grok-4.7",
+    "muse-wonder-1.0-contributor",
+)
 
 
 class Lead(NamedTuple):
@@ -43,7 +60,8 @@ class Lead(NamedTuple):
 class Delivery(NamedTuple):
     """The threads that share PRs, so their spend cannot be split by PR.
 
-    ``merge_tokens.py`` uses the word for one PR and its tokens. Here one delivery can hold many.
+    ``merge_tokens.py`` groups worker threads by their merged PRs in the same way. Its ``Delivery``
+    holds the IDs of the threads and the PRs. This one holds totals for any thread.
     """
 
     window: str
@@ -66,10 +84,6 @@ def _one_of(names: Iterable[str]) -> tuple[Callable[[Json], bool], str]:
     return (lambda value: value in allowed), f"one of {allowed}"
 
 
-def _model(value: Json) -> bool:
-    return isinstance(value, str) and MODEL.fullmatch(value) is not None
-
-
 def _count(value: Json) -> bool:
     return is_count(value, 0)
 
@@ -80,25 +94,28 @@ def _price(value: Json) -> bool:
 
 
 def _prs(value: Json) -> bool:
-    return isinstance(value, list) and all(is_count(pr, 1) for pr in value)
+    if not isinstance(value, list) or not all(is_count(pr, 1) for pr in value):
+        return False
+    return len(set(cast("list[int]", value))) == len(value)
 
 
 def _leads(value: Json) -> bool:
     return isinstance(value, list) and all(
         isinstance(lead, list)
         and len(lead) == len(Lead._fields)
-        and _model(lead[0])
+        and lead[0] in MODELS
         and lead[1] in EFFORTS
         and is_count(lead[2], 1)
         for lead in value
     )
 
 
-# The input file is public. A field that is not here is an error, and no field takes free text, so
-# a thread ID or the name of a private repository does not fit. PR numbers need a public scope.
+# The input file is public. A field that is not here is an error, and each text comes from a closed
+# list, so a thread ID or the name of a private repository does not fit. ``threads``,
+# ``advisor_usd`` and ``codex_usd`` are a record only: the two prices are a part of the spend.
 FIELDS: dict[str, tuple[Callable[[Json], bool], str]] = {
     "window": _one_of(WINDOWS),
-    "model": (_model, "a public model ID"),
+    "model": _one_of((*MODELS, "mixed")),
     "effort": _one_of(EFFORTS),
     "status": _one_of(STATUSES),
     "scope": _one_of(SCOPES),
@@ -109,7 +126,7 @@ FIELDS: dict[str, tuple[Callable[[Json], bool], str]] = {
     "merged": (_count, "a count"),
     "closed": (_count, "a count"),
     "open": (_count, "a count"),
-    "public_prs": (_prs, "a list of PR numbers"),
+    "public_prs": (_prs, "a list of different PR numbers"),
     "spend_low_usd": (_price, "null or a price of 0 or more"),
     "spend_high_usd": (_price, "null or a price of 0 or more"),
     "advisor_usd": (_price, "null or a price of 0 or more"),
@@ -117,25 +134,34 @@ FIELDS: dict[str, tuple[Callable[[Json], bool], str]] = {
 }
 
 
-def _conflicts(row: Delivery, public_prs: Json) -> list[str]:
+def _conflicts(row: Delivery, listed: int) -> list[str]:
     ends = (row.spend_low_usd, row.spend_high_usd)
     prices = [end for end in ends if end is not None]
-    mixed, public = row.status == "mixed_route", row.scope in {"public", "mixed"}
+    mixed, prs = row.status == "mixed_route", row.merged + row.closed + row.open
+    lists = {"public": listed == prs, "mixed": 0 < listed < prs}
     rules = (
         (
             len(prices) != 1 and prices == sorted(prices),
             f"spend_low_usd and spend_high_usd {ends} are not a range",
         ),
         (
-            row.status != "counted" or (sum(prices) > 0 and row.merged + row.closed > 0),
-            "a counted row needs a spend and a merged or closed PR",
+            row.status != "counted" or (min(prices, default=0) > 0 and row.merged + row.closed > 0),
+            "a counted row needs prices above 0 and a merged or closed PR",
         ),
-        (row.status != "no_pr" or bool(prices), "a no_pr row needs a spend"),
+        (
+            row.status != "no_pr" or (bool(prices) and not prs),
+            "a no_pr row needs a spend and no PR",
+        ),
+        ((row.scope == "none") == (not prs), "the scope is none only for a row with no PR"),
+        ((row.model == "mixed") == mixed, "the model is mixed only on a mixed_route row"),
         (
             sum(lead.runs for lead in row.led_by) == (row.runs if mixed else 0),
             "led_by must split the runs of a mixed_route row, and be empty on other rows",
         ),
-        (public or not public_prs, "public_prs needs the scope public or mixed"),
+        (
+            lists.get(row.scope, not listed),
+            "public_prs must list each PR of a public row, a part of a mixed row, else nothing",
+        ),
     )
     return [message for held, message in rules if not held]
 
@@ -156,7 +182,7 @@ def parse_row(row: Json) -> Delivery:
     leads = tuple(Lead._make(lead) for lead in cast("list[list[Json]]", fields["led_by"]))
     typed = {**fields, "led_by": leads}
     delivery = Delivery._make(typed[name] for name in Delivery._fields)
-    conflicts = _conflicts(delivery, fields["public_prs"])
+    conflicts = _conflicts(delivery, len(cast("list[int]", fields["public_prs"])))
     InputError.unless(not conflicts, "; ".join(conflicts))
     return delivery
 
