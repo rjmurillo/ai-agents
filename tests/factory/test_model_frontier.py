@@ -189,6 +189,7 @@ def test_a_sample_is_small_below_either_floor(rows: list[JsonObject], *, small: 
         ([*_large(20), _row(effort="low", spend_low_usd=1, spend_high_usd=1)], "only small"),
         ([*_large(20), *_large(1, "low")], ""),
         ([*_large(20, spread=0.5), *_large(19, "low", spread=0.5)], "cost intervals overlap"),
+        ([*_large(20, spread=0.5), *_large(19, "low", spread=0.5), *_large(1, "medium")], ""),
         ([*_large(19, spread=0.5), *_large(20, "low", spread=0.5)], "cost and rate intervals"),
         ([*_large(1), *_large(20, "low")], ""),
         ([*_large(20), *[{**row, "window": "earlier"} for row in _large(20)]], "no other"),
@@ -201,6 +202,7 @@ def test_a_sample_is_small_below_either_floor(rows: list[JsonObject], *, small: 
         "a small pair is better",
         "a large pair is far better",
         "a large pair is a little better",
+        "one of two better large pairs is far better",
         "a little better than a large pair",
         "far better than a large pair",
         "another window does not count",
@@ -430,6 +432,10 @@ def test_the_command_writes_then_checks_then_finds_a_stale_file(
     expect_equal(main(["--check", "--root", str(root)]), 0)
     text = (root / "FRONTIER.md").read_text(encoding="utf-8")
     expect(text.startswith("before\n") and text.endswith("\nafter\n"), "the prose changed")
+    (root / "FRONTIER.md").write_bytes(text.replace("\n", "\r\n").encode())
+    expect_equal(main(["--check", "--root", str(root)]), 1)
+    expect_equal(main(["--root", str(root)]), 0)
+    expect_equal(main(["--check", "--root", str(root)]), 0)
     (root / "frontier/pairs.csv").write_text("old", encoding="utf-8")
     expect_equal(main(["--check", "--root", str(root)]), 1)
 

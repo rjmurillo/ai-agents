@@ -16,14 +16,17 @@ samples cost less.
 What this means:
 
 - **The verdict is about a pair, not about a kind of task.** Few of the merged PRs come from tasks
-  of the class that a route handles. The routes table shows how many.
+  of the class that a route handles. The routes table shows how many. The 17 worker PRs of
+  Opus 5.6 / high came from 2 deliveries and cost 37.32 USD each. That is less than the 41.23 USD of
+  Opus 5.6 / medium over all its tasks, so the position of `worker` can change within its class.
 - **The current window ranks cost only.** Every decided PR in it merged, so it cannot rank quality.
 - **The work was not assigned at random.** Opus 5.6 / medium did 1 of its 3 PRs in a
-  private repository, and Opus 5.6 / high did 72 of its 76 PRs in this one. PRs of both thinking
+  private repository, and Opus 5.6 / high did 73 of its 76 PRs in this one. PRs of both thinking
   levels cost less in the private repositories, but those samples are small, so that too is
   provisional.
-- **Next candidate to test.** Opus 5.6 / medium for worker tasks. It needs 27 more decided PRs and
-  7 more deliveries, on tasks that are assigned without regard to size or repository.
+- **Next candidate to test.** Opus 5.6 / medium for worker tasks. It is the smallest change to the
+  `worker` route: the same model at a lower thinking level. It needs 27 more decided PRs and 7 more
+  deliveries, on tasks that are assigned without regard to size or repository.
 
 ![Two scatter panels of merge rate against list-price USD per merged PR, one per window. The table below has every number.](frontier/frontier.svg)
 
@@ -221,6 +224,10 @@ A GPT cache write costs 1.25 times the input price. In the current window, a GPT
 272,000 tokens costs 2 times the input and cache prices, and 1.5 times the output price. The earlier
 window has no prompt size, so it uses the base prices.
 
+A Haiku 5.5 prompt above 100,000 tokens costs 5 times the prices in the table. Both windows use the
+base prices for it. Over all Haiku requests in the hub log, that leaves out about 0.09 USD in the
+current window and at most 17 USD in the earlier one.
+
 ### Limits
 
 - **Descriptive, not causal.** Pairs did different work in different repositories.
@@ -242,7 +249,8 @@ window has no prompt size, so it uses the base prices.
 
 ## Change the data
 
-1. Edit `frontier/deliveries.jsonl` or `router.yaml`.
+1. Edit `frontier/deliveries.jsonl` or `router.yaml`. Add a new model or window to the lists in
+   `scripts/factory/model_frontier_rows.py` first.
 2. Write `pairs.csv`, `frontier.svg` and the generated parts of this page:
 
    ```sh

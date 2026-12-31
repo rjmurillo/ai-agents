@@ -120,9 +120,10 @@ def build(root: Path) -> dict[Path, str]:
         ("### Coverage", coverage_table(deliveries)),
     )
     block = "\n\n".join(f"{title}\n\n{text}" for title, text in sections)
+    summary = verdict(routes, found)
     document = root / "FRONTIER.md"
     with naming(document) as text:
-        page = fill(fill(text, "verdict", verdict(routes, found)), "frontier", block)
+        page = fill(fill(text, "verdict", summary), "frontier", block)
     return {
         root / "frontier/pairs.csv": pairs_csv(found),
         root / "frontier/frontier.svg": draw(points(found), WINDOWS),
