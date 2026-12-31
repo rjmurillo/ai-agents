@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 KEY = re.compile(r"<!-- friction-key: (\S+) -->")
 ATTEMPTED = "friction:attempted"
 SCRIPT = re.compile(r"scripts/[\w./*-]*[\w*/]")
-BLOCKED = re.compile("protected|offending", re.IGNORECASE)
+BLOCKED = re.compile(r"protected|offending", re.IGNORECASE)
 PHASES = ("before", "after")
 # The report that the prepared eval prints: its commit, then the passes of its two cases.
 REPORT = re.compile(
