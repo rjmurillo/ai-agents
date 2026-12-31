@@ -349,45 +349,17 @@ available in this research set. Refresh the live page when Claude Code changes.
 
 ### Exact documented event set
 
-The official table lists 35 events:
+The official table lists 35 events. Here they are, grouped by the effect of exit 2:
 
-```text
-SessionStart
-Setup
-UserPromptSubmit
-UserPromptExpansion
-PreSkillShellCommand
-PreToolUse
-PermissionRequest
-PermissionDenied
-PostToolUse
-PostToolUseFailure
-PostToolBatch
-Notification
-MessageDisplay
-SubagentStart
-SubagentStop
-TaskCreated
-TaskCompleted
-Stop
-StopFailure
-Interrupt
-TeammateIdle
-InstructionsLoaded
-ConfigChange
-CwdChanged
-DirectoryAdded
-FileChanged
-WorktreeCreate
-WorktreeRemove
-PreCompact
-PostCompact
-PreModelSwitch
-PostModelSwitch
-Elicitation
-ElicitationResult
-SessionEnd
-```
+| Effect of exit 2 | Events |
+|---|---|
+| Blocks the action | PreToolUse, UserPromptSubmit, UserPromptExpansion, PreSkillShellCommand, Stop, SubagentStop, TeammateIdle, TaskCreated, TaskCompleted, ConfigChange (except `policy_settings`), PostToolBatch, PreCompact, PreModelSwitch, Elicitation, ElicitationResult |
+| Any non-zero code fails the operation | WorktreeCreate; WorktreeRemove if the directory still exists |
+| Blocks nothing, shows stderr to Claude | PostToolUse, PostToolUseFailure |
+| Blocks nothing, shows stderr to the user only | SubagentStart, SessionStart, SessionEnd, CwdChanged, FileChanged, PostCompact, PostModelSwitch |
+| Not read as a decision | PermissionRequest: deny through the JSON `decision` object |
+| Stderr goes to the debug log | DirectoryAdded |
+| Ignored | PermissionDenied, Notification, Setup, InstructionsLoaded, StopFailure, Interrupt, MessageDisplay |
 
 Source: Claude Code hooks reference, Hook lifecycle.
 
@@ -402,18 +374,6 @@ Source: Claude Code hooks reference, Hook lifecycle.
 `"onFailure": "block"` on a `command`, `http`, or `mcp_tool` handler makes a
 failure or a timeout block the action (v2.1.295 or later; v2.1.328 or later for
 `mcp_tool`). It is the only control for a hook that cannot start.
-
-Exit 2 per event:
-
-| Effect of exit 2 | Events |
-|---|---|
-| Blocks the action | PreToolUse, UserPromptSubmit, UserPromptExpansion, PreSkillShellCommand, Stop, SubagentStop, TeammateIdle, TaskCreated, TaskCompleted, ConfigChange (except `policy_settings`), PostToolBatch, PreCompact, PreModelSwitch, Elicitation, ElicitationResult |
-| Any non-zero code fails the operation | WorktreeCreate; WorktreeRemove if the directory still exists |
-| Blocks nothing, shows stderr to Claude | PostToolUse, PostToolUseFailure |
-| Blocks nothing, shows stderr to the user only | SubagentStart, SessionStart, SessionEnd, CwdChanged, FileChanged, PostCompact, PostModelSwitch |
-| Not read as a decision | PermissionRequest: deny through the JSON `decision` object |
-| Stderr goes to the debug log | DirectoryAdded |
-| Ignored | PermissionDenied, Notification, Setup, InstructionsLoaded, StopFailure, Interrupt, MessageDisplay |
 
 Missing scripts: on Stop, SubagentStop, TaskCompleted, TeammateIdle, and a
 plugin's UserPromptSubmit, blank stdout with `No such file` or `can't open` on
@@ -483,8 +443,8 @@ Claude Code documents:
 ```
 
 Exit 2 blocks the tool call and sends stderr to Claude. Top-level `decision` is
-deprecated for this event: `"block"` maps to a deny and `"deny"` is not a valid
-value. This differs from Copilot's top-level `permissionDecision` object.
+deprecated for this event: `"block"` maps to a deny, and the reference names no
+`"deny"` value. This differs from Copilot's top-level `permissionDecision` object.
 
 Source: Claude Code hooks reference, How a hook resolves and Exit code 2
 behavior.

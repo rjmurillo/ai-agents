@@ -167,11 +167,7 @@ description: Static analysis with Roslyn analyzers. Use for "check code quality"
 
 ## Allowed-Tools Configuration
 
-`allowed-tools` pre-approves tools: Claude uses them without a permission prompt while the
-skill is active. Every other tool stays callable under the user's permission settings. List
-only the tools the skill needs, because each entry removes a prompt. To block a tool, use
-`disallowed-tools` or a deny rule in the permission settings. Source:
-[Pre-approve tools for a skill](https://code.claude.com/docs/en/skills).
+`allowed-tools` pre-approves tools: Claude uses them without a permission prompt while the skill is active. Every other tool stays callable under the user's permission settings. List only the tools the skill needs, because each entry removes a prompt. To block a tool, use `disallowed-tools` or a deny rule in the permission settings. Source: [Pre-approve tools for a skill](https://code.claude.com/docs/en/skills).
 
 ```yaml
 # Read-only analysis

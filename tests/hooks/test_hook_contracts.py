@@ -8,6 +8,7 @@ cross-entry duplicate detection, output formatting, and CLI integration.
 from __future__ import annotations
 
 import json
+import re
 import sys
 import textwrap
 from pathlib import Path
@@ -19,6 +20,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT / "scripts" / "validation"))
 
 import hook_contracts
+
+EVENT_NAME = re.compile(r"\b(?:[A-Z][a-z]+)+\b")
 
 # ---------------------------------------------------------------------------
 # extract_script_path
@@ -265,16 +268,22 @@ class TestEventSets:
     def test_no_event_is_in_both_sets(self):
         assert not hook_contracts.BLOCKING_HOOK_TYPES & hook_contracts.NON_BLOCKING_HOOK_TYPES
 
-    def test_the_sets_cover_the_pinned_claude_event_list(self):
-        """The harness reference sidecar pins the same event list."""
+    def test_the_sets_match_the_table_in_the_harness_reference(self):
+        """The reference groups all 35 events by the effect of exit 2."""
         sidecar = (
             Path(__file__).resolve().parents[2]
             / "src/claude/skills/agent-harness-reference/references/official-hook-contracts.md"
         ).read_text(encoding="utf-8")
-        after = sidecar.split("### Exact documented event set", 1)[1]
-        pinned = after.split("```text\n", 1)[1].split("\n```", 1)[0].splitlines()
-        assert set(pinned) == hook_contracts.ALL_HOOK_TYPES
-        assert len(pinned) == len(set(pinned))
+        table = sidecar.split("| Effect of exit 2 | Events |", 1)[1].split("\n\n", 1)[0]
+        blocking: list[str] = []
+        other: list[str] = []
+        for line in table.splitlines()[2:]:
+            _, effect, events, _ = line.split("|")
+            blocks = effect.strip().startswith(("Blocks the action", "Any non-zero code fails"))
+            (blocking if blocks else other).extend(EVENT_NAME.findall(events))
+        assert set(blocking) == hook_contracts.BLOCKING_HOOK_TYPES
+        assert set(other) == hook_contracts.NON_BLOCKING_HOOK_TYPES
+        assert len(blocking) + len(other) == len(hook_contracts.ALL_HOOK_TYPES)
 
 
 # ---------------------------------------------------------------------------
