@@ -601,10 +601,13 @@ class SkillValidator:
                     # Validate hook type
                     hook_type = inner_hook.get("type")
                     if hook_type:
+                        valid_types = _constants.HOOK_TYPES_BY_EVENT.get(
+                            hook_name, _constants.VALID_HOOK_TYPES
+                        )
                         self.check(
                             f"frontmatter.hooks.{hook_name}[{i}].hooks[{j}].type",
-                            hook_type in _constants.hook_types_for(hook_name),
-                            f"Hook type should be one of {sorted(_constants.hook_types_for(hook_name))} "
+                            hook_type in valid_types,
+                            f"Hook type should be one of {sorted(valid_types)} "
                             f"on {hook_name} (got '{hook_type}')",
                         )
 

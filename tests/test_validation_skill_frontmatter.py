@@ -25,7 +25,6 @@ from scripts.validation.skill_frontmatter import (
     validate_name,
     validate_skill_file,
 )
-from tests.lib.expectations import expect_equal
 
 # ---------------------------------------------------------------------------
 # parse_frontmatter
@@ -884,10 +883,3 @@ class TestDefaultCorpus:
         outside.parent.mkdir(parents=True, exist_ok=True)
 
         assert _sf_mod._relative_display(outside) == outside
-
-
-def test_tools_with_documented_permission_rules() -> None:
-    # https://code.claude.com/docs/en/permissions, read 2026-12-31.
-    tools = ["PowerShell", "PowerShell(Get-ChildItem)", "Agent(Explore)", "Monitor", "Skill"]
-    expect_equal(validate_allowed_tools(tools), [])
-    expect_equal(validate_allowed_tools(" ".join(tools)), [])

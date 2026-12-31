@@ -548,7 +548,7 @@ hooks stay registered.
 
 **Script requirements for hook integration (Claude Code):**
 
-1. Read one JSON object from stdin. `tool_input` holds the tool's arguments
+1. Read one JSON object from stdin. The arguments of the call are in `tool_input`
 2. Exit 0 lets the call proceed
 3. Exit 2 blocks the call on PreToolUse. On PostToolUse the tool already ran, so exit 2 only shows stderr to Claude
 4. Any other exit code, 1 included, does not block, unless the hook sets `onFailure: "block"`

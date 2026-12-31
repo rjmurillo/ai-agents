@@ -47,14 +47,7 @@ OPTIONAL_PROPERTIES = {
 # script accept. Any other field makes them reject the skill.
 # Source: "Using skill frontmatter outside Claude Code",
 # https://code.claude.com/docs/en/skills, read 2026-12-31.
-UPLOAD_PROPERTIES = {
-    "name",
-    "description",
-    "license",
-    "compatibility",
-    "metadata",
-    "allowed-tools",
-}
+UPLOAD_PROPERTIES = REQUIRED_PROPERTIES | {"license", "compatibility", "metadata", "allowed-tools"}
 
 # All allowed properties
 ALLOWED_PROPERTIES = REQUIRED_PROPERTIES | OPTIONAL_PROPERTIES
@@ -66,81 +59,51 @@ RECOMMENDED_PROPERTIES = {"license"}
 # VALIDATION CONSTANTS
 # ===========================================================================
 
-# Hook event names and handler types that Claude Code documents.
-# Source: https://code.claude.com/docs/en/hooks, read 2026-12-31.
-VALID_HOOK_EVENTS = {
-    "ConfigChange",
-    "CwdChanged",
-    "DirectoryAdded",
-    "Elicitation",
-    "ElicitationResult",
-    "FileChanged",
-    "InstructionsLoaded",
-    "Interrupt",
-    "MessageDisplay",
-    "Notification",
-    "PermissionDenied",
-    "PermissionRequest",
-    "PostCompact",
-    "PostModelSwitch",
-    "PostToolBatch",
-    "PostToolUse",
-    "PostToolUseFailure",
-    "PreCompact",
-    "PreModelSwitch",
-    "PreSkillShellCommand",
-    "PreToolUse",
-    "SessionEnd",
-    "SessionStart",
-    "Setup",
-    "Stop",
-    "StopFailure",
-    "SubagentStart",
-    "SubagentStop",
-    "TaskCompleted",
-    "TaskCreated",
-    "TeammateIdle",
-    "UserPromptExpansion",
-    "UserPromptSubmit",
-    "WorktreeCreate",
-    "WorktreeRemove",
-}
-
+# Source for the hook events and handler types:
+# https://code.claude.com/docs/en/hooks, read 2026-12-31.
 VALID_HOOK_TYPES = {"command", "http", "mcp_tool", "prompt", "agent"}
+_NO_MODEL_TYPES = VALID_HOOK_TYPES - {"prompt", "agent"}
 
-# Claude Code skips a handler whose type the event does not support, so a gate
-# written that way never runs. These events take fewer than the five types.
-_HOOK_TYPES_BY_EVENT = {
+# Each hook event, with the handler types that run on it. Claude Code skips a
+# handler of any other type, so a gate written that way never runs.
+HOOK_TYPES_BY_EVENT = {
+    "ConfigChange": _NO_MODEL_TYPES,
+    "CwdChanged": _NO_MODEL_TYPES,
+    "DirectoryAdded": _NO_MODEL_TYPES,
+    "Elicitation": _NO_MODEL_TYPES,
+    "ElicitationResult": _NO_MODEL_TYPES,
+    "FileChanged": _NO_MODEL_TYPES,
+    "InstructionsLoaded": _NO_MODEL_TYPES,
+    "Interrupt": _NO_MODEL_TYPES,
+    "MessageDisplay": _NO_MODEL_TYPES,
+    "Notification": _NO_MODEL_TYPES,
+    "PermissionDenied": VALID_HOOK_TYPES,
     "PermissionRequest": VALID_HOOK_TYPES - {"agent"},
+    "PostCompact": _NO_MODEL_TYPES,
+    "PostModelSwitch": _NO_MODEL_TYPES,
+    "PostToolBatch": VALID_HOOK_TYPES,
+    "PostToolUse": VALID_HOOK_TYPES,
+    "PostToolUseFailure": VALID_HOOK_TYPES,
+    "PreCompact": _NO_MODEL_TYPES,
+    "PreModelSwitch": _NO_MODEL_TYPES,
+    "PreSkillShellCommand": _NO_MODEL_TYPES,
+    "PreToolUse": VALID_HOOK_TYPES,
+    "SessionEnd": _NO_MODEL_TYPES,
     "SessionStart": {"command", "mcp_tool"},
     "Setup": {"command"},
+    "Stop": VALID_HOOK_TYPES,
+    "StopFailure": _NO_MODEL_TYPES,
+    "SubagentStart": _NO_MODEL_TYPES,
+    "SubagentStop": VALID_HOOK_TYPES,
+    "TaskCompleted": VALID_HOOK_TYPES,
+    "TaskCreated": VALID_HOOK_TYPES,
+    "TeammateIdle": VALID_HOOK_TYPES,
+    "UserPromptExpansion": VALID_HOOK_TYPES,
+    "UserPromptSubmit": VALID_HOOK_TYPES,
+    "WorktreeCreate": _NO_MODEL_TYPES,
+    "WorktreeRemove": _NO_MODEL_TYPES,
 }
-_ALL_HOOK_TYPE_EVENTS = {
-    "PermissionDenied",
-    "PostToolBatch",
-    "PostToolUse",
-    "PostToolUseFailure",
-    "PreToolUse",
-    "Stop",
-    "SubagentStop",
-    "TaskCompleted",
-    "TaskCreated",
-    "TeammateIdle",
-    "UserPromptExpansion",
-    "UserPromptSubmit",
-}
-
-
-def hook_types_for(event: str) -> set[str]:
-    """Look up the handler types that Claude Code runs for a hook event.
-
-    Returns:
-        The values that a hook's ``type`` may hold on that event.
-    """
-    if event in _ALL_HOOK_TYPE_EVENTS:
-        return VALID_HOOK_TYPES
-    return _HOOK_TYPES_BY_EVENT.get(event, VALID_HOOK_TYPES - {"prompt", "agent"})
-
+VALID_HOOK_EVENTS = set(HOOK_TYPES_BY_EVENT)
 
 # Known tool names for allowed-tools validation (warning only, not error)
 KNOWN_TOOLS = {
