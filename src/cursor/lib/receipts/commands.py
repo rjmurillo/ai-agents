@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 from .shell import GIT_VALUE_FLAGS
@@ -76,6 +77,7 @@ _DEPLOY_VERBS = {
 }
 _NO_ACTION = {"--dry-run", "--help", "-h"}
 # Programs whose ``-v`` prints the version. For others it means verbose.
+_PLACE_FLAGS = {"-C", "-f", "-p", "--directory", "--file", "--prefix", "--project-dir"}
 _SHOWS_VERSION = {"docker", "gradle", "make", "mvn", "npm", "tsc", "vite", "webpack"}
 _MAKE_DRY_RUN = re.compile(r"-[Bbdeikqrstw]{0,8}n[a-zA-Z]{0,8}|--just-print|--recon")
 _PUSH_DRY_RUN = re.compile(r"-[a-zA-Z0-9]{0,20}n[a-zA-Z0-9]{0,20}|--dr[a-z-]{0,6}")
@@ -410,9 +412,11 @@ def _lists_rows(segment: Segment) -> bool:
     return verb == "diff" and bool(found & _FILE_ROWS) and found <= _DIFF_FLAGS
 
 
+# Whether one of the first words is such a verb. A file or folder named "build" is none.
 def _verb_match(segment: Segment, table: dict[str, set[str]]) -> bool:
     verbs = table.get(segment.program, set())
-    head = [word for word in segment.argv[1:5] if word != "run"]
+    pairs = pairwise(segment.argv[:5])
+    head = ["" if flag in _PLACE_FLAGS else word for flag, word in pairs if word != "run"]
     return any(word in verbs for word in head[:2])
 
 

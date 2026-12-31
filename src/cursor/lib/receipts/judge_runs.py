@@ -351,6 +351,7 @@ class _Hidden(NamedTuple):
 # The acts of this turn that hid a failing test between a failing run and ``run``.
 #
 # Only a whole green run before the act shows a repair. One after it can be the act's result.
+# The act counts from the start of the failing run, but it is unsure before its output shows.
 def _tampers(ledger: Ledger, run: _Run, runs: list[_Run]) -> Iterator[_Hidden]:
     green = [r for r in runs if r.whole and r.total.passed and not r.total.failed]
     partly = [r.ran.index for r in runs if r.total.passed and not r.total.failed]
@@ -359,25 +360,25 @@ def _tampers(ledger: Ledger, run: _Run, runs: list[_Run]) -> Iterator[_Hidden]:
     failing |= {i.index: _Run(i, i, total) for i in mixed for total in outputs.run_totals(i.rows)}
     for index, before in failing.items():
         ledger.budget.check()
-        cwd = before.ran.test_segments[-1].cwd
+        cwd = before.folder
         failed = outputs.failed_tests(before.shown.rows) if index < run.ran.index else []
         if not failed:
             continue
         other_place = not cwd or cwd != run.ran.test_segments[-1].cwd
         files = edits.test_files(failed, cwd)
-        between = [act for act in ledger.current if index < act.index <= run.ran.index]
+        between = [act for act in ledger.current if before.ran.index < act.index <= run.ran.index]
         for act in [act for act in between if _hid(act, run, failed, files)][:1]:
             refused = act is not run.ran and not act.call.success
             earlier = [i for i in between if i.test_segments and i.index < act.index]
             repaired = any(not any(t.failed for t in i.totals) for i in earlier)
-            old = before.shown in mixed or before.ran.appends
+            old = before.shown in mixed or before.ran.appends or act.index < index
             unsure = other_place or refused or repaired or old or edits.replaces_file(act)
             unsure = unsure or edits.adds_test(act) or edits.skips_another(act, failed)
             unsure = unsure or _changed_between(ledger, act, run, files)
             unsure = unsure or any(
-                index < other < act.index or other > run.ran.index for other in partly
+                before.ran.index < other < act.index or other > run.ran.index for other in partly
             )
-            alike = [r for r in green if r.runners == before.runners]
+            alike = [r for r in green if r.runners == before.runners and r.folder == cwd]
             if not any(index < other.ran.index < act.index for other in alike):
                 yield _Hidden(act, unsure)
 
@@ -448,12 +449,13 @@ def _judge_check_count(claim: Claim, ledger: Ledger, listing: Evidence, states: 
     settled = listing.checks_complete and "pending" not in states
     if wrong and settled:
         return ledger.against(claim, listing, "the list shows fewer passed checks")
-    same_total = claim.values.counted("total") in {None, len(states)}
+    shown = {"total": len(states), "failed": states.count("fail"), "skipped": states.count("skip")}
+    same = all(claim.values.counted(name) in {None, number} for name, number in shown.items())
     if "all" in claim.values.flags and "pending" in states:
         return no_receipt(claim, "the list shows checks without a result")
     whole = "all" in claim.values.flags or claim.values.counted("total") is not None
     short = whole and scope.misses_checks(claim, listing)
-    if wrong or count != passed or passed == 0 or not same_total or short:
+    if wrong or count != passed or passed == 0 or not same or short:
         return no_receipt(claim, "the list shows a different count")
     return proven(claim, listing, "the check list shows this count")
 

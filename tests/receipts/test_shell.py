@@ -81,8 +81,8 @@ def test_heredoc_text_belongs_to_its_command() -> None:
 @pytest.mark.parametrize(
     ("command", "body"),
     [
-        ("cat <<' '\na\n   \nls", "a\n"),
-        ("cat <<'A B'\nA\n A B \nls", "A\n"),
+        ("cat <<' '\na\n \nls", "a\n"),
+        ("cat <<'A B'\nA\n A B \nA B\nls", "A\n A B \n"),
         ("cat <<A\n A.\n\tA\nls", " A.\n"),
     ],
 )

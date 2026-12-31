@@ -85,14 +85,31 @@ def _shows_tip(item: Evidence, sha: str) -> bool:
     return any(other and same_sha(sha, other) for other in known)
 
 
+# Whether the word is a number, or names HEAD or a range that ends there. "a...HEAD" has two ends.
+def _is_at_head(word: str) -> bool:
+    start, _, end = word.rpartition("..")
+    return word.isdecimal() or (end in {"HEAD", "@", ""} and start[-1:] != ".")
+
+
+# Whether a list of commits starts at a named place, such as another branch, and not at HEAD.
+def _names_commit(argv: list[str], verb: str) -> bool:
+    if verb not in _LISTS_COMMITS:
+        return False
+    words = [word for word in argv[argv.index(verb) + 1 :] if word[:1] != "-"]
+    return not all(map(_is_at_head, words))
+
+
 # Whether the call asks for certain commits, so that its first row can be an old one.
 def _picks_commits(item: Evidence) -> bool:
-    words = [word for segment in item.segments if git_verb(segment) for word in segment.argv]
+    found = [(git_verb(segment), segment.argv) for segment in item.segments]
+    words = [word for verb, argv in found if verb for word in argv[argv.index(verb) :]]
+    named = any(_names_commit(argv, verb) for verb, argv in found)
     listed = filtered = False
     for segment in item.segments:
         listed = git_verb(segment) in _LISTS_COMMITS or (listed and segment.before == "|")
         filtered |= listed and segment.program in _FILTERS
-    return filtered or any(SHA.fullmatch(word) or _OLDER.search(word) for word in words)
+    old = named or any(SHA.fullmatch(word) or _OLDER.search(word) for word in words)
+    return filtered or old
 
 
 # Whether a command after the ``git commit`` of the same call moved to another commit.
@@ -255,7 +272,7 @@ def judge_merged(claim: Claim, ledger: Ledger) -> Stamp:
         if any(state.state == "MERGED" for state in states):
             shown = [sha for state in states for sha in state.shas]
             wanted = claim.values.shas
-            if wanted and not any(same_sha(sha, other) for sha in wanted for other in shown):
+            if not all(any(same_sha(sha, other) for other in shown) for sha in wanted):
                 return no_receipt(claim, "the merge output does not show this commit")
             return proven(claim, item, "the output shows this pull request as merged")
         if states and ledger.is_current(item) and not mentioned:
@@ -322,7 +339,9 @@ def judge_file(claim: Claim, ledger: Ledger) -> Stamp:
 def _does(item: Evidence, flags: frozenset[str], path: str) -> bool:
     if "delete" in flags:
         return _removes(item, path)
-    if "create" in flags and item.call.name not in WHOLE_FILE_TOOLS:
+    # The Copilot tool "create" refuses a file that exists. "Write" says when the file is new.
+    whole = WHOLE_FILE_TOOLS if "write" in flags else {"create"}
+    if "change" not in flags and item.call.name not in whole:
         return any(_ends(other, path) for other in item.call.created)
     return any(_ends(other, path) for other in updated_paths(item))
 

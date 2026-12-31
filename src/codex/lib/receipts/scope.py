@@ -119,7 +119,8 @@ _SCOPE_FLAGS = set(_SCOPE_TEXT.split())
 # The word after one of these is no test path.
 _NO_PATH_TEXT = """
     -c -n -o -p -r -W --basetemp --confcutdir --config --cov --cov-config --cov-report --dist
-    --durations --junit-xml --junitxml --log-file --maxfail --rootdir --tb --timeout
+    --durations --junit-prefix --junit-xml --junitprefix --junitxml --log-file --maxfail
+    --numprocesses --override-ini --rootdir --tb --timeout
 """
 _NO_PATH_FLAGS = set(_NO_PATH_TEXT.split())
 # The new end of a ref that ``git push`` moved.
@@ -267,7 +268,7 @@ def _shows_base(claim: Claim, name: str, item: Evidence) -> bool:
 # The places that a push went to. Only the right side of ``main:staging`` and
 # ``main -> staging`` says where. When the push moved more refs, a SHA belongs to its own row.
 def _pushed_to(claim: Claim, item: Evidence) -> str:
-    pushes = [segment.argv for segment in item.segments if git_verb(segment) == "push"]
+    pushes = [s.argv[s.argv.index("push") :] for s in item.segments if git_verb(s) == "push"]
     words = [_REFSPEC.sub(r"\1", word) for argv in pushes for word in argv]
     rows = [row for row in item.rows if "->" in row or row.startswith(("To ", "branch "))]
     if claim.values.shas and sum("->" in row for row in rows) > 1:
@@ -284,9 +285,9 @@ def _moves_to(row: str, shas: tuple[str, ...]) -> bool:
 def _is_destination(target: str, shown: str) -> bool:
     name = _local_name(target)
     whole = rf"(?<![\w./-])(?:refs/(?:heads|tags)/|origin/)?{re.escape(name)}(?![\w/-]|\.\w)"
-    # The address of the remote can hold the name of the repository. "main" names a branch.
+    # The address of the remote shows "owner/name". A bare name can be the one of a branch.
     address = "\n".join(row for row in shown.split("\n") if row.startswith("To "))
-    found = re.search(whole, shown) is not None or (name not in _MAIN and _holds(address, name))
+    found = re.search(whole, shown) is not None or ("/" in name and _holds(address, name))
     return found and (name == target or _holds(shown, "origin"))
 
 
@@ -448,15 +449,16 @@ def _selects(argv: list[str], name: str) -> bool:
     return exact or (shown and not _picks(argv)) or (name.isalnum() and _runs_area(argv, name))
 
 
-# The words that can name a test: no program, and no value of an option without a test in it.
+# The words that can name a test: no program, no option, and no value of one without a test in it.
 def _operands(argv: list[str]) -> list[str]:
-    return [word for flag, word in pairwise(argv) if flag not in _NO_PATH_FLAGS]
+    found = [word for flag, word in pairwise(argv) if flag not in _NO_PATH_FLAGS]
+    return [word for word in found if not word.startswith("-")]
 
 
 # Whether a path of the run ends in the area, as one full part of a name: ``hook`` in
 # ``tests/hooks``. A path below it, or one test of a file, is only a part of the area.
 def _runs_area(argv: list[str], area: str) -> bool:
-    paths = [word for word in _operands(argv) if word[:1] != "-" and "::" not in word]
+    paths = [word for word in _operands(argv) if "::" not in word]
     ends = {path.rstrip("/").rpartition("/")[2] for path in paths}
     return _names_area(ends, area) and not _picks(argv)
 

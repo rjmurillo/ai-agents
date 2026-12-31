@@ -109,11 +109,13 @@ def _writes_somewhere(segment: shell.Segment) -> bool:
     return writes or rewrites_tree(segment)
 
 
-# Whether the command makes a branch where the tree is. A start point can change the tree.
+# Whether the command makes a branch where the tree is. A start point or force can change the tree.
 def _names_branch(argv: list[str], verb: str) -> bool:
     words = argv[argv.index(verb) + 1 :]
     names = [word for word in words if not word.startswith("-")]
-    return len(names) == 1 and bool({"-b", "-B", "-c", "-C", "--create"} & set(words))
+    forced = {"-f", "--force", "--discard-changes"} & set(words)
+    made = {"-b", "-B", "-c", "-C", "--create"} & set(words)
+    return len(names) == 1 and bool(made) and not forced
 
 
 # The absolute paths that the harness recorded, or that a write tool names.

@@ -171,8 +171,8 @@ _FLAG_WORDS = {
 }
 _FILE_FLAGS = {
     "created": "create",
-    "wrote": "create",
-    "saved": "create",
+    "wrote": "write",
+    "saved": "write",
     "deleted": "delete",
     "removed": "delete",
 }

@@ -14,6 +14,7 @@ _IN_QUOTES = re.compile(r"\\.|\$\(|\"", re.DOTALL)
 
 # The place of each line, and the place after it, by the text of the line. With ``closer``, the
 # text ends before it. One scan serves all marks, because a command can open thousands of them.
+# Bash ignores tabs before the marker of ``<<-``, but never spaces.
 @lru_cache(maxsize=8)
 def _line_places(text: str, closer: str) -> dict[str, list[tuple[int, int]]]:
     places: dict[str, list[tuple[int, int]]] = {}
@@ -22,7 +23,7 @@ def _line_places(text: str, closer: str) -> dict[str, list[tuple[int, int]]]:
         name = line.split(closer, 1)[0] if closer else line
         cut = name != line
         after = len(name) if cut else len(line) + 1
-        key = name.lstrip() if cut else line.strip()
+        key = name.lstrip("\t")
         places.setdefault(key, []).append((start, min(start + after, len(text))))
         start += len(line) + 1
     return places
@@ -31,7 +32,7 @@ def _line_places(text: str, closer: str) -> dict[str, list[tuple[int, int]]]:
 # The end of the here-document that starts at ``start``, and the place after its last line. Bash
 # also takes a last line such as ``EOF)`` inside ``$(...)``, where ``closer`` follows the marker.
 def heredoc_end(text: str, start: int, marker: str, closer: str = "") -> tuple[int, int] | None:
-    places = _line_places(text, closer).get(marker.strip())
+    places = _line_places(text, closer).get(marker)
     place = bisect_left(places, (start, 0)) if places else 0
     return places[place] if places and place < len(places) else None
 
