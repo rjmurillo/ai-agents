@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -51,6 +52,22 @@ def report(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     for name in ("COPILOT_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "CLAUDE_CODE_SESSION_ID"):
         monkeypatch.delenv(name, raising=False)
     return _load()
+
+
+def test_the_engine_of_this_plugin_wins_over_a_foreign_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    foreign = tmp_path / "lib" / "receipts"
+    foreign.mkdir(parents=True)
+    (foreign / "__init__.py").write_text("raise RuntimeError\n", "utf-8")
+    monkeypatch.setenv("COPILOT_PLUGIN_ROOT", str(tmp_path))
+    monkeypatch.setattr(sys, "path", [*sys.path])
+    for name in [name for name in sys.modules if name.split(".")[0] == "receipts"]:
+        monkeypatch.delitem(sys.modules, name)
+
+    report = _load()
+
+    expect_equal(report.main(["--transcript", str(tmp_path / "none")]), 3)
 
 
 def _write(path: Path, records: list[Record]) -> Path:

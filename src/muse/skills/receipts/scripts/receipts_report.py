@@ -28,7 +28,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 # ADR-047 keeps this bootstrap inline because imports need sys.path first.
-# The skill directory sits at <plugin root>/skills/receipts/scripts/.
+# The skill directory sits at <plugin root>/skills/receipts/scripts/. This file's own
+# plugin comes first, so the root of another plugin in the environment cannot hide the
+# engine. That root serves a script that was copied out of its plugin.
 sys.path.insert(
     0,
     str(
@@ -40,6 +42,7 @@ sys.path.insert(
         / "lib"
     ),
 )
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 
 from receipts import (
     Budget,

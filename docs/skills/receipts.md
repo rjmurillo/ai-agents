@@ -14,10 +14,16 @@ Checks the claims in the agent's last reply against the tool results of the same
 
 ## Quick start
 
-In Claude Code, after a reply:
+In Claude Code, after a reply, in a checkout of this repository:
 
 ```text
 /receipts
+```
+
+With the installed plugin:
+
+```text
+/project-toolkit:receipts
 ```
 
 ## What you get

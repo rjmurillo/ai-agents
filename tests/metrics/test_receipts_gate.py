@@ -149,7 +149,8 @@ def test_a_draw_writes_private_files_and_a_separate_key(
     sheet = (out / "sheet.md").read_text("utf-8")
     expect("36 passed" in sheet, "the sheet shows no output")
     expect(not any(name in sheet for name in _names(2)), "the sheet names the session")
-    expect_equal({path.stat().st_mode & 0o077 for path in (out, *out.iterdir())}, {0})
+    if sys.platform != "win32":  # Windows has no group and other bits.
+        expect_equal({path.stat().st_mode & 0o077 for path in (out, *out.iterdir())}, {0})
     keys = [json.loads(row) for row in (out / "key.jsonl").read_text("utf-8").splitlines()]
     expect_equal([key["id"] for key in keys], ["p001", "p002"])
 
@@ -246,6 +247,8 @@ def test_the_score_refuses_labels_that_do_not_match_the_key(
     changes = [
         ("key.jsonl", f"{first}\n{first}\n"),
         ("key.jsonl", key.replace('"tests"', '"private words"')),
+        ("key.jsonl", key.replace('"id"', '"private words"')),
+        ("key.jsonl", '["private words"]\n'),
         ("labels.csv", f"{labels}\np002,wrong\n"),
         ("labels.csv", "id,label\np001,correct\n"),
         ("labels.csv", "id,label,label\np001,wrong,correct\np002,wrong,correct\n"),

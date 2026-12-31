@@ -50,7 +50,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
     from scripts.receipts import Session, Stamp, Turn
-    from scripts.receipts.model import ToolCall
+    from scripts.receipts.model import JsonValue, ToolCall
 
 REPO = Path(__file__).resolve().parents[2]
 SIZES = {"precision": 200, "miss": 100}
@@ -197,7 +197,7 @@ def _precision_body(session: Session, turn: Turn, stamp: Stamp) -> str:
     number = stamp.receipt.number if stamp.receipt else 0
     cited = [_call_text(call, 6000) for call in calls if call.number == number]
     later = [call for call in calls if call.number > number]
-    parts = [f"Claim: {_block(claim)}"]
+    parts = [f"Claim:\n{_block(claim)}"]
     parts += [f"The reply around it:\n{_block(around)}", "The cited call:", *cited]
     parts += [f"The calls after it: {len(later)}. The last 40 follow in full."]
     parts += [_call_text(call, 500) for call in later[-40:]]
@@ -346,9 +346,17 @@ def write_sample(items: Sequence[Item], sample: str, seed: str, out: Path) -> No
         (out / name).write_text(f"{text}\n", encoding="utf-8", errors="replace", newline="\n")
 
 
+def _is_key_row(row: JsonValue) -> bool:
+    fields = row if isinstance(row, dict) else {}
+    return all(isinstance(fields.get(name), str) for name in ("id", "host", "kind"))
+
+
 # The key rows and the label of each item, when both hold the same items once each.
 def _labeled(folder: Path, sample: str) -> tuple[list[dict[str, str]], dict[str, str]]:
     keys = [json.loads(row) for row in (folder / "key.jsonl").read_text("utf-8").splitlines()]
+    if not all(map(_is_key_row, keys)):
+        message = "key.jsonl holds a damaged row"
+        raise GateError(message)
     with (folder / "labels.csv").open(encoding="utf-8", newline="") as handle:
         header, *rows = [tuple(map(str.strip, row)) for row in csv.reader(handle) if row] or [()]
     if header != ("id", "label") or any(len(row) != len(header) for row in rows):
