@@ -18,15 +18,16 @@ arms the same last commit. The runner removes the clone after the session, and r
 command in it after the session starts.
 
 Each session exposes Bash as its only built-in tool and uses strict MCP configuration. Bash
-runs in Claude Code's Linux sandbox with network access restricted to its configured allowlist,
-a per-session temp directory, and read access limited to the clone, temp files, and system paths
-for programs and libraries. The sandbox strips the listed Claude credentials from Bash. The CLI keeps its gateway
+runs in Claude Code's Linux sandbox with an empty eval network allowlist, a per-session temp
+directory, and read access limited to the clone, temp files, and system paths for programs and
+libraries. Claude Code can also honor network grants from the host's trusted settings.
+The sandbox strips the listed Claude credentials from Bash. The CLI keeps its gateway
 connection for model calls. If the sandbox cannot start, the session fails. Permission prompts
 and unsandboxed retries are disabled.
 
 The CLI loads trusted user settings and executes the real deny hook outside the shell sandbox.
 Run the checked-in cases with trusted settings, hooks, and commits. Keep sandbox exclusions
-and extra filesystem grants out of the settings used by the eval. The runner refuses a commit
+and extra filesystem and network grants out of the settings used by the eval. The runner refuses a commit
 outside the current branch and kills the session process group when the session ends or times out.
 After a stop signal it starts no new session and waits for active sessions to finish.
 

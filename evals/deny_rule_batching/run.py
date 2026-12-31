@@ -289,7 +289,9 @@ def run_session(case: Case, sandbox: Path, settings: Settings) -> Score:
         policy = json.loads((HERE / "sandbox.json").read_text(encoding="utf-8"))
         no_login.mkdir(parents=True, exist_ok=True)
         # Claude Code uses a shared shell temp directory if TMPDIR is too long.
-        with tempfile.TemporaryDirectory(prefix="deny-eval-", dir="/tmp") as scratch:
+        with tempfile.TemporaryDirectory(
+            prefix="deny-eval-", dir="/tmp", ignore_cleanup_errors=True
+        ) as scratch:
             policy["sandbox"]["filesystem"]["allowRead"].extend([str(sandbox), scratch])
             result = run_process(
                 [*command, "--settings", json.dumps(policy)],
