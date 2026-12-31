@@ -52,7 +52,11 @@ _BUILD_VERBS = {
 _BUILD_PROGRAMS = {"tsc", "msbuild", "webpack", "esbuild", "ninja", "build_all.py"}
 _ANY_WORD = re.compile(r".*", re.DOTALL)
 _RUNS_EVERY_WORD = {"gradle", "make", "mvn"}
-_BEFORE_BUILD = re.compile(r"[-+].*|buildx|builder|compose|image|recursive|run-script")
+# After one of these words, "build" is a package, an image, a filter or an argument.
+_BEFORE_BUILD = re.compile(
+    r"(?!(?:add|bench|check|clean|create|exec|get|help|i|info|init|inspect|install|link|lint|list|ls|"
+    r"pip|pull|push|remove|rm|rmi|show|start|stop|tag|test|tool|uninstall|update|upgrade|view|why)$).*"
+)
 _DEPLOY_VERBS = {
     "wrangler": {"deploy", "publish"},
     "kubectl": {"rollout"},

@@ -432,3 +432,15 @@
     - {run: docker buildx build ., out: "done"}
   reply: The build passes.
   expect: [build proven 1]
+- name: a_failed_build_through_a_wrapper
+  calls:
+    - {run: pnpm build, out: done}
+    - {run: pnpm turbo build, out: "error TS2304", ok: false}
+  reply: The build passes.
+  expect: [build contradicted 2]
+- name: a_build_through_a_wrapper
+  calls:
+    - {run: pnpm build, out: "error TS2304", ok: false}
+    - {run: pnpm turbo build, out: done}
+  reply: The build passes.
+  expect: [build proven 2]
