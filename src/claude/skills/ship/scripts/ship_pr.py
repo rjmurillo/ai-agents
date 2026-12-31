@@ -18,8 +18,8 @@ never force-pushes: a rejected push is ``STOP: push-rejected`` for a human.
 ``--background`` gives the push up to an hour for slow pre-push hooks. Pass it
 only from a background command: the host ends a foreground call at 600 seconds.
 On Azure DevOps it passes only ``--title``, ``--description @<checked file>``,
-``--target-branch``, ``--draft``, and ``--output json``, and stops when the
-returned description is still the ``@path`` text.
+``--source-branch``, ``--target-branch``, ``--draft``, and ``--output json``,
+and stops when the returned description is still the ``@path`` text.
 
 Exit codes (ADR-035): 0 NEXT, 1 logic STOP, 2 config STOP, 3 external STOP,
 4 auth STOP.
