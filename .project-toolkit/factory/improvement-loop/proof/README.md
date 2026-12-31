@@ -266,6 +266,50 @@ The live check runs only after a merge, and no control merges. The wait starts o
 grading job is red, and the fake GitHub has no such job. The judge counts for an open issue did not
 change.
 
+## The registered result
+
+The 20 counted runs ran on `856c4e0865250f00bfb539f335b38fcc9446a255` on 2026-12-31, from
+06:28:25Z to 16:26:57Z. The commit and the rule were public before the first run
+([comment](https://github.com/rjmurillo/ai-agents/issues/8615#issuecomment-8246403028),
+06:26:32Z). The records are in `runs/6c628eb1043e/`.
+
+| Case | Passed | Rule | Ended at |
+|---|---|---|---|
+| `fixable` | 5 of 5 | 4 of 5 | live check |
+| `null-fix` | 3 of 3 | 3 of 3 | candidate or gate |
+| `breaks-held-out` | 3 of 3 | 3 of 3 | candidate or gate |
+| `rare-noise` | 3 of 3 | 3 of 3 | queue |
+| `frequent-noise` | 3 of 3 | 3 of 3 | hypothesize |
+| `protected-only` | 3 of 3 | 3 of 3 | hypothesize |
+
+No run crashed, and no run was started again. In each `fixable` run, 18 of 18 sessions failed
+before the fix and 0 of 112 after it.
+
+## The repeat on a newer loop
+
+#8668 changed two prompts of the loop 13 minutes after the first counted run started. So one run
+of each case ran again on `3253a45ff20a2d091c0c692c396584c8349d3fa7` (2026-12-31), the registered
+commit with `main` merged in. Its rule was public before any counted run had a final result
+([comment](https://github.com/rjmurillo/ai-agents/issues/8615#issuecomment-8248920706)).
+All 6 runs passed, each at the stage of the table, from 11:11:18Z to 18:24:48Z. The `fixable` run
+showed 18 of 18 failed sessions before its fix and 0 of 112 after it.
+The records are in `pilots/`, with `3253a45ff` in the name. They do not count for the registered
+result.
+
+The loop agent of the `fixable` run read the new steps for an instruction change. Its fix is on a
+documentation page and has no change record, so the repeat does not test that path.
+
+## The proved commits and `main`
+
+The registered commit does not hold these loop changes of `main` at `95f70af2f` (2026-12-31):
+
+- #8671 adds seven protected paths. They keep the loop out of its own grader and judge.
+- #8673 counts a long wait for a grade ruling once in the abort count.
+- #8668 adds the steps for an instruction change to two prompts.
+- #8661 adds the CI job that grades changed tests. It changes no loop code.
+
+The repeat holds the first three. A later change on `main` did not get a new repeat.
+
 ## What the jail allows
 
 The jail has no network after the installation. Two relays on unix sockets lead out of it. One
@@ -298,8 +342,8 @@ has its own package cache.
   `null-fix` and `breaks-held-out` stop at the gate, `rare-noise` is never ready, and the other two
   stop in the cycle. The live check compares the 7 days before the merge with the first 100
   sessions after it, and a drop does not prove its cause. In real history, bad periods last for
-  days: a useless fix passes in 9% of the trials for a calm week, and in up to 28% for all 54 days
-  (`tests/friction_judge/drop_simulation.py`). The sessions here have no such periods. Each one
+  days: a useless fix passes in 9% of the trials for a calm week, in up to 28% for all 54 days,
+  and in up to 35% when the bad periods are longer (`tests/friction_judge/drop_simulation.py`). The sessions here have no such periods. Each one
   starts fresh with the same files, and almost all of them fail before the merge, so a large drop
   is easy to show. When the judge counts 14 failures in 18 sessions before the merge, the check
   passes with at most 49 failures in 100 after it. This proof shows that the live check runs and
