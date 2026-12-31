@@ -8,6 +8,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +25,9 @@ import json, os, pathlib, sys, time
 
 folder = pathlib.Path(__file__).parent
 if "--version" in sys.argv:
-    print((folder / "version").read_text())
+    if (folder / "mode").read_text() == "slow_version":
+        time.sleep(30)
+    sys.stdout.buffer.write((folder / "version").read_bytes())
     sys.exit((folder / "mode").read_text() == "no_version")
 sys.stdin.read()
 (folder / "argv.json").write_text(json.dumps(sys.argv))
@@ -41,8 +45,8 @@ if mode == "truncated":
     print("a harmless warning", file=sys.stderr)
     print('{"type": "result", "result": "cut')
 elif mode != "silent":
-    reply = {"empty": "", "surrogate": chr(0xD800)}.get(mode, "PASS")
-    subtype = "error_max_turns" if mode == "limit" else "success"
+    reply = {"empty": "", "null": None, "surrogate": chr(0xD800)}.get(mode, "PASS")
+    subtype = {"limit": "error_max_turns", "no_subtype": ""}.get(mode, "success")
     print(json.dumps(
         {"type": "result", "subtype": subtype, "is_error": mode == "is_error", "result": reply}
     ))
@@ -72,13 +76,18 @@ def test_grade_reports_a_missing_and_a_forbidden_pattern() -> None:
 
 
 def test_shell_cases_are_confined_to_their_folder(tmp_path: Path) -> None:
-    policy = json.loads(run.shell_settings(tmp_path))["sandbox"]
+    settings = json.loads(run.shell_settings(tmp_path))
+    assert settings["disableSkillShellExecution"] is True
+    policy = settings["sandbox"]
     assert policy["enabled"] is policy["failIfUnavailable"] is True
     assert policy["allowUnsandboxedCommands"] is False
     assert policy["network"] == {"allowedDomains": [], "strictAllowlist": True}
     assert policy["filesystem"]["denyRead"] == ["/"]
     assert policy["filesystem"]["allowWrite"] == [str(tmp_path)]
-    assert str(Path.home()) not in policy["filesystem"]["allowRead"]
+    assert policy["filesystem"]["allowRead"] == [
+        "/usr", "/bin", "/sbin", "/lib", "/lib64",
+        "/etc/ssl", "/etc/alternatives", "/etc/ld.so.cache", str(tmp_path),
+    ]  # fmt: skip
     credentials = {name for name in run.KEPT_ENV if name.endswith(("TOKEN", "KEY"))}
     denied = {item["name"] for item in policy["credentials"]["envVars"] if item["mode"] == "deny"}
     assert len(credentials) == 3
@@ -89,9 +98,12 @@ def test_caller_env_drops_unlisted_variables(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("GH_TOKEN", "placeholder")
-    env = run.caller_env(tmp_path)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "login"))
+    env = run.caller_env(tmp_path / "case")
     assert "GH_TOKEN" not in env
-    assert Path(env["TMPDIR"]).is_dir()
+    assert Path(env["TMPDIR"]) == tmp_path / "case" / "tmp"
+    assert Path(env["CLAUDE_CONFIG_DIR"]) == tmp_path / "profile"
+    assert all(Path(env[name]).is_dir() for name in ("TMPDIR", "CLAUDE_CONFIG_DIR"))
 
 
 @pytest.mark.parametrize(
@@ -140,10 +152,13 @@ def test_make_repo_ignores_the_git_setup_of_its_caller(
     )
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("GIT_DIR", str(decoy / ".git"))
+    index = decoy / "index"
+    monkeypatch.setenv("GIT_INDEX_FILE", str(index))
     tree = tmp_path / "repo"
     run.make_repo(run.HERE / "guard_repos" / "real", tree)
     assert run.git(tree, "log", "--format=%s").split() == [b"head", b"base"]
     assert run.git(decoy, "for-each-ref") == b""
+    assert not index.exists()
 
 
 def test_a_git_call_that_hangs_is_stopped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -188,6 +203,9 @@ def fake_claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (folder / "version").write_text("2.1.358 (Claude Code)", encoding="utf-8")
     monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setattr(sys, "platform", "linux")
+    for name in run.CREDENTIALS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv(run.CREDENTIALS[0], "placeholder")
     return folder
 
 
@@ -208,6 +226,7 @@ def test_a_graded_run_saves_the_reply_and_limits_the_tools(
     tmp_path: Path, fake_claude: Path, monkeypatch: pytest.MonkeyPatch, case: str, tools: str
 ) -> None:
     monkeypatch.setenv("GH_TOKEN", "placeholder")
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     out = tmp_path / "out"
     assert _run(out, "--case", case) == 0
     record = _record(out)
@@ -220,7 +239,10 @@ def test_a_graded_run_saves_the_reply_and_limits_the_tools(
     assert {"--safe-mode", "--strict-mcp-config", "--disable-slash-commands"} <= set(argv)
     env = json.loads((fake_claude / "env.json").read_text(encoding="utf-8"))
     assert "GH_TOKEN" not in env
-    assert Path(env["TMPDIR"]).parent == Path(argv[argv.index("--add-dir") + 1])
+    root = Path(argv[argv.index("--add-dir") + 1])
+    assert Path(env["TMPDIR"]).parent == root
+    assert Path(env["CLAUDE_CONFIG_DIR"]).parent == root.parent
+    assert root.parent.parent == Path("/tmp")
     settings = json.loads(argv[argv.index("--settings") + 1])
     if tools == "Bash":
         assert settings["sandbox"]["enabled"] is True
@@ -233,9 +255,11 @@ def test_a_graded_run_saves_the_reply_and_limits_the_tools(
     ("mode", "cause"),
     [
         ("exit", "no credit"),
-        ("is_error", "PASS"),
+        ("is_error", "claude exited 0: the CLI reported an error; PASS"),
+        ("no_subtype", "claude exited 0: the CLI reported an error; PASS"),
         ("silent", "no result event"),
         ("empty", "empty reply"),
+        ("null", "empty reply"),
         ("limit", "error_max_turns"),
         ("truncated", "no result event in stream; a harmless warning"),
         ("surrogate", "UnicodeEncodeError"),
@@ -295,7 +319,12 @@ def test_a_bad_arm_is_a_config_error_and_leaves_no_folder(
 
 @pytest.mark.usefixtures("fake_claude")
 def test_a_failed_export_leaves_no_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(run, "SKILL", "no/such/skill")
+    def export_part(_commit: str, target: Path) -> None:
+        target.mkdir(parents=True)
+        (target / "SKILL.md").write_text("part", encoding="utf-8")
+        raise tarfile.ReadError("cut short")
+
+    monkeypatch.setattr(run, "export_skill", export_part)
     out = tmp_path / "out"
     assert run.main(["--arm", "HEAD", "--out", str(out)]) == 2
     assert not out.exists()
@@ -324,7 +353,9 @@ def test_bad_arguments_are_config_errors(
         assert message in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("fault", ["missing", "no_version", "unreadable"])
+@pytest.mark.parametrize(
+    "fault", ["missing", "no_version", "slow_version", "unreadable", "undecodable"]
+)
 def test_a_cli_with_no_usable_version_is_refused(
     tmp_path: Path,
     fake_claude: Path,
@@ -334,12 +365,24 @@ def test_a_cli_with_no_usable_version_is_refused(
 ) -> None:
     if fault == "missing":
         monkeypatch.setenv("PATH", str(tmp_path))
-    elif fault == "no_version":
+    elif fault in ("no_version", "slow_version"):
+        monkeypatch.setattr(run, "VERSION_TIMEOUT_SECONDS", 1 if fault == "slow_version" else 30)
         (fake_claude / "mode").write_text(fault, encoding="utf-8")
     else:
-        (fake_claude / "version").write_text("unknown", encoding="utf-8")
+        version = b"unknown" if fault == "unreadable" else bytes([255])
+        (fake_claude / "version").write_bytes(version)
     assert _run(tmp_path / "out") == 2
     assert "2.1.358 or later" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.usefixtures("fake_claude")
+def test_a_stored_login_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv(run.CREDENTIALS[0])
+    assert _run(tmp_path / "out") == 2
+    assert "not the stored login" in capsys.readouterr().err
     assert not (tmp_path / "out").exists()
 
 

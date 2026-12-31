@@ -5,7 +5,8 @@ Each case gets a fresh `claude -p` process with no user settings, hooks, plugins
 servers. Guard cases (`repo`) run in a throwaway two-commit git repository with a shell.
 `sandbox.json` confines that shell to the case folder, with no network and no credentials, and
 the call fails when the sandbox is not available. Every other case gets no shell, only read
-tools over a copy of the skill under test, and those cannot read outside the case folder.
+tools over a copy of the skill under test, and those cannot read outside the case folder. Each
+process gets an empty config folder, so the login comes from an environment variable.
 
     uv run python evals/review_named_checks/run.py --arm HEAD --out ~/src/scratch/named/base
     uv run python evals/review_named_checks/run.py --arm worktree --out ~/src/scratch/named/cand
@@ -42,13 +43,12 @@ READ_TOOLS = "Read,Grep,Glob"
 SHELL_TOOLS = "Bash"
 CALL_TIMEOUT_SECONDS = 900
 GIT_TIMEOUT_SECONDS = 60
+VERSION_TIMEOUT_SECONDS = 30
 # An older CLI ignores a sandbox key that it does not know, with no error.
 MIN_CLAUDE_VERSION = (2, 1, 358)
 READ_ONLY_SETTINGS = json.dumps({"permissions": {"blockReadsOutsideWorkingDirectories": True}})
-KEPT_ENV = (
-    "PATH", "HOME", "USER", "LANG", "CLAUDE_CONFIG_DIR",
-    "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN",
-)  # fmt: skip
+CREDENTIALS = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
+KEPT_ENV = ("PATH", "HOME", "USER", "LANG", "ANTHROPIC_BASE_URL", *CREDENTIALS)
 FIXTURE_GIT = (
     "-c", "user.name=eval", "-c", "user.email=eval@example.invalid",
     "-c", "commit.gpgsign=false", "-c", f"core.hooksPath={os.devnull}",
@@ -87,11 +87,14 @@ def setup_problem() -> str:
     """Return why this machine cannot confine a case, or an empty string."""
     if sys.platform != "linux":
         return "this eval needs the Claude Code Linux sandbox"
+    if not any(os.environ.get(name) for name in CREDENTIALS):
+        return f"this eval needs one of {', '.join(CREDENTIALS)}, not the stored login"
     wanted = ".".join(map(str, MIN_CLAUDE_VERSION))
     try:
         done = subprocess.run(
-            ["claude", "--version"], capture_output=True, text=True, timeout=30, check=False
-        )
+            ["claude", "--version"], capture_output=True, encoding="utf-8", errors="replace",
+            timeout=VERSION_TIMEOUT_SECONDS, check=False,
+        )  # fmt: skip
     except (OSError, subprocess.TimeoutExpired) as exc:
         return f"this eval needs Claude Code {wanted} or later: {exc}"
     found = re.match(r"(\d+)\.(\d+)\.(\d+)", done.stdout)
@@ -120,11 +123,15 @@ def export_skill(commit: str, target: Path) -> None:
 
 
 def caller_env(root: Path) -> dict[str, str]:
-    """Return the few variables the CLI needs, with its scratch space inside *root*."""
-    scratch = root / "tmp"
-    scratch.mkdir(exist_ok=True)
+    """Return the few variables the CLI needs, with its scratch space inside *root*.
+
+    The config folder is new and sits beside *root*, where the reviewer's shell cannot write.
+    """
+    scratch, profile = root / "tmp", root.parent / "profile"
+    for folder in (scratch, profile):
+        folder.mkdir(parents=True, exist_ok=True)
     kept = {name: os.environ[name] for name in KEPT_ENV if name in os.environ}
-    return kept | {"TMPDIR": str(scratch)}
+    return kept | {"TMPDIR": str(scratch), "CLAUDE_CONFIG_DIR": str(profile)}
 
 
 def make_repo(source: Path, target: Path) -> None:
@@ -203,6 +210,8 @@ def ask(case: dict[str, Any], root: Path, model: str, transcript: Path) -> str:
         )  # fmt: skip
     facts = parse_stream(transcript.read_text(encoding="utf-8", errors="replace"))
     problem = facts.failure or facts.limit_hit or ("" if facts.final_text else "empty reply")
+    if not facts.completed and facts.failure in ("", "success"):
+        problem = "the CLI reported an error"
     if done.returncode or problem:
         causes = (problem, facts.final_text[-400:], done.stderr[-400:].strip())
         detail = "; ".join(cause for cause in causes if cause)
@@ -216,8 +225,9 @@ def run_case(case: dict[str, Any], run: int, model: str, out: Path) -> dict[str,
     record: dict[str, Any] = {"id": case["id"], "run": run}
     stem = f"{case['id']}.{run}"
     try:
-        with tempfile.TemporaryDirectory(prefix="named-check-") as raw:
-            root = Path(raw)
+        # The CLI swaps a long TMPDIR for a folder that it shares with other sessions.
+        with tempfile.TemporaryDirectory(prefix="named-check-", dir="/tmp") as raw:
+            root = Path(raw) / "case"
             shutil.copytree(out / "skill", root / "review")
             if case.get("repo"):
                 make_repo(REPO / case["repo"], root / "repo")

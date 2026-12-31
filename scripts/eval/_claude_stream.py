@@ -190,7 +190,7 @@ def _facts(collector: _Collector) -> StreamFacts:
         tool_calls=tuple(collector.tools),
         tool_errors=collector.tool_errors,
         permission_denials=len(denials) if isinstance(denials, list) else 0,
-        final_text=str(result.get("result", "")),
+        final_text=str(result.get("result") or ""),
         completed=not failed,
         skills=collector.skills,
         tools_offered=collector.tools_offered,
