@@ -8,6 +8,9 @@ Goal: apply the fix and measure it with the frozen eval.
    `protected_paths`. The path gate allows the factory director charter
    `.project-toolkit/factory/director.md` as a `factory definition` fix target.
    Use the same frozen eval, measurements, and merge gate for this charter.
+   For an instruction change, edit every carrier that the hypothesis names, by the
+   `skillopt` skill, Instruction changes. A carrier in `protected_paths` means that
+   the fix needs that path: take the check-paths exit below.
 3. Run `uv run python scripts/factory/improvement_loop.py check-paths --base <eval-commit>`.
    It reads `protected_paths` from the blueprint committed at `origin/main`
    (`--trusted-ref`), never from your branch. `--base` must be a commit before
@@ -27,6 +30,11 @@ Goal: apply the fix and measure it with the frozen eval.
    and the `offending` list, not the message, and take the check-paths exit below.
 4. Run the same eval command, case set, model pin, and repetitions as the
    baseline. Record the commit SHA, the value, and the run count.
+5. For an instruction change, put both values in the change record as text, such
+   as `"0.2"`, and run the check in [factory instruction changes](../../instruction-changes.md#change-record-here).
+   Fix each open item that you can. When a fix changes text that the eval reads,
+   commit it and go back to step 3, so the value belongs to the final text. Put the record, the output, and any item left
+   in the PR description. This check is evidence. It does not replace the merge gate.
 
 Check-paths exit: these are the same limits as in `prompts/ship.md`.
 

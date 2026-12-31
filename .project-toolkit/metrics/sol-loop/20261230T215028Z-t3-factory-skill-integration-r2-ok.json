@@ -1,0 +1,64 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/factory-skill-integration",
+  "completes": "20261230T214701Z-t3-factory-skill-integration-r2-started.json",
+  "counts": {
+    "dropped": 2,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 3,
+    "sol_only": 1
+  },
+  "critic_sha256": "0c7efa76385929b15249c07d8e4ed8a05f9318f87966f5b2d1537bf088182769",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "mistakes inline code for a Markdown link",
+        "file": "src/claude/skills/skillopt/scripts/_change_text.py",
+        "fix": "ignore link delimiters inside code spans.",
+        "id": "S8",
+        "line": 140,
+        "repro": "retire \"Call `rules[0]()` first\". The check exits 2",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    },
+    {
+      "finding": {
+        "claim": "reports a directory link as unreadable when an exclusion matches no files",
+        "file": "src/claude/skills/skillopt/scripts/_change_sweep.py",
+        "fix": "check whether the exclusion covers any listed file under the target.",
+        "id": "S9",
+        "line": 203,
+        "repro": "commit `docs -> b` and exclude `b/no-such-file.md`. The check exits 1 even though it swept every file in `b/`",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "skips links outside the repo when checking whether the carrier chain is committed",
+      "evidence": "1aef463ea: _steps records links outside the repository too, so such a carrier is carrier-uncommitted; test_a_carrier_link_through_a_place_outside_is_open. S8 and S9 are nits: both are a visible refusal or open item, never a silent pass. The S2 line was restated in the finding format so that record could parse it.",
+      "file": "src/claude/skills/skillopt/scripts/change_record.py",
+      "fix": "reject carrier chains that depend on an external symlink.",
+      "id": "S2",
+      "line": 211,
+      "outcome": "fixed",
+      "repro": "commit `current.md` pointing through `../alias/rule.md`. Retarget only `../alias` from the repo's `a/` directory to its `b/` directory, where `rule.md` contains the required text. The check flips from exit 1 to `PROPAGATED` with zero uncommitted changes",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "2d4968422a0883e4c4220d1c8e0a9299bb12bb85",
+  "key": "t3/factory-skill-integration",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-30T21:50:28Z",
+  "verdict": "CHANGES"
+}
