@@ -8,10 +8,15 @@ from __future__ import annotations
 
 import math
 from html import escape
+from itertools import pairwise
 from typing import TYPE_CHECKING, NamedTuple
 
+from scripts.factory.dispatch_rules import InputError
+
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
+
+    Spot = tuple[float, float]
 
 WIDTH = 880
 LEFT, RIGHT = 64, 856
@@ -75,12 +80,13 @@ def text(x: float, y: float, words: str, **style: str) -> str:
     return f'<text x="{x:.1f}" y="{y:.1f}"{extra}>{escape(words)}</text>'
 
 
-def line(x1: float, y1: float, x2: float, y2: float, color: str, width: float = 1) -> str:
+def line(start: Spot, end: Spot, color: str, width: float = 1) -> str:
     """Draw one line.
 
     Returns:
         The SVG element.
     """
+    (x1, y1), (x2, y2) = start, end
     ends = f'x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}"'
     return f'<line {ends} stroke="{color}" stroke-width="{width}"/>'
 
@@ -140,20 +146,43 @@ def marker(point: Point, x: float, y: float) -> str:
     )
 
 
-def frontier_line(points: list[Point], axis: Scale, y_of: Mapping[Point, float]) -> list[str]:
+def frontier_line(points: list[Point], axis: Scale, y: Callable[[float], float]) -> list[str]:
     """Draw the best rate that each price has reached.
 
     Returns:
         The SVG elements.
     """
-    out = []
     best = sorted((p for p in points if p.frontier), key=lambda p: (p.high, -p.rate))
-    for point, after in zip(best, [*best[1:], None], strict=True):
-        end = axis.x(after.high) if after else RIGHT
-        out.append(line(axis.x(point.high), y_of[point], end, y_of[point], ACCENT, 2))
-        if after:
-            out.append(line(end, y_of[point], end, y_of[after], ACCENT, 2))
-    return out
+    spots = [(axis.x(p.high), y(p.rate)) for p in best]
+    ends = [*spots[1:], (RIGHT, 0)]
+    flat = [line((x, h), (end, h), ACCENT, 2) for (x, h), (end, _) in zip(spots, ends, strict=True)]
+    steps = [line((x, before), (x, h), ACCENT, 2) for (_, before), (x, h) in pairwise(spots)]
+    return [*flat, *steps]
+
+
+def grid(axis: Scale, floor: int, bottom: float, y: Callable[[float], float]) -> list[str]:
+    """Draw the two axes with their names.
+
+    Returns:
+        The SVG elements.
+    """
+    small = {"fill": MUTED, "font_size": "11"}
+    out = [line((LEFT, bottom), (RIGHT, bottom), GREY)]
+    for percent in range(floor, 101, 10):
+        height = y(percent / 100)
+        out += [
+            line((LEFT, height), (RIGHT, height), GRID),
+            text(LEFT - 8, height + 4, f"{percent}%", text_anchor="end", **small),
+        ]
+    for power in range(axis.first, axis.last + 1):
+        x = axis.x(10**power)
+        out += [
+            line((x, bottom), (x, bottom + 5), GREY),
+            text(x, bottom + 18, f"${10**power:g}", text_anchor="middle", **small),
+        ]
+    name = "List-price USD per merged PR, log scale (left is better)"
+    middle = (LEFT + RIGHT) / 2
+    return [*out, text(middle, bottom + 38, name, text_anchor="middle", fill=MUTED)]
 
 
 def panel(title: str, points: list[Point], top: float) -> tuple[list[str], float]:
@@ -162,47 +191,31 @@ def panel(title: str, points: list[Point], top: float) -> tuple[list[str], float
     Returns:
         The SVG elements, and the vertical position below the panel.
     """
-    axis, out = scale(points), [text(LEFT, top + 16, title, font_size="14", font_weight="600")]
-    label_top = top + PANEL_TITLE
-    plot_top = label_top + len(points) * ROW + 14
-    bottom = plot_top + PLOT
-    floor = min(50, math.floor(min(p.rate for p in points) * 10) * 10 - 10)
-    floor = max(0, floor)
+    axis, label_top = scale(points), top + PANEL_TITLE
+    bottom = label_top + len(points) * ROW + 14 + PLOT
+    floor = max(0, min(50, math.floor(min(p.rate for p in points) * 10) * 10 - 10))
 
     def y(rate: float) -> float:
         return bottom - (rate * 100 - floor) / (100 - floor) * PLOT
 
-    for percent in range(floor, 101, 10):
-        out.append(line(LEFT, y(percent / 100), RIGHT, y(percent / 100), GRID))
-        style = {"text_anchor": "end", "fill": MUTED, "font_size": "11"}
-        out.append(text(LEFT - 8, y(percent / 100) + 4, f"{percent}%", **style))
-    for power in range(axis.first, axis.last + 1):
-        x = axis.x(10**power)
-        out.append(line(x, bottom, x, bottom + 5, GREY))
-        style = {"text_anchor": "middle", "fill": MUTED, "font_size": "11"}
-        out.append(text(x, bottom + 18, f"${10**power:g}", **style))
-    out.append(line(LEFT, bottom, RIGHT, bottom, GREY))
-    axis_name = "List-price USD per merged PR, log scale (left is better)"
-    out.append(text((LEFT + RIGHT) / 2, bottom + 38, axis_name, text_anchor="middle", fill=MUTED))
-
-    boxes, y_of = label_boxes(points, axis), {p: y(p.rate) for p in points}
-    out += [
-        line(axis.x(p.high), label_top + boxes[p].bottom, axis.x(p.high), y_of[p], GRID)
-        for p in points
-    ]
-    out += frontier_line(points, axis, y_of)
-    for point in points:
-        x, height = axis.x(point.high), y_of[point]
-        color = ACCENT if point.frontier else GREY
-        out.append(line(axis.x(point.low), height, x, height, color, 1.5))
-        out.append(marker(point, x, height))
-        box = boxes[point]
-        anchor = "start" if box.left == x else "end"
-        style = {"text_anchor": anchor, "fill": INK if point.frontier else MUTED}
-        if point.frontier:
-            style["font_weight"] = "600"
-        out.append(text(x, label_top + box.bottom - 5, words(point), **style))
-    return out, bottom + PANEL_FOOT
+    leaders, marks = [], []
+    for point, box in label_boxes(points, axis).items():
+        x, height = axis.x(point.high), y(point.rate)
+        color, ink = (ACCENT, INK) if point.frontier else (GREY, MUTED)
+        style = {
+            "text_anchor": "start" if box.left == x else "end",
+            "fill": ink,
+            "font_weight": "600" if point.frontier else "400",
+        }
+        leaders += [line((x, label_top + box.bottom), (x, height), GRID)]
+        marks += [
+            line((axis.x(point.low), height), (x, height), color, 1.5),
+            marker(point, x, height),
+            text(x, label_top + box.bottom - 5, words(point), **style),
+        ]
+    heading = text(LEFT, top + 16, title, font_size="14", font_weight="600")
+    plot = [*grid(axis, floor, bottom, y), *leaders, *frontier_line(points, axis, y), *marks]
+    return [heading, *plot], bottom + PANEL_FOOT
 
 
 def legend(top: float) -> list[str]:
@@ -226,16 +239,12 @@ def legend(top: float) -> list[str]:
 
 
 def draw(points: list[Point], panels: Mapping[str, str]) -> str:
-    """Draw one panel per window that has a point.
+    """Draw one panel per window that has a point, or raise ``InputError`` when none has.
 
     Returns:
         The SVG document.
-
-    Raises:
-        ValueError: When no window has a point.
     """
-    if not points:
-        raise ValueError("no pair has an accepted outcome, so there is nothing to draw")
+    InputError.unless(bool(points), "no pair has an accepted outcome, so nothing to draw")
     title = "Cost and merge rate by model and thinking level"
     note = "The windows count spend differently. Compare points only inside one window."
     out = [

@@ -23,6 +23,31 @@ if TYPE_CHECKING:
     from scripts.factory.loop_core import JsonObject
 
 MERGE_OUTCOME = "verified_merge_at_delivered_head"
+COLUMNS = (
+    "window",
+    "model",
+    "thinking_level",
+    "runs",
+    "deliveries",
+    "accepted_outcomes",
+    "closed_unmerged",
+    "success_rate",
+    "success_low",
+    "success_high",
+    "spend_low_usd",
+    "spend_high_usd",
+    "cost_per_accepted_low_usd",
+    "cost_per_accepted_high_usd",
+    "cost_ci95_low_usd",
+    "cost_ci95_high_usd",
+    "other_runs",
+    "other_spend_high_usd",
+    "other_deliveries_unknown_spend",
+    "small_sample",
+    "position",
+    "position_is_provisional",
+    "dominated_by",
+)
 
 
 def money(value: float) -> str:
@@ -51,33 +76,27 @@ def pairs_csv(found: list[Pair]) -> str:
     """
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(
-        "window,model,thinking_level,runs,deliveries,accepted_outcomes,closed_unmerged,"
-        "success_rate,success_low,success_high,spend_low_usd,spend_high_usd,"
-        "cost_per_accepted_low_usd,cost_per_accepted_high_usd,cost_ci95_low_usd,"
-        "cost_ci95_high_usd,other_runs,other_spend_high_usd,other_deliveries_unknown_spend,"
-        "small_sample,position,position_is_provisional,dominated_by".split(",")
-    )
+    writer.writerow(COLUMNS)
     for p in found:
         rates = [f"{v:.4f}" for v in (p.rate, *wilson(p.merged, p.decided))] if p.decided else []
         costs = [f"{v:.4f}" for v in (p.low, p.high)] if p.merged else []
         ci = [f"{v:.2f}" for v in cost_interval(p) or ()] if p.merged else []
-        known = p.counted or any(d.high is not None for d in p.rest)
+        known = p.counted or any(d.spend_high_usd is not None for d in p.rest)
         writer.writerow(
             [
                 *(p.window, p.model, p.effort, sum(d.runs for d in p.counted), len(p.counted)),
                 *(p.merged, p.closed),
                 *(rates or [""] * 3),
                 *(
-                    [f"{spend(p.counted, s):.4f}" for s in ("low", "high")]
+                    [f"{spend(p.counted, high=high):.4f}" for high in (False, True)]
                     if p.counted
                     else [""] * 2
                 ),
                 *(costs or [""] * 2),
                 *(ci or [""] * 2),
                 sum(d.runs for d in p.rest),
-                f"{spend(p.rest, 'high'):.4f}" if known else "",
-                sum(d.high is None for d in p.rest),
+                f"{spend(p.rest):.4f}" if known else "",
+                sum(d.spend_high_usd is None for d in p.rest),
                 "yes" if p.provisional else "no",
                 position(p, found),
                 ("no" if firm(p, found) else "yes") if p.merged else "",
@@ -87,7 +106,7 @@ def pairs_csv(found: list[Pair]) -> str:
     return out.getvalue()
 
 
-def table(head: str, rows: Sequence[Sequence[object]]) -> str:
+def table(head: str, rows: Sequence[Sequence[str | int]]) -> str:
     """Print a Markdown table.
 
     Returns:
@@ -117,10 +136,10 @@ def result_table(found: list[Pair]) -> str:
                 len(p.counted),
                 f"{p.merged} of {p.decided}",
                 f"{p.rate:.0%} ({low:.0%} to {high:.0%})",
-                span(spend(p.counted, "low"), spend(p.counted, "high")),
+                span(spend(p.counted, high=False), spend(p.counted)),
                 f"**{span(p.low, p.high)}**",
                 f"{ci[0]:.0f} to {ci[1]:.0f}" if ci else "sample too small",
-                money((spend(p.counted, "high") + spend(no_pr, "high")) / p.merged),
+                money((spend(p.counted) + spend(no_pr)) / p.merged),
                 position(p, found).title() + ("" if firm(p, found) else ", provisional"),
             )
         )
@@ -144,7 +163,7 @@ def scope_table(found: list[Pair]) -> str:
             some = [d for d in p.counted if d.scope == scope]
             if merged := sum(d.merged for d in some):
                 name = {"public": "this repository", "mixed": "both"}.get(scope, "private")
-                rows.append((p.name, name, len(some), merged, money(spend(some, "high") / merged)))
+                rows.append((p.name, name, len(some), merged, money(spend(some) / merged)))
     head = "Model / thinking level | Repository | Deliveries | Merged PRs | USD per merged PR"
     return table(head, rows)
 
@@ -161,10 +180,9 @@ def coverage_table(deliveries: list[Delivery]) -> str:
             some = [d for d in deliveries if (d.window, d.status) == (window, status)]
             if not some:
                 continue
-            unknown = sum(d.high is None for d in some)
-            cost = money(spend(some, "high")) if unknown < len(some) else "unknown"
-            if 0 < unknown < len(some):
-                cost += f" and {unknown} unknown"
+            unknown = sum(d.spend_high_usd is None for d in some)
+            gap = f" and {unknown} unknown" if unknown else ""
+            cost = money(spend(some)) + gap if unknown < len(some) else "unknown"
             counts = (len(some), sum(d.merged for d in some), sum(d.closed for d in some))
             rows.append((window.title(), reason, *counts, cost))
     return table("Window | Group | Deliveries | Merged | Closed | Spend, USD, high price", rows)
@@ -178,8 +196,8 @@ def no_outcome_table(found: list[Pair]) -> str:
     """
     rows = []
     for p in (p for p in found if not p.merged):
-        unknown = sum(d.high is None for d in p.rest)
-        cost = money(spend(p.rest, "high")) if unknown < len(p.rest) else "unknown"
+        unknown = sum(d.spend_high_usd is None for d in p.rest)
+        cost = money(spend(p.rest)) if unknown < len(p.rest) else "unknown"
         reasons = sorted({STATUSES[d.status] for d in p.rest})
         rows.append(
             (p.window.title(), p.name, sum(d.runs for d in p.rest), cost, "; ".join(reasons))

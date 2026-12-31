@@ -21,6 +21,7 @@ import yaml
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.factory.dispatch_rules import InputError
 from scripts.factory.model_frontier_chart import Point, draw
 from scripts.factory.model_frontier_pairs import Pair, firm, pairs, position
 from scripts.factory.model_frontier_report import (
@@ -67,19 +68,15 @@ def points(found: list[Pair]) -> list[Point]:
 
 
 def fill(document: str, block: str) -> str:
-    """Put the generated block between the markers of the document.
+    """Put the generated block between the markers, or raise ``InputError`` when they do not fit.
 
     Returns:
         The new document.
-
-    Raises:
-        ValueError: When the document does not have each marker once, in order.
     """
-    if document.count(START) != 1 or document.count(END) != 1:
-        raise ValueError(f"the document needs one {START} and one {END}")
+    once = document.count(START) == document.count(END) == 1
+    InputError.unless(once, f"the document needs one {START} and one {END}")
     before, rest = document.split(START)
-    if END not in rest:
-        raise ValueError(f"{END} is before {START}")
+    InputError.unless(END in rest, f"{END} is before {START}")
     return f"{before}{START}\n\n{block}\n\n{END}{rest.split(END)[1]}"
 
 
@@ -90,13 +87,14 @@ def build(root: Path) -> dict[Path, str]:
         The text for each output path.
 
     Raises:
-        ValueError: When an input does not fit. The message starts with the file name.
+        InputError: When an input does not fit. The message starts with the file name.
     """
     source = root / "frontier/deliveries.jsonl"
     try:
         deliveries = load(source.read_text(encoding="utf-8"))
     except ValueError as exc:
-        raise ValueError(f"{source.name}: {exc}") from exc
+        message = f"{source.name}: {exc}"
+        raise InputError(message) from exc
     found = pairs(deliveries)
     config = cast("JsonObject", yaml.safe_load((root / "router.yaml").read_text(encoding="utf-8")))
     document = root / "FRONTIER.md"

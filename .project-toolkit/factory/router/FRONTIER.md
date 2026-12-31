@@ -35,13 +35,13 @@ window. [deliveries.jsonl](frontier/deliveries.jsonl) holds the input.
 | Window | Model / thinking level | Runs | Deliveries | Merged of decided PRs | Success rate (95% interval) | Total spend, USD | USD per merged PR | 95% interval, USD | USD per merged PR with no-PR threads | Position |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Current | GPT-6.2-sol / medium | 2 | 1 | 1 of 1 | 100% (21% to 100%) | 18.09 | **18.09** | sample too small | 18.09 | Frontier, provisional |
-| Current | Opus 5.6 / medium | 50 | 6 | 7 of 7 | 100% (65% to 100%) | 161.36 | **23.05** | 10 to 45 | 29.17 | Dominated, provisional |
-| Current | Opus 5.6 / high | 1863 | 28 | 76 of 76 | 100% (95% to 100%) | 4,827.88 | **63.52** | 47 to 87 | 67.03 | Dominated, provisional |
+| Current | Opus 5.6 / medium | 50 | 6 | 7 of 7 | 100% (65% to 100%) | 161.36 | **23.05** | 8 to 63 | 29.17 | Dominated, provisional |
+| Current | Opus 5.6 / high | 1863 | 28 | 76 of 76 | 100% (95% to 100%) | 4,827.88 | **63.52** | 45 to 90 | 67.03 | Dominated, provisional |
 | Earlier | GPT-6-luna / medium | 4 | 1 | 1 of 1 | 100% (21% to 100%) | 0.02 | **0.02** | sample too small | 0.02 | Frontier, provisional |
 | Earlier | GPT-6.2-sol / medium | 7 | 2 | 2 of 2 | 100% (34% to 100%) | 4.26 | **2.13** | sample too small | 2.13 | Dominated, provisional |
 | Earlier | GPT-6.2-sol / high | 12 | 2 | 3 of 3 | 100% (44% to 100%) | 18.18 | **6.06** | sample too small | 6.12 | Dominated, provisional |
-| Earlier | Sonnet 5.5 / high | 69 | 5 | 7 of 9 | 78% (45% to 94%) | 105.12 to 170.32 | **15.02 to 24.33** | 16 to 55 | 41.81 | Dominated, provisional |
-| Earlier | Opus 5.5 / high | 53 | 6 | 6 of 6 | 100% (61% to 100%) | 76.81 to 184.09 | **12.80 to 30.68** | 6 to 62 | 60.20 | Dominated, provisional |
+| Earlier | Sonnet 5.5 / high | 69 | 5 | 7 of 9 | 78% (45% to 94%) | 105.12 to 170.32 | **15.02 to 24.33** | 10 to 61 | 41.81 | Dominated, provisional |
+| Earlier | Opus 5.5 / high | 53 | 6 | 6 of 6 | 100% (61% to 100%) | 76.81 to 184.09 | **12.80 to 30.68** | 9 to 102 | 60.20 | Dominated, provisional |
 | Earlier | Opus 5.5 / medium | 30 | 4 | 4 of 5 | 80% (38% to 96%) | 98.32 to 200.30 | **24.58 to 50.07** | sample too small | 135.85 | Dominated, provisional |
 
 ### Current factory routes
@@ -131,7 +131,8 @@ attempt and a thread, and the thread to its linked PRs. GitHub gives the final s
 **A delivery** is the group of threads that share one or more PRs. Its spend includes the child
 threads, the Codex runs and the advisor calls that it started. The spend of one delivery cannot be
 split by PR or by helper model. The pair is therefore the model and thinking level that led the
-work, with all the help that it used.
+work, with all the help that it used. Haiku 5.5 led no thread in either window. Its spend is inside
+the pairs that used it, so it has no row.
 
 | Column | Formula |
 | --- | --- |
@@ -141,8 +142,8 @@ work, with all the help that it used.
 | USD per merged PR | total spend / merged PRs. With zero merged PRs it is undefined |
 | USD per merged PR with no-PR threads | (total spend + spend of threads with no PR) / merged PRs |
 
-- **Accepted outcome.** A merged PR. No commit on `main` from 2026-11-10 to 2026-12-31 is a
-  revert, so no counted merge was undone in that time.
+- **Accepted outcome.** A merged PR. In this repository, no commit on `main` from 2026-11-10 to
+  2026-12-31 is a revert. The private repositories were not checked for reverts.
 - **Threads with no PR.** The records do not say if their task needed a PR, so they are not failures.
   Their spend is in its own column.
 - **Provisional.** A sample is small with fewer than 30 decided PRs or fewer than 10 deliveries. A
@@ -151,7 +152,8 @@ work, with all the help that it used.
 - **Price range.** One pair dominates another only when its high price is not above the low price of
   the other.
 - **Intervals.** The rate has a Wilson interval, which treats each PR as independent and is too
-  narrow. The cost interval resamples whole deliveries, for pairs with 5 or more of them.
+  narrow. The cost interval is a jackknife: it leaves out one delivery at a time and measures how
+  much the log of the price moves. It needs 5 or more deliveries.
 
 ### The two windows
 

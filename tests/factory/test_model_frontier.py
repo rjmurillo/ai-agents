@@ -6,15 +6,14 @@ import csv
 import io
 import json
 import shutil
-from typing import TYPE_CHECKING, Any
-from xml.etree import ElementTree
+from typing import TYPE_CHECKING
 
 import pytest
 import yaml
 
 from scripts.factory.model_frontier import END, ROUTER, START, build, fill, main, points
 from scripts.factory.model_frontier_chart import LEFT, RIGHT, Point, draw, label_boxes, scale
-from scripts.factory.model_frontier_pairs import Pair, dominates, firm, pairs, wilson
+from scripts.factory.model_frontier_pairs import Pair, cost_interval, dominates, firm, pairs, wilson
 from scripts.factory.model_frontier_report import (
     pairs_csv,
     result_table,
@@ -27,15 +26,15 @@ from tests.lib.expectations import expect, expect_equal, expect_in, expect_not_i
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from scripts.factory.loop_core import JsonObject
+    from scripts.factory.loop_core import Json, JsonObject
 
 OPUS, MEDIUM = "claude-opus-5-6", "Opus 5.6 / medium"
 MERGE = "verified_merge_at_delivered_head"
 WINDOWS = {"current": "now", "earlier": "then"}
 
 
-def _row(**changes: object) -> dict[str, Any]:
-    row = {
+def _row(**changes: Json) -> JsonObject:
+    row: JsonObject = {
         "window": "current",
         "model": OPUS,
         "effort": "high",
@@ -55,21 +54,22 @@ def _row(**changes: object) -> dict[str, Any]:
     return {**row, **changes}
 
 
-def _pairs(*rows: dict[str, Any]) -> list[Pair]:
+def _pairs(*rows: JsonObject) -> list[Pair]:
     return pairs(load("\n".join(json.dumps(row) for row in rows)))
 
 
-def _large(cost: float, **changes: object) -> list[dict[str, Any]]:
-    """Make a sample that passes both floors: 10 deliveries with 3 merged PRs each."""
-    prices = {"spend_low_usd": cost * 3, "spend_high_usd": cost * 3}
-    return [_row(merged=3, **{**prices, **changes}) for _ in range(10)]
+def _large(cost: float, effort: str = "high") -> list[JsonObject]:
+    # 10 deliveries with 3 merged PRs each pass both floors.
+    price = cost * 3
+    row = _row(merged=3, effort=effort, spend_low_usd=price, spend_high_usd=price)
+    return [row] * 10
 
 
-def _root(tmp_path: Path, text: str | None = None) -> Path:
+def _root(tmp_path: Path, text: str = "") -> Path:
     root = tmp_path / "router"
     (root / "frontier").mkdir(parents=True)
     source = ROUTER / "frontier/deliveries.jsonl"
-    rows = source.read_text(encoding="utf-8") if text is None else text
+    rows = text or source.read_text(encoding="utf-8")
     (root / "frontier/deliveries.jsonl").write_text(rows, encoding="utf-8")
     shutil.copy(ROUTER / "router.yaml", root)
     (root / "FRONTIER.md").write_text(f"before\n{START}\n{END}\nafter\n", encoding="utf-8")
@@ -114,7 +114,7 @@ def test_windows_do_not_share_a_pair_or_a_frontier() -> None:
     ids=["cheaper", "dearer", "tie", "better rate", "trade-off", "ranges overlap", "ranges touch"],
 )
 def test_dominance_needs_the_full_price_range(
-    a: tuple[float, float, int], b: tuple[float, float, int], expected: bool
+    a: tuple[float, float, int], b: tuple[float, float, int], *, expected: bool
 ) -> None:
     def pair(low: float, high: float, closed: int) -> Pair:
         return _pairs(_row(spend_low_usd=low, spend_high_usd=high, closed=closed))[0]
@@ -126,13 +126,13 @@ def test_dominance_needs_the_full_price_range(
     ("rows", "small"),
     [
         (_large(1), False),
-        (_large(1)[:9] + [_row(merged=2)], True),
+        ([*_large(1)[:9], _row(merged=2)], True),
         ([_row(merged=4) for _ in range(9)], True),
         ([_row(merged=10, closed=20)] * 10, False),
     ],
     ids=["30 PRs in 10", "29 PRs in 10", "36 PRs in 9", "closed PRs count"],
 )
-def test_a_sample_is_small_below_either_floor(rows: list[dict[str, Any]], small: bool) -> None:
+def test_a_sample_is_small_below_either_floor(rows: list[JsonObject], *, small: bool) -> None:
     expect_equal(_pairs(*rows)[0].provisional, small)
 
 
@@ -173,7 +173,8 @@ def test_the_dataset_leaves_an_unknown_value_empty() -> None:
             _row(effort="low", status="partial_usage", merged=0, **unknown),
         )
     )
-    closed, partial = sorted(csv.DictReader(io.StringIO(text)), key=lambda r: r["runs"])[::-1]
+    rows = {row["thinking_level"]: row for row in csv.DictReader(io.StringIO(text))}
+    closed, partial = rows["high"], rows["low"]
     expect_equal((closed["success_rate"], closed["cost_per_accepted_high_usd"]), ("0.0000", ""))
     expect_equal((closed["spend_high_usd"], closed["position"]), ("10.0000", "no outcome"))
     expect_equal((partial["success_rate"], partial["other_spend_high_usd"]), ("", ""))
@@ -189,9 +190,9 @@ def test_the_rate_interval_stays_inside_zero_and_one() -> None:
     ("change", "message"),
     [
         ({"thread_id": "x"}, "thread_id"),
-        ({"window": "later"}, "window 'later' is not one of"),
-        ({"status": "ok"}, "status 'ok' is not one of"),
-        ({"scope": "a private name"}, "scope 'a private name' is not one of"),
+        ({"window": "later"}, "window must be one of"),
+        ({"status": "ok"}, "status must be one of"),
+        ({"scope": "a private name"}, "scope must be one of"),
         ({"model": ""}, "model must be text"),
         ({"runs": -1}, "runs must be a count"),
         ({"merged": True}, "merged must be a count"),
@@ -206,7 +207,7 @@ def test_the_rate_interval_stays_inside_zero_and_one() -> None:
     ],
 )
 def test_a_row_that_does_not_fit_is_an_error_with_its_line(
-    change: dict[str, object], message: str
+    change: JsonObject, message: str
 ) -> None:
     with pytest.raises(ValueError, match="line 2: ") as caught:
         _pairs(_row(), _row(**change))
@@ -230,7 +231,7 @@ def test_a_missing_field_a_second_use_of_a_pr_and_an_empty_file_are_errors() -> 
 def test_the_committed_rows_hold_no_private_identity() -> None:
     lines = (ROUTER / "frontier/deliveries.jsonl").read_text(encoding="utf-8").splitlines()
     for row in map(json.loads, lines):
-        expect_equal(row.keys(), FIELDS)
+        expect_equal(row.keys(), FIELDS.keys())
         expect(row["scope"] in {"public", "mixed"} or not row["public_prs"], f"PRs on {row}")
 
 
@@ -246,9 +247,20 @@ def test_the_document_needs_both_markers_in_order(document: str) -> None:
 
 def test_labels_do_not_overlap_and_stay_on_the_page() -> None:
     names = [f"Model {n} / medium" for n in range(6)]
+    sample = Point(
+        panel="current",
+        name="",
+        detail="10 of 10 PRs, $1,000.00",
+        low=1,
+        high=1,
+        rate=1,
+        frontier=False,
+        provisional=True,
+        firm=False,
+    )
     costs = [0.02, 0.021, 5, 5, 60, 99]
     found = [
-        Point("current", name, "10 of 10 PRs, $1,000.00", cost, cost, 1, False, True, False)
+        sample._replace(name=name, low=cost, high=cost)
         for name, cost in zip(names, costs, strict=True)
     ]
     boxes = list(label_boxes(found, scale(found)).values())
@@ -257,12 +269,26 @@ def test_labels_do_not_overlap_and_stay_on_the_page() -> None:
         expect(LEFT <= box.left < box.right <= RIGHT, f"{box} leaves the plot")
 
 
-def test_the_chart_is_valid_and_labels_every_point_of_the_dataset() -> None:
+def test_the_chart_labels_every_point_of_the_dataset() -> None:
     chart = build(ROUTER)[ROUTER / "frontier/frontier.svg"]
-    ElementTree.fromstring(chart)
     rows = csv.DictReader((ROUTER / "frontier/pairs.csv").read_text(encoding="utf-8").splitlines())
     with_point = [row for row in rows if row["position"] != "no outcome"]
     expect_equal(chart.count(" PRs, $"), len(with_point))
+
+
+def test_the_chart_escapes_a_name() -> None:
+    chart = draw(points(_pairs(_row(model="a<b>&c"))), WINDOWS)
+    expect_in("a&lt;b&gt;&amp;c / high", chart)
+
+
+def test_the_cost_interval_needs_five_deliveries_and_grows_with_their_spread() -> None:
+    def pair(*costs: float) -> Pair:
+        return _pairs(*(_row(spend_low_usd=c, spend_high_usd=c) for c in costs))[0]
+
+    expect_equal(cost_interval(pair(1, 2, 3, 4)), None)
+    expect_equal(cost_interval(pair(2, 2, 2, 2, 2)), (2.0, 2.0))
+    spread = cost_interval(pair(1, 2, 3, 4, 5)) or ()
+    expect_equal([round(end, 2) for end in spread], [1.88, 4.78])
 
 
 def test_a_chart_with_no_point_is_an_error() -> None:

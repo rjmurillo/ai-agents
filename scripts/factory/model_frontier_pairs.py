@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import random
 from typing import NamedTuple
 
 from scripts.factory.model_frontier_rows import WINDOWS, Delivery, spend
@@ -11,8 +10,7 @@ from scripts.factory.model_frontier_rows import WINDOWS, Delivery, spend
 # Below either floor, one more delivery can change the order, so the cell is provisional.
 MIN_DECIDED = 30
 MIN_DELIVERIES = 10
-MIN_RESAMPLED = 5
-RESAMPLES = 2000
+MIN_FOR_INTERVAL = 5
 Z95 = 1.959964
 
 
@@ -48,12 +46,12 @@ class Pair(NamedTuple):
     @property
     def low(self) -> float:
         """Price one merged PR at the lowest price that fits the log."""
-        return spend(self.counted, "low") / self.merged
+        return spend(self.counted, high=False) / self.merged
 
     @property
     def high(self) -> float:
         """Price one merged PR at the highest price that fits the log."""
-        return spend(self.counted, "high") / self.merged
+        return spend(self.counted) / self.merged
 
     @property
     def provisional(self) -> bool:
@@ -150,22 +148,22 @@ def wilson(good: int, total: int) -> tuple[float, float]:
 
 
 def cost_interval(pair: Pair) -> tuple[float, float] | None:
-    """Resample whole deliveries, because the PRs of one delivery are not independent.
+    """Leave out one delivery at a time, because the PRs of one delivery are not independent.
+
+    This is the jackknife of the log price, so the low end cannot go below zero.
 
     Returns:
         The 95% interval of the high price per merged PR, or None for a small sample.
     """
-    if len(pair.counted) < MIN_RESAMPLED:
+    count = len(pair.counted)
+    rests = [pair.counted[:n] + pair.counted[n + 1 :] for n in range(count)]
+    merged = [sum(d.merged for d in rest) for rest in rests]
+    if count < MIN_FOR_INTERVAL or not all(merged) or not all(map(spend, rests)):
         return None
-    # A fixed seed keeps the committed output stable.
-    source = random.Random(0)
-    costs = []
-    for _ in range(RESAMPLES):
-        sample = source.choices(pair.counted, k=len(pair.counted))
-        if merged := sum(d.merged for d in sample):
-            costs.append(spend(sample, "high") / merged)
-    costs.sort()
-    return costs[int(0.025 * len(costs))], costs[int(0.975 * len(costs)) - 1]
+    logs = [math.log(spend(rest) / prs) for rest, prs in zip(rests, merged, strict=True)]
+    mean = sum(logs) / count
+    error = math.sqrt((count - 1) / count * sum((log - mean) ** 2 for log in logs))
+    return pair.high * math.exp(-Z95 * error), pair.high * math.exp(Z95 * error)
 
 
 def position(pair: Pair, others: list[Pair]) -> str:
