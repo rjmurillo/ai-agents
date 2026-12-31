@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import errno
 import json
+import os
 import signal
 import sys
 from typing import TYPE_CHECKING
@@ -264,7 +266,7 @@ def test_session_cli_requires_linux(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_session_cli_reports_probe_failure(
     monkeypatch: pytest.MonkeyPatch, failure: OSError
 ) -> None:
-    def fail(*_args: object, **_kwargs: object) -> Done:
+    def fail(_command: list[str], **_options: dict[str, str] | int) -> Done:
         raise failure
 
     monkeypatch.setattr(sys, "platform", "linux")
@@ -326,14 +328,14 @@ def test_session_uses_bash_in_a_fail_closed_sandbox(
 def test_session_reports_an_unavailable_scratch_directory(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    def fail(*_args: object, **_kwargs: object) -> None:
-        raise OSError("no space for scratch")
+    failure = OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+    def fail(**_options: str) -> None:
+        raise failure
 
     monkeypatch.setattr("tempfile.TemporaryDirectory", fail)
     row = run.run_session(_CASE, tmp_path, _settings(tmp_path))
-    expect_equal(
-        (row["valid"], row["ended"], row["stderr"]), (False, "launch error", "no space for scratch")
-    )
+    expect_equal((row["valid"], row["ended"], row["stderr"]), (False, "launch error", str(failure)))
 
 
 def _session(
