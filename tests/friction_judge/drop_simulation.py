@@ -2,7 +2,7 @@
 
 Run from the repository root:
 
-    uv run --frozen python -m scripts.testing.drop_simulation
+    uv run --frozen python -m tests.friction_judge.drop_simulation
 
 It prints one JSON object on stdout. The test assumes that one failure tells nothing about
 the next run. In the real history, bad periods last for days, so the real error rate is above

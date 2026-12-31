@@ -116,7 +116,7 @@ well above 0.025. This command measures it with blocks of the real history of th
 workflow, 2026-11-06 to 2026-12-30:
 
 ```bash
-uv run --frozen python -m scripts.testing.drop_simulation
+uv run --frozen python -m tests.friction_judge.drop_simulation
 ```
 
 | History | Failed runs | A useless fix passes |

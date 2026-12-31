@@ -6,7 +6,7 @@ both groups, so nobody picks a group for its failures. The test is Fisher's exac
 one-sided, at ``LEVEL``: a drop is shown only when chance gives so few failures after the
 merge at most that often.
 
-``scripts/testing/drop_simulation.py`` measures how often a fix without an effect
+``tests/friction_judge/drop_simulation.py`` measures how often a fix without an effect
 passes when the failures come in clusters.
 """
 
