@@ -5208,16 +5208,16 @@ def _run_semgrep_tree(
     callers use; production passes the job's deadline down from
     `scan_pushed_heads`.
 
-    Identical plugin copies share one scan target. Each batch's report is expanded to
-    every copy before the target check, so that check still covers each path.
-    Sharing moves the batch edges, so one batch's report could miss a finding that
-    another batch holds. The result has the report of every batch that finished.
+    Identical plugin copies share one scan target. Batches are cut from the full path
+    list and then lose their copies, so a scan error stops the same batch as before.
+    Each report is expanded to every copy before the target check covers each path.
     """
-    groups = semgrep_copies.group_copies(tree, paths)
-    unscanned = len(paths)
+    groups, unscanned = semgrep_copies.group_copies(tree, paths), len(paths)
     results: list[subprocess.CompletedProcess[str]] = []
     try:
-        for batch in _semgrep_target_batches(list(groups), repo_root):
+        targets = [str(tree / path) for path in paths]
+        full_batches = _semgrep_target_batches(targets, repo_root)
+        for batch in semgrep_copies.drop_copies(full_batches, groups):
             if deadline is None:
                 allowance = float(SEMGREP_TIMEOUT_SECONDS)
             else:

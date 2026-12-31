@@ -15,7 +15,7 @@ import re
 from typing import TYPE_CHECKING, Protocol, TypedDict, TypeVar
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
 
     from scripts.validation.semgrep_findings import JsonValue
@@ -64,6 +64,18 @@ def group_copies(tree: Path, paths: Sequence[str]) -> dict[str, list[str]]:
     return groups
 
 
+def drop_copies(
+    batches: Iterable[Sequence[str]], groups: Mapping[str, Sequence[str]]
+) -> list[list[str]]:
+    """Keep only the targets to scan in each batch.
+
+    Returns:
+        The batches in order, without those that held only copies.
+    """
+    kept = ([target for target in batch if target in groups] for batch in batches)
+    return [batch for batch in kept if batch]
+
+
 def _copy_key(tree: Path, path: str) -> tuple[str, str] | None:
     # Copies share this key. None means: scan the file on its own.
     shared_path, in_plugin = PLUGIN_ROOT_RE.subn("", path)
@@ -106,16 +118,15 @@ def expand_report(stdout: str, groups: Mapping[str, Sequence[str]]) -> str:
         return stdout
     try:
         report = json.loads(stdout)
-        scanned = report["paths"]["scanned"]
         records = {name: report[name] for name in ("results", "errors") if name in report}
-        if not all(isinstance(part, list) for part in (scanned, *records.values())):
+        if not _all_lists(report["paths"]["scanned"], *records.values()):
             return stdout
         report |= {
             name: [found for record in part for found in _expand(record, copies)]
             for name, part in records.items()
         }
         report["paths"]["scanned"] = [
-            path for target in scanned for path in _with_copies(target, copies)
+            path for target in report["paths"]["scanned"] for path in _with_copies(target, copies)
         ]
     except (AttributeError, KeyError, TypeError, ValueError):
         return stdout
@@ -161,6 +172,10 @@ def add_finished(failed: ScanT, finished: Sequence[ScanT]) -> ScanT:
         failed.stdout = f"{before.stdout}\n{failed.stdout}"
         failed.stderr = f"{before.stderr}{failed.stderr}"
     return failed
+
+
+def _all_lists(*parts: JsonValue) -> bool:
+    return all(isinstance(part, list) for part in parts)
 
 
 def _with_copies(target: str, copies: Mapping[str, Sequence[str]]) -> list[str]:

@@ -177,7 +177,8 @@ def test_blocking_finding_in_a_later_batch_names_each_copy(
 
     result = run_semgrep_tree(tmp_path, paths, REPO_ROOT)
 
-    verify_equal([len(targets) for targets in calls], [policy.SEMGREP_BATCH_TARGET_LIMIT, 1])
+    half = policy.SEMGREP_BATCH_TARGET_LIMIT // 2
+    verify_equal([len(targets) for targets in calls], [half, half, 1])
     verify_equal(result.returncode, 1)
     found_paths = [found["path"] for found in json.loads(result.stdout)["results"]]
     verify_equal(found_paths, _absolute(tmp_path, paths[-2:]))
@@ -193,7 +194,7 @@ def test_findings_in_every_batch_are_reported(
     severities: tuple[str, str],
     expected: int,
 ) -> None:
-    """Dedupe moves batch edges, so a report of one batch alone could lose a finding."""
+    """A copy's finding sits in its first batch, so one batch's report could miss it."""
     files = {f"{root}/a.py": "v = 1\n" for root in ROOTS[:2]}
     paths = _write(tmp_path, files | {"src/codex/b.py": "b\n", "src/codex/c.py": "c\n"})
     flagged = dict(zip(_absolute(tmp_path, paths[2:]), severities, strict=True))
@@ -205,7 +206,7 @@ def test_findings_in_every_batch_are_reported(
     result = run_semgrep_tree(tmp_path, paths, REPO_ROOT)
 
     report = json.loads(result.stdout)
-    verify_equal([len(targets) for targets in calls], [2, 1])
+    verify_equal([len(targets) for targets in calls], [1, 2])
     verify_equal(result.returncode, expected)
     verify_equal([found["path"] for found in report["results"]], list(flagged))
     verify_equal(report["paths"]["scanned"], _absolute(tmp_path, paths))
@@ -225,7 +226,7 @@ def test_failed_batch_keeps_the_findings_of_finished_batches(
     failed_code: int,
     expected: int,
 ) -> None:
-    """Dedupe can move a finding into an earlier batch than the failure it stood beside."""
+    """A copy's finding can sit in an earlier batch than the failure beside that copy."""
     paths = _write(tmp_path, {"src/codex/a.py": "a\n", "src/codex/b.py": "b\n"})
     found = str(tmp_path / paths[0])
     report = {"results": [_finding(found)], "errors": [], "paths": {"scanned": [found]}}
@@ -244,6 +245,40 @@ def test_failed_batch_keeps_the_findings_of_finished_batches(
     verify_equal(result.returncode, expected)
     verify_equal(result.stdout.splitlines(), [json.dumps(report), failed_stdout])
     verify(result.stderr.startswith("first note\nsecond note\n"))
+
+
+def test_scan_error_still_reports_the_finding_beside_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Batches fill up before the copies leave, so `b.py` and `c.py` stay together."""
+    files = {f"{root}/a.py": "a\n" for root in ROOTS[:2]}
+    paths = _write(tmp_path, files | {"src/codex/b.py": "b\n", "src/codex/c.py": "c\n"})
+    broken, flagged = _absolute(tmp_path, paths[2:])
+    monkeypatch.setattr(policy, "SEMGREP_BATCH_TARGET_LIMIT", 2)
+    _fake_semgrep(
+        monkeypatch,
+        lambda path: [_finding(path)] if path == flagged else [],
+        lambda path: [{"path": path, "message": "engine error"}] if path == broken else [],
+    )
+
+    result = run_semgrep_tree(tmp_path, paths, REPO_ROOT)
+
+    verify_equal(result.returncode, 2)
+    report = json.loads(result.stdout.splitlines()[-1])
+    verify_equal([found["path"] for found in report["results"]], [flagged])
+
+
+def test_batch_of_copies_only_starts_no_scan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _write(tmp_path, {f"{root}/x.py": "v = 1\n" for root in ROOTS})
+    monkeypatch.setattr(policy, "SEMGREP_BATCH_TARGET_LIMIT", 1)
+    calls = _fake_semgrep(monkeypatch, lambda _path: [])
+
+    result = run_semgrep_tree(tmp_path, paths, REPO_ROOT)
+
+    verify_equal(calls, [[str(tmp_path / paths[0])]])
+    verify_equal(json.loads(result.stdout)["paths"]["scanned"], _absolute(tmp_path, paths))
 
 
 def test_spent_budget_counts_each_unscanned_path(
