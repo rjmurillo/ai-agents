@@ -57,7 +57,7 @@ _DEPLOY_VERBS = {
     "yarn": {"deploy"},
     "make": {"deploy"},
 }
-_NO_ACTION = {"--dry", "--dry-run", "--help", "-h"}
+_NO_ACTION = {"--dry-run", "--help", "-h"}
 # Programs whose ``-v`` prints the version. For others it means verbose.
 _PLACE_FLAGS = {"-C", "-f", "-p", "--directory", "--file", "--prefix", "--project-dir"}
 _NODE_TOOLS = {"npm", "pnpm", "yarn"}  # Their ``-f`` and ``-p`` take no value.
