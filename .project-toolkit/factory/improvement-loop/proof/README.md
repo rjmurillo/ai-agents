@@ -269,7 +269,8 @@ change.
 ## The registered result
 
 The 20 counted runs ran on `856c4e0865250f00bfb539f335b38fcc9446a255` on 2026-12-31, from
-06:28:25Z to 16:26:57Z. The commit and the rule were public before the first run
+06:28:25Z to 16:26:57Z. The hash of the commit, the pass rule, and the sha256 of this page
+and of `registration.json` at that commit were public before the first run
 ([comment](https://github.com/rjmurillo/ai-agents/issues/8615#issuecomment-8246403028),
 06:26:32Z). The records are in `runs/6c628eb1043e/`.
 
@@ -303,13 +304,13 @@ documentation page and has no change record, so the repeat does not test that pa
 
 The registered commit does not hold these loop changes of `main` at `95f70af2f` (2026-12-31):
 
-- #8671 adds seven protected paths. They keep the loop out of its own grader and judge.
 - #8673 counts a long wait for a grade ruling once in the abort count.
 - #8668 adds the steps for an instruction change to two prompts.
 - #8661 adds the CI job that grades changed tests. It changes no loop code.
 
-The repeat holds the first three. A later change on `main` did not get a new repeat. Both commits
-already hold the live-check rule that this page describes.
+The repeat holds the first two. Both commits already hold the seven protected paths of #8671, which
+keep the loop out of its own grader and judge. They also hold the live-check rule that this page
+describes. A later change on `main` did not get a new repeat.
 
 ## What the jail allows
 
