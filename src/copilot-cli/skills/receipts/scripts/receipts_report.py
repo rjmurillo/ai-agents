@@ -12,8 +12,9 @@ this script.
 
 EXIT CODES (ADR-035):
     0 - Stamps printed, or the reply holds no claim
-    2 - Bad arguments: turn out of range, or no session to read
-    3 - The transcript is missing, unreadable, or over a budget
+    2 - Bad input: turn out of range, no session to read, or a transcript that is
+        missing, unreadable, or over the size limit
+    3 - The time limit ended the work
 
 Stdlib only, plus this plugin's own ``lib/``. It writes no file.
 """
@@ -55,6 +56,7 @@ from receipts import (
     read_session,
     stamp_lines,
 )
+from receipts.budget import TIME
 from receipts.readers import open_transcript
 
 if TYPE_CHECKING:
@@ -141,15 +143,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         path = args.transcript or current_transcript(os.environ, Path.home())
         print("\n".join(report(path, args.turn)))
-    except UsageError as error:
+    except (UsageError, TranscriptError) as error:
         print(f"receipts: {error}", file=sys.stderr)
         return 2
-    except TranscriptError as error:
-        print(f"receipts: {error}", file=sys.stderr)
-        return 3
     except BudgetExceededError as error:
         print(f"receipts: over the {error} budget", file=sys.stderr)
-        return 3
+        return 3 if error.limit == TIME else 2
     return 0
 
 

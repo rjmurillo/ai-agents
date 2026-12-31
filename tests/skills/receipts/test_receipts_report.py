@@ -67,7 +67,7 @@ def test_the_engine_of_this_plugin_wins_over_a_foreign_root(
 
     report = _load()
 
-    expect_equal(report.main(["--transcript", str(tmp_path / "none")]), 3)
+    expect_equal(report.main(["--transcript", str(tmp_path / "none")]), 2)
 
 
 def _write(path: Path, records: list[Record]) -> Path:
@@ -134,11 +134,24 @@ def test_a_session_without_a_reply_exits_2(
     expect("no finished reply" in capsys.readouterr().err, "missing: no finished reply")
 
 
-def test_a_missing_transcript_exits_3(
+def test_a_missing_transcript_exits_2(
     report: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    expect_equal(report.main(["--transcript", str(tmp_path / "none.jsonl")]), 3)
+    expect_equal(report.main(["--transcript", str(tmp_path / "none.jsonl")]), 2)
     expect_equal(capsys.readouterr().err, "receipts: transcript missing or unreadable\n")
+
+
+def test_a_transcript_with_too_many_lines_exits_2(
+    report: ModuleType,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys.modules["receipts.readers"], "MAX_LINES", 1)
+    path = _write(tmp_path / "s.jsonl", claude_records(TURNS))
+
+    expect_equal(report.main(["--transcript", str(path)]), 2)
+    expect_equal(capsys.readouterr().err, "receipts: over the size budget\n")
 
 
 def test_a_spent_budget_exits_3(

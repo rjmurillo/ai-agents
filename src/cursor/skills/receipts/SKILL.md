@@ -93,8 +93,8 @@ says more than the output shows, both end there.
 | Code | Meaning |
 |------|---------|
 | 0 | The script printed the stamps, or the reply holds no claim |
-| 2 | The turn is out of range, or there is no session to read |
-| 3 | The transcript is missing, unreadable, or over a budget |
+| 2 | The turn is out of range, there is no session to read, or the transcript is missing, unreadable, or over the size limit |
+| 3 | The time limit ended the work |
 
 On exit 2 or 3, report the message from stderr. Do not make stamps by hand.
 
