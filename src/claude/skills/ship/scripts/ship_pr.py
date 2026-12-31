@@ -16,7 +16,8 @@ unreviewed HEAD, and any failed ``check``. ``--draft`` skips the review
 marker only for a new draft PR or an open PR the host reports as a draft. It never creates a commit and
 never force-pushes: a rejected push is ``STOP: push-rejected`` for a human.
 ``--background`` gives the push up to an hour for slow pre-push hooks. Pass it
-only from a background command: the host ends a foreground call at 600 seconds.
+only from a background command with a host time limit above 4140 seconds: the
+host ends a foreground call at 600 seconds.
 On Azure DevOps it passes only ``--title``, ``--description @<checked file>``,
 ``--source-branch``, ``--target-branch``, ``--draft``, and ``--output json``,
 and stops when the returned description is still the ``@path`` text.
@@ -85,8 +86,8 @@ BODY_MARKER = checks_mod.BODY_MARKER
 # create. common.run clamps each call to the time left and refuses a spent budget.
 # A timeout kills the push's hooks.
 PUSH_TIMEOUT_SECONDS = 540
-# The push limit for ``publish --background``. The host's tool limit does not end a
-# background call, so a push may outlast slow pre-push hooks. It is still bounded.
+# The push limit for ``publish --background``, for slow pre-push hooks. The run may then
+# take 4140 seconds, so the background command needs a host time limit above that.
 BACKGROUND_PUSH_SECONDS = 3600
 PR_RESERVE_SECONDS = 120
 _UNSURE_PUSH_NOTE = "check the remote, then rerun publish"
@@ -394,7 +395,7 @@ def build_parser() -> common.ResultParser:
             command.add_argument(
                 "--background",
                 action="store_true",
-                help="Allow the push an hour; pass it only from a background command",
+                help="Allow the push an hour; needs a background command with a limit above 4140s",
             )
             command.add_argument("--require-axis", action="append", default=[])
             command.add_argument(

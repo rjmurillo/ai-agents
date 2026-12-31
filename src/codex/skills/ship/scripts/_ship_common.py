@@ -359,14 +359,14 @@ def child_env() -> dict[str, str]:
 RUN_BUDGET_SECONDS = 540
 
 
-@dataclass
 class RunBudget:
     """The deadline that every child call in this run shares."""
 
-    deadline: float
+    def __init__(self, seconds: float) -> None:
+        self.deadline = time.monotonic() + seconds
 
 
-run_budget = RunBudget(time.monotonic() + RUN_BUDGET_SECONDS)
+run_budget = RunBudget(RUN_BUDGET_SECONDS)
 
 
 # Lines a helper prints after the real cause: they name the failure, not why.

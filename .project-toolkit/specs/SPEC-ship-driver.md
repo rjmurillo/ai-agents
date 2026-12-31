@@ -161,7 +161,7 @@ Owns everything `/push-pr` did after the body is written.
   With no time beyond the reserve, it ends `STOP: push-failed`, exit 3, without starting git.
   `--background` adds 3600 seconds (`BACKGROUND_PUSH_SECONDS` in `ship_pr.py`) to the run budget and caps the push at that value. The reserve stays.
   The cap exceeds the longest run that the pre-push timeouts in `lefthook.yml` allow, where a parallel group counts as its longest job.
-  So a hook job times out before the push does. `tests/skills/ship/test_ship_hook_wait_budget.py` checks this.
+  So a hook job times out before the push does, unless the checks before the push take more than 690 seconds. `tests/skills/ship/test_ship_hook_wait_budget.py` checks this.
   Pass it only from a background command whose host limit is above the 4140-second run budget.
   The skill text does not pass it yet: that prompt change is gated and needs its own ADR-127 eval. Until then `/ship` publishes in the foreground.
 - GitHub create calls `new_pr.py` as today.

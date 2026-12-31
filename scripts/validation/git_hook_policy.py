@@ -547,7 +547,7 @@ def _semgrep_env(platform: str) -> dict[str, str]:
 
 SEMGREP_ENV = _semgrep_env(sys.platform)
 # The longest a semgrep push waits for load to drop (issue #6609) and for a slot (#7843), both
-# on the scan's own deadline. tests/skills/ship/test_ship_hook_wait_budget.py bounds the load wait.
+# on the scan's own deadline. The load wait is short: a foreground ship push gets about 420s in all.
 # The slot wait leaves 240s to scan; one job scanned 100 files in 93 seconds.
 SEMGREP_HEADROOM_WAIT_SECONDS = 20
 SEMGREP_SLOT_WAIT_SECONDS = 600

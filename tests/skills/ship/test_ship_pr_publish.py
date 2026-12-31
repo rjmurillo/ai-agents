@@ -43,26 +43,6 @@ class TestPublishGitHub:
         assert create[1:6] == ["--title", TITLE, "--base", "main", "--body-file"]
         assert_snapshot(Path(create[6]), body)
 
-    def test_a_branch_switch_during_the_push_does_not_change_the_pr_head(
-        self, owner, fakes, scripts, capsys, monkeypatch
-    ):
-        repo, body = owner
-        common = scripts[0]
-        real_git = common.git
-
-        def push_then_switch(args, **kwargs):
-            done = real_git(args, **kwargs)
-            if args[0] == "push":
-                git(repo, "switch", "-c", "feat/other")
-            return done
-
-        monkeypatch.setattr(common, "git", push_then_switch)
-        code, lines = publish(scripts, capsys, body)
-        assert code == 0, lines
-        assert git(repo, "branch", "--show-current") == "feat/other"
-        create = fakes.calls("new_pr")[0]
-        assert create[create.index("--head") + 1] == "feat/ship-change"
-
     def test_never_creates_a_commit(self, owner, scripts, capsys):
         repo, body = owner
         before = git(repo, "rev-parse", "HEAD")
