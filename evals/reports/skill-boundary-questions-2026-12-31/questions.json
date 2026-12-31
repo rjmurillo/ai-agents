@@ -1,0 +1,362 @@
+[
+  {
+    "id": "w01",
+    "source": "written",
+    "skill": "debug",
+    "runner_up": "ai-agents-debugging-playbook",
+    "kind": "written",
+    "query": "tests/test_sync.py passes in CI but fails on my machine, what's going on",
+    "paper_pick": "debug"
+  },
+  {
+    "id": "w02",
+    "source": "written",
+    "skill": "ai-agents-debugging-playbook",
+    "runner_up": "debug",
+    "kind": "written",
+    "query": "my push got rejected by some check, the pre-push hook says plugin version drift. what do I do",
+    "paper_pick": "ai-agents-debugging-playbook"
+  },
+  {
+    "id": "w03",
+    "source": "written",
+    "skill": "ai-agents-failure-archaeology",
+    "runner_up": "memory-search",
+    "kind": "written",
+    "query": "have we hit this error before? hook exited with code 143",
+    "paper_pick": "ai-agents-failure-archaeology"
+  },
+  {
+    "id": "w04",
+    "source": "written",
+    "skill": "memory-search",
+    "runner_up": "ai-agents-failure-archaeology",
+    "kind": "written",
+    "query": "what did we decide about the memory backend last month?",
+    "paper_pick": "memory-search"
+  },
+  {
+    "id": "w05",
+    "source": "written",
+    "skill": "review",
+    "runner_up": "security-review",
+    "kind": "written",
+    "query": "look over my changes before I push",
+    "paper_pick": "review"
+  },
+  {
+    "id": "w06",
+    "source": "written",
+    "skill": "review",
+    "runner_up": "pr",
+    "kind": "written",
+    "query": "is my branch fix/login-timeout good to merge?",
+    "paper_pick": "review"
+  },
+  {
+    "id": "w07",
+    "source": "written",
+    "skill": "pr",
+    "runner_up": "review",
+    "kind": "written",
+    "query": "a bot left a bunch of comments on my PR, sort them out",
+    "paper_pick": "pr"
+  },
+  {
+    "id": "w08",
+    "source": "written",
+    "skill": "security-review",
+    "runner_up": "security-scan",
+    "kind": "written",
+    "query": "check this code for security holes",
+    "paper_pick": "security-review"
+  },
+  {
+    "id": "w09",
+    "source": "written",
+    "skill": "threat-modeling",
+    "runner_up": "security-review",
+    "kind": "written",
+    "query": "what could an attacker do with our login flow?",
+    "paper_pick": "threat-modeling"
+  },
+  {
+    "id": "w10",
+    "source": "written",
+    "skill": "skillforge",
+    "runner_up": "skillforge",
+    "kind": "written",
+    "query": "make the github skill better",
+    "paper_pick": "skillopt"
+  },
+  {
+    "id": "w11",
+    "source": "written",
+    "skill": "skillify",
+    "runner_up": "skillforge",
+    "kind": "written",
+    "query": "turn the release steps we just did into something I can reuse",
+    "paper_pick": "skillify"
+  },
+  {
+    "id": "w12",
+    "source": "written",
+    "skill": "prompt-engineer",
+    "runner_up": "context-optimizer",
+    "kind": "written",
+    "query": "the system prompt for my support bot is too long and wordy, tighten it up",
+    "paper_pick": "prompt-engineer"
+  },
+  {
+    "id": "w13",
+    "source": "written",
+    "skill": "technical-writing",
+    "runner_up": "sync",
+    "kind": "written",
+    "query": "are our docs still right?",
+    "paper_pick": "technical-writing"
+  },
+  {
+    "id": "w14",
+    "source": "written",
+    "skill": "sync",
+    "runner_up": "spec",
+    "kind": "written",
+    "query": "does the code still do what the spec says?",
+    "paper_pick": "sync"
+  },
+  {
+    "id": "w15",
+    "source": "written",
+    "skill": "plan",
+    "runner_up": "spec",
+    "kind": "written",
+    "query": "how should we go about building CSV export for the reports page?",
+    "paper_pick": "plan"
+  },
+  {
+    "id": "w16",
+    "source": "written",
+    "skill": "plan",
+    "runner_up": "spec",
+    "kind": "written",
+    "query": "I don't really know what I want yet, ask me questions until it's clear",
+    "paper_pick": "plan"
+  },
+  {
+    "id": "w17",
+    "source": "written",
+    "skill": "programming-advisor",
+    "runner_up": "buy-vs-build-framework",
+    "kind": "written",
+    "query": "is there already something out there that parses cron strings in python?",
+    "paper_pick": "programming-advisor"
+  },
+  {
+    "id": "w18",
+    "source": "written",
+    "skill": "decision-critic",
+    "runner_up": "pre-mortem",
+    "kind": "written",
+    "query": "poke holes in our plan to drop Postgres for SQLite before we commit to it",
+    "paper_pick": "decision-critic"
+  },
+  {
+    "id": "w19",
+    "source": "written",
+    "skill": "stuck-detection",
+    "runner_up": "retrospective",
+    "kind": "written",
+    "query": "you keep going in circles, that's the same grep five times now",
+    "paper_pick": "stuck-detection"
+  },
+  {
+    "id": "w20",
+    "source": "written",
+    "skill": "receipts",
+    "runner_up": "evidence-provenance",
+    "kind": "written",
+    "query": "you said all the tests pass. did you actually run the tests or are you just saying that?",
+    "paper_pick": "receipts"
+  },
+  {
+    "id": "r01",
+    "source": "history, reworded",
+    "skill": "ai-agents-debugging-playbook",
+    "runner_up": "debug",
+    "kind": "real",
+    "query": "a lint error got onto main. how did it slip past the pre-commit and pre-push hooks?",
+    "paper_pick": "ai-agents-debugging-playbook"
+  },
+  {
+    "id": "r02",
+    "source": "history, reworded",
+    "skill": "merge-resolver",
+    "runner_up": "pr",
+    "kind": "real",
+    "query": "the merge conflicts are back",
+    "paper_pick": "merge-resolver"
+  },
+  {
+    "id": "r03",
+    "source": "history, reworded",
+    "skill": "receipts",
+    "runner_up": "pr",
+    "kind": "real",
+    "query": "every review thread on PR 1200 is resolved. did you really fix the code or only close the threads?",
+    "paper_pick": "receipts"
+  },
+  {
+    "id": "r04",
+    "source": "history, reworded",
+    "skill": "git-advanced-workflows",
+    "runner_up": "destructive-change-safety",
+    "kind": "real",
+    "query": "get rid of the old worktrees and bring main up to date with upstream",
+    "paper_pick": "git-advanced-workflows"
+  },
+  {
+    "id": "r05",
+    "source": "history, reworded",
+    "skill": "memory",
+    "runner_up": "retrospective",
+    "kind": "real",
+    "query": "the linter skips our config when the hook starts it from a subfolder. save that as a new Serena memory so we don't lose the time again",
+    "paper_pick": "memory"
+  },
+  {
+    "id": "r06",
+    "source": "history, reworded",
+    "skill": "code-qualities-assessment",
+    "runner_up": "quality-grades",
+    "kind": "real",
+    "query": "find places where we can raise test coverage and the other code qualities",
+    "paper_pick": "code-qualities-assessment"
+  },
+  {
+    "id": "r07",
+    "source": "history, reworded",
+    "skill": "stuck-detection",
+    "runner_up": "observability",
+    "kind": "real",
+    "query": "nothing is moving and it burns a huge amount of tokens with no output. what is going on?",
+    "paper_pick": "stuck-detection"
+  },
+  {
+    "id": "r08",
+    "source": "history, reworded",
+    "skill": "pr",
+    "runner_up": "ai-agents-debugging-playbook",
+    "kind": "real",
+    "query": "a check is failing on PR 1200",
+    "paper_pick": "pr"
+  },
+  {
+    "id": "r09",
+    "source": "history, reworded",
+    "skill": "context-optimizer",
+    "runner_up": "observability",
+    "kind": "real",
+    "query": "cut the token cost: CLAUDE.md and the rules load 40k tokens in every session",
+    "paper_pick": "context-optimizer"
+  },
+  {
+    "id": "r10",
+    "source": "history, reworded",
+    "skill": "review",
+    "runner_up": "ship",
+    "kind": "real",
+    "query": "look at the uncommitted changes here and decide what to keep or revert. open a PR for what stays",
+    "paper_pick": "review"
+  },
+  {
+    "id": "r11",
+    "source": "history, reworded",
+    "skill": "retrospective",
+    "runner_up": "skill-doctor",
+    "kind": "real",
+    "query": "you knew about the github skill and still didn't use it",
+    "paper_pick": "retrospective"
+  },
+  {
+    "id": "r12",
+    "source": "history, reworded",
+    "skill": "github",
+    "runner_up": "github",
+    "kind": "real",
+    "query": "how do PRs 1200 and 1215 differ? close 1215 if it's just a duplicate",
+    "paper_pick": "pr"
+  },
+  {
+    "id": "r13",
+    "source": "history, reworded",
+    "skill": "pr",
+    "runner_up": "github",
+    "kind": "real",
+    "query": "merge PR 1200 when its checks go green",
+    "paper_pick": "pr"
+  },
+  {
+    "id": "r14",
+    "source": "history, reworded",
+    "skill": "github",
+    "runner_up": "friction",
+    "kind": "real",
+    "query": "open an issue for the unfinished ADR-042 migration, with the steps to audit and complete it",
+    "paper_pick": "github"
+  },
+  {
+    "id": "r15",
+    "source": "history, reworded",
+    "skill": "test",
+    "runner_up": "skillforge",
+    "kind": "real",
+    "query": "do we have a skill that reads .editorconfig and similar files to enforce style?",
+    "paper_pick": "test"
+  },
+  {
+    "id": "r16",
+    "source": "history, reworded",
+    "skill": "github",
+    "runner_up": "github",
+    "kind": "real",
+    "query": "see how the pytest run on main went for commit 584366d1b",
+    "paper_pick": "ai-agents-debugging-playbook"
+  },
+  {
+    "id": "r17",
+    "source": "history, reworded",
+    "skill": "debug",
+    "runner_up": "ai-agents-debugging-playbook",
+    "kind": "real",
+    "query": "fix the slow parity test so main goes green",
+    "paper_pick": "debug"
+  },
+  {
+    "id": "r18",
+    "source": "history, reworded",
+    "skill": "github",
+    "runner_up": "github",
+    "kind": "real",
+    "query": "go through the open issues and come up with a plan of attack",
+    "paper_pick": "plan"
+  },
+  {
+    "id": "r19",
+    "source": "history, reworded",
+    "skill": "build",
+    "runner_up": "debug",
+    "kind": "real",
+    "query": "make the eval tools remove their temp folders from /tmp when they finish",
+    "paper_pick": "build"
+  },
+  {
+    "id": "r20",
+    "source": "history, reworded",
+    "skill": "analyze",
+    "runner_up": "chestertons-fence",
+    "kind": "real",
+    "query": "find out where the values at OrderHandler.cs:120 come from",
+    "paper_pick": "analyze"
+  }
+]
