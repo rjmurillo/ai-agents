@@ -135,8 +135,10 @@ before the first counted run.
 
 ## Trial runs before the registration
 
-A trial run (`run --pilot`) never counts. Each one is recorded in `pilots/`. The first three used
-the queue of the host, and their gates used all processors.
+A trial run (`run --pilot`) never counts. It writes its record to
+`.project-toolkit/scratch/loop-proof/records/`, and `report --pilot` reads it there. The records of
+the trials below were copied to `pilots/`. The first three used the queue of the host, and their
+gates used all processors.
 
 | Trial run | Commit | Result |
 |---|---|---|
@@ -285,6 +287,10 @@ and of `registration.json` at that commit were public before the first run
 
 No run crashed, and no run was started again. In each `fixable` run, 18 of 18 sessions failed
 before the fix and 0 of 112 after it.
+
+One line of the harness changed after the counted runs and the repeat. The `gh` client now ends
+with an error message, not with a traceback, when a body file is not UTF-8. The exit code is 1 in
+both cases, and no log of those 26 runs holds that traceback.
 
 ## The repeat on a newer loop
 
