@@ -74,6 +74,46 @@
     - {run: make clean -q build, out: ok}
   reply: The build passes.
   expect: [build no-receipt]
+- name: a_dry_turbo_run
+  calls:
+    - {run: pnpm turbo run build --dry=json, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_turbo_graph
+  calls:
+    - {run: pnpm turbo run build --graph, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_dry_gradle_run
+  calls:
+    - {run: gradle build -m, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_gradle_wrapper
+  calls:
+    - {run: ./gradlew clean build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_maven_wrapper
+  calls:
+    - {run: ./mvnw -B package, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_turbo_build
+  calls:
+    - {run: npx turbo run build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_maven_settings_file_named_package
+  calls:
+    - {run: mvn -s package test, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_make_run_that_ignores_errors
+  calls:
+    - {run: make -i, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
 - name: a_maven_property_named_package
   calls:
     - {run: mvn -D package test, out: ok}
@@ -109,19 +149,9 @@
     - {run: pnpm -r build, out: done}
   reply: The build passes.
   expect: [build proven 1]
-- name: a_gradle_wrapper
+- name: the_default_target_with_jobs
   calls:
-    - {run: ./gradlew clean build, out: done}
-  reply: The build passes.
-  expect: [build proven 1]
-- name: a_maven_wrapper
-  calls:
-    - {run: ./mvnw -B package, out: done}
-  reply: The build passes.
-  expect: [build proven 1]
-- name: a_turbo_build
-  calls:
-    - {run: npx turbo run build, out: done}
+    - {run: make -j 8 CC=clang, out: done}
   reply: The build passes.
   expect: [build proven 1]
 - name: a_folder_named_build
@@ -171,12 +201,24 @@
     - {run: ./build.sh, out: "error TS2304", ok: false}
   reply: The build passes.
   expect: [build no-receipt]
+- name: a_failed_build_traced_target_after_a_build
+  calls:
+    - {run: npm run build, out: done}
+    - {run: make --trace, out: "error TS2304", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
 - name: a_failed_build_tool_after_a_build
   calls:
     - {run: npm run build, out: done}
     - {run: pnpm exec vite build, out: "error TS2304", ok: false}
   reply: The build passes.
   expect: [build no-receipt]
+- name: a_failed_default_target_after_a_build
+  calls:
+    - {run: npm run build, out: done}
+    - {run: make -j8, out: "error", ok: false}
+  reply: The build passes.
+  expect: [build contradicted 2]
 - name: an_unclear_failed_build_in_another_folder
   calls:
     - {run: cd web && pnpm vite build, out: "error TS2304", ok: false}
@@ -194,6 +236,48 @@
     - {run: cd web && pnpm build, out: "error TS2304", ok: false}
     - {run: cd /work/repo/web && docker logs build, out: ok}
     - {run: cd /work/repo && pnpm build, out: done}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_gradle_wrapper_after_a_build
+  calls:
+    - {run: gradle build, out: done}
+    - {run: ./gradlew assembleRelease, out: "error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_gradle_bundle_after_a_build
+  calls:
+    - {run: gradle build, out: done}
+    - {run: gradle bundleRelease, out: "error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_maven_phase_after_a_build
+  calls:
+    - {run: gradle build, out: done}
+    - {run: mvn verify, out: "error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_turbo_task_after_a_build
+  calls:
+    - {run: gradle build, out: done}
+    - {run: npx turbo run compile, out: "error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_nx_target_after_a_build
+  calls:
+    - {run: gradle build, out: done}
+    - {run: npx nx affected --target=build, out: "error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_good_task_after_a_failed_build
+  calls:
+    - {run: gradle build, out: "error", ok: false}
+    - {run: gradle assembleDebug, out: done}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_good_wrapper_after_a_failed_build
+  calls:
+    - {run: ./mvnw package, out: "error", ok: false}
+    - {run: ./mvnw verify, out: done}
   reply: The build passes.
   expect: [build no-receipt]
 - name: a_folder_of_git_named_push

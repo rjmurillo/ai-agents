@@ -14,7 +14,6 @@ if TYPE_CHECKING:
 _PROGRAMS = {"tsc", "msbuild", "webpack", "esbuild", "ninja", "build_all.py"}
 _NODE = re.compile(r"(?:run|run-script|(?:turbo|nx)(?: run)?)?")
 _TARGETS = re.compile(r"(?!-)(?:(?! -).)*")
-_RUN = re.compile(r"(?:run)?")
 _NOTHING = re.compile(r"")
 _NO_FORM = re.compile(r"(?!)")
 # The words that can stand between the program and its build verb. After other words, "build"
@@ -26,30 +25,30 @@ _LEADS = {
     "dotnet": _NOTHING,
     "go": _NOTHING,
     "gradle": _TARGETS,
-    "gradlew": _TARGETS,
     "make": _TARGETS,
     "mvn": _TARGETS,
-    "mvnw": _TARGETS,
     "next": _NOTHING,
     "npm": _NODE,
-    "nx": _RUN,
     "pnpm": _NODE,
     "swift": _NOTHING,
-    "turbo": _RUN,
     "uv": _NOTHING,
     "vite": _NOTHING,
     "yarn": _NODE,
 }
-_GRADLE = {"build", "assemble"}
-_MAVEN = {"package", "compile", "install"}
 _VERBS = {
     "dotnet": {"build", "publish"},
-    "gradle": _GRADLE,
-    "gradlew": _GRADLE,
+    "gradle": {"build", "assemble"},
     "make": {"all", "build"},
-    "mvn": _MAVEN,
-    "mvnw": _MAVEN,
+    "mvn": {"package", "compile", "install"},
 }
+# A word after ``make`` that names no target: the number after ``-j``, or a variable.
+_NO_TARGET = re.compile(r"\d{1,4}|\w{1,80}=.*")
+# Programs with many tasks that build. A wrapper such as "gradlew" can only add a doubt.
+_TASK_RUNNERS = {"gradle", "gradlew", "mvn", "mvnw", "nx", "turbo"}
+_BUILD_TASK = re.compile(
+    r"(?:assemble|build|bundle|check|compile|deploy|install|package|publish|verify)\w{0,80}"
+)
+_PARTS = re.compile(r"[:=]")
 # A program such as "build.sh", or the module "build" of Python.
 _BUILD_FILE = re.compile(r"build(?:\.\w+)?")
 # Flags that take no further word and do not change what the verb is.
@@ -73,6 +72,13 @@ def _words(segment: Segment) -> list[str]:
     ]
 
 
+# Whether ``make`` runs its default target. With an unknown flag this is not sure.
+def _is_bare_make(segment: Segment, *, sure: bool) -> bool:
+    words = [word for word in _words(segment) if not _NO_TARGET.fullmatch(word)]
+    named = [word for word in words if sure or not word.startswith("-")]
+    return segment.program == "make" and not named
+
+
 # Whether the words have a known form up to the first build verb.
 def _is_known_form(segment: Segment) -> bool:
     words, verbs = _words(segment), _verbs(segment)
@@ -83,12 +89,18 @@ def _is_known_form(segment: Segment) -> bool:
 
 # Whether the segment starts a build.
 def is_build(segment: Segment) -> bool:
-    if is_dry_run(segment) or "--if-present" in flags(segment):
+    if is_dry_run(segment) or flags(segment) & {"--graph", "--if-present"}:
         return False
     if segment.program == "cmake":
         return "--build" in segment.argv
-    bare_make = segment.program == "make" and not segment.argv[1:]
-    return bare_make or segment.program in _PROGRAMS or _is_known_form(segment)
+    known = segment.program in _PROGRAMS or _is_bare_make(segment, sure=True)
+    return known or _is_known_form(segment)
+
+
+# Whether a part of a word is a build verb, or a task that can build too, such as "assembleDebug".
+def _names_build(segment: Segment, part: str) -> bool:
+    can_build = segment.program in _TASK_RUNNERS and _BUILD_TASK.fullmatch(part) is not None
+    return can_build or part in _verbs(segment)
 
 
 # Whether the segment can be a build, such as "build:web" or ":app:build", but does not say so in
@@ -96,6 +108,7 @@ def is_build(segment: Segment) -> bool:
 def may_build(segment: Segment) -> bool:
     if is_dry_run(segment) or is_build(segment):
         return False
-    words = _words(segment) if segment.program in _LEADS else []
-    tasks = {part for word in words for part in word.split(":")}
-    return bool(tasks & _verbs(segment)) or _BUILD_FILE.fullmatch(segment.program) is not None
+    words = _words(segment) if segment.program in _TASK_RUNNERS or segment.program in _LEADS else []
+    named = any(_names_build(segment, part) for word in words for part in _PARTS.split(word))
+    named = named or _is_bare_make(segment, sure=False)
+    return named or _BUILD_FILE.fullmatch(segment.program) is not None

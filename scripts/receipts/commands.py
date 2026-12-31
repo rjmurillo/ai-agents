@@ -57,7 +57,7 @@ _DEPLOY_VERBS = {
     "yarn": {"deploy"},
     "make": {"deploy"},
 }
-_NO_ACTION = {"--dry-run", "--help", "-h"}
+_NO_ACTION = {"--dry", "--dry-run", "--help", "-h"}
 # Programs whose ``-v`` prints the version. For others it means verbose.
 _PLACE_FLAGS = {"-C", "-f", "-p", "--directory", "--file", "--prefix", "--project-dir"}
 _NODE_TOOLS = {"npm", "pnpm", "yarn"}  # Their ``-f`` and ``-p`` take no value.
@@ -319,6 +319,7 @@ def is_dry_run(segment: Segment) -> bool:
     found = flags(segment)
     dry_push = git_verb(segment) == "push" and any(map(_PUSH_DRY_RUN.fullmatch, found))
     dry_make = segment.program == "make" and any(map(_MAKE_DRY_RUN.fullmatch, found))
+    dry_make = dry_make or (segment.program == "gradle" and "-m" in found)
     asks = segment.argv[-1:] == ["--version"] or segment.argv[1:] == ["-V"]
     asks = asks or (segment.argv[1:] == ["-v"] and segment.program in _SHOWS_VERSION)
     return dry_push or dry_make or asks or bool(found & _NO_ACTION)
@@ -402,6 +403,8 @@ def _lists_rows(segment: Segment) -> bool:
 
 # The flags whose next word is a file or a folder.
 def place_flags(segment: Segment) -> set[str]:
+    if segment.program == "mvn":
+        return _PLACE_FLAGS | {"-s"}
     return _PLACE_FLAGS - ({"-f", "-p"} if segment.program in _NODE_TOOLS else set())
 
 

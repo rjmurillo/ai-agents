@@ -68,6 +68,6 @@ def every_build_succeeded(calls: Iterable[Evidence]) -> bool:
 # The builds of each call. An unclear build can add a doubt, but it settles no folder.
 def _builds(calls: Iterable[Evidence]) -> Iterator[tuple[Evidence, list[Segment]]]:
     for item in calls:
-        if not all_succeeded(item, item.unclear_builds):
+        if item.unclear_builds and not all_succeeded(item, item.unclear_builds):
             yield item, item.unclear_builds
         yield item, item.build_segments
