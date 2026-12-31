@@ -8,7 +8,7 @@ from itertools import groupby
 from operator import itemgetter
 from typing import TYPE_CHECKING, NamedTuple
 
-from scripts.friction_judge.findings import Cost, Finding, slug
+from scripts.friction_judge.findings import RED_WORKFLOW_PREFIX, Cost, Finding, slug
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -21,6 +21,9 @@ RUN_PAGE_SIZE = 100
 MAX_RUN_PAGES = 10
 # A run created before the window start can finish inside it. Page this far past the start.
 RUN_COMPLETION_SLACK = timedelta(days=1)
+MIN_HISTORY_READS = 3
+MAX_HISTORY_READS = 6
+WHOLE_READS = 2
 
 
 def completed_at(run: RunRow) -> datetime:
@@ -39,13 +42,16 @@ def _created(run: RunRow) -> datetime:
 class RunHistory(NamedTuple):
     runs: list[RunRow]
     capped: bool
+    steady: bool = True
 
 
 def fetch_runs_since(fetch_page: Callable[[int], list[RunRow]], start: datetime) -> RunHistory:
     """Page through newest-first runs until a page reaches back before the window.
 
-    Stops at a short page, at a page whose oldest run was created more than
-    ``RUN_COMPLETION_SLACK`` before ``start``, or after ``MAX_RUN_PAGES`` pages.
+    Stops at an empty page, at a full page whose oldest run was created more than
+    ``RUN_COMPLETION_SLACK`` before ``start``, or after ``MAX_RUN_PAGES`` pages. A short
+    page can be the end of the history or a page that lacks runs, so the next page decides,
+    also when the short page reaches past that horizon.
     A run created earlier than that horizon is not read, even when it finishes
     inside the window (for example, a run that waits days for an environment
     approval). A missed failure lowers the rate; a missed success raises it and
@@ -53,17 +59,53 @@ def fetch_runs_since(fetch_page: Callable[[int], list[RunRow]], start: datetime)
     happen, so the caller does not rate them.
 
     Returns:
-        Every run on the pages read, and ``capped`` when the page cap stopped
-        the read before it reached the horizon, so the history is incomplete.
+        Every run on the pages read, once each, and ``capped`` when the page cap stopped
+        the read before it reached the horizon, so the history is incomplete. ``steady`` is
+        false when runs followed a short page: that page lacked runs. Such a read still
+        goes on to the horizon, so that its runs can show what another read lacks.
     """
     horizon = start - RUN_COMPLETION_SLACK
-    runs: list[RunRow] = []
+    # A run that ends during the read moves the rows, so one run can be on two pages.
+    runs: dict[int | str, RunRow] = {}
+    short = gap = False
     for page in range(1, MAX_RUN_PAGES + 1):
         rows = fetch_page(page)
-        runs += rows
-        if len(rows) < RUN_PAGE_SIZE or min(_created(r) for r in rows) < horizon:
-            return RunHistory(runs, capped=False)
-    return RunHistory(runs, capped=True)
+        runs.update((r["id"], r) for r in rows)
+        gap = gap or (short and bool(rows))
+        short = len(rows) < RUN_PAGE_SIZE
+        may_end = gap or not short
+        if not rows or (may_end and min(_created(r) for r in rows) < horizon):
+            return RunHistory(list(runs.values()), capped=False, steady=not gap)
+    return RunHistory(list(runs.values()), capped=True, steady=not gap)
+
+
+def steady_history(read: Callable[[], RunHistory], start: datetime) -> RunHistory:
+    """Repeat a history read until two reads hold every run that any read returned.
+
+    GitHub can leave runs out of a list and still report success. On 2026-12-30, 7 reads
+    of one workflow within 5 minutes gave 309 runs 4 times, 293 once, and 32 twice. Every
+    returned run was real, so a read that lacks a run of another read does not count. The
+    same short answer came twice, so two equal reads alone are not enough. Only runs that
+    ended since ``start`` are compared: no other run enters the count, and a new run can
+    move an older one off the last page.
+    A run that starts again during the reads leaves the list of completed runs. Then the
+    reads do not settle, and the next cycle reads the history again.
+
+    Returns:
+        A read that holds every run seen, a capped read without a gap at once, or no runs
+        with ``steady`` false when ``MAX_HISTORY_READS`` reads did not settle.
+    """
+    reads: list[tuple[RunHistory, set[int | str]]] = []
+    for _ in range(MAX_HISTORY_READS):
+        history = read()
+        if history.capped and history.steady:
+            return history
+        reads.append((history, {r["id"] for r in history.runs if completed_at(r) >= start}))
+        every = set().union(*(ids for _, ids in reads))
+        whole = [found for found, ids in reads if found.steady and ids == every]
+        if len(reads) >= MIN_HISTORY_READS and len(whole) >= WHOLE_READS:
+            return whole[-1]
+    return RunHistory([], capped=False, steady=False)
 
 
 def outlasts_slack(runs: list[RunRow]) -> bool:
@@ -124,6 +166,23 @@ def _workflow_key(run: RunRow) -> str:
     return run["name"]
 
 
+def finding_key(path: str) -> str:
+    return RED_WORKFLOW_PREFIX + slug(path, 80)
+
+
+def rated_runs(runs: list[RunRow], start: datetime, end: datetime) -> list[RunRow]:
+    """The runs that completed in the period with a result that enters the failure rate.
+
+    Returns:
+        The runs in their given order.
+    """
+    return [
+        run
+        for run in runs
+        if start <= completed_at(run) < end and run.get("conclusion") in RATED_CONCLUSIONS
+    ]
+
+
 def red_workflow_findings(
     runs: list[RunRow],
     start: datetime,
@@ -141,55 +200,44 @@ def red_workflow_findings(
     Returns:
         One finding per workflow over both thresholds, ordered by workflow path.
     """
-    rated = sorted(
-        (
-            run
-            for run in runs
-            if start <= completed_at(run) < end and run.get("conclusion") in RATED_CONCLUSIONS
-        ),
-        key=_workflow_key,
-    )
+    rated = sorted(rated_runs(runs, start, end), key=_workflow_key)
     by_workflow = {path: list(group) for path, group in groupby(rated, key=_workflow_key)}
     findings = []
     for path, members in sorted(by_workflow.items()):
-        failed = [r for r in members if r["conclusion"] != "success"]
-        rate = len(failed) / len(members)
-        if len(failed) < min_failures or rate < min_failure_rate:
-            continue
-        minutes = (
-            sum(
-                (
-                    datetime.fromisoformat(r["updated_at"])
-                    - datetime.fromisoformat(r["created_at"])
-                ).total_seconds()
-                for r in failed
-            )
-            / 60
-        )
-        passed = [r for r in members if r["conclusion"] == "success"]
-        last_green = max((r["created_at"] for r in passed), default="none in window")
-        name = failed[0].get("workflow") or failed[0]["name"]
-        events = sorted({r.get("event", "") for r in failed})
-        findings.append(
-            Finding(
-                key=f"actions:red:{slug(path, 80)}",
-                friction_class="agent-tool",
-                title=f"{name} fails on {len(failed)} of {len(members)} default-branch runs",
-                source="actions",
-                cost=Cost(unit="runner_minutes_on_failed_runs", value=round(minutes, 1)),
-                fix_detail=path,
-                root_cause=(
-                    f"Workflow `{path}` failed {len(failed)} times on the default branch "
-                    f"(events: {', '.join(events)}). Last green run in the window: {last_green}. "
-                    "A red default branch makes every agent PR triage a failure it did not cause."
-                ),
-                counts={"failed_runs": len(failed), "total_runs": len(members)},
-                first_seen=min(r["created_at"] for r in failed),
-                last_seen=max(r["created_at"] for r in failed),
-                ids=[
-                    str(r["id"]) for r in sorted(failed, key=itemgetter("created_at"), reverse=True)
-                ],
-                search_terms=[name],
-            )
-        )
+        failed = sum(r["conclusion"] != "success" for r in members)
+        if failed >= min_failures and failed / len(members) >= min_failure_rate:
+            findings.append(workflow_finding(path, members))
     return findings
+
+
+def workflow_finding(path: str, members: list[RunRow]) -> Finding:
+    """Describe the failed runs among ``members``, the rated runs of the workflow at ``path``.
+
+    Returns:
+        The finding. Its failure count is 0 when every run passed.
+    """
+    failed = [r for r in members if r["conclusion"] != "success"]
+    minutes = sum((completed_at(r) - _created(r)).total_seconds() for r in failed) / 60
+    passed = [r["created_at"] for r in members if r["conclusion"] == "success"]
+    shown = failed or members
+    name = shown[0].get("workflow") or shown[0]["name"]
+    events = sorted({r.get("event", "") for r in failed}) or ["none"]
+    return Finding(
+        key=finding_key(path),
+        friction_class="agent-tool",
+        title=f"{name} fails on the default branch",
+        source="actions",
+        cost=Cost(unit="runner_minutes_on_failed_runs", value=round(minutes, 1)),
+        fix_detail=path,
+        root_cause=(
+            f"Workflow `{path}` failed {len(failed)} times on the default branch "
+            f"(events: {', '.join(events)}). Last green run in the window: "
+            f"{max(passed, default='none in window')}. "
+            "A red default branch makes every agent PR triage a failure it did not cause."
+        ),
+        counts={"failed_runs": len(failed), "total_runs": len(members)},
+        first_seen=min(r["created_at"] for r in shown),
+        last_seen=max(r["created_at"] for r in shown),
+        ids=[str(r["id"]) for r in sorted(failed, key=itemgetter("created_at"), reverse=True)],
+        search_terms=[name],
+    )

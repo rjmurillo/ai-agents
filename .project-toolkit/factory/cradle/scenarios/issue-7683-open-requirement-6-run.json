@@ -1,0 +1,23 @@
+{
+  "id": "issue-7683-open-requirement-6-run",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7683
+  },
+  "base_sha": "89e4f929fb9645f3586b33880e34940b62278601",
+  "issue": {
+    "title": "arch(adr-087): Open Requirement 6, run-count floor or replication estimate for the rule adapter",
+    "body": "## Problem\n\n`rule_results_multi` exists, but one run is still legal and the noise rate is unmeasured. Identical rule text moved 13 of 24 tasks on one re-run.\n\nParent: #7642. Source: `.project-toolkit/architecture/ADR-087-held-out-validated-improvement.md`, ADR-087 Open Requirement 6; #3445.\n\n## Done when\n\n- [ ] Either `extract --kind rule` enforces a minimum run count, or a replication study states how many runs buy how much noise reduction.\n\n<!-- source:human -->\n\n## Names and texts that the tests read\n\n- extract --kind rule given only one report fails with a ConfigError whose message is \"--kind rule needs at least two reports, one per evaluator run\".\n"
+  },
+  "accept": {
+    "fix_sha": "4ef3be1adac5e7de168709f0eba83d995664da35",
+    "test_files": [
+      "tests/test_eval_rule_extract_run_count.py"
+    ],
+    "tests": [
+      "tests.test_eval_rule_extract_run_count::test_extract_refuses_too_few_or_reused_reports[one-array]",
+      "tests.test_eval_rule_extract_run_count::test_extract_refuses_too_few_or_reused_reports[one-envelope]",
+      "tests.test_eval_rule_extract_run_count::test_extract_refuses_too_few_or_reused_reports[one-with-judge-repeats]"
+    ]
+  }
+}

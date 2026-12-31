@@ -25,17 +25,10 @@ The filer cites the violation ID when the current key matches `friction_key`.
 Historical entries supply no observations or counts for the current scan.
 
 Four rules keep the window honest:
-- The Actions collector reads run history newest first, 100 runs a page, and
-  stops once a page reaches back more than one day before the window start or
-  after 10 pages. A run belongs to the window by its completion time
-  (`updated_at`), so a run that finishes after the window end counts in the
-  next cycle, once. Failing workflows are found from `failure` and `timed_out`
-  runs together. A run created more than one day before the window start (for
-  example, one that waits days for an environment approval) is not read. A
-  missed failure lowers a failure rate, and a missed success raises it. So the
-  collector does not rate a workflow whose history is incomplete: the 10-page
-  cap stopped the read, or a read run stayed open more than one day. The
-  source state then reads `ok (incomplete history: ...)` and names each one.
+- The Actions collector counts a run by its completion time. It does not rate a
+  workflow whose history is incomplete. The source state then reads
+  `ok (incomplete history: ...)` and names each one. See
+  [run history](run-history.md).
 - The transcript collector pairs each tool call with its result over the whole
   file, then windows by the result record. A call made before the window start
   still counts when its failing result lands inside the window.
@@ -146,11 +139,11 @@ judge adds. Do not copy the schema here.
 
   | Source | `failed_runs` | `total_runs` |
   |---|---|---|
-  | Actions | the failed runs of the workflow | the completed runs of that workflow in the window |
+  | Actions | the failed runs of the workflow in the [count window](pattern-counts.md#tool-failures-and-red-workflows) | the completed runs of that workflow in the same window |
   | Hub error cluster | the failed requests in the cluster | all hub requests in the window to the same provider (all requests when no provider accepted them) |
   | Hub failover | the retried requests | the requests in the window to that provider |
   | Hub spend anomaly | the anomalous sessions | the sessions in the window for that client |
-  | Transcripts | the sessions that show the failure | the sessions the scan read in the window |
+  | Transcripts | the sessions that show the failure in the [count window](pattern-counts.md#tool-failures-and-red-workflows) | the sessions with records of their own in the same window |
   | Scorer, named pattern | the distinct sessions that show the pattern in the [count window](pattern-counts.md) | the distinct sessions that scorer judged in the same window |
   | Scorer, `other` | the sessions that show the incident this cycle | the distinct sessions that scorer scored this cycle, with a judgment or not |
 
@@ -178,6 +171,13 @@ judge adds. Do not copy the schema here.
   | Scorer, `agent-tool` | `codebase` | the pattern's fix, or the stage for `other` |
   | Scorer, `model-provider` | `model routing` | the pattern's fix, or the stage for `other` |
   | Filed by hand: a factory run past the [retry budget](../../factory/dispatcher/dispatcher.md#retry-budget), a rule defect, not a worker defect | `factory definition` | `.project-toolkit/factory/dispatcher/dispatcher.md` |
+
+  A fix to `skill files`, `AGENTS.md and rules`, or a `factory definition` is an
+  instruction change. It follows the `skillopt` or `skill-bootstrap` route in
+  [factory instruction changes](../../factory/instruction-changes.md). The judge
+  files the evidence and does not write its own procedure for the fix. When a
+  second filing asks for a kind of change that no type there covers, it names
+  `skill-bootstrap` as the next step.
 - **No state in the body.** The body carries no blocker and no state word, in
   prose or in an HTML comment. The one comment is the identity line
   `<!-- friction-key: ... -->`. An HTML comment opener in finding text (for
@@ -194,7 +194,7 @@ judge adds. Do not copy the schema here.
 skill's `validate` on each one before the first write. It runs the same check on a dry
 run. When any body fails, the judge writes nothing to GitHub, writes an incomplete
 `filing.json`, and exits 1. The error lists each finding key with its errors.
-A held possible duplicate, or a duplicate that is not a pattern, has no body to
+A held possible duplicate, or a duplicate with no [count that the judge keeps](pattern-counts.md), has no body to
 check. Each issue gets the labels that the validator returns: `friction`, and
 `friction:unmeasured` when its cost is unmeasured.
 
@@ -256,7 +256,7 @@ redacts (private keys, authorization headers, API tokens, JWTs, and passwords
 in URLs or command flags). Those filters match known shapes only. Confidential text in another shape, for example an internal host
 name in an error line, can reach a public issue. The duplicate search also
 sends a finding's search terms to GitHub search before it files, including in
-a dry run. Run the judge only on factory sessions whose content may be public.
+a dry run. A correction case in `evals/corrections/` is public too: it holds session ids, dates, and a task in the judge's own words, never a typed message. Run the judge only on factory sessions whose content may be public.
 
 The sources need these environment variables on the host: `HUB_CLICKHOUSE_URL`
 and `HUB_CLICKHOUSE_READER_PASSWORD` (or `HUB_CLICKHOUSE_READER_PASSWORD_FILE`)
@@ -363,9 +363,9 @@ When `record` exits 3 (GitHub failed), the runner runs the same `record`
 command again in the same run directory, up to three times. If it still
 exits 3, the runner disables the schedule and stops: a failed ledger write may
 hold an abort, so the loop fails closed until someone checks the ledger.
-`record` prints the decision. On `lower_cadence` or `reset_cadence`, the runner
-updates the schedule interval to `decision.cadence_minutes`. On `abort`, it
-disables the schedule.
+`record` prints the decision. On `lower_cadence` or `reset_cadence`, the runner updates the schedule
+interval to `decision.cadence_minutes`. On `abort`, it disables the schedule and stops. If the cycle did not abort and is the first
+cycle of the week, it then runs [Repeated corrections become eval cases](corrections.md), which also reads the messages typed in T3 Code threads (the local T3 store).
 
 ## Queue governance
 

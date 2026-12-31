@@ -18,7 +18,8 @@ Corpus, sheet, and prediction files hold comment text. Keep them in
 ## Run it
 
 Run every step from the repository root. Steps 1 and 3 need a `gh` login.
-Step 7 needs `ANTHROPIC_API_KEY`, or a `--provider` that `call_api` accepts.
+Step 7 calls a model. Export `EVAL_PROVIDER=claude-cli` first, because eval runs
+are subscription runs (see `evals/README.md`).
 
 1. Measure the band and save the raw PR nodes.
 

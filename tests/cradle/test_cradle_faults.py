@@ -13,7 +13,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.cradle.proxy import GatewayLog, Reply, Upstream, serving
+from scripts.cradle.proxy import GatewayLog, Upstream, serving
+from scripts.cradle.reply import Reply
 from scripts.cradle.tree import STOP_CHECK_SECONDS, Limit, held_interrupt, launch
 from scripts.oneshot_cases.sandbox import run_tool
 from tests.cradle.cradle_helpers import STREAM, serve_gateway, wait_until

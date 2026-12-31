@@ -647,7 +647,7 @@ pre-push:
     # level delivers the same full payload here as a piped group would
     # (verified on lefthook 2.1.10). Runs only after the fast stage passes.
     # Issues #6609, #7843: inside its own 840s budget the scan waits at most 600s
-    # for one host-wide heavy-stage slot and 420s for load to drop. It never skips;
+    # for one host-wide heavy-stage slot and 20s for load to drop. It never skips;
     # see scripts/validation/host_headroom.py for the AI_AGENTS_HEAVY_STAGE_* knobs.
     # Off when CI is set.
     - name: security-scan

@@ -1,0 +1,27 @@
+{
+  "id": "issue-7338-resolution-sha-check-reads",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7338
+  },
+  "base_sha": "49c68c7d3d88a44609ae1d03abc05ac042f904f6",
+  "issue": {
+    "title": "bug(github): resolution-SHA check reads a hex path suffix in bot prose as an unreachable commit",
+    "body": "## Problem\n\nThe completion gate criterion \"Resolved thread commit references are reachable\" fails on a hex run that is a path component in a CodeRabbit \"Learning\" paragraph. The run is not a commit reference.\n\n## Measured\n\nMeasured 2026-11-12 on PR #7337 (head d133bb1d8), with markdown-it-py installed so the parser path ran (`text_mode: parsed`). `check_review_thread_resolution_shas.py --pull-request 7337` reported `invalid_count: 1`: sha `84f918a9`, status `invalid`, detail `missing-object`, comment 4548509790 by coderabbitai on thread PRRT_kwDOQoWRls62iand. The comment body line is `Learning: ... files under evals/_archive/ (e.g., evals/_archive/security-spike-20260503T165136Z-84f918a9/) ...`. `git cat-file -t 84f918a9` fails: it is not an object. All other references (3 of 4) were reachable.\n\nIssue #6195 fixed the hidden bot ID case. This is a second shape: a hex suffix of a directory name in prose.\n\n## Impact\n\n`run_completion_gate.py` returns `fail` for a PR whose threads are all resolved and whose required checks pass. The author cannot edit a bot comment to clear it.\n\n## Suggested fix\n\nIgnore a hex run that is attached to other path characters (preceded by `-`, `_`, or `/`, or followed by `/`), or only treat a run as a commit reference when it appears as a standalone word or inside a `/commit/<sha>` URL. Add a test with the CodeRabbit learning line above.\n\n## Step 0\n\n### Q3\n\nAny author of a PR that a CodeRabbit learning mentions an archive path for sees a failing completion gate that they cannot clear.\n\n### Q5\n\n`check_review_thread_resolution_shas.py --pull-request 7337` output on 2026-11-12, quoted above.\n"
+  },
+  "accept": {
+    "fix_sha": "b2392aa66bee3f16205f6ebcc4d300ec03d73f30",
+    "test_files": [
+      "tests/skills/github/test_check_review_thread_resolution_shas_paths.py"
+    ],
+    "tests": [
+      "tests.skills.github.test_check_review_thread_resolution_shas_paths::test_directory_suffix_in_learning_line_is_not_a_sha",
+      "tests.skills.github.test_check_review_thread_resolution_shas_paths::test_hex_run_attached_to_path_characters_is_ignored[see 84f918a9/readme here]",
+      "tests.skills.github.test_check_review_thread_resolution_shas_paths::test_hex_run_attached_to_path_characters_is_ignored[see build-84f918a9 here]",
+      "tests.skills.github.test_check_review_thread_resolution_shas_paths::test_hex_run_attached_to_path_characters_is_ignored[see logs/84f918a9 here]",
+      "tests.skills.github.test_check_review_thread_resolution_shas_paths::test_hex_run_attached_to_path_characters_is_ignored[see src/84f918a9/ here]",
+      "tests.skills.github.test_check_review_thread_resolution_shas_paths::test_path_fragment_does_not_hide_adjacent_sha",
+      "tests.skills.github.test_check_review_thread_resolution_shas_paths::test_raw_scan_fallback_ignores_path_fragment"
+    ]
+  }
+}

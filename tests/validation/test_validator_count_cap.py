@@ -71,8 +71,10 @@ if str(_VALIDATION_DIR) not in sys.path:
 import pre_pr_jobs
 
 #: Pre-PR gates. Measured 138 at e9cd3daffa (2026-12-20 UTC). PR #8249 added
-#: Skill Reference Review Dates to main before this count limit landed.
-PRE_PR_GATE_CAP = 138
+#: Skill Reference Review Dates to main before this count limit landed. Issue #8207 adds
+#: Correction Eval Cases: no other gate reads evals/corrections/, and a case is only held out
+#: and frozen while a gate checks it.
+PRE_PR_GATE_CAP = 139
 
 #: Named lefthook jobs over all hooks. Measured 77 at 9855c58d7d (2026-12-15):
 #: commit-msg 1, pre-merge-commit 2, pre-commit 49, pre-push 25.

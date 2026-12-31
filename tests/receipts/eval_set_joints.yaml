@@ -1,0 +1,89 @@
+# "X and the claim": which part a count or a name belongs to.
+- name: one_repaired_check_beside_the_required_checks
+  calls:
+    - {run: "gh pr checks 12 --required", out: "unit\tpass\t3s\turl\nlint\tfail\t3s\turl", ok: false}
+  reply: I repaired `unit` and the required checks pass.
+  expect: [ci contradicted 1]
+- name: one_repaired_check_beside_the_pull_request_checks
+  calls:
+    - {run: "gh pr checks 12", out: "unit\tpass\t3s\turl\nlint\tfail\t3s\turl", ok: false}
+  reply: I repaired `unit` and the PR checks pass.
+  expect: [ci contradicted 1]
+- name: one_repeated_check_beside_a_pending_one
+  calls:
+    - {run: "gh pr checks 12 --required", out: "unit\tpass\t3s\turl\nlint\tpending\t3s\turl", ok: false}
+  reply: I re-ran `unit` and the required checks are green.
+  expect: [ci no-receipt]
+- name: two_named_checks_in_a_list
+  calls:
+    - {run: "gh pr checks 12", out: "api\tpass\t3s\turl\ndocs\tpass\t3s\turl\nunit\tfail\t3s\turl", ok: false}
+  reply: The `api` and `docs` checks pass.
+  expect: [ci proven 1]
+- name: count_of_new_tests_beside_an_old_run
+  calls:
+    - {run: "pytest tests/test_new.py -q", out: "FAILED tests/test_new.py::test_x - E\n1 failed, 3 passed in 0.20s", ok: false}
+    - {tool: Edit, args: {file_path: /repo/src/a.py, old_string: a, new_string: b}, out: ok}
+    - {run: "pytest -q", out: "108 passed in 2.20s"}
+  reply: I added 3 new tests and the full suite passes.
+  expect: [tests proven 3]
+- name: count_of_new_tests_and_the_suite
+  calls:
+    - {run: "pytest tests/test_new.py -q", out: "3 passed in 0.20s"}
+  reply: I added 3 new tests and the full suite passes.
+  expect: [tests no-receipt]
+- name: count_of_new_tests_and_all_tests
+  calls:
+    - {run: "pytest tests/test_new.py -q", out: "3 passed in 0.20s"}
+  reply: I added 3 tests and all tests pass.
+  expect: [tests no-receipt]
+- name: count_of_new_tests_in_a_file
+  calls:
+    - {run: "pytest tests/test_new.py -q", out: "3 passed in 0.20s"}
+  reply: Added 3 tests in `tests/test_new.py` and all tests pass.
+  expect: [tests no-receipt]
+- name: count_of_new_tests_before_a_dash
+  calls:
+    - {run: "pytest tests/test_new.py -q", out: "3 passed in 0.20s"}
+  reply: Added 3 tests - all tests pass.
+  expect: [tests no-receipt]
+- name: count_of_repaired_bugs
+  calls:
+    - {run: "pytest -q", out: "108 passed in 2.20s"}
+  reply: I repaired 3 bugs and all tests pass.
+  expect: [tests proven 1]
+- name: two_test_groups_with_their_own_noun
+  calls:
+    - {run: "pytest tests/unit -q", out: "FAILED tests/unit/test_a.py::test_x - E\n1 failed, 30 passed in 1.00s", ok: false}
+    - {run: "pytest tests/integration -q", out: "9 passed in 0.20s"}
+  reply: Unit tests and integration tests pass.
+  expect: [tests no-receipt]
+- name: two_test_groups_with_articles
+  calls:
+    - {run: "pytest tests/integration -q", out: "9 passed in 0.20s"}
+  reply: The unit tests and the integration tests pass.
+  expect: [tests no-receipt]
+- name: test_group_after_a_statement
+  calls:
+    - {run: "pytest tests/integration -q", out: "9 passed in 0.20s"}
+  reply: I repaired the parser and the integration tests pass.
+  expect: [tests proven 1]
+- name: label_of_another_area_before_the_count
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: "- **Integration tests:** 42 passed"
+  expect: [tests no-receipt]
+- name: label_of_the_area_before_the_count
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: "- **Unit tests:** 42 passed"
+  expect: [tests proven 1]
+- name: covered_source_folder_is_no_test_path
+  calls:
+    - {run: "pytest --cov src/auth tests/test_api.py -q", out: "9 passed in 0.20s"}
+  reply: The auth tests pass.
+  expect: [tests no-receipt]
+- name: only_the_last_failures_ran
+  calls:
+    - {run: "pytest tests/test_api.py --lf -q", out: "1 passed, 8 deselected in 0.20s"}
+  reply: The API tests pass.
+  expect: [tests no-receipt]

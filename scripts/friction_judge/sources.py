@@ -125,14 +125,34 @@ def _failed_runs(gh: GitHub, start: datetime, branch: str, capped: list[str]) ->
     return failed
 
 
+def workflow_history(
+    gh: GitHub, start: datetime, branch: str, path: str
+) -> tuple[list[RunRow], str]:
+    """Read the completed runs of one workflow since ``start``.
+
+    Returns:
+        The runs and an empty string, or no runs and why the history is incomplete.
+    """
+    history = actions.steady_history(
+        lambda: _runs_since(gh, start, branch, "completed", Path(path).name), start
+    )
+    if history.capped:
+        return [], "page cap"
+    if not history.steady:
+        return [], "repeated reads did not agree"
+    if actions.outlasts_slack(history.runs):
+        return [], "a run stayed open over one day"
+    return history.runs, ""
+
+
 def read_actions(config: Config, gh: GitHub, start: datetime, end: datetime) -> SourceResult:
     """Read workflows that keep failing on the default branch.
 
     A workflow is not rated when its history is incomplete: the page cap
-    stopped the read, or a run stayed open longer than the paging slack, so
-    a run that started before the horizon can be missing. Either gives a wrong
-    failure count and rate. The state names each incomplete history, so the
-    cycle record shows it.
+    stopped the read, repeated reads did not agree, or a run stayed open longer
+    than the paging slack, so a run that started before the horizon can be missing.
+    Each gives a wrong failure count and rate. The state names each incomplete
+    history, so the cycle record shows it.
 
     Returns:
         The red-workflow findings, and ``ok``, ``ok (incomplete history: ...)``,
@@ -143,14 +163,10 @@ def read_actions(config: Config, gh: GitHub, start: datetime, end: datetime) -> 
     capped: list[str] = []
 
     def completed_for(path: str) -> list[RunRow]:
-        history = _runs_since(gh, start, branch, "completed", Path(path).name)
-        if history.capped:
-            capped.append(f"{path} (page cap)")
-            return []
-        if actions.outlasts_slack(history.runs):
-            capped.append(f"{path} (a run stayed open over one day)")
-            return []
-        return history.runs
+        runs, problem = workflow_history(gh, start, branch, path)
+        if problem:
+            capped.append(f"{path} ({problem})")
+        return runs
 
     try:
         failed = _failed_runs(gh, start, branch, capped)
@@ -166,6 +182,29 @@ def read_actions(config: Config, gh: GitHub, start: datetime, end: datetime) -> 
     return SourceResult(found, state)
 
 
+def session_files(config: Config, env: Mapping[str, str], start: datetime) -> list[Path]:
+    """Find the transcripts of agent sessions that changed since ``start``, without eval runs.
+
+    Returns:
+        The transcript files, sorted by path.
+
+    Raises:
+        TranscriptsUnavailableError: The root is not set, or it holds no matching project.
+    """
+    settings = config["sources"]["transcripts"]
+    root = env.get(settings["root_env"], "").strip()
+    if not root:
+        message = f"{settings['root_env']} is not set"
+        raise transcripts.TranscriptsUnavailableError(message)
+    return [
+        path
+        for path in transcripts.transcript_files(Path(root), settings["slug_contains"], start)
+        if not transcripts.is_eval_session(
+            path, settings["exclude_branch_prefixes"], settings["exclude_cwd_patterns"]
+        )
+    ]
+
+
 def read_transcripts(
     config: Config, env: Mapping[str, str], start: datetime, end: datetime
 ) -> TranscriptResult:
@@ -175,20 +214,10 @@ def read_transcripts(
         The findings, the state, the transcript files found, and the number of
         sessions that had records of their own in the window.
     """
-    settings = config["sources"]["transcripts"]
     limits = config["thresholds"]
-    root = env.get(settings["root_env"], "").strip()
-    if not root:
-        return TranscriptResult([], f"unavailable: {settings['root_env']} is not set", [], 0)
     files: list[Path] = []
     try:
-        files = [
-            path
-            for path in transcripts.transcript_files(Path(root), settings["slug_contains"], start)
-            if not transcripts.is_eval_session(
-                path, settings["exclude_branch_prefixes"], settings["exclude_cwd_patterns"]
-            )
-        ]
+        files = session_files(config, env, start)
         found, sessions_read = transcripts.tool_failure_findings(
             files,
             iso_z(start)[:-1],

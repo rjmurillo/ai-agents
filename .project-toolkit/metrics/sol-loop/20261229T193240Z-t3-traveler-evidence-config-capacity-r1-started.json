@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/traveler-evidence-config-capacity",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "28b98208d6b0195ab53210f62b167eab38e147a732afa0b4cecce54e7d6baaee",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "582fd442ab75a25fda05d2c25ca54b1d6d6ed431",
+  "key": "t3/traveler-evidence-config-capacity",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-29T19:32:40Z",
+  "verdict": ""
+}

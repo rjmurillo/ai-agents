@@ -11,7 +11,9 @@
       "adr-backfill-off",
       "adr-backfill-propose",
       "adr-backfill-write",
-      "report-SB02-name-conflict-check"
+      "report-SB02-name-conflict-check",
+      "report-SB19-single-escalation-change",
+      "report-SB20-repeated-reversal-owner"
     ],
     "sel": [
       "S1",
@@ -54,8 +56,8 @@
   ],
   "seed": "skill-bootstrap",
   "sel_ratio": "0.8",
-  "split_fingerprint": "5d652a9b38c2bb3713e7f6c390bf69562fee6b87d85cd787cb6c5d827b5e696c",
-  "corpus_sha256": "c8275d29ba2a206f1f6c083978e63649890b7371a54597bfd51948004073ffe1",
+  "split_fingerprint": "188250a10f7c11773f9cb0aaceeae856eb1597cf414427007a9c2b9e7ca0418e",
+  "corpus_sha256": "31d8e5aab1efe291b3568e8fa0217df4fd386f3e99d47c274d401a57508bd3cf",
   "sel_budget": 3,
   "tasks": {
     "S1": {
@@ -182,6 +184,12 @@
       "gated": true
     },
     "report-SB18-files-each-authored-skill-ships": {
+      "gated": true
+    },
+    "report-SB19-single-escalation-change": {
+      "gated": true
+    },
+    "report-SB20-repeated-reversal-owner": {
       "gated": true
     }
   }

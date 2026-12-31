@@ -1,0 +1,22 @@
+{
+  "id": "issue-7721-extract-session-episode-reads",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7721
+  },
+  "base_sha": "733651074a14d8fc68c9ecd0c464b9e716ad96b3",
+  "issue": {
+    "title": "extract_session_episode reads commit timestamps without disabling log.showSignature",
+    "body": "## What the measurement showed\n\nWith log.showSignature=true, git show -s --format=%cI printed 3 gpg lines before the date on a signed commit. The timestamp parse then fails or falls back, so episode timestamps do not match git. The same config also corrupted ScriptCommit in test_pr_merge_ready.py and session objectives ('Continue: gpg: Signature made...'). A base episode with placeholder timestamps passed the validator, which cannot detect this class.\n\nLimits: One machine with signing config, 2026-08-02. The '177 more episodes' figure was not found in the transcript; I did not verify it. Other callers (git_hook_policy.py, test_pr_merge_ready.py) are already fixed, but the two memory-skill calls are not.\n\n## Current wrong state (main at 1be533c496, 2026-11-26)\n\n- src/claude/skills/memory/scripts/extract_session_episode.py:619 (`git show -s --format=%cI` without `--no-show-signature`)\n- src/claude/skills/memory/scripts/extract_session_episode.py:2152 (same call shape)\n\n## Expected fix\n\nAdd `--no-show-signature` to both calls and add a test with `log.showSignature=true` set in the environment. A validator for episode timestamps should reject a non-ISO first line.\n\n## Reference\n\nDecision memory: `decision-a-user-git-config-can-put-gpg-lines-on-stdout-and-break-a-parser` (added by the eureka backfill pull request).\nSweep id: E102.\n\n## Step 0\n\n### Q3\n\nEpisode timestamps are silently corrupted for users who set log.showSignature.\n\n### Q5\n\nSweep transcript: with log.showSignature=true, gpg lines landed on stdout of the timestamp probe and the validator did not notice.\n"
+  },
+  "accept": {
+    "fix_sha": "8456b3c6ab90a8a9da0cf6771cdb0887fde977d0",
+    "test_files": [
+      "tests/skills/memory/test_extract_session_episode.py"
+    ],
+    "tests": [
+      "tests.skills.memory.test_extract_session_episode.TestCausalCommitOrdering::test_old_signed_commit_cited_in_prose_does_not_count[signature-shown]",
+      "tests.skills.memory.test_extract_session_episode.TestCausalCommitOrdering::test_signed_commit_event_uses_its_committer_timestamp[signature-shown]"
+    ]
+  }
+}

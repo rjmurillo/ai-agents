@@ -14,9 +14,11 @@ Usage (run with ``uv run python``, the modules import PyYAML and jsonschema):
     uv run python scripts/factory/improvement_loop.py claim [--dry-run]
     uv run python scripts/factory/improvement_loop.py check-paths --base REF [--trusted-ref REF]
     uv run python scripts/factory/improvement_loop.py scoreboard [--days N]
+    uv run python scripts/factory/improvement_loop.py job-start --name NAME -- COMMAND ...
+    uv run python scripts/factory/improvement_loop.py job-wait --name NAME [--minutes N]
 
 The subcommands live in ``loop_config``, ``loop_queue``, ``loop_intake``, ``loop_ledger``,
-``loop_paths``, and ``loop_scoreboard``. GitHub access is in ``loop_github``.
+``loop_paths``, ``loop_scoreboard``, and ``loop_job``. GitHub access is in ``loop_github``.
 
 EXIT CODES (ADR-035):
     0 - ok
@@ -50,7 +52,9 @@ from scripts.factory.loop_core import (
     LoopError,
     window_fits,
 )
+from scripts.factory.loop_grade import cmd_grade_state
 from scripts.factory.loop_intake import cmd_intake_sync, cmd_mark_attempted
+from scripts.factory.loop_job import DEFAULT_WAIT_MINUTES, cmd_job_start, cmd_job_wait, job_name
 from scripts.factory.loop_ledger import cmd_ledger
 from scripts.factory.loop_paths import cmd_check_paths
 from scripts.factory.loop_queue import cmd_queue
@@ -152,6 +156,8 @@ def build_parser() -> argparse.ArgumentParser:
     ledger.add_argument("--dry-run", action="store_true", help="Print the comment, post nothing.")
     claim = add("claim", cmd_claim, "Post a claim so an overlapping run skips the cycle.")
     claim.add_argument("--dry-run", action="store_true", help="Print the comment, post nothing.")
+    grade = add("grade-state", cmd_grade_state, "Say what a red grade of a PR needs next.")
+    grade.add_argument("--pull-request", required=True, type=issue_number, help="The PR number.")
     check = add("check-paths", cmd_check_paths, "Fail when a diff touches a protected path.")
     check.add_argument("--base", required=True, help="The eval commit.")
     check.add_argument(
@@ -164,6 +170,12 @@ def build_parser() -> argparse.ArgumentParser:
     board.add_argument("--days", type=positive_int, default=None)
     board.add_argument("--cost-usd", type=non_negative_float, default=None)
     board.add_argument("--agent-hours", type=non_negative_float, default=None)
+    start = add("job-start", cmd_job_start, "Start a long command that outlives this one.")
+    start.add_argument("--name", required=True, type=job_name, help="The job name, such as gate.")
+    start.add_argument("argv", nargs="+", metavar="COMMAND", help="The command, after `--`.")
+    wait = add("job-wait", cmd_job_wait, "Wait for a job and report its exit code.")
+    wait.add_argument("--name", required=True, type=job_name, help="The job name.")
+    wait.add_argument("--minutes", type=non_negative_float, default=DEFAULT_WAIT_MINUTES)
     return parser
 
 

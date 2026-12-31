@@ -59,24 +59,40 @@ class Verdict(TypedDict):
     stability: list[Check]
 
 
+def _asked(record: Record) -> list[Record]:
+    """The Forge counts a harness that the worker started as a session of its own.
+
+    Returns:
+        The model calls of the worker's own session. An older record names no other.
+    """
+    return [row for row in record["requests"] if not row.get("nested")]
+
+
 def _answered(record: Record) -> list[Record]:
-    return [row for row in record["requests"] if row["http_status"] == HTTP_OK]
+    return [row for row in _asked(record) if row["http_status"] == HTTP_OK]
 
 
 def _why_not(record: Record) -> str | None:
-    """The Forge gives each tool call to the model that made it. A record does not name
-    that model, so a run in which two models answered cannot be counted.
+    """The Forge gives each tool call to the model that made it. An older record does not
+    name that model, so such a run cannot be counted when two models answered.
 
     Returns:
         Why a run is no session of its model pick, or None when it is one.
     """
     if record["status"] == "infrastructure_error":
         return "infrastructure error"
-    answered = _answered(record)
-    if not answered:
+    models = {row["model"] for row in _answered(record)}
+    if not models:
         return "no model answered"
-    mixed = any(row["model"] != record["subject"]["model"] for row in answered)
-    return "a second model answered" if mixed else None
+    if record["subject"]["model"] not in models:
+        return "only a second model answered"
+    # The names of the calls come from the worker's stream, and the requests from the gateway.
+    # A name that the gateway never saw would take its calls out of the count.
+    callers = {action.get("model") for action in record["actions"]}
+    if callers - {None} - {row["model"] for row in _asked(record)}:
+        return "a tool call names a model that no request has"
+    unclear = len(models) > 1 and None in callers
+    return "a second model answered, and a tool call does not name its model" if unclear else None
 
 
 def _has_answer(action: Record) -> bool:
@@ -88,15 +104,31 @@ def _has_answer(action: Record) -> bool:
     return bool(action["output"] or action["exit_code"] is not None or action["is_error"])
 
 
+def _workflow_calls(record: Record) -> list[Record]:
+    """The Forge also reads the transcript of each agent of a workflow.
+
+    Only the stream proves that a workflow ran. A call that it lacks for another reason,
+    such as an answer to a request for a summary, is in no transcript.
+
+    Returns:
+        The calls that the agents of a workflow can have made. An older record names none.
+    """
+    ran = any(action["tool"] == "Workflow" for action in record["actions"])
+    return record["unseen_calls"] if ran and "unseen_calls" in record else []
+
+
 def tally_of(record: Record) -> SessionTally:
     """Count a record the way the Forge counts the transcript of a session.
 
     Returns:
-        The tally of a run in which only the subject's model answered.
+        The tally of the replies and the tool calls of the subject's model.
     """
-    label = model_label(record["subject"]["model"])
+    subject = record["subject"]["model"]
+    label = model_label(subject)
     tally = new_tally(record["run_id"], record["started_at"])
     for row in _answered(record):
+        if row["model"] != subject:
+            continue
         tally["records"] += 1
         tally["models"][label] += 1
         # A reply that broke off has no count. It is incomplete, and not a reply of 0 tokens.
@@ -105,10 +137,15 @@ def tally_of(record: Record) -> SessionTally:
             fresh = sum(row[field] or 0 for field in FRESH_FIELDS)
             add_request(tally, str(row["index"]), row["output_tokens"], fresh)
     for action in record["actions"]:
+        if (action.get("model") or subject) != subject:
+            continue
         tally["tools"][tool_name(action["tool"][:TOOL_NAME_CHARS])] += 1
         tally["tool_results"] += _has_answer(action)
         if action["is_error"]:
             tally["failure_modes"][failure_mode(action["output"])] += 1
+    for call in _workflow_calls(record):
+        if call["model"] == subject:
+            tally["tools"][tool_name(call["tool"][:TOOL_NAME_CHARS])] += 1
     return tally
 
 
@@ -143,7 +180,7 @@ def _word(checks: Sequence[Check], stability: Sequence[Check], *, whole: bool) -
 
     The limits are for groups of sessions, so a thin group proves neither answer. When
     a run does not count, the rest is a selection. A worker can take its own run out:
-    it can call a cheap model, or stop its harness so that the run looks broken.
+    it can stop its harness so that the run looks broken.
 
     Returns:
         The verdict on a group of runs.

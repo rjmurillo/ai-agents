@@ -13,18 +13,18 @@ rest. Both sides are derived, never hand-listed:
 
 A validator a workflow runs must be run by a gate, or appear in ``EXEMPT`` with
 the reason a local gate cannot or should not run it. Adding a validator to a
-workflow fails ``test_every_workflow_validator_is_gated_or_exempt`` until one of
-those is true.
+workflow fails ``test_the_gate_sweep_matches_the_workflows`` until one of those is
+true.
 
 Negative controls, each verified to fail before shipping:
 
-- Add a validator step to any pull-request workflow with no gate:
-  ``test_every_workflow_validator_is_gated_or_exempt`` fails.
-- Delete a gate from ``_SEQUENCE``: the same test fails, naming the validator.
+- Add a validator step to any pull-request workflow with no gate: the subtest
+  "every workflow validator is gated or exempt" fails.
+- Delete a gate from ``_SEQUENCE``: the same subtest fails, naming the validator.
 - Leave an ``EXEMPT`` entry after its validator gains a gate or leaves the
-  workflows: ``test_exemptions_are_not_stale`` fails.
+  workflows: the subtest "exemptions are not stale" fails.
 - Switch the model-pin gate to ``--mode enforce`` without removing its
-  ``WARN_ONLY`` row: ``test_warn_only_rows_match_what_runs`` fails.
+  ``WARN_ONLY`` row: the subtest "warn-only rows match what runs" fails.
 - Make ``validate_unused_arguments`` return True unconditionally:
   ``test_the_unused_arguments_gate_fails_on_a_failing_fixture`` fails.
 """
@@ -141,6 +141,7 @@ def workflow_map() -> dict[str, set[str]]:
     return inventory.workflow_validators(_WORKFLOWS_DIR)
 
 
+# Runs every gate once. Only one test may use this: see ``_SWEEP_CHECKS``.
 @pytest.fixture(scope="module")
 def observed() -> inventory.Observed:
     gates = [(gate.name, gate.run) for gate in pre_pr_sequence._SEQUENCE]
@@ -168,7 +169,7 @@ def uncovered(
     }
 
 
-def test_every_workflow_validator_is_gated_or_exempt(
+def _check_every_validator_is_gated_or_exempt(
     workflow_map: dict[str, set[str]], observed: inventory.Observed
 ) -> None:
     missing = uncovered(workflow_map, observed, EXEMPT)
@@ -181,22 +182,26 @@ def test_every_workflow_validator_is_gated_or_exempt(
 
 
 def test_the_workflow_scan_finds_the_known_validators(workflow_map: dict[str, set[str]]) -> None:
-    """A scan that finds nothing would pass the test above for the wrong reason."""
+    """A scan that finds nothing would pass the sweep checks for the wrong reason."""
     for known in ("agent_registry", "check_python3_entrypoints", "hook_contracts"):
         assert known in workflow_map
 
 
-def test_the_gate_sweep_observes_gates_run(observed: inventory.Observed) -> None:
+def _check_the_sweep_observes_gates_run(
+    _workflow_map: dict[str, set[str]], observed: inventory.Observed
+) -> None:
     assert "check_vendor_portability" in observed.by_validator
     assert len(observed.by_validator) > 20
 
 
-def test_every_gate_runs_without_an_exception(observed: inventory.Observed) -> None:
+def _check_every_gate_runs_without_an_exception(
+    _workflow_map: dict[str, set[str]], observed: inventory.Observed
+) -> None:
     """The runner tests stub every gate, so this sweep is what catches a broken one (#7859)."""
     expect_equal((observed.errors, observed.failed), ({}, set()))
 
 
-def test_exemptions_are_not_stale(
+def _check_exemptions_are_not_stale(
     workflow_map: dict[str, set[str]], observed: inventory.Observed
 ) -> None:
     for name in EXEMPT:
@@ -211,8 +216,8 @@ def test_every_exemption_and_warn_only_row_states_a_reason() -> None:
     assert all(len(reason) >= _MIN_REASON_LENGTH for reason in reasons)
 
 
-def test_warn_only_rows_match_what_runs(
-    observed: inventory.Observed,
+def _check_warn_only_rows_match_what_runs(
+    _workflow_map: dict[str, set[str]], observed: inventory.Observed
 ) -> None:
     commands = inventory.workflow_commands(_WORKFLOWS_DIR)
     for name, (ci_flag, local_flag, _reason) in WARN_ONLY.items():
@@ -224,6 +229,41 @@ def test_warn_only_rows_match_what_runs(
         assert all(local_flag in argv for argv in local), (
             f"{name}: pre_pr no longer passes {local_flag}; delete the WARN_ONLY row"
         )
+
+
+_SWEEP_CHECKS = (
+    ("every workflow validator is gated or exempt", _check_every_validator_is_gated_or_exempt),
+    ("the sweep observes gates run", _check_the_sweep_observes_gates_run),
+    ("every gate runs without an exception", _check_every_gate_runs_without_an_exception),
+    ("exemptions are not stale", _check_exemptions_are_not_stale),
+    ("warn-only rows match what runs", _check_warn_only_rows_match_what_runs),
+)
+
+
+def test_the_gate_sweep_matches_the_workflows(
+    subtests: pytest.Subtests,
+    request: pytest.FixtureRequest,
+    workflow_map: dict[str, set[str]],
+    observed: inventory.Observed,
+) -> None:
+    """One test, so one gate sweep per run (issue #8602).
+
+    Each check was a test of its own. xdist gave them to up to four workers, and each
+    worker ran the whole sweep again. The module then cost one to four sweeps by
+    chance, which the duration trend gate on main reported as a regression.
+    """
+    for label, check in _SWEEP_CHECKS:
+        with subtests.test(label):
+            check(workflow_map, observed)
+    with subtests.test("no other test uses the sweep"):
+        users = {
+            item.name
+            for item in request.session.items
+            if isinstance(item, pytest.Function)
+            and item.path == request.path
+            and "observed" in item.fixturenames
+        }
+        expect_equal(users, {request.node.name})
 
 
 def test_uncovered_reports_a_validator_with_neither_gate_nor_exemption() -> None:

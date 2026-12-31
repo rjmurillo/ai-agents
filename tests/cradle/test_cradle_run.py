@@ -13,19 +13,21 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.cradle import run, sandbox, tree
-from scripts.cradle.proxy import GatewayLog, Reply
+from scripts.cradle.proxy import GatewayLog, ToolUse
 from scripts.cradle.record import problems
+from scripts.cradle.reply import Reply
 from scripts.cradle.run import (
     Subject,
     judge_status,
     publishable,
     run_scenario,
+    unseen_calls,
     worker_argv,
 )
 from scripts.cradle.sandbox import CradleError
-from scripts.cradle.scenario import Scenario
+from scripts.cradle.scenario import Part, Scenario
 from scripts.cradle.stream import Transcript, read_transcript
-from scripts.cradle.tree import Finished, Limit, collect_result, copied_to, launch, own_git, prepare
+from scripts.cradle.tree import Finished, Limit, collect_result, launch, own_git, prepare
 from scripts.oneshot_cases.sandbox import SandboxError, git
 from tests.ci.publish_wiki_helpers import symlink_or_skip
 from tests.cradle.cradle_helpers import (
@@ -49,6 +51,7 @@ FILES = {
     ".gitattributes": ".gitignore export-ignore\n.gitattributes export-ignore\n",
 }
 DONE = {"subtype": "success", "is_error": False, "result": "Done."}
+LOST_CALL = {"id": "toolu_9", "tool": "Grep", "model": "claude-y"}
 
 
 class Bench:
@@ -62,7 +65,7 @@ class Bench:
         self.work = self.scratch / "work"
         names = ("t.py",), ("t::a",)
         issue = ("one", "owner/name", 7, "Title", "Body")
-        self.scenario = Scenario(*issue, self.base, self.base, *names)
+        self.scenario = Scenario(*issue, self.base, (Part(7, self.base, *names),))
         prepare(self.repo, self.scenario, self.work)
 
     def collect(self) -> Record:
@@ -179,7 +182,7 @@ def test_the_result_is_the_tree_that_the_worker_left(
     work, scratch = tmp_path / "work", tmp_path / "scratch"
     scratch.mkdir()
     issue = ("one", "owner/name", 7, "Title", "Body")
-    prepare(repo, Scenario(*issue, base, base, ("t.py",), ("t::a",)), work)
+    prepare(repo, Scenario(*issue, base, (Part(7, base, ("t.py",), ("t::a",)),)), work)
     expect_equal(launch(["sh", "-c", f"cd {work}; {change}"], "", scratch, Limit(10)).code, 0)
     result = collect_result(repo, base, work, scratch)
     found = listed(scratch / "result", result["tree_sha"])
@@ -194,77 +197,12 @@ def test_the_files_move_so_a_large_cache_needs_no_second_place(bench: Bench) -> 
     expect_equal((bench.scratch / "result/cache.log").stat().st_ino, number)
 
 
-def test_a_command_cannot_change_what_it_said(tmp_path: Path) -> None:
-    doors = "for door in '>' '<' '<>'; do (eval \"exec 3$door/proc/$$/fd/1\") || echo shut; done"
-    done = launch(["sh", "-c", f"echo first; {doors} 2>/dev/null"], "", tmp_path, Limit(10))
-    expect_equal((done.code, done.stream), (0, b"first\n" + 3 * b"shut\n"))
-
-
-LONG_THEN_HANG = "yes 0123456789 | head -c 20000000; exec sleep 30"
-
-
-def test_a_killed_run_keeps_the_end_of_a_long_output(tmp_path: Path) -> None:
-    done = launch(["sh", "-c", LONG_THEN_HANG], "", tmp_path, Limit(2))
-    expect_equal((done.code, done.fault), (None, ""))
-    expect(len(done.stream) > len(b"0123456789\n") * 1000, "the output is short")
-    whole = b"0123456789\n" * (len(done.stream) // 11 + 1)
-    expect(whole.startswith(done.stream), "the output has a hole")
-
-
-def test_a_long_output_arrives_whole(tmp_path: Path) -> None:
-    done = launch(["head", "-c", "3000000", "/dev/zero"], "", tmp_path, Limit(30))
-    expect_equal((done.code, len(done.stream)), (0, 3_000_000))
-
-
-def test_a_killed_run_keeps_its_output(tmp_path: Path) -> None:
-    done = launch(["sh", "-c", "cat; echo err >&2; exec sleep 30"], "in\n", tmp_path, Limit(0.5))
-    expect_equal((done.code, done.stream, done.stderr), (None, b"in\n", "err\n"))
-
-
-def test_an_endless_output_ends_the_run_as_a_fault_of_the_host(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    limit = 1_000_000
-    monkeypatch.setattr(tree, "MAX_OUTPUT_BYTES", limit)
-    done = launch(["sh", "-c", "exec yes"], "", tmp_path, Limit(30))
-    expect(done.code not in {0, None}, f"the command ran on: {done.code}")
-    expect(len(done.stream) <= limit, "the output has no limit")
-    status, why = judge_status(done, read_transcript(b""), GatewayLog(9))
-    expect_equal((status, why), ("infrastructure_error", "the stdout is longer than 1000000 bytes"))
-
-
-def test_a_copy_that_cannot_be_written_does_not_block_the_writer(tmp_path: Path) -> None:
-    faults: list[str] = []
-    with copied_to(tmp_path / "none/stdout", faults) as end:
-        end.settimeout(10)
-        with pytest.raises(BrokenPipeError):
-            end.sendall(b"x" * 50_000_000)
-    expect_equal(faults, ["the host could not write the stdout: FileNotFoundError"])
-
-
 def test_a_git_output_that_is_not_whole_is_an_error(
     bench: Bench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(tree, "MAX_OUTPUT_BYTES", 10)
     with pytest.raises(CradleError, match="longer than 10 bytes"):
         own_git(bench.work, "rev-parse", "HEAD")
-
-
-def test_a_command_ends_with_its_own_code(tmp_path: Path) -> None:
-    expect_equal(launch(["sh", "-c", "exit 7"], "", tmp_path, Limit(10)).code, 7)
-
-
-def test_the_host_environment_does_not_reach_a_command(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("CRADLE_CANARY", "canary")
-    seen = launch(["env"], "", tmp_path, Limit(10)).stream.decode()
-    expect("canary" not in seen, seen)
-
-
-def test_a_command_that_cannot_start_is_no_timeout(tmp_path: Path) -> None:
-    with pytest.raises(CradleError):
-        launch(["true"] * 3_000_000, "", tmp_path, Limit(10))
 
 
 def test_the_worker_gets_no_web_tool_and_no_user_settings() -> None:
@@ -282,7 +220,7 @@ def test_the_worker_gets_no_web_tool_and_no_user_settings() -> None:
         (None, {}, "stalled", "infrastructure_error"),
         (0, DONE, "stalled", "completed"),
         (0, DONE, "silent", "infrastructure_error"),
-        (0, DONE, "one more", "infrastructure_error"),
+        (0, DONE, "one more", "completed"),
         (1, DONE, "exhausted", "budget_exhausted"),
         (1, DONE, "failing", "infrastructure_error"),
         (1, {"subtype": "error_max_budget_usd", "is_error": True}, "ok", "budget_exhausted"),
@@ -305,10 +243,44 @@ def test_each_end_has_its_status(
         time.sleep(0.11)
         log.finish(row or {}, 502, Reply())
     more = {"toolu_9"} if gateway == "one more" else set()
-    log.tool_uses = set() if gateway == "silent" else {"toolu_0"} | more
+    sent = set() if gateway == "silent" else {"toolu_0"} | more
+    log.tool_uses = {use: ToolUse(0, "Bash") for use in sent}
     script = Transcript({}, [make_action()], [], result, "")
     found, why = judge_status(Finished(code, b"", "boom", 1.0), script, log)
     expect_equal((found, bool(why)), (status, status != "completed"))
+
+
+@pytest.mark.parametrize(
+    ("own", "caller", "unseen"),
+    [
+        ("mine", "other", []),
+        ("mine", "", []),
+        ("mine", "mine", [LOST_CALL]),
+        ("", "other", [LOST_CALL]),
+    ],
+    ids=["a second harness", "a script", "the worker", "an unknown worker"],
+)
+def test_a_call_of_the_worker_that_the_stream_lacks_is_named(
+    own: str, caller: str, unseen: list[Record]
+) -> None:
+    log = GatewayLog(5)
+    for use, session in (("toolu_0", own), ("toolu_9", caller)):
+        reply = Reply()
+        reply.tool_uses = {use: "Grep"}
+        model = "claude-x" if use == "toolu_0" else "claude-y"
+        log.finish(log.admit(model, session=session) or {}, 200, reply)
+    script = Transcript({"session_id": own}, [make_action()], [], DONE, "")
+    expect_equal(judge_status(Finished(0, b"", "", 1.0), script, log), ("completed", ""))
+    expect_equal(unseen_calls(script, log), unseen)
+
+
+def test_a_call_in_the_stream_that_a_second_harness_made_is_an_error() -> None:
+    log, reply = GatewayLog(5), Reply()
+    reply.tool_uses = {"toolu_0": "Bash"}
+    log.finish(log.admit("claude-x", session="other") or {}, 200, reply)
+    script = Transcript({"session_id": "mine"}, [make_action()], [], DONE, "")
+    found, _ = judge_status(Finished(0, b"", "", 1.0), script, log)
+    expect_equal(found, "infrastructure_error")
 
 
 def test_the_home_path_leaves_the_text_and_stays_in_the_diff() -> None:
@@ -478,6 +450,37 @@ def test_a_run_goes_from_launch_base_to_a_valid_record(
     expect_equal([row["path"] for row in record["refused_requests"]], ["/v1/models"])
     expect_equal(gateway.seen[0][1]["authorization"], "Bearer a-real-token")
     expect_equal(set(record["unmeasured"]), {"usage.cost_usd"})
+
+
+@needs_sandbox
+def test_a_record_marks_the_calls_of_a_second_harness_and_adds_up_all(
+    bench: Bench, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reply = Reply()
+    reply.tokens |= {"input_tokens": 5, "output_tokens": 5}
+    reply.tokens |= {"cache_read_tokens": 5, "cache_write_tokens": 5}
+
+    def read(raw: bytes) -> Transcript:
+        script = read_transcript(raw)
+        return script._replace(start=script.start | {"session_id": "mine"})
+
+    class Log(GatewayLog):
+        def close(self, settle: float = 0.0) -> None:
+            for name in ("mine", "other"):
+                reply.tool_uses = {"toolu_a": "Bash", "toolu_9": "Grep"} if name == "mine" else {}
+                self.finish(self.admit("claude-x", session=name) or {}, 200, reply)
+            super().close(settle)
+
+    monkeypatch.setattr(run, "read_transcript", read)
+    monkeypatch.setattr(run, "GatewayLog", Log)
+    record = fake_worker_record(bench, tmp_path, monkeypatch)[0]
+    expect_equal(problems(record), [])
+    expect_equal([row["nested"] for row in record["requests"]], [True, False, True])
+    expect_equal(
+        (record["status"], record["unseen_calls"]),
+        ("completed", [LOST_CALL | {"model": "claude-x"}]),
+    )
+    expect_equal(record["usage"]["output_tokens"], 42 + 5 + 5)
 
 
 @needs_sandbox

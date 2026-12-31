@@ -1,0 +1,21 @@
+{
+  "id": "issue-7061-judge-calls-inherit-1024",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7061
+  },
+  "base_sha": "95a764b76adf8cf87061f896807d419e3f7f9b0a",
+  "issue": {
+    "title": "fix(eval): judge calls inherit the 1024 token default, truncate their own JSON, and fail the whole run",
+    "body": "## Problem\n\n`scripts/eval/eval-rule-activation.py` calls the judge through `_call_api` (`scripts/eval/_anthropic_api.py`) with no `max_tokens` argument, so judge responses inherit the shared default of 1024 output tokens. The candidate arms pass explicit caps (300 for routing, 600 for the scenario response); the judge arm passes none.\n\nThe judge answers with a JSON object carrying three scores plus a reasoning string. A verbose reasoning field can exceed 1024 tokens. The response then ends with termination `token_limit` mid-string, the JSON never parses, and the sample is recorded as a judge failure scored 0.\n\nOne such sample fails the entire run: the verdict logic returns FAIL_JUDGE_ERRORS whenever the judge failure count is non-zero, no matter how many graded samples remain in the affected cell.\n\n## Evidence\n\nBehavioral eval for PR #7054 (issue #7033), run 2026-11-03T06:35:12Z, `eval-rule-activation.py` with claude-sonnet-5 on `tests/evals/skill-scenarios/destructive-change-safety.json` at `f9e38360f`:\n\n- 18 cells graded. Exactly one judge sample failed: S3, mechanism full, sample 0, termination `token_limit`.\n- The stored raw judge response holds all three scores and cuts off mid-word in the reasoning string, about one sentence from complete.\n- The S3 full cell still produced a median of 3.83 from its two graded samples. The run verdict was FAIL_JUDGE_ERRORS, exit code 3.\n- A single-scenario rerun of S3 ended NOT_GATED_INCOMPLETE, because the truncated judge samples left too little graded evidence to gate on.\n\n## Why it matters\n\nThe eval is the merge-gate evidence for skill instruction changes (ADR-057). A judge infrastructure limit currently reads as an eval failure, so a reviewer cannot tell a behavior regression from a truncated judge response without opening the raw results. It also wastes the run: every other cell in the PR #7054 run graded cleanly.\n\nRelated but different failure modes, both closed: #3915 (judge failures folded into the mechanism mean as 0) and #3474 (an errored scenario scored as a failure). This issue is the remaining piece: the judge token budget itself, and a run verdict that treats one truncated sample as total failure.\n\n## Acceptance criteria\n\n- The judge call passes an explicit token budget sized for its JSON output (three scores plus reasoning), not the shared 1024 default.\n- A judge sample that ends on `token_limit` is retried or replaced, so one truncation does not consume one of the cell's graded samples.\n- When every cell still has at least one graded sample, a judge failure is reported as an incomplete-measurement warning, not FAIL_JUDGE_ERRORS. A cell with zero graded samples still fails closed.\n- Tests cover: `token_limit` on one sample with graded samples remaining; `token_limit` exhausting a cell; the judge call carrying its explicit budget.\n\nRefs #7054\n\n<!-- source:human -->\n"
+  },
+  "accept": {
+    "fix_sha": "84af916616c8224c99889505bae3a246be98d99e",
+    "test_files": [
+      "tests/eval/test_eval_rule_activation.py"
+    ],
+    "tests": [
+      "tests.eval.test_eval_rule_activation.TestArchivedSummariesStillAggregate::test_every_archived_summary_reproduces_field_for_field"
+    ]
+  }
+}

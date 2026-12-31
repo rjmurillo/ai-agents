@@ -1,0 +1,136 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/recheck-on-exception-clear",
+  "completes": "20261230T062928Z-t3-recheck-on-exception-clear-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 8,
+    "overlap": 0,
+    "raw": 9,
+    "sol_only": 8
+  },
+  "critic_sha256": "195a5138e5329e621889df4eb61653c99ed46a33fd5938928be1cb25ed9dbf12",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The new Tier B promotion rule changes incident policy outside the exception recheck",
+        "file": ".project-toolkit/factory/dispatcher/dispatcher.md",
+        "fix": "Drop that paragraph and its wording assertion from this change.",
+        "id": "S9",
+        "line": 368,
+        "repro": "The diff adds current-`main` proof requirements for Tier B promotion",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "A clear can let a passing check on the wrong head close an exception after the merge",
+      "evidence": "The row keeps its merge, and is_met compares each pass with the merged head. test_after_a_merge_only_a_pass_on_the_merged_head_counts",
+      "file": "scripts/factory/dispatch_recheck.py",
+      "fix": "Keep the merge that reopened the exception as its comparison target across clears.",
+      "id": "S1",
+      "line": 240,
+      "outcome": "fixed",
+      "repro": "Merge head A without proof, clear the reopened exception, then send a fresh pass on head B. The row becomes `passed`",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "A different train failure replaces the step that still owes a recheck",
+      "evidence": "The row keeps each failed step in owed. test_a_second_failed_step_of_the_holder_does_not_hide_the_first",
+      "file": "scripts/factory/dispatch_state.py",
+      "fix": "Keep the original obligation and record a separate recheck for the new step.",
+      "id": "S2",
+      "line": 210,
+      "outcome": "fixed",
+      "repro": "Clear a train exception for `Run Python Tests`, then give the same holder three `Validate PR` failures. Clear again and pass only `Validate PR`. The original exception ID closes",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "A merge from before a launch exception can pass its recheck without another launch",
+      "evidence": "After the merge a pick is refused, so no new launch can exist to prove. June must still clear the row. The fresh critic judged this and did not uphold the finding.",
+      "file": "scripts/factory/dispatch_recheck.py",
+      "fix": "Require evidence of a new launch, including when the first evidence arrives as a merge.",
+      "id": "S3",
+      "line": 210,
+      "outcome": "disagree",
+      "repro": "Run `test_an_unguarded_launch_passes_with_a_merge_that_came_before_its_exception`. It marks the original worker's earlier merge as proof",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "A worker can waive its own pending recheck by closing the issue before it ends",
+      "evidence": "A closed issue drops no check. test_a_worker_that_ends_and_closes_its_issue_drops_no_check",
+      "file": "scripts/factory/dispatch_guard.py",
+      "fix": "Require June's explicit disposition to waive the check.",
+      "id": "S4",
+      "line": 205,
+      "outcome": "fixed",
+      "repro": "For a live worker with a pending check, give `ended: stalled` and `issue_closed: not_planned` in one cycle. The row becomes `waived` because `ended` removes the worker first",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "Reopening dropped work bypasses the failed-recheck limit",
+      "evidence": "_revive gives a spent row back to June. test_a_reopened_issue_cannot_pass_the_limit_of_failed_rechecks",
+      "file": "scripts/factory/dispatch_recheck.py",
+      "fix": "Enforce the limit when restoring a waived recheck.",
+      "id": "S5",
+      "line": 262,
+      "outcome": "fixed",
+      "repro": "Fail a recheck three times, have June close it as `not_planned`, then reopen the issue and send `pick`. The guard returns `launch` with the failed count still at three",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "A merge without proof can leave a check pending instead of returning it to June",
+      "evidence": "The merge is compared with the failure time. test_an_early_merge_of_a_row_that_june_never_cleared_goes_to_june",
+      "file": "scripts/factory/dispatch_recheck.py",
+      "fix": "Match the merge against the failure time when the close first creates the pending recheck.",
+      "id": "S6",
+      "line": 242,
+      "outcome": "fixed",
+      "repro": "Start with an uncleared check exception. In one cycle send a merge with an earlier `finished_at` and `issue_closed: completed`. The close sets `since` to the cycle time, so the guard ignores the merge",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "Clearing an unrelated exception bypasses the reopened-issue merge limit",
+      "evidence": "Only a relaunch of the attempt_cap passes the limit. test_a_clear_of_another_exception_does_not_pass_the_limit_of_merges",
+      "file": "scripts/factory/dispatch_recheck.py",
+      "fix": "Accept only a clear for that merge-cap exception.",
+      "id": "S7",
+      "line": 293,
+      "outcome": "fixed",
+      "repro": "Clear a check exception after the third merge, then send a `pick` with `merges: 3` and `reopened_at` after `merged_at`. The guard returns `launch` without opening `attempt_cap`",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "A pick can authorize a launch before a failed recheck takes effect",
+      "evidence": "Rechecks settle before picks. test_a_failed_recheck_stops_the_pick_of_the_same_cycle",
+      "file": "scripts/factory/dispatch_guard.py",
+      "fix": "Settle rechecks before processing picks.",
+      "id": "S8",
+      "line": 425,
+      "outcome": "fixed",
+      "repro": "In one facts batch, send a merge without proof and a pick whose `reopened_at` is later than that merge. The guard returns `launch` and leaves an open exception for the same issue",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "29f9d633a7db0ac9391f798690ef5bb7eeb464d9",
+  "key": "t3/recheck-on-exception-clear",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-30T06:37:48Z",
+  "verdict": "CHANGES"
+}

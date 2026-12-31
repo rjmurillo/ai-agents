@@ -1,0 +1,24 @@
+{
+  "id": "issue-6803-act-fails-pytest-yml",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 6803
+  },
+  "base_sha": "ea177354844baa64cab20cdbb0e180210d814242",
+  "issue": {
+    "title": "bug(validation): act fails pytest.yml security job on codeql upload-sarif get-a-workflow-run 404",
+    "body": "## Problem\n\nThe pre-push `workflow-local-run` gate fails the `security` job of `pytest.yml` under `gh act`. The step `Upload Bandit SARIF` (`github/codeql-action/upload-sarif`) aborts with this annotation:\n\n`::error::Not Found - https://docs.github.com/rest/actions/workflow-runs#get-a-workflow-run`\n\nact has no real workflow run, so the action's GET on the run returns 404. In CI the run exists and the step passes.\n\n`_ACT_LIMITATION_RULES` in `scripts/validation/run_workflow_local_test.py` already downgrades the act artifact server failure (`Failed to CreateArtifact: Failed to make request after 5 attempts`) from the next step. But `_unexplained_error_annotations` counts the 404 annotation as unexplained, so `_act_limitation_hint` returns None and the whole stage is a hard FAIL.\n\n## Evidence\n\n- PR #6479 push 5, 2026-10-20, after #6794 merged: `[FAIL] gh act (full)` on `.github/workflows/pytest.yml`, job `Python Security Checks`, step `Main Upload Bandit SARIF [53.78s]`.\n- Reproduced with `gh act -j security -W .github/workflows/pytest.yml` on the same branch: 191022 chars of output, exactly two `::error::` lines. One is the artifact line the existing rule explains. The other is the 404 line.\n- `_act_limitation_hint` on that output returns None; `_unexplained_error_annotations` returns the 404 line.\n\n## Impact\n\nAny push that edits `pytest.yml` fails the gate on a limitation that cannot occur in CI. PR #6479 stays blocked after #6794.\n\n## Acceptance\n\n- The 404 annotation from `get-a-workflow-run` is attributed to act, so a run whose only other errors are explained downgrades to `[WARN]`.\n- A test covers the real two-annotation shape and a negative case: a different `Not Found` URL still blocks.\n\n## Step 0\n\n### Q3\n\nAny push that edits .github/workflows/pytest.yml, including PR #6479\n\n### Q5\n\nPR #6479 push 5 on 2026-10-20: Main Upload Bandit SARIF failed under act with Not Found get-a-workflow-run\n"
+  },
+  "accept": {
+    "fix_sha": "8dcb1e56f0dbaf9e95a61b61d51e94cec378e558",
+    "test_files": [
+      "tests/validation/test_run_workflow_local_test.py"
+    ],
+    "tests": [
+      "tests.validation.test_run_workflow_local_test::test_act_full_sarif_run_lookup_404_warns",
+      "tests.validation.test_run_workflow_local_test::test_run_lookup_404_alone_is_an_act_limitation",
+      "tests.validation.test_run_workflow_local_test::test_run_lookup_404_downgrades_regardless_of_event",
+      "tests.validation.test_run_workflow_local_test::test_sarif_404_followed_by_artifact_failure_downgrades"
+    ]
+  }
+}

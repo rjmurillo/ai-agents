@@ -1,0 +1,23 @@
+{
+  "id": "issue-8128-gp-004-asks-agents",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 8128
+  },
+  "base_sha": "d435894955f8a6c5c303a7390805f3f4e73f1f35",
+  "issue": {
+    "title": "bug(review): GP-004 asks agents to set a model despite ADR-111 inheritance",
+    "body": "## Reproduction\n\nOn 2026-12-12 at eba021eb92, `src/claude/skills/review/scripts/scan_principles_core.py:98` requires both description and model. Run the shipped scan from the repository root.\n\n```text\nuv run python .claude/skills/review/scripts/scan_principles.py --directory .claude/agents/ --format json\n```\n\nOn 2026-12-12 the local branch adding a read-only failure analyst produced 20 warnings across 20 definitions. Each said `Agent definition missing fields: model`. The scan exits 0 but the local review adapter maps a positive warning count to WARN.\n\n## Expected behavior\n\nADR-111, Decision, defaults agents to the host model. An agent with no model field should pass this check. A contributor who follows the remediation may introduce an unsupported pin.\n\n## Suggested fix\n\nAlign the GP-004 required fields with ADR-111. Test an agent that inherits its model and one that lacks a description. Keep the existing model pin checks.\n"
+  },
+  "accept": {
+    "fix_sha": "0d1d275375c034882fbf27336aa0a9018ea1127e",
+    "test_files": [
+      "tests/skills/review/test_scan_principles.py"
+    ],
+    "tests": [
+      "tests.skills.review.test_scan_principles::test_agent_that_inherits_its_model_is_valid",
+      "tests.skills.review.test_scan_principles::test_agent_without_description_warns_and_names_only_description",
+      "tests.skills.review.test_scan_principles::test_agent_without_frontmatter_remediation_does_not_suggest_a_model"
+    ]
+  }
+}

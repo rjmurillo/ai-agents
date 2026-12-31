@@ -23,9 +23,9 @@ config:
   ledger_issue_title: "Factory improvement loop: cycle ledger"
   ledger_label: factory-loop
   cycle_marker: "<!-- factory-loop:cycle -->"
-  # Per-issue state lives in GitHub labels and dependencies, not in comments. Only users
-  # with triage or write access can set either, so they are trusted state. See the
-  # state note at the end of this file.
+  # Per-issue state lives in GitHub labels and dependencies, not in comments. The queue
+  # ignores an attempted or unmeasured label that a bot set. See the state note at the end
+  # of this file.
   state_labels:
     attempted: "friction:attempted"
     unmeasured: "friction:unmeasured"
@@ -41,6 +41,8 @@ config:
   # Abort: this many consecutive worked cycles with no PR that clears the gate.
   # A cycle with no work writes nothing. A claimed cycle that only ran live checks writes
   # a no-pr record that does not count. A no-pr or error record counts: both made no PR.
+  # A claim that expired with no record counts, except when a loop PR waited for the ruling on a
+  # dispute from its window.
   # Resume after an abort: an operator appends a resumed record (prompts/record.md).
   # The loop never appends one. The append refuses it unless the ledger reports abort.
   abort_after_cycles_without_pr: 2
@@ -120,6 +122,7 @@ config:
   protected_paths:
     - evals/**
     - scripts/eval/**
+    - scripts/eval.*
     - scripts/validation/**
     - .github/workflows/**
     - .project-toolkit/architecture/**
@@ -130,6 +133,17 @@ config:
     - tests/factory/**
     - scripts/ci/**
     - scripts/ci.*
+    # The base-test grader, the modules it loads, and the pytest plugin and job setup it
+    # runs with. A fix that weakens them would grade every later pull request of the loop.
+    - .github/actions/**
+    - scripts/grading/**
+    - scripts/oneshot_cases/**
+    - scripts/recheck/**
+    - scripts/testing/**
+    # The judge that finds the problems and measures if a fix worked, and the classifier it
+    # imports.
+    - scripts/friction_judge/**
+    - scripts/failure_classifier/**
     - .agents/governance/**
     - src/claude/skills/skillopt/scripts/_skillopt_trust.py
     # The loop imports friction_schema through src, which has no __init__.py files. A new
@@ -158,6 +172,8 @@ config:
     - scripts/hook_utilities/utilities/**
     - scripts/cli_exec*
     - scripts/cli_exec/**
+    - scripts/redact_secrets*
+    - scripts/redact_secrets/**
     - pyproject.toml
     - uv.lock
   # Scoreboard, reported every cycle. A metric with no measured source reads NOT MEASURED.
@@ -238,6 +254,14 @@ stages:
       ledger: list[CycleRecord]
       pending_live_checks: list[Shipped]
     next: >-
+      When this T3 thread has an open loop PR that only waits for a grade ruling
+      (prompts/grade-ruling.md), start no finding. While a claim is active or the ledger
+      shows the abort, end the cycle and record nothing. Otherwise only an unrecorded merge
+      or a measurable live check is work, under a new claim. When the PR does not wait, the
+      run that opened it lost its context: take
+      over the claim that the PR names, or claim again when no claim is active, and go to
+      ship for that PR. Then go to record, never to another finding. When another run
+      holds the claim, end the cycle and record nothing. All other cycles:
       Check the ledger for an active claim first. If it shows one, end the cycle and
       record nothing, and run no intake-sync. Otherwise run intake-sync, which sets or
       clears the intake labels from the queue status. If the
@@ -262,8 +286,10 @@ stages:
       live_checked: list[LiveChecked]
     next: >-
       Measure each measurable pending live check against the friction judge's scan
-      after the merge, and leave a waiting entry pending. Set moved to true when
-      the count dropped below pre_count; record closes a moved entry's issue after
+      after the merge, and leave a waiting entry pending. For a key
+      that the judge's recurrence command counts, moved is the verdict of that
+      command. For any other key, set moved to true when the count dropped below
+      pre_count; record closes a moved entry's issue after
       the cycle record posts, so live-check changes no evidence. If it did not drop, file a friction issue
       that names the merged PR and both counts, once per PR: search first for the
       factory-loop:followup marker of that PR. A metric that reads NOT MEASURED
@@ -329,8 +355,12 @@ stages:
     outputs:
       result: GateResult
     next: >-
-      If the gate passes, go to ship. If it fails, pass the claim check, comment the
-      numbers on the issue, mark it attempted, and take the next ready finding, or go to record
+      If the gate passes, go to ship. If gate conditions 1 to 3 hold and a repository check
+      stopped twice only at its time limit, go to ship when prompts/long-job.md lets the run
+      go on, else go to record with outcome error and mark nothing. If prompts/gate.md or
+      prompts/long-job.md names the host exit (a failed npm ci, a missing tool, a remote
+      out of reach), go to record with outcome error and mark nothing. If it fails for any
+      other reason, pass the claim check, comment the numbers on the issue, mark it attempted, and take the next ready finding, or go to record
       with outcome no-pr when no ready finding is left.
 
   - id: ship
@@ -344,7 +374,10 @@ stages:
       merge_commit: str
       shipped: Shipped
     next: >-
-      Go to record with outcome pr only after a verified merge. The cycle ends at
+      Go to record with outcome pr only after a verified merge. When the grade with the
+      base tests is red, follow prompts/grade-ruling.md: a PR that only waits for a ruling
+      stays open, the run ends with no record, and a later intake finds the PR. The loop
+      never writes a ruling. The cycle ends at
       ship, and a later cycle measures the fix in live-check. Every merge of
       origin/main into the branch, in review and right before merge_pr.py, that
       changes a file the eval reads means a re-run of the eval and the gate; a fail
@@ -382,8 +415,9 @@ stages:
 # Blockers and state live in GitHub native facilities, in this order: an issue
 # dependency (blocked by, blocking) for a prerequisite, a sub-issue for
 # decomposition, a label for state. Never an HTML marker comment, and never a state word
-# in a comment body. Only users with triage or write access can set a label or a
-# dependency, so both are trusted state. The queue reads no issue comments.
+# in a comment body. The queue reads no issue comments. A bot that triages issues can set
+# any label, so the queue ignores an attempted or unmeasured label whose newest event has
+# a bot as its actor, and intake-sync removes it.
 #
 # Label map (config.state_labels):
 #   friction:attempted        the loop worked the issue and no fix cleared the eval gate.

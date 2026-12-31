@@ -18,8 +18,9 @@ from scripts.cradle.fidelity import (
     fidelity,
     tally_of,
 )
-from scripts.cradle.record import STORE, dump, load
+from scripts.cradle.record import STORE, dump, load, problems
 from scripts.cradle.sandbox import CradleError
+from scripts.cradle.stream import read_transcript
 from scripts.forge.build import build_profile
 from scripts.forge.hub import parse_results
 from scripts.forge.schema import Window
@@ -54,6 +55,10 @@ LIVE_BASELINE = (
     "2026-12-12_2026-12-26",
     "sha256:411990e6c36e00fe3e09e66b84092f90ec09c4f2d5bb6e7d20129156611e07a2",
 )
+
+
+UNNAMED = "a second model answered, and a tool call does not name its model"
+HAIKU = "claude-haiku-5-5"
 
 
 class Act(NamedTuple):
@@ -173,6 +178,26 @@ def test_a_record_counts_like_the_transcript_of_the_same_session(tmp_path: Path)
     expect_equal({**held, "requests": {}}, {**seen, "requests": {}})
 
 
+def test_a_session_with_a_helper_counts_like_its_transcript(tmp_path: Path) -> None:
+    helper: Record = assistant("one", HAIKU, requestId="req-helper", parent_tool_use_id="use-one")
+    helper["message"] |= {"content": [{"type": "tool_use", "id": "h", "name": "Read", "input": {}}]}
+    lines = [assistant("one"), helper, result("one", error="Exit code 2")]
+    path = write_transcript(tmp_path, "one", lines)
+    seen = collect([path], WEEK, SETTINGS).tallies[PICK]["one"]
+    record = a_run(
+        run_id="one",
+        started_at="2026-12-02T00:00:00Z",
+    )
+    record["actions"] = read_transcript(path.read_bytes()).actions
+    tokens = {"input_tokens": 5, "output_tokens": 40, "cache_write_tokens": 7}
+    record["requests"][0] |= tokens | {"cache_read_tokens": 900}
+    ask_haiku(record)
+    held = tally_of(record)
+    expect_equal([*held["requests"].values()], [*seen["requests"].values()])
+    expect_equal({**held, "requests": {}}, {**seen, "requests": {}})
+    expect_equal(problems(make_record(actions=record["actions"][:1])), [])
+
+
 def test_a_call_that_the_gateway_refused_is_not_behavior() -> None:
     record = a_run()
     refused = {**record["requests"][0], "index": 1, "http_status": 529, "output_tokens": None}
@@ -216,18 +241,94 @@ def test_each_trace_of_an_answer_counts(fields: dict[str, JsonValue], answers: i
 
 
 def ask_haiku(run: Record) -> None:
-    cheap = {**run["requests"][0], "index": 1, "model": "claude-haiku-5-5"}
+    cheap = {**run["requests"][0], "index": 1, "model": HAIKU}
     run["requests"] = [*run["requests"], cheap]
 
 
+def with_helper(run: Record, calls: int = 50) -> Record:
+    """
+    Returns:
+        The run with a cheap subagent that made failed calls and one long reply.
+    """
+    own = [action | {"model": PICK.name} for action in run["actions"]]
+    act: dict[str, JsonValue] = {"tool": "Read", "actor": "toolu_0", "model": HAIKU}
+    helper = [make_action(CALLS + n, is_error=True, **act) for n in range(calls)]
+    mixed = {**run, "actions": own + helper}
+    ask_haiku(mixed)
+    mixed["requests"][1]["output_tokens"] = 9000
+    return mixed
+
+
+def test_the_work_of_a_helper_on_another_model_does_not_count(store: Forge) -> None:
+    verdict = fidelity([with_helper(run) for run in runs()], store)
+    expect_equal((verdict["verdict"], verdict["not_counted"]), (SAME, {}))
+    expect_equal(tally_of(with_helper(a_run())), tally_of(a_run()))
+
+
+@pytest.mark.parametrize("model", [PICK.name, HAIKU])
+def test_the_replies_of_a_second_harness_do_not_count(store: Forge, model: str) -> None:
+    run = a_run()
+    eval_call = {"index": 1, "model": model, "output_tokens": 9000, "nested": True}
+    mixed = {**run, "requests": [*run["requests"], {**run["requests"][0], **eval_call}]}
+    expect_equal(tally_of(mixed), tally_of(run))
+    expect_equal(fidelity([mixed], store)["not_counted"], {})
+
+
+@pytest.mark.parametrize("tool", ["Workflow", "Bash"])
+def test_a_call_that_the_stream_lacks_counts_only_after_a_workflow(store: Forge, tool: str) -> None:
+    run = a_run()
+    run["actions"][0]["tool"] = tool
+    rows = [{"id": f"toolu_{name}", "tool": "Read", "model": name} for name in (PICK.name, HAIKU)]
+    before, after = tally_of(run), tally_of(run | {"unseen_calls": rows})
+    before["tools"]["Read"] += tool == "Workflow"
+    expect_equal(+after["tools"], +before["tools"])
+    expect_equal(after | {"tools": None}, before | {"tools": None})
+    expect_equal(fidelity([run | {"unseen_calls": rows[:1]}], store)["not_counted"], {})
+
+
+def test_a_run_that_only_a_second_harness_answered_is_not_counted(store: Forge) -> None:
+    run = a_run()
+    run["requests"] = [run["requests"][0] | {"nested": True}]
+    expect_equal(fidelity([run], store)["not_counted"], {run["run_id"]: "no model answered"})
+
+
+def test_one_call_without_a_model_keeps_a_mixed_run_out(store: Forge) -> None:
+    run = with_helper(a_run())
+    run["actions"][-1]["model"] = None
+    expect_equal(fidelity([run], store)["not_counted"], {run["run_id"]: UNNAMED})
+
+
+def test_a_call_by_a_model_that_the_gateway_never_saw_keeps_a_run_out(store: Forge) -> None:
+    run = a_run()
+    run["actions"][-1]["model"] = f"{PICK.name}-20261101"
+    why = {run["run_id"]: "a tool call names a model that no request has"}
+    expect_equal(fidelity([run], store)["not_counted"], why)
+
+
+def test_a_second_harness_does_not_vouch_for_the_model_of_a_tool_call(store: Forge) -> None:
+    run = with_helper(a_run())
+    run["requests"][1]["nested"] = True
+    why = {run["run_id"]: "a tool call names a model that no request has"}
+    expect_equal(fidelity([run], store)["not_counted"], why)
+
+
+def test_a_run_that_only_a_helper_answered_is_not_counted(store: Forge) -> None:
+    run = with_helper(a_run())
+    run["requests"] = run["requests"][1:]
+    why = {run["run_id"]: "only a second model answered"}
+    expect_equal(fidelity([run], store)["not_counted"], why)
+
+
 @pytest.mark.parametrize("actor", ["main", "toolu_0"])
-def test_a_run_with_a_second_model_is_named_and_not_counted(store: Forge, actor: str) -> None:
+def test_an_older_run_with_a_second_model_is_named_and_not_counted(
+    store: Forge, actor: str
+) -> None:
     group = runs(ENOUGH + 1)
     mixed = group[0]
     mixed["actions"].append(make_action(CALLS, tool="Read", actor=actor))
     ask_haiku(mixed)
     verdict = fidelity(group, store)
-    expect_equal(verdict["not_counted"], {mixed["run_id"]: "a second model answered"})
+    expect_equal(verdict["not_counted"], {mixed["run_id"]: UNNAMED})
     expect(mixed["run_id"] not in verdict["runs"], "the mixed run was counted")
     # The other 60 match the baseline, but the group is no longer whole.
     expect({c["status"] for c in verdict["checks"]} <= {"pass", "unavailable"}, "a check failed")

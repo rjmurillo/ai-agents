@@ -44,6 +44,8 @@ class TestPublishAdo:
             TITLE,
             "--description",
             create[9],
+            "--source-branch",
+            "feat/ship-change",
             "--target-branch",
             "main",
             "--draft",

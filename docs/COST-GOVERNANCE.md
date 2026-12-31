@@ -7,6 +7,28 @@ This document establishes cost governance policies for GitHub Actions usage to e
 **Target**: Monthly GitHub Actions costs under $100 USD
 **Current baseline** (December 2025): $243.55
 
+### Read the usage report correctly
+
+The metered usage report shows list price, not money owed. This repository is
+public, and GitHub does not charge for
+[standard runners in public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+Every GitHub Actions runner figure on this page, usage or savings, is list price
+for the same reason. Artifact storage has a separate allowance, so this rule does
+not cover the storage figure.
+
+- In December 2026 the report showed about $3,900 for this repository (read on
+  2026-12-30). A list-price model of the jobs from 12-28 and 12-29 came within 3%
+  of the report for those two days.
+- GitHub does charge for standard runners in private repositories.
+- A larger runner is billed in a public repository too. Do not add one without
+  approval.
+- The $100 target, the alerts, and the emergency steps on this page are for the
+  cost on the invoice. Do not start them because of a list price.
+
+By that pricing rule, a cut in standard runner minutes here does not lower an
+invoice. Nobody checked this against a net invoice. A cut lowers wait time and
+queue length. Path filters and concurrency groups still help with that.
+
 ## Cost Optimization Strategy
 
 ### 1. Runner Selection (ADR-014)
@@ -189,9 +211,13 @@ All four still require a reviewer, but no job uses them. `agent-approval` is del
 
 No workflow reads a provider secret or runs in a provider environment now.
 
+Do not add one for evals. Eval runs are subscription runs that agents start outside CI, and no eval credential or spend decision goes to the owner. The rule is in [evals/README.md](../evals/README.md#eval-runs-are-subscription-runs).
+
 plugin-cli-smoke runs on pull requests, only when a change touches a smoke path (`scripts/validation/cli_smoke_paths.py`). Its Codex, Pi, and Claude hook discovery legs read no credential and run in no environment. plugin-cli-smoke stays advisory (owner decision 2026-11-05, ADR-114).
 
 ### Claude Max Monthly API Credits
+
+Eval runs do not use these credits, because they do not use an API key.
 
 Bottom line: the Claude calls that use `ANTHROPIC_API_KEY` can be paid from the monthly API credits included with a Claude Max plan, but only when that key was created in the Claude Console organization linked to the plan. The Claude Code runs that use `CLAUDE_CODE_OAUTH_TOKEN` count as Claude subscription usage and never draw on these credits.
 

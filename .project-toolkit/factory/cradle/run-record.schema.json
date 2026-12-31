@@ -107,6 +107,11 @@
             "minLength": 1,
             "description": "main, or the id of the action that started the subagent."
           },
+          "model": {
+            "type": ["string", "null"],
+            "minLength": 1,
+            "description": "The model that made the call. Older records do not have it."
+          },
           "tool": {"type": "string", "minLength": 1},
           "input": {"type": "object"},
           "exit_code": {"type": ["integer", "null"]},
@@ -120,6 +125,20 @@
           },
           "output": {"type": "string"},
           "output_truncated": {"type": "boolean"}
+        }
+      }
+    },
+    "unseen_calls": {
+      "type": "array",
+      "description": "Tool calls that the gateway sent and the stream does not show. Older records do not have it.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "tool", "model"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "tool": {"type": "string", "minLength": 1},
+          "model": {"type": "string", "minLength": 1}
         }
       }
     },
@@ -153,6 +172,10 @@
         "properties": {
           "index": {"type": "integer", "minimum": 0},
           "model": {"type": "string", "minLength": 1},
+          "nested": {
+            "type": "boolean",
+            "description": "The call did not come from the worker's own harness. Older records do not have it."
+          },
           "http_status": {"type": ["integer", "null"]},
           "input_tokens": {"type": ["integer", "null"], "minimum": 0},
           "output_tokens": {"type": ["integer", "null"], "minimum": 0},

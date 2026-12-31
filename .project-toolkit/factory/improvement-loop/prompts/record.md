@@ -31,12 +31,15 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    When it exits 3, run it again, up to 2 times. When it still fails, end the
    cycle. The claim then has no record after it, and once it is older than twice
    `config.cadence_minutes` the ledger counts it as one `error` cycle in the abort
-   streak. The `orphaned_claims` field of `ledger` lists them.
+   streak. The `orphaned_claims` field of `ledger` lists them. A claim that expired while
+   a loop PR waited for the ruling on a dispute from the claim's window does not count
+   (`prompts/grade-ruling.md`).
    After the append succeeds, for each `live_checked` entry with `moved` true,
    find the `pending_live_checks` entry with the same `pr` (from the fresh `ledger`
    read after the claim). Its `issue` and `pre_count` name the issue to close.
-   Comment the PR, `pre_count`, and `post_count` on that issue and close it as
-   completed. When the entry's `friction_key` is not empty, do the same on each
+   Comment the PR and both counts on that issue and close it as completed. The counts
+   are `pre_count` and `post_count`. When the `recurrence` command measured the entry,
+   they are its `before` and `after`, each with its `total_runs`. When the entry's `friction_key` is not empty, do the same on each
    other open issue whose `friction-key` marker equals that key exactly and that
    was created before the entry's `merged_at`. An empty key matches no other issue. Leave an issue created after
    `merged_at` open: it is new evidence, and the next cycle sees it as ready if it
@@ -55,7 +58,7 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    each listed finding. A blocker that closes later does not change it. A cycle that only measured shipped fixes appends a
    `no-pr` record with an empty `worked` list and its `live_checked` list. The
    abort streak skips such a record. A claim is superseded by the next ledger
-   record, so a claimed cycle always ends in a record. Outcome `error` covers
+   record, so a claimed cycle always ends in a record, except a wait for a grade ruling. Outcome `error` covers
    every error exit in `prompts/candidate.md` (check-paths exit) and
    `prompts/ship.md` (check-paths exit and merge exit), and a failed prerequisite link
    in `prompts/prerequisite.md`: a cycle that claimed a

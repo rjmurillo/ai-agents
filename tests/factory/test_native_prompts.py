@@ -234,9 +234,9 @@ def test_the_intake_rules_allow_only_the_intake_sync_labels_on_another_authors_i
     check_contains(
         _prompt("intake"),
         "Do not label or edit another author's issue body. One exception: `intake-sync` may "
-        "add or remove only `friction:needs-format` and `friction:below-threshold`, and post "
-        "its one comment, on trusted findings from other authors. Body edits and every other "
-        "label change stay forbidden.",
+        "add or remove only `friction:needs-format` and `friction:below-threshold`, post its "
+        "one comment, and remove a state label that a bot set, on trusted findings from other "
+        "authors. Body edits and every other label change stay forbidden.",
     )
 
 
@@ -297,7 +297,7 @@ def test_every_mark_attempted_stage_passes_the_claim_check_first(name: str) -> N
 def test_a_history_comment_waits_for_the_claim_check() -> None:
     check_contains(_prompt("gate"), "posted only after the claim check passes")
     check_contains(_prompt("hypothesize"), "posted only after the claim check passes")
-    check_contains(_next("gate"), "If it fails, pass the claim check, comment the numbers")
+    check_contains(_next("gate"), "If it fails for any other reason, pass the claim check")
     check_contains(_next("hypothesize"), "pass the claim check, comment the reason")
 
 
@@ -335,4 +335,106 @@ def test_a_failed_link_reads_the_relationships_before_the_retry_and_the_close() 
         first_read < retry < second_read < close,
         "first read, retry, second read, close",
         expected=True,
+    )
+
+
+def test_a_gate_command_runs_as_a_job_that_outlives_the_harness_limit() -> None:
+    check_contains(_prompt("gate"), "run as a job (`prompts/long-job.md`)")
+    check_contains(_prompt("ship"), "Run every `git push` as a job (`prompts/long-job.md`)")
+    check_contains(
+        _prompt("long-job"),
+        "improvement_loop.py job-start --name <name> -- <command>",
+        "improvement_loop.py job-wait --name <name>",
+        "`t3_background_wait` before you end the turn",
+        "never mark a finding attempted for a busy host",
+    )
+
+
+def test_the_gate_installs_the_locked_tools_that_its_checks_need() -> None:
+    check_contains(
+        _prompt("gate"),
+        "First install the locked tools of these checks",
+        "`npm ci --ignore-scripts`",
+        "`npm ci --prefix scripts/ci/anti_slop_ts --ignore-scripts`",
+    )
+
+
+def test_a_failed_tool_installation_takes_the_host_exit_and_marks_nothing() -> None:
+    check_contains(
+        _prompt("gate"),
+        "When it fails again, take the host exit of `prompts/long-job.md` and do not run the "
+        "checks: a dead network or registry says nothing about the fix",
+    )
+    check_contains(
+        _prompt("long-job"),
+        "A failed `npm ci` takes it too",
+        "to record with outcome `error` and mark nothing",
+    )
+    check_contains(
+        _next("gate"),
+        "names the host exit (a failed npm ci, a missing tool, a remote out of reach), go to "
+        "record with outcome error and mark nothing. If it fails for any other reason, pass",
+    )
+
+
+def test_a_check_that_stops_at_its_time_limit_ships_only_behind_its_required_check() -> None:
+    check_contains(
+        _prompt("long-job"),
+        "Run the job again, once",
+        "put `env PYTHON_CPU_COUNT=1` directly before `git push`",
+        "Only `Count Ratchets` in `pre_pr.py` can go on, and only when gate conditions 1 to 3 "
+        'hold and both `job-wait` reports say `"only_ratchets_at_limit": true`',
+        "`Check whole-tree count ratchets (blocking)`, `Run Python Tests` and `Validate PR`",
+        "With `false`, never go on",
+        "or `count ratchet(s) failed` in the log, is a result about the fix",
+        "After a correction that changes behavior or a file that the eval reads, rerun the "
+        "same eval on the new commit. Then apply all four conditions of `prompts/gate.md` to "
+        "that commit",
+        "When each blocking check only stopped at a time limit, missed a tool, or could not "
+        "reach a remote, take the host exit",
+    )
+    check_contains(
+        _prompt("ship"),
+        "the PR body names it as `NOT RUN`",
+        "Merge only after each of the three required checks that `prompts/long-job.md` names "
+        "passed at the merged head",
+        "to the new numbers. On a fail, take the gate exit below and open no PR",
+    )
+    check_contains(_prompt("gate"), "It never replaces conditions 1 to 3")
+    check_contains(
+        _next("gate"),
+        "If gate conditions 1 to 3 hold and a repository check stopped twice only at its time "
+        "limit, go to ship when prompts/long-job.md lets the run go on",
+        "else go to record with outcome error and mark nothing",
+    )
+
+
+def test_the_next_cycle_takes_over_an_open_loop_pr_and_starts_no_finding() -> None:
+    check_contains(
+        _prompt("ship"),
+        "the line `Loop claim: <started_at>`",
+        "A run that took a PR over goes to record at each exit",
+        "close an open PR with a comment that names the prerequisite",
+    )
+    check_contains(
+        _prompt("intake"),
+        "this run finishes that PR and starts no finding",
+        "`claimed_at` equals the `Loop claim:` line in the PR body: this run owns the claim",
+        "`claim_active` is false: run `claim` as in step 7",
+        "`claim_active` is true with another time: another run holds the cycle",
+        "After each ship exit, go to record: take no next finding",
+    )
+    check_contains(
+        _next("intake"),
+        "take over the claim that the PR names",
+        "never to another finding",
+        "When another run holds the claim, end the cycle",
+    )
+
+
+def test_a_busy_host_closes_the_open_pr_and_marks_nothing() -> None:
+    check_contains(
+        _prompt("long-job"),
+        "Host exit: when this run has an open PR, close it with a comment that names the cause",
+        "End the name with the short commit SHA",
     )
