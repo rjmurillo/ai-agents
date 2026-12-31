@@ -153,7 +153,10 @@ def _conflicts(row: Delivery, listed: int) -> list[str]:
             "a no_pr row needs a spend and no PR",
         ),
         ((row.scope == "none") == (not prs), "the scope is none only for a row with no PR"),
-        ((row.model == "mixed") == mixed, "the model is mixed only on a mixed_route row"),
+        (
+            (row.model == "mixed") == (row.effort == "mixed") == mixed,
+            "the model and the effort are mixed on a mixed_route row, and on no other row",
+        ),
         (
             sum(lead.runs for lead in row.led_by) == (row.runs if mixed else 0),
             "led_by must split the runs of a mixed_route row, and be empty on other rows",

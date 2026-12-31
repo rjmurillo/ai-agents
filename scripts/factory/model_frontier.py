@@ -29,12 +29,10 @@ from scripts.factory.model_frontier_report import (
     coverage_table,
     no_outcome_table,
     pairs_csv,
-    read_routes,
     result_table,
-    route_table,
     scope_table,
-    verdict,
 )
+from scripts.factory.model_frontier_routes import read_routes, route_table, verdict
 from scripts.factory.model_frontier_rows import WINDOWS, load
 
 if TYPE_CHECKING:

@@ -14,9 +14,9 @@ from scripts.factory.model_frontier_chart import (
     label_boxes,
     scale,
 )
+from tests.factory.model_frontier_helpers import WINDOWS
 from tests.lib.expectations import expect, expect_equal, expect_in
 
-WINDOWS = {"current": "now", "earlier": "then"}
 POINT = Point(
     panel="current",
     name="Opus",

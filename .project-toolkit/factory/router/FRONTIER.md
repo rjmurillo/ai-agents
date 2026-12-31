@@ -25,8 +25,10 @@ What this means:
   levels cost less in the private repositories, but those samples are small, so that too is
   provisional.
 - **Next candidate to test.** Opus 5.6 / medium for worker tasks. It is the smallest change to the
-  `worker` route: the same model at a lower thinking level. It needs 27 more decided PRs and 7 more
-  deliveries, on tasks that are assigned without regard to size or repository.
+  `worker` route: the same model at a lower thinking level. Its 3 merged PRs come from tasks of
+  the class `other`, so the test starts from zero: 30 decided PRs and 10 deliveries of worker tasks,
+  assigned without regard to size or repository. That is only the floor for a large sample. It does
+  not promise a firm position.
 
 ![Two scatter panels of merge rate against list-price USD per merged PR, one per window. The table below has every number.](frontier/frontier.svg)
 
@@ -152,8 +154,8 @@ In the current window, 2 of the 80 counted merges depend on it, both for Opus 5.
 **A delivery** is the group of threads that share one or more PRs. Its spend includes the child
 threads, the Codex runs and the advisor calls that it started. The spend of one delivery cannot be
 split by PR, and its merged PRs cannot be credited to a helper model. The pair is therefore the
-model and thinking level that led the work, with all the help that it used. Haiku 5.5 led no thread in either window. Its spend is inside
-the pairs that used it, so it has no row.
+model and thinking level that led the work, with all the help that it used. Haiku 5.5 led no thread
+in either window. Its spend is inside the pairs that used it, so it has no row.
 
 | Column | Formula |
 | --- | --- |
