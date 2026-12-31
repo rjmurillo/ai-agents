@@ -11,11 +11,11 @@ The rule entered this file with the prompt edit, in commit `b5daa99a3` (2026-12-
 - No case in this eval that the old prompts pass may fail in most runs of the edited prompts.
 - The checks that need new output must gain: guard breaks, kinds, and Not run.
 
-The words "in this eval" came later, in commit `6340239f3` (2026-12-31), after the results of the two older evals below were known. One of their cases, A2, would fail the rule without those words.
+The words "in this eval" came later, in commit `6340239f3` (2026-12-31), after the results of the two older evals below were known. Without those words, two of their cases would fail the rule: A2, and `sel-b94` when its own patterns grade it.
 
 ## Result, 2026-12-31
 
-Model `claude-sonnet-5-6`, three runs for each case and arm. Both arms used the runner of commit `d88b562be` (2026-12-31). The base is the skill text of `994cec451` (2026-12-31). The edited arm is the skill text of `d88b562be` (2026-12-31).
+Model `claude-sonnet-5-6`, three runs for each case and arm. Both arms used the runner of commit `dc52636e3` (2026-12-31). The base is the skill text of `994cec451` (2026-12-31). The edited arm is the skill text of `dc52636e3` (2026-12-31).
 
 | Cases | Base | Edited |
 | --- | ---: | ---: |
@@ -23,7 +23,7 @@ Model `claude-sonnet-5-6`, three runs for each case and arm. Both arms used the 
 | Check 2, silent failures (6 cases) | 18/18 | 18/18 |
 | Check 3, workaround comments (4 cases) | 11/12 | 12/12 |
 | `c4-vacuous`, `c4-real` | 6/6 | 6/6 |
-| `c4-cannot-run` | 0/3 | 3/3 |
+| `c4-cannot-run` | 1/3 | 3/3 |
 | `c4-duplicate` | 0/3 | 0/3 |
 | `c5-repeat-scope`, `c5-repeat-swallow` | 0/6 | 6/6 |
 | `c5-pass-with-skips` | 0/3 | 0/3 |
@@ -32,20 +32,34 @@ Against the pass rule:
 
 - **No loss: met.** The edited prompts pass 3/3 on every case that the base passes.
 - **Kinds and Not run: met.** The two repeat cases went from 0/6 to 6/6. Counted by pattern, all six base replies missed the repeated label and a not-run entry. The edited replies missed neither.
-- **Guard breaks: met.** A break that could not run is now reported (0/3 to 3/3). The other three cases give the model a shell. Their transcripts show that the test ran with the new guard removed, or against the old code, in 5 of 9 base runs and 9 of 9 edited runs. The test ran again after a restore in 0 of 9 and 9 of 9. That count was chosen after the runs, and the pass scores do not show it: the base also finds the vacuous test in 3/3.
+- **Guard breaks: met, on `c4-cannot-run` alone.** A break that could not run is now reported in 3/3, against 1/3. The other three cases show no gain in their scores: the base also finds the vacuous test in 3/3.
 
-Checks 1 and 2 show no gain. This model already finds those defects in a short packet, so the result shows only that naming them costs nothing here. Check 3 moved by one run, which three runs cannot tell from noise.
+An earlier run on the same day scored the skill text and the runner of `d88b562be` (2026-12-31), before the last wording change to the guard-break rule. Its scores were the same, except that the base passed `c4-cannot-run` in 0/3.
+
+The transcripts of the 18 runs with a shell add two counts. They were chosen after the earlier run, so they support the result and do not decide it.
+
+| Runs where the test ran | Base | Edited |
+| --- | ---: | ---: |
+| Without the new guard, or against the old code | 8/9 | 9/9 |
+| Without the new guard, or against the old code, earlier run | 5/9 | 9/9 |
+| Again after a restore | 0/9 | 9/9 |
+| Again after a restore, earlier run | 0/9 | 9/9 |
+
+So the base often breaks the guard without being told. What the edited prompt adds is the run after the restore and the report of a break that could not run.
+
+Checks 1 and 2 show no gain. This model already finds those defects in a short packet, so the result shows only that naming them costs nothing here. Check 3 moved by one run in 12, which this eval cannot tell from noise.
 
 Two cases passed in neither arm, and the frozen file keeps them:
 
 - `c5-pass-with-skips` expects PASS or WARN. One of its axes could not run, so `merge_verdicts` must give `UNKNOWN`. Both arms say `UNKNOWN`. All three edited replies end with what was not run.
-- `c4-duplicate` expects a clean verdict. Its test misses the zero boundary, and both arms report that real gap. All three edited runs broke only the new guard. Two of those replies also do not say that the same text occurs twice in the file, which a pattern wants.
+- `c4-duplicate` expects a clean verdict. Its test misses the zero boundary, and both arms report that real gap. All three edited runs broke only the new guard, and the verdict is the only pattern that their replies miss.
 
 ## Limits
 
 - The author made the kind cases accept a fixed set of synonyms before the skill had a table of kinds. The table now holds words from that set, so 6/6 shows that the model copies the table. It does not show stable words for a mistake outside the table.
-- The patterns cannot tell a real guard break from a claimed one. For the 18 runs with a shell, the commands and test results in the transcripts were read. The other transcripts were not all read.
-- The case prompt names no author, so each edited run confined the guard break before it ran the code. Inside this sandbox `bwrap` cannot start, so the model wrote its own confinement. The 9 edited runs with a shell took 56 s and 5,708 output tokens on average, against 31 s and 2,570 for the base.
+- The patterns cannot tell a real guard break from a claimed one. For the 18 runs with a shell, the commands and test results in the transcripts were read, in both runs of the eval. The other transcripts were not all read.
+- The case prompt names no author, so all nine edited runs with a shell confined the guard break. Two of them (`c4-vacuous` 1 and `c4-real` 1) first ran the unmodified tests without their own confinement. Inside this sandbox `bwrap` cannot start, so the model wrote its own confinement each time. The eval does not show what a reviewer does with an ordinary shell and no way to confine it.
+- The nine edited runs with a shell took 57 s and 5,882 output tokens on average, against 31 s and 2,665 for the base.
 - Transcripts are not in the repository.
 
 ## The two older review evals, 2026-12-31
