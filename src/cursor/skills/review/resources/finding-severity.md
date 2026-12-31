@@ -49,8 +49,8 @@ Every CRITICAL and IMPORTANT finding carries a **kind**: two to four plain words
 The orchestrator assigns the kind when it writes the report, so an axis adds no field to its JSON. A kind is narrower than `category`: `error-handling` is a category, `swallowed error` is a kind.
 
 1. Use the table's words when the mistake is in the table. Do not write a near-synonym.
-2. When it is not in the table, reuse the kind an earlier report on the branch gave the same mistake. The marker commits hold those reports.
-3. Coin a new kind only after both. Use lower case. Name no file, function, or axis.
+2. When it is not in the table, reuse the kind an earlier report in this session, or one the caller gives you, used for the same mistake.
+3. Coin a new kind only after both. Use lower case. Name no file, function, or axis. After the findings, print `New kind: <kind>: <the mistake>` for each one. The table is the only lasting list, so a maintainer adds the row when the mistake recurs. The marker commit holds verdicts, not kinds.
 4. The same mistake gets the same words every time: across findings, axes, and rounds. Print the kind on each finding, not once for a group, so a search can count repeats.
 
 | Kind | The mistake |

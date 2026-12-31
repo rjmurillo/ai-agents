@@ -133,8 +133,8 @@ Pair malformed optional data with a valid primary record. Verify what survives
 and which diagnostic the user sees. Include a control where the primary
 record is invalid or a read fails. The recovery must not hide that failure.
 
-**Break each new guard**, in standard and deep reviews. A guard is a check the
-diff adds that rejects, stops, or filters.
+**Break each new guard**, in every review, standard or deep. A guard is a check
+the diff adds that rejects, stops, or filters.
 
 1. Work in a scratch copy, never the reviewed tree. See the guard's test pass.
 2. Make one change that should trip that test, such as removing the check. It

@@ -39,7 +39,7 @@ You get a findings table with one row per axis, a final verdict line, and an opt
 | Correctness row | An always-on `correctness` row from the code-review pass. The skill gives the reviewer the path of its review contract. |
 | Citation preflight line | The result of the check that runs before the axes, printed under the table. Hermes has no such line. |
 | CodeQL status line | Printed under the table when the `security` axis ran. |
-| Finding details | Severity, category, kind, `file:line`, and a one-sentence fix. The **kind** names the mistake in a few fixed words, such as `unscoped query` or `workaround comment`. The same mistake gets the same words in every review, so you can count repeats. Every CRITICAL and IMPORTANT finding has one. |
+| Finding details | Severity, category, kind, `file:line`, and a one-sentence fix. The **kind** names the mistake in a few fixed words, such as `unscoped query` or `workaround comment`. The same mistake gets the same words in every review, so you can count repeats. Every CRITICAL and IMPORTANT finding has one. A `New kind:` line after the findings names each kind that the table does not hold yet. |
 | Flagged notes | After round 1 only: findings that do not count toward the verdict. |
 | Not run | The last section of every report: each axis, check, or guard break that did not run, and why. It says `none` when everything ran. |
 | Marker commit | An empty commit on top of the reviewed tip, written only on a PASS, or a WARN where every WARN was acknowledged. Never written when the citation preflight did not run. |

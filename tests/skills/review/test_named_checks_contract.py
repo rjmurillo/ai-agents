@@ -62,7 +62,7 @@ class TestQaAxis:
         start = text.index("**Break each new guard**")
         procedure = text[start : text.index("Never predict its result.", start)]
         for rule in (
-            "standard and deep reviews",
+            "in every review, standard or deep",
             "scratch copy, never the reviewed tree",
             "zero or two matches are not evidence",
             "must now fail. Restore the file",
@@ -133,6 +133,11 @@ class TestKinds:
     def test_each_named_check_has_a_kind(self, kind: str) -> None:
         assert kind in _kinds()
 
+    def test_a_new_kind_is_listed_and_the_marker_is_not_its_source(self) -> None:
+        section = _section(LABELS.read_text(encoding="utf-8"), "## Kind")
+        assert "print `New kind: <kind>: <the mistake>`" in section
+        assert "The marker commit holds verdicts, not kinds." in section
+
 
 class TestReport:
     def test_output_asks_for_a_kind_and_ends_with_not_run(self) -> None:
@@ -160,6 +165,7 @@ class TestReport:
 
     def test_pre_push_gate_uses_the_same_section(self) -> None:
         text = PR_QUALITY.read_text(encoding="utf-8")
+        assert "If both are empty, emit PASS with the **Not run** section" in _flat(text)
         output = _flat(_section(text, "## Output"))
         assert "End every run, with one axis or six, with the **Not run** section" in output
         assert "resources/finding-severity.md" in output
