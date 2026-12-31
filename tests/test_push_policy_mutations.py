@@ -27,7 +27,6 @@ from pathlib import Path
 import pytest
 
 from scripts.testing.mutation_workspace import isolated_mutation_worktree, mutation_child_env
-from tests.require_support import require as verify
 
 _REPO = Path(__file__).parent.parent
 _POLICY_REL = Path("scripts") / "validation" / "git_hook_policy.py"
@@ -163,10 +162,12 @@ def test_mutation_treating_a_commit_id_push_as_a_refspec_push_is_caught() -> Non
     """A guard that ignores the commit id would silence a stale push base."""
     new = "ref.local_ref != ref.remote_ref"
     with _mutated(_REFSPEC_GUARD, new) as count:
-        verify(count > 0, f"DID-NOT-APPLY: {_REFSPEC_GUARD!r} not found in {_POLICY}")
+        if not count:
+            pytest.fail(f"DID-NOT-APPLY: {_REFSPEC_GUARD!r} not found in {_POLICY}")
         result = _run_targeted("push_files_warning_emits_for_commit_id_push")
         _assert_ran(result)
-        verify(result.returncode != 0, "Mutation survived: commit-id push went quiet")
+        if result.returncode == 0:
+            pytest.fail("Mutation survived: commit-id push went quiet")
 
 
 def test_mutation_disabling_new_branch_quiet_path_is_caught() -> None:
