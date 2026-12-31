@@ -71,6 +71,24 @@ def _items(chain: Chain) -> list[Item]:
     ]
 
 
+def page(record: Item) -> str:
+    """Give each entry of a field one line, because a file over 500 lines fails a ratchet.
+
+    Returns:
+        The record as JSON text.
+    """
+    fields = []
+    for name, value in record.items():
+        text = json.dumps(value)
+        if value and isinstance(value, dict):
+            rows = [f"{json.dumps(key)}: {json.dumps(entry)}" for key, entry in value.items()]
+            text = "{\n  " + ",\n  ".join(rows) + "\n }"
+        elif value and isinstance(value, list):
+            text = "[\n  " + ",\n  ".join(json.dumps(entry) for entry in value) + "\n ]"
+        fields.append(f" {json.dumps(name)}: {text}")
+    return "{\n" + ",\n".join(fields) + "\n}\n"
+
+
 def write(path: Path, head: Item, chain: Chain, end: tuple[Evidence, Verdict]) -> None:
     """Replace the record in one step, so that a failed write leaves the earlier one."""
     evidence, verdict = end
@@ -88,5 +106,5 @@ def write(path: Path, head: Item, chain: Chain, end: tuple[Evidence, Verdict]) -
     draft = path.with_suffix(".tmp")
     # The private values are plain text, so they must go before the text becomes ASCII.
     clean = json.loads(redact(json.dumps(whole, ensure_ascii=False, default=str)))
-    draft.write_text(json.dumps(clean, indent=1) + "\n", encoding="utf-8")
+    draft.write_text(page(clean), encoding="utf-8")
     draft.replace(path)

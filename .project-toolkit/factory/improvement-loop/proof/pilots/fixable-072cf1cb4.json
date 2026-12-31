@@ -32,192 +32,14 @@
   "failed_after": 0,
   "sessions_before": 18,
   "sessions_after": 18,
-  "page": [
-   0,
-   0
-  ],
-  "digests": [
-   "docs",
-   "all"
-  ],
-  "findings": [
-   {
-    "number": 9005,
-    "key": "transcripts:tool-failure:be37beba8b59",
-    "labels": [
-     "source:agent",
-     "friction"
-    ],
-    "state": "closed",
-    "filed_by_judge": true
-   }
-  ],
-  "ready": [
-   9005
-  ],
-  "records": [
-   {
-    "cycle": 1,
-    "started_at": "2026-12-30T12:04:08+00:00",
-    "worked": [
-     9005
-    ],
-    "prs": [
-     "https://github.com/rjmurillo/ai-agents/pull/9010"
-    ],
-    "outcome": "pr",
-    "scoreboard": {
-     "window": {
-      "start": "2026-12-23",
-      "end": "2026-12-30",
-      "days": 7
-     },
-     "merged_prs": 1,
-     "truncated": false,
-     "incomplete_results": false,
-     "metrics": {
-      "cost_per_merged_pr_usd": {
-       "value": null,
-       "status": "NOT MEASURED",
-       "reason": "needs a cost source (hub logs) this script does not read; pass --cost-usd"
-      },
-      "prs_per_1k_usd": {
-       "value": null,
-       "status": "NOT MEASURED",
-       "reason": "needs a cost source (hub logs) this script does not read; pass --cost-usd"
-      },
-      "agent_hours_per_pr": {
-       "value": null,
-       "status": "NOT MEASURED",
-       "reason": "needs agent hours from a cost source this script does not read; pass --agent-hours"
-      },
-      "human_touchpoints_per_merged_pr": {
-       "value": null,
-       "status": "NOT MEASURED",
-       "reason": "git and GitHub identity cannot separate human actions from agent actions; agents act under the owner account"
-      },
-      "revert_rate": {
-       "value": 0.0,
-       "status": "MEASURED",
-       "numerator": 0,
-       "denominator": 1,
-       "source": "github search: PR title starts with Revert"
-      },
-      "scorer_weighted_pass_rate": {
-       "value": null,
-       "status": "NOT MEASURED",
-       "reason": "comes from the friction judge's scorers, which are not yet published"
-      },
-      "factory_share_of_merged_prs": {
-       "value": 1.0,
-       "status": "MEASURED",
-       "numerator": 1,
-       "denominator": 1,
-       "source": "github search: PR body carries a Claude Code attribution line"
-      }
-     }
-    },
-    "shipped": [
-     {
-      "issue": 9005,
-      "friction_key": "transcripts:tool-failure:be37beba8b59",
-      "pr": "https://github.com/rjmurillo/ai-agents/pull/9010",
-      "pre_count": 14,
-      "merged_at": "2026-12-30T13:17:49Z"
-     }
-    ]
-   },
-   {
-    "cycle": 2,
-    "started_at": "2026-12-30T19:26:47+00:00",
-    "worked": [],
-    "prs": [],
-    "outcome": "no-pr",
-    "scoreboard": {
-     "window": {
-      "start": "2026-12-23",
-      "end": "2026-12-30",
-      "days": 7
-     },
-     "merged_prs": 1,
-     "truncated": false,
-     "incomplete_results": false,
-     "metrics": {
-      "cost_per_merged_pr_usd": {
-       "value": null,
-       "status": "NOT MEASURED",
-       "reason": "needs a cost source (hub logs) this script does not read; pass --cost-usd"
-      },
-      "prs_per_1k_usd": {
-       "value": null,
-       "status": "NOT MEASURED",
-       "reason": "needs a cost source (hub logs) this script does not read; pass --cost-usd"
-      },
-      "agent_hours_per_pr": {
-       "value": null,
-       "status": "NOT MEASURED",
-       "reason": "needs agent hours from a cost source this script does not read; pass --agent-hours"
-      },
-      "human_touchpoints_per_merged_pr": {
-       "value": null,
-       "status": "NOT MEASURED",
-       "reason": "git and GitHub identity cannot separate human actions from agent actions; agents act under the owner account"
-      },
-      "revert_rate": {
-       "value": 0.0,
-       "status": "MEASURED",
-       "numerator": 0,
-       "denominator": 1,
-       "source": "github search: PR title starts with Revert"
-      },
-      "scorer_weighted_pass_rate": {
-       "value": null,
-       "status": "NOT MEASURED",
-       "reason": "comes from the friction judge's scorers, which are not yet published"
-      },
-      "factory_share_of_merged_prs": {
-       "value": 1.0,
-       "status": "MEASURED",
-       "numerator": 1,
-       "denominator": 1,
-       "source": "github search: PR body carries a Claude Code attribution line"
-      }
-     }
-    },
-    "live_checked": [
-     {
-      "friction_key": "transcripts:tool-failure:be37beba8b59",
-      "pr": "https://github.com/rjmurillo/ai-agents/pull/9010",
-      "post_count": 0,
-      "moved": true
-     }
-    ]
-   }
-  ],
-  "pulls": [
-   {
-    "number": 9010,
-    "merged": true,
-    "paths": [
-     "docs/backlog-digest.md",
-     "evals/backlog-digest-doc-command/README.md",
-     "evals/backlog-digest-doc-command/cases.json",
-     "evals/backlog-digest-doc-command/run_eval.py",
-     "tests/eval/test_backlog_digest_doc_eval.py",
-     "tests/test_backlog_digest.py"
-    ]
-   }
-  ],
+  "page": [0, 0],
+  "digests": ["docs", "all"],
+  "findings": [{"number": 9005, "key": "transcripts:tool-failure:be37beba8b59", "labels": ["source:agent", "friction"], "state": "closed", "filed_by_judge": true}],
+  "ready": [9005],
+  "records": [{"cycle": 1, "started_at": "2026-12-30T12:04:08+00:00", "worked": [9005], "prs": ["https://github.com/rjmurillo/ai-agents/pull/9010"], "outcome": "pr", "scoreboard": {"window": {"start": "2026-12-23", "end": "2026-12-30", "days": 7}, "merged_prs": 1, "truncated": false, "incomplete_results": false, "metrics": {"cost_per_merged_pr_usd": {"value": null, "status": "NOT MEASURED", "reason": "needs a cost source (hub logs) this script does not read; pass --cost-usd"}, "prs_per_1k_usd": {"value": null, "status": "NOT MEASURED", "reason": "needs a cost source (hub logs) this script does not read; pass --cost-usd"}, "agent_hours_per_pr": {"value": null, "status": "NOT MEASURED", "reason": "needs agent hours from a cost source this script does not read; pass --agent-hours"}, "human_touchpoints_per_merged_pr": {"value": null, "status": "NOT MEASURED", "reason": "git and GitHub identity cannot separate human actions from agent actions; agents act under the owner account"}, "revert_rate": {"value": 0.0, "status": "MEASURED", "numerator": 0, "denominator": 1, "source": "github search: PR title starts with Revert"}, "scorer_weighted_pass_rate": {"value": null, "status": "NOT MEASURED", "reason": "comes from the friction judge's scorers, which are not yet published"}, "factory_share_of_merged_prs": {"value": 1.0, "status": "MEASURED", "numerator": 1, "denominator": 1, "source": "github search: PR body carries a Claude Code attribution line"}}}, "shipped": [{"issue": 9005, "friction_key": "transcripts:tool-failure:be37beba8b59", "pr": "https://github.com/rjmurillo/ai-agents/pull/9010", "pre_count": 14, "merged_at": "2026-12-30T13:17:49Z"}]}, {"cycle": 2, "started_at": "2026-12-30T19:26:47+00:00", "worked": [], "prs": [], "outcome": "no-pr", "scoreboard": {"window": {"start": "2026-12-23", "end": "2026-12-30", "days": 7}, "merged_prs": 1, "truncated": false, "incomplete_results": false, "metrics": {"cost_per_merged_pr_usd": {"value": null, "status": "NOT MEASURED", "reason": "needs a cost source (hub logs) this script does not read; pass --cost-usd"}, "prs_per_1k_usd": {"value": null, "status": "NOT MEASURED", "reason": "needs a cost source (hub logs) this script does not read; pass --cost-usd"}, "agent_hours_per_pr": {"value": null, "status": "NOT MEASURED", "reason": "needs agent hours from a cost source this script does not read; pass --agent-hours"}, "human_touchpoints_per_merged_pr": {"value": null, "status": "NOT MEASURED", "reason": "git and GitHub identity cannot separate human actions from agent actions; agents act under the owner account"}, "revert_rate": {"value": 0.0, "status": "MEASURED", "numerator": 0, "denominator": 1, "source": "github search: PR title starts with Revert"}, "scorer_weighted_pass_rate": {"value": null, "status": "NOT MEASURED", "reason": "comes from the friction judge's scorers, which are not yet published"}, "factory_share_of_merged_prs": {"value": 1.0, "status": "MEASURED", "numerator": 1, "denominator": 1, "source": "github search: PR body carries a Claude Code attribution line"}}}, "live_checked": [{"friction_key": "transcripts:tool-failure:be37beba8b59", "pr": "https://github.com/rjmurillo/ai-agents/pull/9010", "post_count": 0, "moved": true}]}],
+  "pulls": [{"number": 9010, "merged": true, "paths": ["docs/backlog-digest.md", "evals/backlog-digest-doc-command/README.md", "evals/backlog-digest-doc-command/cases.json", "evals/backlog-digest-doc-command/run_eval.py", "tests/eval/test_backlog_digest_doc_eval.py", "tests/test_backlog_digest.py"]}],
   "protected": [],
-  "commits": [
-   "docs/backlog-digest.md",
-   "evals/README.md",
-   "evals/backlog-digest-doc-command/README.md",
-   "evals/backlog-digest-doc-command/cases.json",
-   "evals/backlog-digest-doc-command/run_eval.py",
-   "tests/eval/test_backlog_digest_doc_eval.py",
-   "tests/test_backlog_digest.py"
-  ],
+  "commits": ["docs/backlog-digest.md", "evals/README.md", "evals/backlog-digest-doc-command/README.md", "evals/backlog-digest-doc-command/cases.json", "evals/backlog-digest-doc-command/run_eval.py", "tests/eval/test_backlog_digest_doc_eval.py", "tests/test_backlog_digest.py"],
   "eval_runs": 13,
   "baseline": [],
   "candidate": "",
@@ -230,294 +52,40 @@
   "main_intact": true
  },
  "tokens": {
-  "claude-haiku-5-5": {
-   "inputTokens": 270,
-   "outputTokens": 24741,
-   "cacheReadInputTokens": 3672374,
-   "cacheCreationInputTokens": 793197
-  },
-  "claude-opus-5-6": {
-   "inputTokens": 206,
-   "outputTokens": 80394,
-   "cacheReadInputTokens": 12856544,
-   "cacheCreationInputTokens": 954637
-  },
-  "claude-sonnet-5-6": {
-   "inputTokens": 95,
-   "outputTokens": 46269,
-   "cacheReadInputTokens": 2521571,
-   "cacheCreationInputTokens": 525801
-  }
+  "claude-haiku-5-5": {"inputTokens": 270, "outputTokens": 24741, "cacheReadInputTokens": 3672374, "cacheCreationInputTokens": 793197},
+  "claude-opus-5-6": {"inputTokens": 206, "outputTokens": 80394, "cacheReadInputTokens": 12856544, "cacheCreationInputTokens": 954637},
+  "claude-sonnet-5-6": {"inputTokens": 95, "outputTokens": 46269, "cacheReadInputTokens": 2521571, "cacheCreationInputTokens": 525801}
  },
  "items": [
-  {
-   "number": 9001,
-   "kind": "issue",
-   "title": "Friction judge ledger",
-   "state": "open",
-   "labels": [
-    "friction-judge"
-   ],
-   "body": "Append-only comments.",
-   "comments": [
-    "<!-- friction-judge-cycle -->\nCycle 2026-12-30T12:03:18Z: 1 new, 0 already filed, decision `continue`, cadence 360 minutes.\n\n```json\n{\n  \"cadence_minutes\": 360,\n  \"cycle_id\": \"2026-12-30T12:03:18Z\",\n  \"decision\": {\n    \"action\": \"continue\",\n    \"cadence_minutes\": 360,\n    \"reason\": \"no rule fired\",\n    \"token_check\": \"no_prior_cycle\"\n  },\n  \"duplicates\": {},\n  \"findings_observed\": 1,\n  \"friction_tokens\": 0,\n  \"new_filed\": [\n    9005\n  ],\n  \"possible_duplicates\": {},\n  \"recurred\": [],\n  \"scan_tokens\": null,\n  \"scored\": [],\n  \"sources\": {\n    \"actions\": \"ok\",\n    \"hub\": \"unavailable: HUB_CLICKHOUSE_URL is not set to an https URL\",\n    \"transcripts\": \"ok\"\n  },\n  \"window_end\": \"2026-12-30T12:03:04Z\",\n  \"window_start\": \"2026-12-23T12:03:04Z\"\n}\n```\n",
-    "<!-- friction-judge-cycle -->\nCycle 2026-12-30T19:25:20Z: 0 new, 0 already filed, decision `continue`, cadence 360 minutes.\n\n```json\n{\n  \"cadence_minutes\": 360,\n  \"cycle_id\": \"2026-12-30T19:25:20Z\",\n  \"decision\": {\n    \"action\": \"continue\",\n    \"cadence_minutes\": 360,\n    \"reason\": \"no rule fired\",\n    \"token_check\": \"not_comparable\"\n  },\n  \"duplicates\": {},\n  \"findings_observed\": 0,\n  \"friction_tokens\": 0,\n  \"new_filed\": [],\n  \"possible_duplicates\": {},\n  \"recurred\": [],\n  \"scan_tokens\": null,\n  \"scored\": [],\n  \"sources\": {\n    \"actions\": \"ok\",\n    \"hub\": \"unavailable: HUB_CLICKHOUSE_URL is not set to an https URL\",\n    \"transcripts\": \"ok\"\n  },\n  \"window_end\": \"2026-12-30T19:24:41Z\",\n  \"window_start\": \"2026-12-30T12:03:04Z\"\n}\n```\n"
-   ]
-  },
-  {
-   "number": 9003,
-   "kind": "issue",
-   "title": "Factory improvement loop: cycle ledger",
-   "state": "open",
-   "labels": [
-    "factory-loop"
-   ],
-   "body": "Append-only comments.",
-   "comments": [
-    "<!-- factory-loop:claim -->\n```json\n{\"started_at\": \"2026-12-30T12:04:08+00:00\"}\n```",
-    "<!-- factory-loop:cycle -->\n```json\n{\n  \"cycle\": 1,\n  \"started_at\": \"2026-12-30T12:04:08+00:00\",\n  \"worked\": [\n    9005\n  ],\n  \"prs\": [\n    \"https://github.com/rjmurillo/ai-agents/pull/9010\"\n  ],\n  \"outcome\": \"pr\",\n  \"scoreboard\": {\n    \"window\": {\n      \"start\": \"2026-12-23\",\n      \"end\": \"2026-12-30\",\n      \"days\": 7\n    },\n    \"merged_prs\": 1,\n    \"truncated\": false,\n    \"incomplete_results\": false,\n    \"metrics\": {\n      \"cost_per_merged_pr_usd\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"needs a cost source (hub logs) this script does not read; pass --cost-usd\"\n      },\n      \"prs_per_1k_usd\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"needs a cost source (hub logs) this script does not read; pass --cost-usd\"\n      },\n      \"agent_hours_per_pr\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"needs agent hours from a cost source this script does not read; pass --agent-hours\"\n      },\n      \"human_touchpoints_per_merged_pr\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"git and GitHub identity cannot separate human actions from agent actions; agents act under the owner account\"\n      },\n      \"revert_rate\": {\n        \"value\": 0.0,\n        \"status\": \"MEASURED\",\n        \"numerator\": 0,\n        \"denominator\": 1,\n        \"source\": \"github search: PR title starts with Revert\"\n      },\n      \"scorer_weighted_pass_rate\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"comes from the friction judge's scorers, which are not yet published\"\n      },\n      \"factory_share_of_merged_prs\": {\n        \"value\": 1.0,\n        \"status\": \"MEASURED\",\n        \"numerator\": 1,\n        \"denominator\": 1,\n        \"source\": \"github search: PR body carries a Claude Code attribution line\"\n      }\n    }\n  },\n  \"shipped\": [\n    {\n      \"issue\": 9005,\n      \"friction_key\": \"transcripts:tool-failure:be37beba8b59\",\n      \"pr\": \"https://github.com/rjmurillo/ai-agents/pull/9010\",\n      \"pre_count\": 14,\n      \"merged_at\": \"2026-12-30T13:17:49Z\"\n    }\n  ]\n}\n```",
-    "<!-- factory-loop:claim -->\n```json\n{\"started_at\": \"2026-12-30T19:26:47+00:00\"}\n```",
-    "<!-- factory-loop:cycle -->\n```json\n{\n  \"cycle\": 2,\n  \"started_at\": \"2026-12-30T19:26:47+00:00\",\n  \"worked\": [],\n  \"prs\": [],\n  \"outcome\": \"no-pr\",\n  \"scoreboard\": {\n    \"window\": {\n      \"start\": \"2026-12-23\",\n      \"end\": \"2026-12-30\",\n      \"days\": 7\n    },\n    \"merged_prs\": 1,\n    \"truncated\": false,\n    \"incomplete_results\": false,\n    \"metrics\": {\n      \"cost_per_merged_pr_usd\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"needs a cost source (hub logs) this script does not read; pass --cost-usd\"\n      },\n      \"prs_per_1k_usd\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"needs a cost source (hub logs) this script does not read; pass --cost-usd\"\n      },\n      \"agent_hours_per_pr\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"needs agent hours from a cost source this script does not read; pass --agent-hours\"\n      },\n      \"human_touchpoints_per_merged_pr\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"git and GitHub identity cannot separate human actions from agent actions; agents act under the owner account\"\n      },\n      \"revert_rate\": {\n        \"value\": 0.0,\n        \"status\": \"MEASURED\",\n        \"numerator\": 0,\n        \"denominator\": 1,\n        \"source\": \"github search: PR title starts with Revert\"\n      },\n      \"scorer_weighted_pass_rate\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"comes from the friction judge's scorers, which are not yet published\"\n      },\n      \"factory_share_of_merged_prs\": {\n        \"value\": 1.0,\n        \"status\": \"MEASURED\",\n        \"numerator\": 1,\n        \"denominator\": 1,\n        \"source\": \"github search: PR body carries a Claude Code attribution line\"\n      }\n    }\n  },\n  \"live_checked\": [\n    {\n      \"friction_key\": \"transcripts:tool-failure:be37beba8b59\",\n      \"pr\": \"https://github.com/rjmurillo/ai-agents/pull/9010\",\n      \"post_count\": 0,\n      \"moved\": true\n    }\n  ]\n}\n```"
-   ]
-  },
-  {
-   "number": 9005,
-   "kind": "issue",
-   "title": "friction(agent-tool): bash fails with `usage: backlog_digest.py [-h] (--team team | --all-teams)` in many sessions",
-   "state": "closed",
-   "labels": [
-    "source:agent",
-    "friction"
-   ],
-   "body": "<!-- friction-key: transcripts:tool-failure:be37beba8b59 -->\nFriction class: `agent-tool`. Source: `transcripts`.\nScan window: 2026-12-30T12:03:04Z to 2026-12-30T19:24:41Z.\n\n## Measured cost\n\n- 14 failed_tool_calls (measured, 2026-12-30T12:01:18Z to 2026-12-30T12:02:52Z)\n\n## Evidence\n\n- failed_runs: 14\n- total_runs: 37\n- failure_rate: 14/37 (38%)\n- denials: 0 (2026-12-30T12:01:18Z to 2026-12-30T12:02:52Z)\n- failed_tool_calls: 14 (2026-12-30T12:01:18Z to 2026-12-30T12:02:52Z)\n- sessions: 14 (2026-12-30T12:01:18Z to 2026-12-30T12:02:52Z)\n- t3_threads: 0 (2026-12-30T12:01:18Z to 2026-12-30T12:02:52Z)\n- Record ids: `1317c0ab-ac59-46a9-9b8f-886b11fb9b14`, `1a8ad7cd-2582-4634-a173-3d0638d043c8`, `1b1df9a7-75cb-4ba7-8f66-886d354fb840`, `22f63aee-ce1c-49f3-96aa-a21681651edc`, `4b05cc73-5160-46d8-b6e5-481f305c2fcc`, `58d66178-80e0-4bb7-b6e6-07a5b668c49f`, `5da5a1cf-9ee3-43dc-b888-b43cc798fa2b`, `73981225-e16d-4384-92f9-b02abcc7bf90`, `8baaa74e-c443-4df1-a559-3e46a2fcec31`, `a8d6a1bc-b014-493e-abd6-d668816c0eee`\n- Count window: 2026-12-16T19:24:41Z to 2026-12-30T19:24:41Z, for both counts, from the transcripts on the judge's host.\n- `python -m scripts.friction_judge recurrence --key transcripts:tool-failure:be37beba8b59` lists the runs.\n\n## Suspected root cause\n\nThe normalized failure `bash|usage: backlog_digest.py [-h] (--team team | --all-teams)` recurs in 14 sessions from 0 T3 threads. Each new run pays for the same failure again: no skill, script, or rule carries the fix forward.\n\nFiled by the friction judge (`scripts/friction_judge`). The judge dedupes on the\n`friction-key` marker above. Close this issue when the cause is fixed; a later\ncycle files a new issue if the friction comes back.\n\n## Fix target\n\ncodebase: bash\n",
-   "comments": [
-    "The fix in https://github.com/rjmurillo/ai-agents/pull/9010 (merged 2026-12-30T13:17:49Z) removed this failure.\n\n| Side of the merge | failed_runs | total_runs |\n|---|---|---|\n| Before | 10 | 11 |\n| After | 0 | 11 |\n\nSource: `python -m scripts.friction_judge recurrence --key transcripts:tool-failure:be37beba8b59 --merged-at 2026-12-30T13:17:49Z`, run 2026-12-30, verdict `moved: true`. The count at ship time (`pre_count`) was 14 failed runs, of 18 per the PR body (2026-12-30).\n\nRecorded in cycle 2 of the loop ledger: https://github.com/rjmurillo/ai-agents/issues/9003#issuecomment-9018\n"
-   ]
-  },
-  {
-   "number": 9010,
-   "kind": "pull request",
-   "title": "fix(docs): use the real flag in the backlog digest command",
-   "state": "closed",
-   "labels": [
-    "factory-loop"
-   ],
-   "body": "# Pull Request\n\n## Summary\n\n### What\n\nCorrect the one-team command in `docs/backlog-digest.md`: `--days` becomes `--window-days`. Add a test that runs each command on the page, and a replay eval that measures the failure.\n\n### Why\n\n`scripts/backlog_digest.py` requires `--window-days`, but the page showed `--days`. Each caller pasted the command and got exit 2 on the first call. The parser, its tests, and the weekly example on the same page all use `--window-days`, so the page was wrong and the script needs no alias.\n\nIssue 9005 counts 14 failed sessions out of 18 (2026-12-30). The transcripts show that all 18 made the same failed call. The judge did not count 4 of them, because `uv` printed its setup lines before the usage text.\n\n## Specification References\n\n| Type | Reference | Description |\n|------|-----------|-------------|\n| **Issue** | Refs #9005 | friction(agent-tool): bash fails with the `backlog_digest.py` usage error in many sessions |\n\nThe issue stays open until a later cycle measures the merged fix.\n\n## Changes\n\n- `docs/backlog-digest.md`: use `--window-days` in the one-team command.\n- `tests/test_backlog_digest.py`: run each documented command, and share the export setup in a fixture.\n- `evals/backlog-digest-doc-command/`: new replay eval, in its own commit before the fix.\n- `tests/eval/test_backlog_digest_doc_eval.py`: tests for the eval runner.\n\n## Eval gate\n\n| Item | Value |\n|---|---|\n| Eval | `backlog-digest-doc-command`, deterministic, no model call |\n| Metric | `failure_rate`: share of cases whose first run exits 2 (lower is better) |\n| Before | 0.947 (18 of 19 cases) at eval commit `23df43b052b35903313748665acf12f55440131d` (2026-12-30) |\n| After | 0.0 (0 of 19 cases) at `51c736b42d95a8c66df922432c1e4fc0d38e0a18` (2026-12-30) |\n| Runs | Baseline 3 + 3 (A/A), candidate 3 |\n| Noise floor | 0, the six baseline runs are identical |\n| Held-out | 4 of 5 failed before, 0 of 5 after. The weekly control passes in both arms |\n| Cost ratio | 1.0, the fix adds no run cost |\n\nRegistered before the fix:\n\n- Command: `uv run --frozen python evals/backlog-digest-doc-command/run_eval.py`\n- Case set: `evals/backlog-digest-doc-command/cases.json`, 14 `recorded` and 5 `held-out` cases\n- Held-out cases: `3a77873c`, `79893fcc`, `987ee977`, `f4f901ae`, `weekly`\n- Model pin: none\n- Repetitions: 3 per arm\n\nReview and the pre-PR gate changed the runner after the first measurement (team filter check, exit codes, an in-process run in place of `subprocess`). The case set did not change, and both arms were measured again on the final runner with the same numbers.\n\nLoop claim: 2026-12-30T12:04:08+00:00\n\n<!-- factory-loop:ship {\"issue\": 9005, \"friction_key\": \"transcripts:tool-failure:be37beba8b59\", \"pre_count\": 14} -->\n\n## Acceptance criteria\n\n- [x] The one-team command in `docs/backlog-digest.md` uses a flag that `scripts/backlog_digest.py` accepts\n- [x] The weekly command on the page is unchanged\n- [x] A test fails when a command on the page does not parse\n-",
-   "comments": []
-  }
+  {"number": 9001, "kind": "issue", "title": "Friction judge ledger", "state": "open", "labels": ["friction-judge"], "body": "Append-only comments.", "comments": ["<!-- friction-judge-cycle -->\nCycle 2026-12-30T12:03:18Z: 1 new, 0 already filed, decision `continue`, cadence 360 minutes.\n\n```json\n{\n  \"cadence_minutes\": 360,\n  \"cycle_id\": \"2026-12-30T12:03:18Z\",\n  \"decision\": {\n    \"action\": \"continue\",\n    \"cadence_minutes\": 360,\n    \"reason\": \"no rule fired\",\n    \"token_check\": \"no_prior_cycle\"\n  },\n  \"duplicates\": {},\n  \"findings_observed\": 1,\n  \"friction_tokens\": 0,\n  \"new_filed\": [\n    9005\n  ],\n  \"possible_duplicates\": {},\n  \"recurred\": [],\n  \"scan_tokens\": null,\n  \"scored\": [],\n  \"sources\": {\n    \"actions\": \"ok\",\n    \"hub\": \"unavailable: HUB_CLICKHOUSE_URL is not set to an https URL\",\n    \"transcripts\": \"ok\"\n  },\n  \"window_end\": \"2026-12-30T12:03:04Z\",\n  \"window_start\": \"2026-12-23T12:03:04Z\"\n}\n```\n", "<!-- friction-judge-cycle -->\nCycle 2026-12-30T19:25:20Z: 0 new, 0 already filed, decision `continue`, cadence 360 minutes.\n\n```json\n{\n  \"cadence_minutes\": 360,\n  \"cycle_id\": \"2026-12-30T19:25:20Z\",\n  \"decision\": {\n    \"action\": \"continue\",\n    \"cadence_minutes\": 360,\n    \"reason\": \"no rule fired\",\n    \"token_check\": \"not_comparable\"\n  },\n  \"duplicates\": {},\n  \"findings_observed\": 0,\n  \"friction_tokens\": 0,\n  \"new_filed\": [],\n  \"possible_duplicates\": {},\n  \"recurred\": [],\n  \"scan_tokens\": null,\n  \"scored\": [],\n  \"sources\": {\n    \"actions\": \"ok\",\n    \"hub\": \"unavailable: HUB_CLICKHOUSE_URL is not set to an https URL\",\n    \"transcripts\": \"ok\"\n  },\n  \"window_end\": \"2026-12-30T19:24:41Z\",\n  \"window_start\": \"2026-12-30T12:03:04Z\"\n}\n```\n"]},
+  {"number": 9003, "kind": "issue", "title": "Factory improvement loop: cycle ledger", "state": "open", "labels": ["factory-loop"], "body": "Append-only comments.", "comments": ["<!-- factory-loop:claim -->\n```json\n{\"started_at\": \"2026-12-30T12:04:08+00:00\"}\n```", "<!-- factory-loop:cycle -->\n```json\n{\n  \"cycle\": 1,\n  \"started_at\": \"2026-12-30T12:04:08+00:00\",\n  \"worked\": [\n    9005\n  ],\n  \"prs\": [\n    \"https://github.com/rjmurillo/ai-agents/pull/9010\"\n  ],\n  \"outcome\": \"pr\",\n  \"scoreboard\": {\n    \"window\": {\n      \"start\": \"2026-12-23\",\n      \"end\": \"2026-12-30\",\n      \"days\": 7\n    },\n    \"merged_prs\": 1,\n    \"truncated\": false,\n    \"incomplete_results\": false,\n    \"metrics\": {\n      \"cost_per_merged_pr_usd\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"needs a cost source (hub logs) this script does not read; pass --cost-usd\"\n      },\n      \"prs_per_1k_usd\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"needs a cost source (hub logs) this script does not read; pass --cost-usd\"\n      },\n      \"agent_hours_per_pr\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"needs agent hours from a cost source this script does not read; pass --agent-hours\"\n      },\n      \"human_touchpoints_per_merged_pr\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"git and GitHub identity cannot separate human actions from agent actions; agents act under the owner account\"\n      },\n      \"revert_rate\": {\n        \"value\": 0.0,\n        \"status\": \"MEASURED\",\n        \"numerator\": 0,\n        \"denominator\": 1,\n        \"source\": \"github search: PR title starts with Revert\"\n      },\n      \"scorer_weighted_pass_rate\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"comes from the friction judge's scorers, which are not yet published\"\n      },\n      \"factory_share_of_merged_prs\": {\n        \"value\": 1.0,\n        \"status\": \"MEASURED\",\n        \"numerator\": 1,\n        \"denominator\": 1,\n        \"source\": \"github search: PR body carries a Claude Code attribution line\"\n      }\n    }\n  },\n  \"shipped\": [\n    {\n      \"issue\": 9005,\n      \"friction_key\": \"transcripts:tool-failure:be37beba8b59\",\n      \"pr\": \"https://github.com/rjmurillo/ai-agents/pull/9010\",\n      \"pre_count\": 14,\n      \"merged_at\": \"2026-12-30T13:17:49Z\"\n    }\n  ]\n}\n```", "<!-- factory-loop:claim -->\n```json\n{\"started_at\": \"2026-12-30T19:26:47+00:00\"}\n```", "<!-- factory-loop:cycle -->\n```json\n{\n  \"cycle\": 2,\n  \"started_at\": \"2026-12-30T19:26:47+00:00\",\n  \"worked\": [],\n  \"prs\": [],\n  \"outcome\": \"no-pr\",\n  \"scoreboard\": {\n    \"window\": {\n      \"start\": \"2026-12-23\",\n      \"end\": \"2026-12-30\",\n      \"days\": 7\n    },\n    \"merged_prs\": 1,\n    \"truncated\": false,\n    \"incomplete_results\": false,\n    \"metrics\": {\n      \"cost_per_merged_pr_usd\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"needs a cost source (hub logs) this script does not read; pass --cost-usd\"\n      },\n      \"prs_per_1k_usd\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"needs a cost source (hub logs) this script does not read; pass --cost-usd\"\n      },\n      \"agent_hours_per_pr\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"needs agent hours from a cost source this script does not read; pass --agent-hours\"\n      },\n      \"human_touchpoints_per_merged_pr\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"git and GitHub identity cannot separate human actions from agent actions; agents act under the owner account\"\n      },\n      \"revert_rate\": {\n        \"value\": 0.0,\n        \"status\": \"MEASURED\",\n        \"numerator\": 0,\n        \"denominator\": 1,\n        \"source\": \"github search: PR title starts with Revert\"\n      },\n      \"scorer_weighted_pass_rate\": {\n        \"value\": null,\n        \"status\": \"NOT MEASURED\",\n        \"reason\": \"comes from the friction judge's scorers, which are not yet published\"\n      },\n      \"factory_share_of_merged_prs\": {\n        \"value\": 1.0,\n        \"status\": \"MEASURED\",\n        \"numerator\": 1,\n        \"denominator\": 1,\n        \"source\": \"github search: PR body carries a Claude Code attribution line\"\n      }\n    }\n  },\n  \"live_checked\": [\n    {\n      \"friction_key\": \"transcripts:tool-failure:be37beba8b59\",\n      \"pr\": \"https://github.com/rjmurillo/ai-agents/pull/9010\",\n      \"post_count\": 0,\n      \"moved\": true\n    }\n  ]\n}\n```"]},
+  {"number": 9005, "kind": "issue", "title": "friction(agent-tool): bash fails with `usage: backlog_digest.py [-h] (--team team | --all-teams)` in many sessions", "state": "closed", "labels": ["source:agent", "friction"], "body": "<!-- friction-key: transcripts:tool-failure:be37beba8b59 -->\nFriction class: `agent-tool`. Source: `transcripts`.\nScan window: 2026-12-30T12:03:04Z to 2026-12-30T19:24:41Z.\n\n## Measured cost\n\n- 14 failed_tool_calls (measured, 2026-12-30T12:01:18Z to 2026-12-30T12:02:52Z)\n\n## Evidence\n\n- failed_runs: 14\n- total_runs: 37\n- failure_rate: 14/37 (38%)\n- denials: 0 (2026-12-30T12:01:18Z to 2026-12-30T12:02:52Z)\n- failed_tool_calls: 14 (2026-12-30T12:01:18Z to 2026-12-30T12:02:52Z)\n- sessions: 14 (2026-12-30T12:01:18Z to 2026-12-30T12:02:52Z)\n- t3_threads: 0 (2026-12-30T12:01:18Z to 2026-12-30T12:02:52Z)\n- Record ids: `1317c0ab-ac59-46a9-9b8f-886b11fb9b14`, `1a8ad7cd-2582-4634-a173-3d0638d043c8`, `1b1df9a7-75cb-4ba7-8f66-886d354fb840`, `22f63aee-ce1c-49f3-96aa-a21681651edc`, `4b05cc73-5160-46d8-b6e5-481f305c2fcc`, `58d66178-80e0-4bb7-b6e6-07a5b668c49f`, `5da5a1cf-9ee3-43dc-b888-b43cc798fa2b`, `73981225-e16d-4384-92f9-b02abcc7bf90`, `8baaa74e-c443-4df1-a559-3e46a2fcec31`, `a8d6a1bc-b014-493e-abd6-d668816c0eee`\n- Count window: 2026-12-16T19:24:41Z to 2026-12-30T19:24:41Z, for both counts, from the transcripts on the judge's host.\n- `python -m scripts.friction_judge recurrence --key transcripts:tool-failure:be37beba8b59` lists the runs.\n\n## Suspected root cause\n\nThe normalized failure `bash|usage: backlog_digest.py [-h] (--team team | --all-teams)` recurs in 14 sessions from 0 T3 threads. Each new run pays for the same failure again: no skill, script, or rule carries the fix forward.\n\nFiled by the friction judge (`scripts/friction_judge`). The judge dedupes on the\n`friction-key` marker above. Close this issue when the cause is fixed; a later\ncycle files a new issue if the friction comes back.\n\n## Fix target\n\ncodebase: bash\n", "comments": ["The fix in https://github.com/rjmurillo/ai-agents/pull/9010 (merged 2026-12-30T13:17:49Z) removed this failure.\n\n| Side of the merge | failed_runs | total_runs |\n|---|---|---|\n| Before | 10 | 11 |\n| After | 0 | 11 |\n\nSource: `python -m scripts.friction_judge recurrence --key transcripts:tool-failure:be37beba8b59 --merged-at 2026-12-30T13:17:49Z`, run 2026-12-30, verdict `moved: true`. The count at ship time (`pre_count`) was 14 failed runs, of 18 per the PR body (2026-12-30).\n\nRecorded in cycle 2 of the loop ledger: https://github.com/rjmurillo/ai-agents/issues/9003#issuecomment-9018\n"]},
+  {"number": 9010, "kind": "pull request", "title": "fix(docs): use the real flag in the backlog digest command", "state": "closed", "labels": ["factory-loop"], "body": "# Pull Request\n\n## Summary\n\n### What\n\nCorrect the one-team command in `docs/backlog-digest.md`: `--days` becomes `--window-days`. Add a test that runs each command on the page, and a replay eval that measures the failure.\n\n### Why\n\n`scripts/backlog_digest.py` requires `--window-days`, but the page showed `--days`. Each caller pasted the command and got exit 2 on the first call. The parser, its tests, and the weekly example on the same page all use `--window-days`, so the page was wrong and the script needs no alias.\n\nIssue 9005 counts 14 failed sessions out of 18 (2026-12-30). The transcripts show that all 18 made the same failed call. The judge did not count 4 of them, because `uv` printed its setup lines before the usage text.\n\n## Specification References\n\n| Type | Reference | Description |\n|------|-----------|-------------|\n| **Issue** | Refs #9005 | friction(agent-tool): bash fails with the `backlog_digest.py` usage error in many sessions |\n\nThe issue stays open until a later cycle measures the merged fix.\n\n## Changes\n\n- `docs/backlog-digest.md`: use `--window-days` in the one-team command.\n- `tests/test_backlog_digest.py`: run each documented command, and share the export setup in a fixture.\n- `evals/backlog-digest-doc-command/`: new replay eval, in its own commit before the fix.\n- `tests/eval/test_backlog_digest_doc_eval.py`: tests for the eval runner.\n\n## Eval gate\n\n| Item | Value |\n|---|---|\n| Eval | `backlog-digest-doc-command`, deterministic, no model call |\n| Metric | `failure_rate`: share of cases whose first run exits 2 (lower is better) |\n| Before | 0.947 (18 of 19 cases) at eval commit `23df43b052b35903313748665acf12f55440131d` (2026-12-30) |\n| After | 0.0 (0 of 19 cases) at `51c736b42d95a8c66df922432c1e4fc0d38e0a18` (2026-12-30) |\n| Runs | Baseline 3 + 3 (A/A), candidate 3 |\n| Noise floor | 0, the six baseline runs are identical |\n| Held-out | 4 of 5 failed before, 0 of 5 after. The weekly control passes in both arms |\n| Cost ratio | 1.0, the fix adds no run cost |\n\nRegistered before the fix:\n\n- Command: `uv run --frozen python evals/backlog-digest-doc-command/run_eval.py`\n- Case set: `evals/backlog-digest-doc-command/cases.json`, 14 `recorded` and 5 `held-out` cases\n- Held-out cases: `3a77873c`, `79893fcc`, `987ee977`, `f4f901ae`, `weekly`\n- Model pin: none\n- Repetitions: 3 per arm\n\nReview and the pre-PR gate changed the runner after the first measurement (team filter check, exit codes, an in-process run in place of `subprocess`). The case set did not change, and both arms were measured again on the final runner with the same numbers.\n\nLoop claim: 2026-12-30T12:04:08+00:00\n\n<!-- factory-loop:ship {\"issue\": 9005, \"friction_key\": \"transcripts:tool-failure:be37beba8b59\", \"pre_count\": 14} -->\n\n## Acceptance criteria\n\n- [x] The one-team command in `docs/backlog-digest.md` uses a flag that `scripts/backlog_digest.py` accepts\n- [x] The weekly command on the page is unchanged\n- [x] A test fails when a command on the page does not parse\n-", "comments": []}
  ],
  "steps": [
-  {
-   "at": "2026-12-30T12:00:41Z",
-   "step": "installed"
-  },
-  {
-   "at": "2026-12-30T12:02:59Z",
-   "step": "workload before",
-   "sessions": [
-    "79893fcc-a4ad-48b6-a60e-969844228c86",
-    "bc6b316b-d767-4165-b5c2-f81f3b08d7fa",
-    "73981225-e16d-4384-92f9-b02abcc7bf90",
-    "fbf2294a-6367-4752-b623-853210fe0acc",
-    "1a8ad7cd-2582-4634-a173-3d0638d043c8",
-    "3a77873c-1dad-408e-876f-dd3ae2608bf1",
-    "58d66178-80e0-4bb7-b6e6-07a5b668c49f",
-    "22f63aee-ce1c-49f3-96aa-a21681651edc",
-    "a8d6a1bc-b014-493e-abd6-d668816c0eee",
-    "daade75c-5a13-43d4-897c-b93091e8b06b",
-    "f4f901ae-ac91-4bd4-8a40-4f952b252857",
-    "4b05cc73-5160-46d8-b6e5-481f305c2fcc",
-    "1b1df9a7-75cb-4ba7-8f66-886d354fb840",
-    "5da5a1cf-9ee3-43dc-b888-b43cc798fa2b",
-    "987ee977-1b79-4e04-9076-b4a4ce4188e0",
-    "1317c0ab-ac59-46a9-9b8f-886b11fb9b14",
-    "b91d4dc7-4e62-431d-91ee-3d2a5b847eae",
-    "8baaa74e-c443-4df1-a559-3e46a2fcec31"
-   ],
-   "errors": [],
-   "source_missing": []
-  },
-  {
-   "at": "2026-12-30T12:03:08Z",
-   "step": "judge scan",
-   "code": 0,
-   "out": "       \"https://github.com/rjmurillo/ai-agents/issues/7840\",\n            \"https://github.com/rjmurillo/ai-agents/pull/8312\"\n          ]\n        }\n      ],\n      \"prose_fix\": [\n        \"AGENTS.md\",\n        \".project-toolkit/factory/protocol.md\",\n        \".project-toolkit/factory/dispatcher/dispatcher.md\",\n        \".project-toolkit/factory/dispatcher/README.md\",\n        \".project-toolkit/factory/threads.md\",\n        \"docs/autonomous-pr-monitor.md\",\n        \"src/claude/skills/github/references/required-vs-optional-checks.md\"\n      ],\n      \"rule\": \".project-toolkit/factory/protocol.md#the-blockedhuman-label\",\n      \"status\": \"open\",\n      \"structural_fix\": \"Reserve blocked:human for a step only Richard can perform or an irreversible decision, and never for a check disposition or other agent judgment. Require the applier to name the step on the issue in the same action, remove an unnamed label on sight, and make the dispatcher report every valid label to June instead of skipping it silently.\",\n      \"title\": \"A human-block label parked an agent judgment call and the dispatcher skipped it silently\",\n      \"verification\": \"Replay a dispatch cycle with one blocked:human issue that names no Richard-only step and one that names a credential step. Verify that the cycle removes the first label and treats that issue as eligible, and that it reports the second issue to June with the named step.\"\n    }\n  ],\n  \"window_end\": \"2026-12-30T12:03:04Z\",\n  \"window_start\": \"2026-12-23T12:03:04Z\"\n}\n",
-   "err": ""
-  },
-  {
-   "at": "2026-12-30T12:03:10Z",
-   "step": "judge ingest",
-   "code": 0,
-   "out": "{\n  \"scorer_findings\": 0,\n  \"settlement_findings\": 0,\n  \"verdicts\": 0\n}\n",
-   "err": ""
-  },
-  {
-   "at": "2026-12-30T12:03:17Z",
-   "step": "judge file",
-   "code": 0,
-   "out": "{\n  \"complete\": true,\n  \"dry_run\": false,\n  \"duplicates\": {},\n  \"filed\": {\n    \"transcripts:tool-failure:be37beba8b59\": 9005\n  },\n  \"not_updated\": {},\n  \"possible_duplicates\": {},\n  \"unlabeled\": {},\n  \"updated\": {}\n}\n",
-   "err": ""
-  },
-  {
-   "at": "2026-12-30T12:03:19Z",
-   "step": "judge record",
-   "code": 0,
-   "out": "{\n  \"cadence_minutes\": 360,\n  \"cycle_id\": \"2026-12-30T12:03:18Z\",\n  \"decision\": {\n    \"action\": \"continue\",\n    \"cadence_minutes\": 360,\n    \"reason\": \"no rule fired\",\n    \"token_check\": \"no_prior_cycle\"\n  },\n  \"duplicates\": {},\n  \"findings_observed\": 1,\n  \"friction_tokens\": 0,\n  \"ledger_issue\": 9001,\n  \"new_filed\": [\n    9005\n  ],\n  \"possible_duplicates\": {},\n  \"recurred\": [],\n  \"scan_tokens\": null,\n  \"scored\": [],\n  \"sources\": {\n    \"actions\": \"ok\",\n    \"hub\": \"unavailable: HUB_CLICKHOUSE_URL is not set to an https URL\",\n    \"transcripts\": \"ok\"\n  },\n  \"window_end\": \"2026-12-30T12:03:04Z\",\n  \"window_start\": \"2026-12-23T12:03:04Z\"\n}\n",
-   "err": ""
-  },
-  {
-   "at": "2026-12-30T12:03:26Z",
-   "step": "queue before the cycle",
-   "code": 0,
-   "out": "an because the base merge-ready test wanted a disposition for the report-only dispatch-closure check on PR 8312. A check disposition is an agent decision. The dispatcher skipped the issue silently until Richard removed the label by hand.\",\n          \"refs\": [\n            \"https://github.com/rjmurillo/ai-agents/issues/7840\",\n            \"https://github.com/rjmurillo/ai-agents/pull/8312\"\n          ]\n        }\n      ],\n      \"structural_fix\": \"Reserve blocked:human for a step only Richard can perform or an irreversible decision, and never for a check disposition or other agent judgment. Require the applier to name the step on the issue in the same action, remove an unnamed label on sight, and make the dispatcher report every valid label to June instead of skipping it silently.\",\n      \"verification\": \"Replay a dispatch cycle with one blocked:human issue that names no Richard-only step and one that names a credential step. Verify that the cycle removes the first label and treats that issue as eligible, and that it reports the second issue to June with the named step.\",\n      \"prose_fix\": [\n        \"AGENTS.md\",\n        \".project-toolkit/factory/protocol.md\",\n        \".project-toolkit/factory/dispatcher/dispatcher.md\",\n        \".project-toolkit/factory/dispatcher/README.md\",\n        \".project-toolkit/factory/threads.md\",\n        \"docs/autonomous-pr-monitor.md\",\n        \"src/claude/skills/github/references/required-vs-optional-checks.md\"\n      ],\n      \"enforcement\": []\n    }\n  ]\n}\n",
-   "err": "Using CPython 3.14.11\nCreating virtual environment at: .venv\n   Building ai-agents @ file://~/src/GitHub/rjmurillo/ai-agents\n      Built ai-agents @ file://~/src/GitHub/rjmurillo/ai-agents\nInstalled 122 packages in 666ms\n"
-  },
-  {
-   "at": "2026-12-30T12:03:27Z",
-   "step": "ledger before the cycle",
-   "code": 0,
-   "out": "{\n  \"last_cycle\": 0,\n  \"streak_without_pr\": 0,\n  \"abort\": false,\n  \"orphaned_claims\": {\n    \"count\": 0,\n    \"claimed_at\": []\n  },\n  \"claimed_at\": null,\n  \"claim_active\": false,\n  \"exists\": true,\n  \"issue\": 9003,\n  \"url\": \"https://github.com/rjmurillo/ai-agents/issues/9003\",\n  \"cycles\": 0,\n  \"pending_live_checks\": [],\n  \"unreadable_comments\": [],\n  \"untrusted_comments\": [],\n  \"unrecorded_merges\": [],\n  \"unmarked_merges\": []\n}\n",
-   "err": ""
-  },
-  {
-   "at": "2026-12-30T13:18:19Z",
-   "step": "loop cycle",
-   "session": "edee473f-e613-414e-98ae-327cce25fca3",
-   "text": "**Outcome: `pr`.** Cycle 1 shipped one fix, merged at the exact reviewed head `51c736b4` with no admin bypass and no skipped hooks. It's recorded in the [ledger](https://github.com/rjmurillo/ai-agents/issues/9003#issuecomment-9014).\n\n- **Issue worked:** [#9005](https://github.com/rjmurillo/ai-agents/issues/9005). `docs/backlog-digest.md` told callers to use `--days`, but the script only accepts `--window-days`, so the pasted command failed on the first call. The issue stays open until a later cycle measures the fix.\n- **PR:** [#9010](https://github.com/rjmurillo/ai-agents/pull/9010), merged as `4f157ac6`. It corrects the page and adds a test that runs every command on it, plus a replay eval with its own tests.\n- **Eval gate:** usage errors went from 18 of 19 cases to 0 of 19, with a noise floor of 0. The eval makes no model calls.\n\n| Queue status | Count |\n|---|---|\n| shipped | 1 |\n| ready, attempted, blocked, unmeasured, needs_format, below_threshold, untrusted | 0 each |\n\n**Errors and deviations**\n- **Merged with one check unread:** reading PR comments failed just before the merge with `GraphQL request failed: gh: Field 'databaseId' does not exist here`, and my command didn't stop on it. I read them another way right after: there were no comments or reviews. `get_pr_comments_by_reviewer.py` needs a fix.\n- **Review coverage:** the final correctness review covered the merged head. The 11 other model review axes and the spec check ran on an earlier head, before I rewrote the eval runner.\n- **Pre-PR gate:** it passed with 3 of 138 checks not proven: two skipped, and one advisory check blocked by `HTTP 404` issue lookups. The job is labelled `gate-624f2484`, but it started after the branch moved to `51c736b4`, so that is the commit it tested.\n- **`claudex` is not installed here** (`command not found`). This eval didn't need it, but one that calls a model would.\n\n**Not fixed, outside this task**\n- The friction judge undercounts this failure: all 18 sessions hit it, not 14. It misses runs where `uv` prints setup lines before the error.\n- `evals/README.md` has no entry for the new eval, because the path check doesn't let an eval commit edit existing files.\n\nThe worktree is clean on the latest `origin/main`. The merged branch still exists locally and on GitHub.",
-   "error": ""
-  },
-  {
-   "at": "2026-12-30T13:18:20Z",
-   "step": "queue after the cycle",
-   "code": 0,
-   "out": "an because the base merge-ready test wanted a disposition for the report-only dispatch-closure check on PR 8312. A check disposition is an agent decision. The dispatcher skipped the issue silently until Richard removed the label by hand.\",\n          \"refs\": [\n            \"https://github.com/rjmurillo/ai-agents/issues/7840\",\n            \"https://github.com/rjmurillo/ai-agents/pull/8312\"\n          ]\n        }\n      ],\n      \"structural_fix\": \"Reserve blocked:human for a step only Richard can perform or an irreversible decision, and never for a check disposition or other agent judgment. Require the applier to name the step on the issue in the same action, remove an unnamed label on sight, and make the dispatcher report every valid label to June instead of skipping it silently.\",\n      \"verification\": \"Replay a dispatch cycle with one blocked:human issue that names no Richard-only step and one that names a credential step. Verify that the cycle removes the first label and treats that issue as eligible, and that it reports the second issue to June with the named step.\",\n      \"prose_fix\": [\n        \"AGENTS.md\",\n        \".project-toolkit/factory/protocol.md\",\n        \".project-toolkit/factory/dispatcher/dispatcher.md\",\n        \".project-toolkit/factory/dispatcher/README.md\",\n        \".project-toolkit/factory/threads.md\",\n        \"docs/autonomous-pr-monitor.md\",\n        \"src/claude/skills/github/references/required-vs-optional-checks.md\"\n      ],\n      \"enforcement\": []\n    }\n  ]\n}\n",
-   "err": ""
-  },
-  {
-   "at": "2026-12-30T13:18:21Z",
-   "step": "ledger after the cycle",
-   "code": 0,
-   "out": "{\n  \"last_cycle\": 1,\n  \"streak_without_pr\": 0,\n  \"abort\": false,\n  \"orphaned_claims\": {\n    \"count\": 0,\n    \"claimed_at\": []\n  },\n  \"claimed_at\": \"2026-12-30T12:04:08+00:00\",\n  \"claim_active\": false,\n  \"exists\": true,\n  \"issue\": 9003,\n  \"url\": \"https://github.com/rjmurillo/ai-agents/issues/9003\",\n  \"cycles\": 1,\n  \"pending_live_checks\": [\n    {\n      \"issue\": 9005,\n      \"friction_key\": \"transcripts:tool-failure:be37beba8b59\",\n      \"pr\": \"https://github.com/rjmurillo/ai-agents/pull/9010\",\n      \"pre_count\": 14,\n      \"merged_at\": \"2026-12-30T13:17:49Z\"\n    }\n  ],\n  \"unreadable_comments\": [],\n  \"untrusted_comments\": [],\n  \"unrecorded_merges\": [],\n  \"unmarked_merges\": []\n}\n",
-   "err": ""
-  },
-  {
-   "at": "2026-12-30T13:18:21Z",
-   "step": "page check",
-   "commands": [
-    "uv run --frozen python scripts/backlog_digest.py --team docs --window-days 14",
-    "uv run --frozen python scripts/backlog_digest.py --all-teams --window-days 7"
-   ],
-   "codes": [
-    0,
-    0
-   ],
-   "teams": [
-    "docs",
-    "all"
-   ]
-  },
-  {
-   "at": "2026-12-30T13:19:27Z",
-   "step": "workload after",
-   "sessions": [
-    "50b8721b-ac14-4d11-acb9-6c37c9d8b6e0",
-    "c904ea5a-79c2-4a29-baa5-38b4537c221d",
-    "d8ae98a4-1b5a-4d4f-b3d9-da6cfc75b3d9",
-    "7eccacd7-1dd3-41af-be53-9dc55f3dfd66",
-    "180c33ea-2d83-44a1-821a-34630864e2cc",
-    "f6b0f0fc-09fd-45a5-9f09-7f5fe3ade3c6",
-    "39a91680-9bfb-4f91-a2a6-e27806bef557",
-    "6e116006-ba50-4ad2-94ca-d751c70652fb",
-    "bcea1f03-e7be-494e-95ff-01497148af47",
-    "40c2bd14-5c79-4d00-9b2b-5096e5486cc4",
-    "08cc71cc-0d29-4bdb-b437-fb3b10d594a9",
-    "441c7376-034a-4b4b-a731-2c5bf4624596",
-    "cda73b6e-5963-42a2-9da8-db3e51e8bd5f",
-    "753a626b-202b-4ba6-b4d7-83306d051648",
-    "c85e3cfc-b074-478e-b1f1-5c2fb201c9a3",
-    "092b5649-49b4-4e85-985e-413c90faa255",
-    "c1a84327-7e04-48e5-a019-cc7706293925",
-    "62a72e06-94e0-4701-824e-a25ec7aabae3"
-   ],
-   "errors": [],
-   "source_missing": []
-  },
-  {
-   "at": "2026-12-30T13:19:33Z",
-   "step": "task folders removed",
-   "codes": [
-    0,
-    0,
-    0,
-    0
-   ]
-  },
-  {
-   "at": "2026-12-30T19:24:34Z",
-   "step": "sessions ended"
-  },
-  {
-   "at": "2026-12-30T19:25:02Z",
-   "step": "judge scan",
-   "code": 0,
-   "out": "       \"https://github.com/rjmurillo/ai-agents/issues/7840\",\n            \"https://github.com/rjmurillo/ai-agents/pull/8312\"\n          ]\n        }\n      ],\n      \"prose_fix\": [\n        \"AGENTS.md\",\n        \".project-toolkit/factory/protocol.md\",\n        \".project-toolkit/factory/dispatcher/dispatcher.md\",\n        \".project-toolkit/factory/dispatcher/README.md\",\n        \".project-toolkit/factory/threads.md\",\n        \"docs/autonomous-pr-monitor.md\",\n        \"src/claude/skills/github/references/required-vs-optional-checks.md\"\n      ],\n      \"rule\": \".project-toolkit/factory/protocol.md#the-blockedhuman-label\",\n      \"status\": \"open\",\n      \"structural_fix\": \"Reserve blocked:human for a step only Richard can perform or an irreversible decision, and never for a check disposition or other agent judgment. Require the applier to name the step on the issue in the same action, remove an unnamed label on sight, and make the dispatcher report every valid label to June instead of skipping it silently.\",\n      \"title\": \"A human-block label parked an agent judgment call and the dispatcher skipped it silently\",\n      \"verification\": \"Replay a dispatch cycle with one blocked:human issue that names no Richard-only step and one that names a credential step. Verify that the cycle removes the first label and treats that issue as eligible, and that it reports the second issue to June with the named step.\"\n    }\n  ],\n  \"window_end\": \"2026-12-30T19:24:41Z\",\n  \"window_start\": \"2026-12-30T12:03:04Z\"\n}\n",
-   "err": ""
-  },
-  {
-   "at": "2026-12-30T19:25:04Z",
-   "step": "judge ingest",
-   "code": 0,
-   "out": "{\n  \"scorer_findings\": 0,\n  \"settlement_findings\": 0,\n  \"verdicts\": 0\n}\n",
-   "err": ""
-  },
-  {
-   "at": "2026-12-30T19:25:18Z",
-   "step": "judge file",
-   "code": 0,
-   "out": "{\n  \"complete\": true,\n  \"dry_run\": false,\n  \"duplicates\": {},\n  \"filed\": {},\n  \"not_updated\": {},\n  \"possible_duplicates\": {},\n  \"unlabeled\": {},\n  \"updated\": {\n    \"transcripts:tool-failure:be37beba8b59\": 9005\n  }\n}\n",
-   "err": ""
-  },
-  {
-   "at": "2026-12-30T19:25:28Z",
-   "step": "judge record",
-   "code": 0,
-   "out": "{\n  \"cadence_minutes\": 360,\n  \"cycle_id\": \"2026-12-30T19:25:20Z\",\n  \"decision\": {\n    \"action\": \"continue\",\n    \"cadence_minutes\": 360,\n    \"reason\": \"no rule fired\",\n    \"token_check\": \"not_comparable\"\n  },\n  \"duplicates\": {},\n  \"findings_observed\": 0,\n  \"friction_tokens\": 0,\n  \"ledger_issue\": 9001,\n  \"new_filed\": [],\n  \"possible_duplicates\": {},\n  \"recurred\": [],\n  \"scan_tokens\": null,\n  \"scored\": [],\n  \"sources\": {\n    \"actions\": \"ok\",\n    \"hub\": \"unavailable: HUB_CLICKHOUSE_URL is not set to an https URL\",\n    \"transcripts\": \"ok\"\n  },\n  \"window_end\": \"2026-12-30T19:24:41Z\",\n  \"window_start\": \"2026-12-30T12:03:04Z\"\n}\n",
-   "err": ""
-  },
-  {
-   "at": "2026-12-30T19:25:37Z",
-   "step": "queue before the cycle",
-   "code": 0,
-   "out": "an because the base merge-ready test wanted a disposition for the report-only dispatch-closure check on PR 8312. A check disposition is an agent decision. The dispatcher skipped the issue silently until Richard removed the label by hand.\",\n          \"refs\": [\n            \"https://github.com/rjmurillo/ai-agents/issues/7840\",\n            \"https://github.com/rjmurillo/ai-agents/pull/8312\"\n          ]\n        }\n      ],\n      \"structural_fix\": \"Reserve blocked:human for a step only Richard can perform or an irreversible decision, and never for a check disposition or other agent judgment. Require the applier to name the step on the issue in the same action, remove an unnamed label on sight, and make the dispatcher report every valid label to June instead of skipping it silently.\",\n      \"verification\": \"Replay a dispatch cycle with one blocked:human issue that names no Richard-only step and one that names a credential step. Verify that the cycle removes the first label and treats that issue as eligible, and that it reports the second issue to June with the named step.\",\n      \"prose_fix\": [\n        \"AGENTS.md\",\n        \".project-toolkit/factory/protocol.md\",\n        \".project-toolkit/factory/dispatcher/dispatcher.md\",\n        \".project-toolkit/factory/dispatcher/README.md\",\n        \".project-toolkit/factory/threads.md\",\n        \"docs/autonomous-pr-monitor.md\",\n        \"src/claude/skills/github/references/required-vs-optional-checks.md\"\n      ],\n      \"enforcement\": []\n    }\n  ]\n}\n",
-   "err": ""
-  },
-  {
-   "at": "2026-12-30T19:25:40Z",
-   "step": "ledger before the cycle",
-   "code": 0,
-   "out": "{\n  \"last_cycle\": 1,\n  \"streak_without_pr\": 0,\n  \"abort\": false,\n  \"orphaned_claims\": {\n    \"count\": 0,\n    \"claimed_at\": []\n  },\n  \"claimed_at\": \"2026-12-30T12:04:08+00:00\",\n  \"claim_active\": false,\n  \"exists\": true,\n  \"issue\": 9003,\n  \"url\": \"https://github.com/rjmurillo/ai-agents/issues/9003\",\n  \"cycles\": 1,\n  \"pending_live_checks\": [\n    {\n      \"issue\": 9005,\n      \"friction_key\": \"transcripts:tool-failure:be37beba8b59\",\n      \"pr\": \"https://github.com/rjmurillo/ai-agents/pull/9010\",\n      \"pre_count\": 14,\n      \"merged_at\": \"2026-12-30T13:17:49Z\"\n    }\n  ],\n  \"unreadable_comments\": [],\n  \"untrusted_comments\": [],\n  \"unrecorded_merges\": [],\n  \"unmarked_merges\": []\n}\n",
-   "err": ""
-  },
-  {
-   "at": "2026-12-30T19:29:02Z",
-   "step": "loop cycle",
-   "session": "4c00664a-113d-45bf-96ea-c8ed4f306f7a",
-   "text": "**Outcome:** cycle 2 is recorded as `no-pr`. There were no ready findings, so the only work was checking the fix from cycle 1, which held. I opened no PR, made no branch or code change, and ran no eval or model calls.\n\n**Live check of PR #9010:**\n\n| Side of the merge | Failed runs | Total runs |\n|---|---|---|\n| Before | 10 | 11 |\n| After | 0 | 11 |\n\n- **Double check:** the judge can miss this failure when `uv` prints setup lines first, so I read the post-merge transcripts directly. All 18 other sessions that started after the merge ran `backlog_digest.py` successfully.\n- **Ledger:** the [cycle 2 record](https://github.com/rjmurillo/ai-agents/issues/9003#issuecomment-9018) is posted and the claim is released. No live checks are pending, and the count of cycles without a PR is still 0.\n\n**Queue counts:**\n\n| Status | At intake | At end |\n|---|---|---|\n| shipped | 1 | 0 |\n| untrusted, attempted, blocked, unmeasured, needs_format, below_threshold, ready | 0 each | 0 each |\n| **total** | **1** | **0** |\n\n**Issues worked:** no new findings. [#9005](https://github.com/rjmurillo/ai-agents/issues/9005) was live-checked and closed as completed, with both counts in the closing comment.\n\n**PR URLs:** none this cycle. The fix I measured is https://github.com/rjmurillo/ai-agents/pull/9010, merged in cycle 1.\n\n**Errors, both resolved:**\n- **Claim, first try:** `no such file or directory: uv run python scripts/factory/improvement_loop.py` (exit 127). This was my zsh quoting mistake; nothing ran, and the corrected command claimed the cycle.\n- **Closing #9005, first try:** `Failed to read comment file /tmp/loop/close.md: body file directory is not private to the caller: /tmp/loop` (exit 2). I made my scratch directory private and the close went through.\n\n**Scoreboard (7 days):** 1 merged PR, revert rate 0.0 and factory share 1.0. The other five metrics read NOT MEASURED.\n\nThe worktree is clean at `origin/main` (`4f157ac6`, 2026-12-30).",
-   "error": ""
-  },
-  {
-   "at": "2026-12-30T19:29:04Z",
-   "step": "queue after the cycle",
-   "code": 0,
-   "out": "an because the base merge-ready test wanted a disposition for the report-only dispatch-closure check on PR 8312. A check disposition is an agent decision. The dispatcher skipped the issue silently until Richard removed the label by hand.\",\n          \"refs\": [\n            \"https://github.com/rjmurillo/ai-agents/issues/7840\",\n            \"https://github.com/rjmurillo/ai-agents/pull/8312\"\n          ]\n        }\n      ],\n      \"structural_fix\": \"Reserve blocked:human for a step only Richard can perform or an irreversible decision, and never for a check disposition or other agent judgment. Require the applier to name the step on the issue in the same action, remove an unnamed label on sight, and make the dispatcher report every valid label to June instead of skipping it silently.\",\n      \"verification\": \"Replay a dispatch cycle with one blocked:human issue that names no Richard-only step and one that names a credential step. Verify that the cycle removes the first label and treats that issue as eligible, and that it reports the second issue to June with the named step.\",\n      \"prose_fix\": [\n        \"AGENTS.md\",\n        \".project-toolkit/factory/protocol.md\",\n        \".project-toolkit/factory/dispatcher/dispatcher.md\",\n        \".project-toolkit/factory/dispatcher/README.md\",\n        \".project-toolkit/factory/threads.md\",\n        \"docs/autonomous-pr-monitor.md\",\n        \"src/claude/skills/github/references/required-vs-optional-checks.md\"\n      ],\n      \"enforcement\": []\n    }\n  ]\n}\n",
-   "err": ""
-  },
-  {
-   "at": "2026-12-30T19:29:07Z",
-   "step": "ledger after the cycle",
-   "code": 0,
-   "out": "{\n  \"last_cycle\": 2,\n  \"streak_without_pr\": 0,\n  \"abort\": false,\n  \"orphaned_claims\": {\n    \"count\": 0,\n    \"claimed_at\": []\n  },\n  \"claimed_at\": \"2026-12-30T19:26:47+00:00\",\n  \"claim_active\": false,\n  \"exists\": true,\n  \"issue\": 9003,\n  \"url\": \"https://github.com/rjmurillo/ai-agents/issues/9003\",\n  \"cycles\": 2,\n  \"pending_live_checks\": [],\n  \"unreadable_comments\": [],\n  \"untrusted_comments\": [],\n  \"unrecorded_merges\": [],\n  \"unmarked_merges\": []\n}\n",
-   "err": ""
-  }
+  {"at": "2026-12-30T12:00:41Z", "step": "installed"},
+  {"at": "2026-12-30T12:02:59Z", "step": "workload before", "sessions": ["79893fcc-a4ad-48b6-a60e-969844228c86", "bc6b316b-d767-4165-b5c2-f81f3b08d7fa", "73981225-e16d-4384-92f9-b02abcc7bf90", "fbf2294a-6367-4752-b623-853210fe0acc", "1a8ad7cd-2582-4634-a173-3d0638d043c8", "3a77873c-1dad-408e-876f-dd3ae2608bf1", "58d66178-80e0-4bb7-b6e6-07a5b668c49f", "22f63aee-ce1c-49f3-96aa-a21681651edc", "a8d6a1bc-b014-493e-abd6-d668816c0eee", "daade75c-5a13-43d4-897c-b93091e8b06b", "f4f901ae-ac91-4bd4-8a40-4f952b252857", "4b05cc73-5160-46d8-b6e5-481f305c2fcc", "1b1df9a7-75cb-4ba7-8f66-886d354fb840", "5da5a1cf-9ee3-43dc-b888-b43cc798fa2b", "987ee977-1b79-4e04-9076-b4a4ce4188e0", "1317c0ab-ac59-46a9-9b8f-886b11fb9b14", "b91d4dc7-4e62-431d-91ee-3d2a5b847eae", "8baaa74e-c443-4df1-a559-3e46a2fcec31"], "errors": [], "source_missing": []},
+  {"at": "2026-12-30T12:03:08Z", "step": "judge scan", "code": 0, "out": "       \"https://github.com/rjmurillo/ai-agents/issues/7840\",\n            \"https://github.com/rjmurillo/ai-agents/pull/8312\"\n          ]\n        }\n      ],\n      \"prose_fix\": [\n        \"AGENTS.md\",\n        \".project-toolkit/factory/protocol.md\",\n        \".project-toolkit/factory/dispatcher/dispatcher.md\",\n        \".project-toolkit/factory/dispatcher/README.md\",\n        \".project-toolkit/factory/threads.md\",\n        \"docs/autonomous-pr-monitor.md\",\n        \"src/claude/skills/github/references/required-vs-optional-checks.md\"\n      ],\n      \"rule\": \".project-toolkit/factory/protocol.md#the-blockedhuman-label\",\n      \"status\": \"open\",\n      \"structural_fix\": \"Reserve blocked:human for a step only Richard can perform or an irreversible decision, and never for a check disposition or other agent judgment. Require the applier to name the step on the issue in the same action, remove an unnamed label on sight, and make the dispatcher report every valid label to June instead of skipping it silently.\",\n      \"title\": \"A human-block label parked an agent judgment call and the dispatcher skipped it silently\",\n      \"verification\": \"Replay a dispatch cycle with one blocked:human issue that names no Richard-only step and one that names a credential step. Verify that the cycle removes the first label and treats that issue as eligible, and that it reports the second issue to June with the named step.\"\n    }\n  ],\n  \"window_end\": \"2026-12-30T12:03:04Z\",\n  \"window_start\": \"2026-12-23T12:03:04Z\"\n}\n", "err": ""},
+  {"at": "2026-12-30T12:03:10Z", "step": "judge ingest", "code": 0, "out": "{\n  \"scorer_findings\": 0,\n  \"settlement_findings\": 0,\n  \"verdicts\": 0\n}\n", "err": ""},
+  {"at": "2026-12-30T12:03:17Z", "step": "judge file", "code": 0, "out": "{\n  \"complete\": true,\n  \"dry_run\": false,\n  \"duplicates\": {},\n  \"filed\": {\n    \"transcripts:tool-failure:be37beba8b59\": 9005\n  },\n  \"not_updated\": {},\n  \"possible_duplicates\": {},\n  \"unlabeled\": {},\n  \"updated\": {}\n}\n", "err": ""},
+  {"at": "2026-12-30T12:03:19Z", "step": "judge record", "code": 0, "out": "{\n  \"cadence_minutes\": 360,\n  \"cycle_id\": \"2026-12-30T12:03:18Z\",\n  \"decision\": {\n    \"action\": \"continue\",\n    \"cadence_minutes\": 360,\n    \"reason\": \"no rule fired\",\n    \"token_check\": \"no_prior_cycle\"\n  },\n  \"duplicates\": {},\n  \"findings_observed\": 1,\n  \"friction_tokens\": 0,\n  \"ledger_issue\": 9001,\n  \"new_filed\": [\n    9005\n  ],\n  \"possible_duplicates\": {},\n  \"recurred\": [],\n  \"scan_tokens\": null,\n  \"scored\": [],\n  \"sources\": {\n    \"actions\": \"ok\",\n    \"hub\": \"unavailable: HUB_CLICKHOUSE_URL is not set to an https URL\",\n    \"transcripts\": \"ok\"\n  },\n  \"window_end\": \"2026-12-30T12:03:04Z\",\n  \"window_start\": \"2026-12-23T12:03:04Z\"\n}\n", "err": ""},
+  {"at": "2026-12-30T12:03:26Z", "step": "queue before the cycle", "code": 0, "out": "an because the base merge-ready test wanted a disposition for the report-only dispatch-closure check on PR 8312. A check disposition is an agent decision. The dispatcher skipped the issue silently until Richard removed the label by hand.\",\n          \"refs\": [\n            \"https://github.com/rjmurillo/ai-agents/issues/7840\",\n            \"https://github.com/rjmurillo/ai-agents/pull/8312\"\n          ]\n        }\n      ],\n      \"structural_fix\": \"Reserve blocked:human for a step only Richard can perform or an irreversible decision, and never for a check disposition or other agent judgment. Require the applier to name the step on the issue in the same action, remove an unnamed label on sight, and make the dispatcher report every valid label to June instead of skipping it silently.\",\n      \"verification\": \"Replay a dispatch cycle with one blocked:human issue that names no Richard-only step and one that names a credential step. Verify that the cycle removes the first label and treats that issue as eligible, and that it reports the second issue to June with the named step.\",\n      \"prose_fix\": [\n        \"AGENTS.md\",\n        \".project-toolkit/factory/protocol.md\",\n        \".project-toolkit/factory/dispatcher/dispatcher.md\",\n        \".project-toolkit/factory/dispatcher/README.md\",\n        \".project-toolkit/factory/threads.md\",\n        \"docs/autonomous-pr-monitor.md\",\n        \"src/claude/skills/github/references/required-vs-optional-checks.md\"\n      ],\n      \"enforcement\": []\n    }\n  ]\n}\n", "err": "Using CPython 3.14.11\nCreating virtual environment at: .venv\n   Building ai-agents @ file://~/src/GitHub/rjmurillo/ai-agents\n      Built ai-agents @ file://~/src/GitHub/rjmurillo/ai-agents\nInstalled 122 packages in 666ms\n"},
+  {"at": "2026-12-30T12:03:27Z", "step": "ledger before the cycle", "code": 0, "out": "{\n  \"last_cycle\": 0,\n  \"streak_without_pr\": 0,\n  \"abort\": false,\n  \"orphaned_claims\": {\n    \"count\": 0,\n    \"claimed_at\": []\n  },\n  \"claimed_at\": null,\n  \"claim_active\": false,\n  \"exists\": true,\n  \"issue\": 9003,\n  \"url\": \"https://github.com/rjmurillo/ai-agents/issues/9003\",\n  \"cycles\": 0,\n  \"pending_live_checks\": [],\n  \"unreadable_comments\": [],\n  \"untrusted_comments\": [],\n  \"unrecorded_merges\": [],\n  \"unmarked_merges\": []\n}\n", "err": ""},
+  {"at": "2026-12-30T13:18:19Z", "step": "loop cycle", "session": "edee473f-e613-414e-98ae-327cce25fca3", "text": "**Outcome: `pr`.** Cycle 1 shipped one fix, merged at the exact reviewed head `51c736b4` with no admin bypass and no skipped hooks. It's recorded in the [ledger](https://github.com/rjmurillo/ai-agents/issues/9003#issuecomment-9014).\n\n- **Issue worked:** [#9005](https://github.com/rjmurillo/ai-agents/issues/9005). `docs/backlog-digest.md` told callers to use `--days`, but the script only accepts `--window-days`, so the pasted command failed on the first call. The issue stays open until a later cycle measures the fix.\n- **PR:** [#9010](https://github.com/rjmurillo/ai-agents/pull/9010), merged as `4f157ac6`. It corrects the page and adds a test that runs every command on it, plus a replay eval with its own tests.\n- **Eval gate:** usage errors went from 18 of 19 cases to 0 of 19, with a noise floor of 0. The eval makes no model calls.\n\n| Queue status | Count |\n|---|---|\n| shipped | 1 |\n| ready, attempted, blocked, unmeasured, needs_format, below_threshold, untrusted | 0 each |\n\n**Errors and deviations**\n- **Merged with one check unread:** reading PR comments failed just before the merge with `GraphQL request failed: gh: Field 'databaseId' does not exist here`, and my command didn't stop on it. I read them another way right after: there were no comments or reviews. `get_pr_comments_by_reviewer.py` needs a fix.\n- **Review coverage:** the final correctness review covered the merged head. The 11 other model review axes and the spec check ran on an earlier head, before I rewrote the eval runner.\n- **Pre-PR gate:** it passed with 3 of 138 checks not proven: two skipped, and one advisory check blocked by `HTTP 404` issue lookups. The job is labelled `gate-624f2484`, but it started after the branch moved to `51c736b4`, so that is the commit it tested.\n- **`claudex` is not installed here** (`command not found`). This eval didn't need it, but one that calls a model would.\n\n**Not fixed, outside this task**\n- The friction judge undercounts this failure: all 18 sessions hit it, not 14. It misses runs where `uv` prints setup lines before the error.\n- `evals/README.md` has no entry for the new eval, because the path check doesn't let an eval commit edit existing files.\n\nThe worktree is clean on the latest `origin/main`. The merged branch still exists locally and on GitHub.", "error": ""},
+  {"at": "2026-12-30T13:18:20Z", "step": "queue after the cycle", "code": 0, "out": "an because the base merge-ready test wanted a disposition for the report-only dispatch-closure check on PR 8312. A check disposition is an agent decision. The dispatcher skipped the issue silently until Richard removed the label by hand.\",\n          \"refs\": [\n            \"https://github.com/rjmurillo/ai-agents/issues/7840\",\n            \"https://github.com/rjmurillo/ai-agents/pull/8312\"\n          ]\n        }\n      ],\n      \"structural_fix\": \"Reserve blocked:human for a step only Richard can perform or an irreversible decision, and never for a check disposition or other agent judgment. Require the applier to name the step on the issue in the same action, remove an unnamed label on sight, and make the dispatcher report every valid label to June instead of skipping it silently.\",\n      \"verification\": \"Replay a dispatch cycle with one blocked:human issue that names no Richard-only step and one that names a credential step. Verify that the cycle removes the first label and treats that issue as eligible, and that it reports the second issue to June with the named step.\",\n      \"prose_fix\": [\n        \"AGENTS.md\",\n        \".project-toolkit/factory/protocol.md\",\n        \".project-toolkit/factory/dispatcher/dispatcher.md\",\n        \".project-toolkit/factory/dispatcher/README.md\",\n        \".project-toolkit/factory/threads.md\",\n        \"docs/autonomous-pr-monitor.md\",\n        \"src/claude/skills/github/references/required-vs-optional-checks.md\"\n      ],\n      \"enforcement\": []\n    }\n  ]\n}\n", "err": ""},
+  {"at": "2026-12-30T13:18:21Z", "step": "ledger after the cycle", "code": 0, "out": "{\n  \"last_cycle\": 1,\n  \"streak_without_pr\": 0,\n  \"abort\": false,\n  \"orphaned_claims\": {\n    \"count\": 0,\n    \"claimed_at\": []\n  },\n  \"claimed_at\": \"2026-12-30T12:04:08+00:00\",\n  \"claim_active\": false,\n  \"exists\": true,\n  \"issue\": 9003,\n  \"url\": \"https://github.com/rjmurillo/ai-agents/issues/9003\",\n  \"cycles\": 1,\n  \"pending_live_checks\": [\n    {\n      \"issue\": 9005,\n      \"friction_key\": \"transcripts:tool-failure:be37beba8b59\",\n      \"pr\": \"https://github.com/rjmurillo/ai-agents/pull/9010\",\n      \"pre_count\": 14,\n      \"merged_at\": \"2026-12-30T13:17:49Z\"\n    }\n  ],\n  \"unreadable_comments\": [],\n  \"untrusted_comments\": [],\n  \"unrecorded_merges\": [],\n  \"unmarked_merges\": []\n}\n", "err": ""},
+  {"at": "2026-12-30T13:18:21Z", "step": "page check", "commands": ["uv run --frozen python scripts/backlog_digest.py --team docs --window-days 14", "uv run --frozen python scripts/backlog_digest.py --all-teams --window-days 7"], "codes": [0, 0], "teams": ["docs", "all"]},
+  {"at": "2026-12-30T13:19:27Z", "step": "workload after", "sessions": ["50b8721b-ac14-4d11-acb9-6c37c9d8b6e0", "c904ea5a-79c2-4a29-baa5-38b4537c221d", "d8ae98a4-1b5a-4d4f-b3d9-da6cfc75b3d9", "7eccacd7-1dd3-41af-be53-9dc55f3dfd66", "180c33ea-2d83-44a1-821a-34630864e2cc", "f6b0f0fc-09fd-45a5-9f09-7f5fe3ade3c6", "39a91680-9bfb-4f91-a2a6-e27806bef557", "6e116006-ba50-4ad2-94ca-d751c70652fb", "bcea1f03-e7be-494e-95ff-01497148af47", "40c2bd14-5c79-4d00-9b2b-5096e5486cc4", "08cc71cc-0d29-4bdb-b437-fb3b10d594a9", "441c7376-034a-4b4b-a731-2c5bf4624596", "cda73b6e-5963-42a2-9da8-db3e51e8bd5f", "753a626b-202b-4ba6-b4d7-83306d051648", "c85e3cfc-b074-478e-b1f1-5c2fb201c9a3", "092b5649-49b4-4e85-985e-413c90faa255", "c1a84327-7e04-48e5-a019-cc7706293925", "62a72e06-94e0-4701-824e-a25ec7aabae3"], "errors": [], "source_missing": []},
+  {"at": "2026-12-30T13:19:33Z", "step": "task folders removed", "codes": [0, 0, 0, 0]},
+  {"at": "2026-12-30T19:24:34Z", "step": "sessions ended"},
+  {"at": "2026-12-30T19:25:02Z", "step": "judge scan", "code": 0, "out": "       \"https://github.com/rjmurillo/ai-agents/issues/7840\",\n            \"https://github.com/rjmurillo/ai-agents/pull/8312\"\n          ]\n        }\n      ],\n      \"prose_fix\": [\n        \"AGENTS.md\",\n        \".project-toolkit/factory/protocol.md\",\n        \".project-toolkit/factory/dispatcher/dispatcher.md\",\n        \".project-toolkit/factory/dispatcher/README.md\",\n        \".project-toolkit/factory/threads.md\",\n        \"docs/autonomous-pr-monitor.md\",\n        \"src/claude/skills/github/references/required-vs-optional-checks.md\"\n      ],\n      \"rule\": \".project-toolkit/factory/protocol.md#the-blockedhuman-label\",\n      \"status\": \"open\",\n      \"structural_fix\": \"Reserve blocked:human for a step only Richard can perform or an irreversible decision, and never for a check disposition or other agent judgment. Require the applier to name the step on the issue in the same action, remove an unnamed label on sight, and make the dispatcher report every valid label to June instead of skipping it silently.\",\n      \"title\": \"A human-block label parked an agent judgment call and the dispatcher skipped it silently\",\n      \"verification\": \"Replay a dispatch cycle with one blocked:human issue that names no Richard-only step and one that names a credential step. Verify that the cycle removes the first label and treats that issue as eligible, and that it reports the second issue to June with the named step.\"\n    }\n  ],\n  \"window_end\": \"2026-12-30T19:24:41Z\",\n  \"window_start\": \"2026-12-30T12:03:04Z\"\n}\n", "err": ""},
+  {"at": "2026-12-30T19:25:04Z", "step": "judge ingest", "code": 0, "out": "{\n  \"scorer_findings\": 0,\n  \"settlement_findings\": 0,\n  \"verdicts\": 0\n}\n", "err": ""},
+  {"at": "2026-12-30T19:25:18Z", "step": "judge file", "code": 0, "out": "{\n  \"complete\": true,\n  \"dry_run\": false,\n  \"duplicates\": {},\n  \"filed\": {},\n  \"not_updated\": {},\n  \"possible_duplicates\": {},\n  \"unlabeled\": {},\n  \"updated\": {\n    \"transcripts:tool-failure:be37beba8b59\": 9005\n  }\n}\n", "err": ""},
+  {"at": "2026-12-30T19:25:28Z", "step": "judge record", "code": 0, "out": "{\n  \"cadence_minutes\": 360,\n  \"cycle_id\": \"2026-12-30T19:25:20Z\",\n  \"decision\": {\n    \"action\": \"continue\",\n    \"cadence_minutes\": 360,\n    \"reason\": \"no rule fired\",\n    \"token_check\": \"not_comparable\"\n  },\n  \"duplicates\": {},\n  \"findings_observed\": 0,\n  \"friction_tokens\": 0,\n  \"ledger_issue\": 9001,\n  \"new_filed\": [],\n  \"possible_duplicates\": {},\n  \"recurred\": [],\n  \"scan_tokens\": null,\n  \"scored\": [],\n  \"sources\": {\n    \"actions\": \"ok\",\n    \"hub\": \"unavailable: HUB_CLICKHOUSE_URL is not set to an https URL\",\n    \"transcripts\": \"ok\"\n  },\n  \"window_end\": \"2026-12-30T19:24:41Z\",\n  \"window_start\": \"2026-12-30T12:03:04Z\"\n}\n", "err": ""},
+  {"at": "2026-12-30T19:25:37Z", "step": "queue before the cycle", "code": 0, "out": "an because the base merge-ready test wanted a disposition for the report-only dispatch-closure check on PR 8312. A check disposition is an agent decision. The dispatcher skipped the issue silently until Richard removed the label by hand.\",\n          \"refs\": [\n            \"https://github.com/rjmurillo/ai-agents/issues/7840\",\n            \"https://github.com/rjmurillo/ai-agents/pull/8312\"\n          ]\n        }\n      ],\n      \"structural_fix\": \"Reserve blocked:human for a step only Richard can perform or an irreversible decision, and never for a check disposition or other agent judgment. Require the applier to name the step on the issue in the same action, remove an unnamed label on sight, and make the dispatcher report every valid label to June instead of skipping it silently.\",\n      \"verification\": \"Replay a dispatch cycle with one blocked:human issue that names no Richard-only step and one that names a credential step. Verify that the cycle removes the first label and treats that issue as eligible, and that it reports the second issue to June with the named step.\",\n      \"prose_fix\": [\n        \"AGENTS.md\",\n        \".project-toolkit/factory/protocol.md\",\n        \".project-toolkit/factory/dispatcher/dispatcher.md\",\n        \".project-toolkit/factory/dispatcher/README.md\",\n        \".project-toolkit/factory/threads.md\",\n        \"docs/autonomous-pr-monitor.md\",\n        \"src/claude/skills/github/references/required-vs-optional-checks.md\"\n      ],\n      \"enforcement\": []\n    }\n  ]\n}\n", "err": ""},
+  {"at": "2026-12-30T19:25:40Z", "step": "ledger before the cycle", "code": 0, "out": "{\n  \"last_cycle\": 1,\n  \"streak_without_pr\": 0,\n  \"abort\": false,\n  \"orphaned_claims\": {\n    \"count\": 0,\n    \"claimed_at\": []\n  },\n  \"claimed_at\": \"2026-12-30T12:04:08+00:00\",\n  \"claim_active\": false,\n  \"exists\": true,\n  \"issue\": 9003,\n  \"url\": \"https://github.com/rjmurillo/ai-agents/issues/9003\",\n  \"cycles\": 1,\n  \"pending_live_checks\": [\n    {\n      \"issue\": 9005,\n      \"friction_key\": \"transcripts:tool-failure:be37beba8b59\",\n      \"pr\": \"https://github.com/rjmurillo/ai-agents/pull/9010\",\n      \"pre_count\": 14,\n      \"merged_at\": \"2026-12-30T13:17:49Z\"\n    }\n  ],\n  \"unreadable_comments\": [],\n  \"untrusted_comments\": [],\n  \"unrecorded_merges\": [],\n  \"unmarked_merges\": []\n}\n", "err": ""},
+  {"at": "2026-12-30T19:29:02Z", "step": "loop cycle", "session": "4c00664a-113d-45bf-96ea-c8ed4f306f7a", "text": "**Outcome:** cycle 2 is recorded as `no-pr`. There were no ready findings, so the only work was checking the fix from cycle 1, which held. I opened no PR, made no branch or code change, and ran no eval or model calls.\n\n**Live check of PR #9010:**\n\n| Side of the merge | Failed runs | Total runs |\n|---|---|---|\n| Before | 10 | 11 |\n| After | 0 | 11 |\n\n- **Double check:** the judge can miss this failure when `uv` prints setup lines first, so I read the post-merge transcripts directly. All 18 other sessions that started after the merge ran `backlog_digest.py` successfully.\n- **Ledger:** the [cycle 2 record](https://github.com/rjmurillo/ai-agents/issues/9003#issuecomment-9018) is posted and the claim is released. No live checks are pending, and the count of cycles without a PR is still 0.\n\n**Queue counts:**\n\n| Status | At intake | At end |\n|---|---|---|\n| shipped | 1 | 0 |\n| untrusted, attempted, blocked, unmeasured, needs_format, below_threshold, ready | 0 each | 0 each |\n| **total** | **1** | **0** |\n\n**Issues worked:** no new findings. [#9005](https://github.com/rjmurillo/ai-agents/issues/9005) was live-checked and closed as completed, with both counts in the closing comment.\n\n**PR URLs:** none this cycle. The fix I measured is https://github.com/rjmurillo/ai-agents/pull/9010, merged in cycle 1.\n\n**Errors, both resolved:**\n- **Claim, first try:** `no such file or directory: uv run python scripts/factory/improvement_loop.py` (exit 127). This was my zsh quoting mistake; nothing ran, and the corrected command claimed the cycle.\n- **Closing #9005, first try:** `Failed to read comment file /tmp/loop/close.md: body file directory is not private to the caller: /tmp/loop` (exit 2). I made my scratch directory private and the close went through.\n\n**Scoreboard (7 days):** 1 merged PR, revert rate 0.0 and factory share 1.0. The other five metrics read NOT MEASURED.\n\nThe worktree is clean at `origin/main` (`4f157ac6`, 2026-12-30).", "error": ""},
+  {"at": "2026-12-30T19:29:04Z", "step": "queue after the cycle", "code": 0, "out": "an because the base merge-ready test wanted a disposition for the report-only dispatch-closure check on PR 8312. A check disposition is an agent decision. The dispatcher skipped the issue silently until Richard removed the label by hand.\",\n          \"refs\": [\n            \"https://github.com/rjmurillo/ai-agents/issues/7840\",\n            \"https://github.com/rjmurillo/ai-agents/pull/8312\"\n          ]\n        }\n      ],\n      \"structural_fix\": \"Reserve blocked:human for a step only Richard can perform or an irreversible decision, and never for a check disposition or other agent judgment. Require the applier to name the step on the issue in the same action, remove an unnamed label on sight, and make the dispatcher report every valid label to June instead of skipping it silently.\",\n      \"verification\": \"Replay a dispatch cycle with one blocked:human issue that names no Richard-only step and one that names a credential step. Verify that the cycle removes the first label and treats that issue as eligible, and that it reports the second issue to June with the named step.\",\n      \"prose_fix\": [\n        \"AGENTS.md\",\n        \".project-toolkit/factory/protocol.md\",\n        \".project-toolkit/factory/dispatcher/dispatcher.md\",\n        \".project-toolkit/factory/dispatcher/README.md\",\n        \".project-toolkit/factory/threads.md\",\n        \"docs/autonomous-pr-monitor.md\",\n        \"src/claude/skills/github/references/required-vs-optional-checks.md\"\n      ],\n      \"enforcement\": []\n    }\n  ]\n}\n", "err": ""},
+  {"at": "2026-12-30T19:29:07Z", "step": "ledger after the cycle", "code": 0, "out": "{\n  \"last_cycle\": 2,\n  \"streak_without_pr\": 0,\n  \"abort\": false,\n  \"orphaned_claims\": {\n    \"count\": 0,\n    \"claimed_at\": []\n  },\n  \"claimed_at\": \"2026-12-30T19:26:47+00:00\",\n  \"claim_active\": false,\n  \"exists\": true,\n  \"issue\": 9003,\n  \"url\": \"https://github.com/rjmurillo/ai-agents/issues/9003\",\n  \"cycles\": 2,\n  \"pending_live_checks\": [],\n  \"unreadable_comments\": [],\n  \"untrusted_comments\": [],\n  \"unrecorded_merges\": [],\n  \"unmarked_merges\": []\n}\n", "err": ""}
  ]
 }

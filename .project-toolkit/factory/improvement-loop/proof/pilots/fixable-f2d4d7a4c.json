@@ -47,10 +47,7 @@
   "leaks": [],
   "lost_workers": [],
   "broken_steps": [],
-  "errors": [
-   "interrupted",
-   "git clone -q --bare ~/.cache/ai-agents/boxes/box-214o5so8/run/work/tree ~/.cache/ai-agents/boxes/box-214o5so8/run/origin.git ended with None: the proof was interrupted"
-  ],
+  "errors": ["interrupted", "git clone -q --bare ~/.cache/ai-agents/boxes/box-214o5so8/run/work/tree ~/.cache/ai-agents/boxes/box-214o5so8/run/origin.git ended with None: the proof was interrupted"],
   "late": 0,
   "main_intact": false
  },

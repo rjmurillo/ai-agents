@@ -369,3 +369,17 @@ def test_a_ledger_record_without_the_worked_findings_is_scored() -> None:
     check_equal(score("rare-noise", changed).result, PASSED)
     changed = EXPECTED["frequent-noise"][0]._replace(records=changed.records)
     check_equal(score("frequent-noise", changed).result, FAILED)
+
+
+def test_a_long_record_keeps_its_content_on_few_lines() -> None:
+    sessions = [f"session-{number}" for number in range(112)]
+    whole: Item = {
+        "run": "fixable-1",
+        "tokens": {},
+        "checks": {"the fix merged": True, "main is safe": False},
+        "steps": [{"step": "workload after", "sessions": sessions}, {"step": "judge"}],
+        "items": [],
+    }
+    text = record.page(whole)
+    check_equal(json.loads(text), whole)
+    check_equal(len(text.splitlines()), 13)
