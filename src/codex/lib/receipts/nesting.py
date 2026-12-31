@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+from bisect import bisect_left
+from functools import lru_cache
 
 _HEREDOC = r"<<-?[ \t]{0,8}(?:(['\"])([^'\"\n]{1,60})\1|\\?([A-Za-z_][\w.-]{0,60}))"
 HEREDOC_OPEN = re.compile(_HEREDOC)
@@ -10,16 +12,35 @@ _PLAIN = re.compile(rf"\\.|'[^']*'?|\$?\(|[)\"\n]|<<<|{_HEREDOC}|(?<![^\s;&|(])#
 _IN_QUOTES = re.compile(r"\\.|\$\(|\"", re.DOTALL)
 
 
-# The end of the here-document that starts at ``start``, and the place after its last line.
-def heredoc_end(text: str, start: int, marker: str) -> tuple[int, int] | None:
-    end = re.compile(rf"^[^\S\n]*{re.escape(marker)}[^\S\n]*$", re.MULTILINE).search(text, start)
-    return (end.start(), min(end.end() + 1, len(text))) if end else None
+# The place of each line, and the place after it, by the text of the line. With ``closer``, the
+# text ends before it. One scan serves all marks, because a command can open thousands of them.
+@lru_cache(maxsize=8)
+def _line_places(text: str, closer: str) -> dict[str, list[tuple[int, int]]]:
+    places: dict[str, list[tuple[int, int]]] = {}
+    start = 0
+    for line in text.split("\n"):
+        name = line.split(closer, 1)[0] if closer else line
+        cut = name != line
+        after = len(name) if cut else len(line) + 1
+        key = name.lstrip() if cut else line.strip()
+        places.setdefault(key, []).append((start, min(start + after, len(text))))
+        start += len(line) + 1
+    return places
 
 
+# The end of the here-document that starts at ``start``, and the place after its last line. Bash
+# also takes a last line such as ``EOF)`` inside ``$(...)``, where ``closer`` follows the marker.
+def heredoc_end(text: str, start: int, marker: str, closer: str = "") -> tuple[int, int] | None:
+    places = _line_places(text, closer).get(marker.strip())
+    place = bisect_left(places, (start, 0)) if places else 0
+    return places[place] if places and place < len(places) else None
+
+
+# A here-document without an end is read as commands, so that no later command gets lost.
 def _after_heredocs(text: str, start: int, markers: list[str]) -> int:
     for marker in markers:
-        found = heredoc_end(text, start, marker)
-        start = found[1] if found else len(text)
+        found = heredoc_end(text, start, marker, ")")
+        start = found[1] if found else start
     return start
 
 

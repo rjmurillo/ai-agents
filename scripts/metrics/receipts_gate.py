@@ -348,7 +348,7 @@ def write_sample(items: Sequence[Item], sample: str, seed: str, out: Path) -> No
 
 def _is_key_row(row: JsonValue) -> bool:
     fields = row if isinstance(row, dict) else {}
-    return all(isinstance(fields.get(name), str) for name in ("id", "host", "kind"))
+    return all(isinstance(fields.get(name), str) for name in ("id", "run", "host", "kind"))
 
 
 # The key rows and the label of each item, when both hold the same items once each.

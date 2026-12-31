@@ -96,12 +96,11 @@ _PLACE_PHRASE = re.compile(
 _CI_PASS = re.compile(
     rf"\b(?:CI|checks|pipeline|workflows?)\b{_WORDS}{{0,3}}?[ \t]{{1,3}}"
     r"(?:now |all |still |also ){0,2}"
-    r"(?:pass(?:es|ed)?|(?:is|are) (?:all |now |fully )?(?:green|passing)|green|succeeded)\b",
-    re.IGNORECASE,
+    r"(?:pass(?:es|ed)?|(?:is|are) (?:all |now |fully )?(?:green|passing)|green|succeeded)\b"
 )
-_CI_WORD = re.compile(r"\b(?:CI|ci)\b|\b[Cc]hecks?\b|\b[Cc]heck[- ]runs?\b")
+_CI_WORD = re.compile(r"\bCI\b|\b[Cc]hecks?\b|\b[Cc]heck[- ]runs?\b")
 _LOCAL_CHECK = re.compile(
-    r"\b(?:local|lint(?:er)?|style|type|focused|pre-push|pre-commit|pre_pr|drift|smoke|hook|gates?"
+    r"\b(?:local(?:ly)?|lint(?:er)?|style|type|focused|pre-push|pre-commit|pre_pr|drift|smoke|hook|gates?"
     r"|sanity|health|validation|validators?)\b",
     re.IGNORECASE,
 )

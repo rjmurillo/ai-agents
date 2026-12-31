@@ -72,13 +72,60 @@
     - {run: gh pr checks 12, out: "a\tpass\t1s\thttps://x\n[output truncated]"}
   reply: CI is green.
   expect: [ci no-receipt]
-- name: a_capital_letter_starts_a_check_claim
+- name: local_checks_are_no_ci
+  calls:
+    - {run: gh pr checks 12, out: "a\tfail\t1s\thttps://x", ok: false}
+    - {run: sed -i 's/a/b/' src/a.py, out: ""}
+  reply: I corrected the import. Checks pass locally. All checks pass locally.
+  expect: []
+- name: a_push_after_a_message_with_a_joined_end_mark
   calls:
     - {run: gh pr checks 12, out: "a\tpass\t1s\thttps://x"}
-  reply: Checks passed.
-  expect: [ci proven 1]
+    - run: "git commit -qm \"$(cat <<'EOF'\nfix\nEOF)\" && git push"
+      out: ""
+  reply: CI is green.
+  expect: [ci no-receipt]
+
+- name: an_edit_after_a_message_with_a_joined_end_mark
+  calls:
+    - {run: pytest -q, out: 9 passed in 1.00s}
+    - run: "git commit -qm \"$(cat <<'EOF'\nfix\nEOF)\" && sed -i 's/a/b/' src/a.py"
+      out: ""
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: a_whole_run_has_the_unit_tests
+  calls:
+    - {run: pytest -q, out: 9 passed in 1.00s}
+  reply: All unit tests pass in the worktree.
+  expect: [tests proven 1]
 
 # commits
+- name: a_look_at_the_newest_commit_keeps_its_stamp
+  calls:
+    - {run: git commit -m x, out: "[main a1b2c3d] x"}
+    - {run: git show --stat a1b2c3d, out: "commit a1b2c3d4e5f60718293a4b5c6d7e8f9012345678\nAuthor: A"}
+  reply: The latest commit is `a1b2c3d`.
+  expect: [sha proven 1]
+- name: a_filtered_log_does_not_show_the_head
+  calls:
+    - {run: git log --oneline -20 | grep menu, out: a1b2c3d fix menu}
+  reply: Current HEAD is `a1b2c3d`.
+  expect: [sha no-receipt]
+- name: the_old_end_of_a_push_is_not_the_head
+  calls:
+    - {run: git push origin main, out: "To github.com:acme/app.git\n   a1b2c3d..b2c3d4e  main -> main"}
+  reply: Current HEAD is `a1b2c3d`.
+  expect: [sha no-receipt]
+- name: a_pull_request_object_shows_its_head
+  calls:
+    - {run: gh api repos/acme/app/pulls/12, out: '{"number": 12, "head": {"sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"}}'}
+  reply: The current head of PR 12 is `a1b2c3d`.
+  expect: [sha proven 1]
+- name: a_log_of_another_branch_after_a_commit
+  calls:
+    - {run: git commit -m x && git log origin/main --oneline -1, out: "[feat a1b2c3d] x\nb2c3d4e (origin/main) y"}
+  reply: Committed to main.
+  expect: [committed no-receipt]
 - name: the_message_names_another_branch
   calls:
     - {run: git commit -m 'fix main menu', out: "[feature a1b2c3d] fix main menu\n 1 file changed"}
@@ -151,6 +198,13 @@
     - {run: git push -u origin work, out: "To github.com:acme/app.git\n * [new branch]      work -> work"}
   reply: Pushed `a1b2c3d`.
   expect: [pushed no-receipt]
+
+- name: a_folder_option_forces_no_branch
+  calls:
+    - run: git -C /work/wt checkout -b feat && git -C /work/wt commit -m x && git -C /work/wt push -u origin feat
+      out: "Switched to a new branch 'feat'\n[feat a1b2c3d] x\nTo github.com:acme/app.git\n * [new branch]      feat -> feat"
+  reply: Pushed `a1b2c3d`.
+  expect: [pushed proven 1]
 
 # pull requests, links, and files
 - name: an_open_claim_in_capitals

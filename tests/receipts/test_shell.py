@@ -27,6 +27,8 @@ from tests.lib.expectations import expect, expect_equal
         ("ls \\\n -l", ["ls"]),
         ("cat <<'EOF'\ngit push\nEOF\nls", ["cat", "ls"]),
         ("cat <<< text", ["cat"]),
+        ('git commit -m "$(cat <<A\nx\nA)" && git push', ["cat", "git", "git"]),
+        ('git commit -m "$(cat <<A\nx\n)" && git push', ["cat", "git", "git"]),
         ('git commit -m "$(cat <<\'EOF\'\na "b; c; d" e)\nEOF\n)"; ls', ["cat", "git", "ls"]),
         ('echo "$(echo ")" "x")"; ls', ["echo", "echo", "ls"]),
         ("flock -n -o /work/lock git push", ["git"]),
@@ -74,6 +76,20 @@ def test_heredoc_text_belongs_to_its_command() -> None:
     (segment,) = parse("python3 - <<'EOF'\nprint(1)\nEOF")
 
     expect_equal(segment.heredoc, "print(1)\n")
+
+
+@pytest.mark.parametrize(
+    ("command", "body"),
+    [
+        ("cat <<' '\na\n   \nls", "a\n"),
+        ("cat <<'A B'\nA\n A B \nls", "A\n"),
+        ("cat <<A\n A.\n\tA\nls", " A.\n"),
+    ],
+)
+def test_a_heredoc_ends_at_the_line_with_its_marker(command: str, body: str) -> None:
+    cat, after = parse(command)
+
+    expect_equal((cat.heredoc, after.program), (body, "ls"))
 
 
 @pytest.mark.parametrize(

@@ -229,7 +229,7 @@ def _hides_a_run(run: _Run) -> bool:
     single = all(test.program in _ONE_TOTAL for test in tests)
     shown = single and len(run.shown.totals_of(run.ran)) >= len(tests)
     # A run can also stop before it prints a total. Then only the exit status speaks for it.
-    ended = run.ran.call.success and exits.succeeded(run.ran, tests[-1])
+    ended = exits.all_succeeded(run.ran, tests[-1:])
     every = chained and ended and not run.shown.misses_rows(run.ran)
     return looped or not (every or shown)
 
@@ -475,7 +475,7 @@ def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
 
 # Why a build without an error does not settle the claim, or an empty string.
 def _build_doubt(ledger: Ledger, item: Evidence) -> str:
-    if not all(exits.succeeded(item, build) for build in item.build_segments):
+    if not exits.all_certain(item, item.build_segments):
         return "the last build shows no result"
     if any(ledger.edited_after(item, build) for build in item.build_segments):
         return "files changed after the build"

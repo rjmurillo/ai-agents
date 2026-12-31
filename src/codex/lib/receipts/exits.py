@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from itertools import starmap, takewhile
+from itertools import dropwhile, starmap, takewhile
 from typing import TYPE_CHECKING
 
 from . import outputs
@@ -16,17 +16,28 @@ if TYPE_CHECKING:
 
 # Whether the call shows that all these commands of it ran and succeeded.
 def all_succeeded(item: Evidence, segments: list[Segment]) -> bool:
-    return item.call.success and all(succeeded(item, segment) for segment in segments)
+    return item.call.success and all_certain(item, segments)
 
 
-# Whether a zero exit status of the call means that ``segment`` ran and succeeded.
-def succeeded(item: Evidence, segment: Segment) -> bool:
-    place = item.segments.index(segment)
-    certain = all(s.before != "||" for s in item.segments[: place + 1])
-    certain = certain and all(s.program != "exit" for s in item.segments[:place])
-    chained = all(s.after == "&&" for s in item.segments[place:-1])
-    lost = {segment.after, item.segments[-1].after} & {"|", "&"}
-    return certain and chained and not lost and not item.call.unfinished
+# Whether a zero exit status of the call means that all these commands ran and succeeded.
+def all_certain(item: Evidence, segments: list[Segment]) -> bool:
+    known = set(map(id, certain(item)))
+    return all(id(segment) in known for segment in segments)
+
+
+# The commands that ran and succeeded when the exit status of the call is zero: the last ones
+# that ``&&`` joins. One pass, because a call can hold thousands of commands.
+def certain(item: Evidence) -> list[Segment]:
+    if item.call.unfinished or not item.segments or item.segments[-1].after in {"|", "&"}:
+        return []
+    *earlier, last = item.segments
+    chain = [last, *takewhile(lambda s: s.after == "&&", reversed(earlier))]
+    before = item.segments[: len(item.segments) - len(chain)]
+    if any(s.before == "||" or s.program == "exit" for s in before):
+        return []
+    found = list(takewhile(lambda s: s.before != "||", reversed(chain)))
+    after_exit = list(dropwhile(lambda s: s.program != "exit", found))
+    return found[: len(found) - len(after_exit) + 1]
 
 
 # Whether a nonzero exit status of the call can only come from ``segment``.

@@ -458,7 +458,7 @@ Source: Claude Code hooks reference, Stop decision control.
 ### Stop display field and reply text
 
 For Claude Code `Stop`, `systemMessage` shows text to the user without a block.
-Notification, SessionEnd and InstructionsLoaded discard it. For Copilot `agentStop` a display field is
+Some other events discard it, such as Notification and SessionEnd. For Copilot `agentStop` a display field is
 DOCS SILENT. The reference names only `decision` and `reason`, and no probe
 tested another field. Do not rely on one. See section 12 of [probe-evidence.md](probe-evidence.md).
 

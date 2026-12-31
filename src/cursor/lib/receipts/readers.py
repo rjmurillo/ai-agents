@@ -235,7 +235,9 @@ def _copilot_facts(data: JsonObject, result: JsonObject, output: str) -> _Facts:
 
 # Whether Copilot CLI put this message into a running turn. The user did not write it.
 def _is_injected(data: JsonObject) -> bool:
-    return data.get("source") not in {None, "", "user"} and data.get("delivery") != "idle"
+    source = data.get("source")
+    typed = not isinstance(source, str) or source in {"", "user"}
+    return not typed and data.get("delivery") != "idle"
 
 
 def _copilot_record(record: JsonObject, builder: _Builder) -> None:
@@ -273,7 +275,7 @@ def _feed(raw: bytes, builder: _Builder) -> None:
         return
     if isinstance(record.get("data"), dict):
         _copilot_record(record, builder)
-    elif record.get("type") in {"user", "assistant"}:
+    elif str(record.get("type")) in {"user", "assistant"}:
         _claude_record(record, builder)
 
 

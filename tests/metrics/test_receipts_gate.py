@@ -248,6 +248,7 @@ def test_the_score_refuses_labels_that_do_not_match_the_key(
         ("key.jsonl", f"{first}\n{first}\n"),
         ("key.jsonl", key.replace('"tests"', '"private words"')),
         ("key.jsonl", key.replace('"id"', '"private words"')),
+        ("key.jsonl", key.replace('"run"', '"private words"')),
         ("key.jsonl", '["private words"]\n'),
         ("labels.csv", f"{labels}\np002,wrong\n"),
         ("labels.csv", "id,label\np001,correct\n"),

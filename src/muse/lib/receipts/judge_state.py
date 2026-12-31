@@ -28,7 +28,8 @@ _LINK_BEFORE = re.compile(r"://[^\s\"'<>()\[\]]{0,500}$")
 _LINK_END = r"(?![\w/?=&%#~:@+-]|[.,]\w)"
 _IS_OPEN = re.compile(r"\b(?:is|stays)\b", re.IGNORECASE)
 _FORCES_BRANCH = {"-B", "-C", "--force-create"}
-_OLDER = re.compile(r"[~^]|^--(?:$|author|before|grep|skip|until)")
+_OLDER = re.compile(r"[~^]|^--(?:$|author|before|grep|reverse|skip|until)")
+_FILTERS = {"awk", "grep", "rg", "sort", "tac", "tail"}
 _QUIET_TOOLS = READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS
 _PLAIN_SHA_WORD = re.compile(
     r"a|an|and|are|at|base|branch|by|commits?|current|final|for|from|full|head|i|in|is|it|latest"
@@ -54,10 +55,12 @@ def _is_pull(node: JsonObject, ref: int) -> bool:
     return node.get("number") == ref or ref in pulls_in(str(node.get("url", "")))
 
 
-# Whether the sentence calls the SHA the newest one, and a later call made another.
+def _is_newest(claim: Claim) -> bool:
+    return _IS_NEWEST.search(_NOT_PROSE.sub(" ", claim.clause)) is not None
+
+
+# Whether the output does not show the SHA as the newest one, or a later call made another.
 def _is_replaced(claim: Claim, item: Evidence, ledger: Ledger) -> bool:
-    if _IS_NEWEST.search(_NOT_PROSE.sub(" ", claim.clause)) is None:
-        return False
     sha, later = claim.values.shas[0], list(ledger.later_than(item.index))
     old = not _shows_tip(item, sha) or _leaves_commit(item)
     made = any(not same_sha(sha, other) for call in later for other in call.commits)
@@ -68,12 +71,21 @@ def _is_replaced(claim: Claim, item: Evidence, ledger: Ledger) -> bool:
 # Whether the output places ``sha`` at the end of a branch, and not somewhere in its history.
 def _shows_tip(item: Evidence, sha: str) -> bool:
     known = [*item.commits, *(item.push.shas if item.push else ())]
-    known += [str(v) for n in item.nodes for k, v in n.items() if "head" in k.lower()]
+    fields = [field for node in item.nodes for field in node.items()]
+    heads = [value for key, value in fields if "head" in key.lower()]
+    heads += [value.get("sha") for value in heads if isinstance(value, dict)]
+    known += [value for value in heads if isinstance(value, str)]
     known += _HEAD_ROW.findall(item.text)
-    words = [word for segment in item.segments if git_verb(segment) for word in segment.argv]
-    if not any(SHA.fullmatch(word) or _OLDER.search(word) for word in words):
+    if not _picks_commits(item):
         known.append(first_sha(item.rows))
     return any(other and same_sha(sha, other) for other in known)
+
+
+# Whether the call asks for certain commits, so that its first row can be an old one.
+def _picks_commits(item: Evidence) -> bool:
+    words = [word for segment in item.segments if git_verb(segment) for word in segment.argv]
+    filtered = any(segment.program in _FILTERS for segment in item.segments)
+    return filtered or any(SHA.fullmatch(word) or _OLDER.search(word) for word in words)
 
 
 # Whether a command after the ``git commit`` of the same call moved to another commit.
@@ -85,10 +97,12 @@ def _leaves_commit(item: Evidence) -> bool:
 
 # Whether the call can give a branch another commit without a word about it.
 def _forces_branch(item: Evidence) -> bool:
+    flags = _FORCES_BRANCH | {"-f", "--force", "-M"}
+    found = [(git_verb(segment), segment.argv) for segment in item.segments]
     return any(
-        git_verb(segment) in {*_LEAVES_HEAD, "branch"}
-        and not (_FORCES_BRANCH | {"-f", "--force", "-M"}).isdisjoint(segment.argv)
-        for segment in item.segments
+        not flags.isdisjoint(argv[argv.index(verb) :])
+        for verb, argv in found
+        if verb in {*_LEAVES_HEAD, "branch"}
     )
 
 
@@ -108,11 +122,14 @@ def _says_more(claim: Claim) -> bool:
 def judge_sha(claim: Claim, ledger: Ledger) -> Stamp:
     sha = claim.values.shas[0]
     beside = pulls_in(claim.clause.split(sha, 1)[0])[-1:] or pulls_in(claim.clause)[:1]
+    newest = _is_newest(claim)
     for item in ledger.newest(whole_session=True):
         shown = sha[:7] in item.call.output and ledger.shows_commit(item, sha)
+        if newest and shown and _picks_commits(item):
+            shown = _shows_tip(item, sha)  # Else it says nothing about the newest commit.
         if not shown or not _names_pulls(item, sha, beside):
             continue
-        if _is_replaced(claim, item, ledger):
+        if newest and _is_replaced(claim, item, ledger):
             return no_receipt(claim, "the output does not show this commit as the newest one")
         if _says_more(claim):
             return no_receipt(claim, "the output shows the commit, not what the sentence adds")

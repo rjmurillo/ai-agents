@@ -43,8 +43,8 @@ _WHERE = re.compile(
 _PLAIN_PATH = re.compile(r"(?<![\w./:-])[\w-]{1,80}(?:/[\w-]{1,80}){1,5}(?![\w/])")
 _PART_END = re.compile(r",[ \t]| and | then |; |\. ")
 _PLACE_TEXT = """
-    branch ci commit full github head it new pipeline pr project pull python remote repo
-    repository same suite this total
+    branch ci commit full github head it less new pipeline pr project pull python remote repo
+    repository same suite this total under worktree
 """
 _PLAIN_TARGETS = set(_PLACE_TEXT.split())
 _PLACED_KINDS = {"committed", "deployed", "merged", "pushed"}
@@ -230,7 +230,7 @@ def _branches(claim: Claim, item: Evidence) -> set[str]:
         for branch, made in item.committed.items()
         if not shas or any(same_sha(sha, made) for sha in shas)
     }
-    return found | {_local_name(item.logged_branch)} - {""}
+    return found or {_local_name(item.logged_branch)} - {""}
 
 
 # The name without the full stop and the Markdown marks around it. "release_" keeps its last mark.
@@ -405,9 +405,10 @@ def covers_tests(claim: Claim, segments: Iterable[Segment], *, whole: bool) -> b
     )
 
 
-# Whether a run without a path is one of the area: by its runner, or by the folder it ran in.
+# Whether a run without a path is one of the area: by its runner, or by the folder it ran in. A
+# whole run has the unit tests.
 def _is_home(segment: Segment, area: str) -> bool:
-    return _names_area({segment.program, basename(segment.cwd)}, area)
+    return _names_area({"unit", segment.program, basename(segment.cwd)}, area)
 
 
 # Whether the build commands name each target that the claim names: "The frontend build".

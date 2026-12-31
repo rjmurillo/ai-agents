@@ -132,7 +132,7 @@ def changed_paths(evidence: Evidence) -> set[str]:
 
 # The commands that are known to have run without an error.
 def _done(evidence: Evidence) -> list[shell.Segment]:
-    return [s for s in evidence.segments if exits.all_succeeded(evidence, [s])]
+    return exits.certain(evidence) if evidence.call.success else []
 
 
 # The paths that this call named and gave new text. A removed file and the source of a copy got

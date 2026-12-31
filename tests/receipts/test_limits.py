@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import importlib
+import json
 import pkgutil
 import re
 import sys
@@ -39,6 +40,8 @@ from tests.receipts.transcripts import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from scripts.receipts.model import JsonValue
 
 PACKAGE = Path(scripts.receipts.__file__).parent
 HOSTILE_CHARS = 100_000
@@ -165,7 +168,7 @@ def test_the_judges_read_hostile_output_in_time(seed: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "seed", ["$(", "`", '"', "'", "(", "<<A\n", ">", "a;", "\\", '"$(', "bash -c "]
+    "seed", ["$(", "`", '"', "'", "(", "<<A\n", ">", "a;", "\\", '"$(', "bash -c ", "<<' '\n "]
 )
 def test_the_shell_reader_takes_a_hostile_command_in_time(seed: str) -> None:
     start = time.process_time()
@@ -174,6 +177,28 @@ def test_the_shell_reader_takes_a_hostile_command_in_time(seed: str) -> None:
     # Clock kept: the parser's cost sits in string scans. The slowest seed takes 0.06 to 0.08 s
     # (3 runs at once, 2026-12-29), about 12 times headroom.
     expect(time.process_time() - start < SCAN_SECONDS, "shell reader is slow")
+
+
+@pytest.mark.parametrize("unit", ["<<A\n", "$(<<A\n)"])
+def test_many_open_here_documents_are_read_in_time(unit: str) -> None:
+    start = time.process_time()
+    parse('git commit -m "$(' + _hostile(unit))
+
+    # Clock kept: a search for each end mark was the cost, which no count sees. It takes 0.05 s
+    # of CPU, and took 2 to 9 s with one search for each mark (2026-12-31).
+    expect(time.process_time() - start < SCAN_SECONDS, "here-documents are slow")
+
+
+def test_thousands_of_joined_commands_are_judged_in_time() -> None:
+    call: CallSpec = {"run": "a&&" * 3000 + "a", "out": "x"}
+    session = read_session(lines(claude_records([{"calls": [call], "reply": EVERY_KIND}])))
+
+    start = time.process_time()
+    judge_turn(session, session.turns[0])
+
+    # Clock kept: the cost was a look at all commands for each command. It takes about 0.3 s
+    # of CPU, and took over 10 s before (2026-12-31).
+    expect(time.process_time() - start < READ_SECONDS, "joined commands are slow")
 
 
 @pytest.mark.parametrize("build", [claude_records, copilot_records])
@@ -217,6 +242,22 @@ def test_thousands_of_failing_totals_take_under_2_seconds() -> None:
     # calls does not show. 3,000 rows take 0.20 s of CPU and 9,000 rows 0.58 to 0.83 s
     # (3 runs each, 2026-12-30). 9,000 rows once took over 2 s on a loaded CI host.
     expect(time.process_time() - start < READ_SECONDS, "failing totals are slow")
+
+
+@pytest.mark.parametrize("field", ["type", "head"])
+def test_nested_json_is_read_in_time(field: str) -> None:
+    node: JsonValue = [1] * 30_000
+    for _ in range(900):
+        node = {field: node}
+    call: CallSpec = {"run": "gh api x", "out": json.dumps({"sha": "a1b2c3d", "x": node})}
+    session = read_session(lines(claude_records([{"calls": [call], "reply": EVERY_KIND}])))
+
+    start = time.process_time()
+    judge_turn(session, session.turns[0])
+
+    # Clock kept: the cost was the text of each nested value, which no count sees. It takes under
+    # 0.1 s of CPU, and took 2.3 to 2.7 s before (2026-12-31).
+    expect(time.process_time() - start < SCAN_SECONDS, "nested JSON is slow")
 
 
 def test_a_command_with_thousands_of_printed_values_gives_no_receipt() -> None:

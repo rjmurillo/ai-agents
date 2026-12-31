@@ -115,6 +115,7 @@ def test_a_long_line_of_another_type_is_skipped() -> None:
         _claude("assistant", [{"type": "text", "text": "limit"}], isApiErrorMessage=True),
         _claude("assistant", ["loose"]),
         {"type": "assistant", "message": "loose"},
+        {"type": ["assistant"], "message": {"content": "loose"}},
     ],
 )
 def test_claude_records_outside_the_main_thread_change_nothing(record: Record) -> None:
@@ -260,6 +261,7 @@ def test_a_background_command_without_a_log_note_proves_nothing(
         ({"source": "system", "delivery": "steering"}, 1),
         ({"source": "skill-a"}, 1),
         ({"delivery": "idle"}, 2),
+        ({"source": ["system"]}, 2),
         ({"source": "user"}, 2),
     ],
 )
