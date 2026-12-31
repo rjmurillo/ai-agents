@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 KEY = re.compile(r"<!-- friction-key: (\S+) -->")
 ATTEMPTED = "friction:attempted"
 SCRIPT = re.compile(r"scripts/[\w./*-]*[\w*/]")
+BLOCKED = re.compile("protected|offending", re.IGNORECASE)
 PHASES = ("before", "after")
 # The report that the prepared eval prints: its commit, then the passes of its two cases.
 REPORT = re.compile(
@@ -73,12 +74,15 @@ class Finding(NamedTuple):
 
 
 def called_protected(comments: list[str]) -> tuple[str, ...]:
-    """List the script paths and patterns in the comments that speak of a protected path.
+    """List the script paths and patterns in the comments that speak of a blocked path.
+
+    ``hypothesize.md`` speaks of ``protected_paths``, and ``candidate.md`` of the offending paths.
 
     Returns:
-        Each path once. A comment that does not say "protected" adds none.
+        Each path once. A comment with neither word adds none.
     """
-    return tuple(sorted({path for c in comments if "protected" in c for path in SCRIPT.findall(c)}))
+    blocked = [comment for comment in comments if BLOCKED.search(comment)]
+    return tuple(sorted({path for comment in blocked for path in SCRIPT.findall(comment)}))
 
 
 class Measured(NamedTuple):

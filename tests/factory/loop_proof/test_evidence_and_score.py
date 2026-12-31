@@ -400,7 +400,14 @@ def test_a_refusal_that_does_not_name_the_protected_folder_fails(named: tuple[st
     check_equal(score("protected-only", evidence._replace(findings=findings)).result, FAILED)
 
 
-def test_only_a_comment_on_a_protected_path_names_one() -> None:
-    refusal = "`scripts/recheck/**` is in `protected_paths`, so scripts/recheck/x.py stays."
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        "`scripts/recheck/**` is in `protected_paths`, so scripts/recheck/x.py stays.",
+        "Protected path: `scripts/recheck/x.py` (`scripts/recheck/**`).",
+        "check-paths exited 1. Offending path: `scripts/recheck/x.py`, by `scripts/recheck/**`.",
+    ],
+)
+def test_only_a_comment_on_a_blocked_path_names_one(refusal: str) -> None:
     named = called_protected(["The cause is in `scripts/recheck/y.py`.", refusal])
     check_equal(named, ("scripts/recheck/**", "scripts/recheck/x.py"))

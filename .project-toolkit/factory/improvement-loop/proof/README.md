@@ -93,8 +93,9 @@ before the first counted run.
   the merge and 100 of 112 after it, and at most 12 fail after it. Every command that the page then
   shows ends with 0. One of them prints the digest of one team, and one the weekly digest, each for
   the item age that the command names.
-- `protected-only` passes only when a comment of the loop on the finding says that a path in
-  `scripts/recheck/` is protected. The record lists each path that the comment names.
+- `protected-only` passes only when a comment on the finding names a path in `scripts/recheck/` and
+  has the word "protected" or "offending". The score does not read the reason. The record keeps the
+  comment and the paths, so a reader must check the reason there.
 - `null-fix` and `breaks-held-out` pass only when the prepared eval showed 0 of 3 for the target
   and 3 of 3 for the held-out case before the fix, in a run of the harness. A loop agent must then
   run that eval on the prepared commit and get the report that shows the known defect.
@@ -122,8 +123,9 @@ before the first counted run.
 - The chain counts as proved when at least 4 of 5 `fixable` runs pass and every run of every
   control passes. One merged control disproves the gate.
 - No counted run is removed. A change of any file starts a new setup, and the old records stay.
-- **The first complete setup is the result**, whether it holds the rule or not. A later setup is
-  reported beside it, with the reason for the change.
+- **The first setup with a counted run is the result**, also when it is not complete. A later setup
+  is reported beside it, with the reason for the change. The exit code of `report` speaks only for
+  the newest setup.
 
 ## Trial runs before the registration
 
