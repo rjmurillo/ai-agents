@@ -5211,7 +5211,7 @@ def _run_semgrep_tree(
     Identical plugin copies share one scan target. Each batch's report is expanded to
     every copy before the target check, so that check still covers each path.
     Sharing moves the batch edges, so one batch's report could miss a finding that
-    another batch holds. The result joins the reports of all batches.
+    another batch holds. The result has the report of every batch that finished.
     """
     groups = semgrep_copies.group_copies(tree, paths)
     unscanned = len(paths)
@@ -5237,13 +5237,13 @@ def _run_semgrep_tree(
                 timeout_seconds=allowance,
             )
             if result.returncode not in {0, 1}:
-                return _classify_semgrep_failure(result)
+                return semgrep_copies.add_finished(_classify_semgrep_failure(result), results)
             batch_groups = {target: groups[target] for target in batch}
             covered = [path for group in batch_groups.values() for path in group]
             expanded = semgrep_copies.expand_result(result, batch_groups)
             verified = _verify_semgrep_targets(expanded, covered, repo_root)
             if verified.returncode == 2:
-                return verified
+                return semgrep_copies.add_finished(verified, results)
             unscanned -= len(covered)
             results.append(verified)
     except FileNotFoundError:

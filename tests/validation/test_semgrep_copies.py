@@ -211,6 +211,41 @@ def test_findings_in_every_batch_are_reported(
     verify_equal(report["paths"]["scanned"], _absolute(tmp_path, paths))
 
 
+@pytest.mark.parametrize(
+    ("failed_stdout", "failed_code", "expected"),
+    [
+        pytest.param("engine died", 7, 7, id="semgrep-exit"),
+        pytest.param("not json", 0, 2, id="target-check"),
+    ],
+)
+def test_failed_batch_keeps_the_findings_of_finished_batches(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    failed_stdout: str,
+    failed_code: int,
+    expected: int,
+) -> None:
+    """Dedupe can move a finding into an earlier batch than the failure it stood beside."""
+    paths = _write(tmp_path, {"src/codex/a.py": "a\n", "src/codex/b.py": "b\n"})
+    found = str(tmp_path / paths[0])
+    report = {"results": [_finding(found)], "errors": [], "paths": {"scanned": [found]}}
+    outputs = iter(
+        [
+            CompletedProcess([], 1, json.dumps(report), "first note\n"),
+            CompletedProcess([], failed_code, failed_stdout, "second note\n"),
+        ]
+    )
+    monkeypatch.setattr(policy, "SEMGREP_BATCH_TARGET_LIMIT", 1)
+    monkeypatch.setattr(policy, "_resolve_semgrep_executable", lambda _root: "semgrep")
+    monkeypatch.setattr(policy, "_run_command", lambda *_a, **_k: next(outputs))
+
+    result = run_semgrep_tree(tmp_path, paths, REPO_ROOT)
+
+    verify_equal(result.returncode, expected)
+    verify_equal(result.stdout.splitlines(), [json.dumps(report), failed_stdout])
+    verify(result.stderr.startswith("first note\nsecond note\n"))
+
+
 def test_spent_budget_counts_each_unscanned_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -310,13 +345,18 @@ def test_unreadable_file_is_scanned_on_its_own(tmp_path: Path) -> None:
         '{"results": 1, "errors": [], "paths": {"scanned": ["/t/a"]}}',
         '{"results": [], "errors": ["text"], "paths": {"scanned": ["/t/a"]}}',
         '{"results": [], "errors": [], "paths": {"scanned": [["/t/a"]]}}',
+        '{"results": [], "errors": {}, "paths": {"scanned": ["/t/a"]}}',
+        '{"results": "", "errors": [], "paths": {"scanned": ["/t/a"]}}',
+        '{"results": [], "errors": [], "paths": {"scanned": {"/t/a": 1}}}',
     ],
 )
 def test_malformed_report_is_left_for_the_target_check(stdout: str) -> None:
     """No copy is listed as scanned, so the target check blocks the push."""
-    expanded = semgrep_copies.expand_report(stdout, {"/t/a": ["/t/a", "/t/b"]})
+    result = CompletedProcess([], 0, stdout, "")
+    expanded = semgrep_copies.expand_result(result, {"/t/a": ["/t/a", "/t/b"]})
 
-    verify_equal(expanded, stdout)
+    verify_equal(expanded.stdout, stdout)
+    verify_equal(expanded.stderr, "")
 
 
 def test_record_without_a_scanned_path_is_kept_once() -> None:
@@ -356,6 +396,16 @@ def test_join_keeps_findings_beside_a_report_without_results() -> None:
         )
 
         verify_equal(json.loads(joined.stdout)["results"], found["results"])
+
+
+def test_join_keeps_the_messages_of_every_batch() -> None:
+    stdout = '{"results": [], "errors": [], "paths": {"scanned": []}}'
+
+    joined = semgrep_copies.join_results(
+        [CompletedProcess([], 0, stdout, f"{name}\n") for name in ("first", "second")]
+    )
+
+    verify_equal(joined.stderr, "first\nsecond\n")
 
 
 def test_every_plugin_tree_in_this_repository_is_a_known_root() -> None:

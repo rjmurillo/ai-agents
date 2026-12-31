@@ -82,9 +82,10 @@ def expand_result(result: ScanT, groups: Mapping[str, Sequence[str]]) -> ScanT:
     Returns:
         The same ``result``, changed in place.
     """
-    result.stdout = expand_report(result.stdout, groups)
-    paths = sum(len(group) for group in groups.values())
-    if paths > len(groups):
+    expanded = expand_report(result.stdout, groups)
+    if expanded != result.stdout:
+        result.stdout = expanded
+        paths = sum(len(group) for group in groups.values())
         result.stderr += (
             f"NOTE: Semgrep read {len(groups)} file(s) for {paths} paths. Its counts "
             "above skip identical copies; the JSON report lists every path.\n"
@@ -105,12 +106,16 @@ def expand_report(stdout: str, groups: Mapping[str, Sequence[str]]) -> str:
         return stdout
     try:
         report = json.loads(stdout)
+        scanned = report["paths"]["scanned"]
+        records = {name: report[name] for name in ("results", "errors") if name in report}
+        if not all(isinstance(part, list) for part in (scanned, *records.values())):
+            return stdout
         report |= {
-            name: [found for record in report[name] for found in _expand(record, copies)]
-            for name in report.keys() & {"results", "errors"}
+            name: [found for record in part for found in _expand(record, copies)]
+            for name, part in records.items()
         }
         report["paths"]["scanned"] = [
-            path for target in report["paths"]["scanned"] for path in _with_copies(target, copies)
+            path for target in scanned for path in _with_copies(target, copies)
         ]
     except (AttributeError, KeyError, TypeError, ValueError):
         return stdout
@@ -141,6 +146,21 @@ def join_results(results: Sequence[ScanT]) -> ScanT:
         joined.stderr = "".join(result.stderr for result in results)
         joined.returncode = max(result.returncode for result in results)
     return joined
+
+
+def add_finished(failed: ScanT, finished: Sequence[ScanT]) -> ScanT:
+    """Put the joined report of the finished batches before the output of a failed one.
+
+    The failed output may be no valid JSON, so the two texts stay separate.
+
+    Returns:
+        The ``failed`` result, changed in place. It keeps its exit code.
+    """
+    if finished:
+        before = join_results(finished)
+        failed.stdout = f"{before.stdout}\n{failed.stdout}"
+        failed.stderr = f"{before.stderr}{failed.stderr}"
+    return failed
 
 
 def _with_copies(target: str, copies: Mapping[str, Sequence[str]]) -> list[str]:
