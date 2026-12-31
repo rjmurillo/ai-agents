@@ -31,7 +31,9 @@ Goal: write the cycle to the ledger, so any host can resume the loop.
    When it exits 3, run it again, up to 2 times. When it still fails, end the
    cycle. The claim then has no record after it, and once it is older than twice
    `config.cadence_minutes` the ledger counts it as one `error` cycle in the abort
-   streak. The `orphaned_claims` field of `ledger` lists them.
+   streak. The `orphaned_claims` field of `ledger` lists them. A claim that expired while
+   a loop PR waited for the ruling on a dispute from the claim's window does not count
+   (`prompts/grade-ruling.md`).
    After the append succeeds, for each `live_checked` entry with `moved` true,
    find the `pending_live_checks` entry with the same `pr` (from the fresh `ledger`
    read after the claim). Its `issue` and `pre_count` name the issue to close.

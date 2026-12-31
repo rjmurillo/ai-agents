@@ -1,4 +1,4 @@
-"""The abort streak: counted cycles, plus claims that expired with no record after them."""
+"""The abort streak: counted cycles, plus claims that expired as a stall."""
 
 from __future__ import annotations
 
@@ -120,7 +120,7 @@ def _is_orphaned(read: LedgerRead, claim: Claim, window: timedelta, now: datetim
 
 
 def orphaned_claims(read: LedgerRead, now: datetime, cadence_minutes: int) -> list[Orphan]:
-    """List the expired trusted claims that no cycle record answered.
+    """List the expired trusted claims that count as a stall: no cycle record answered them.
 
     Args:
         read: The ledger read.
@@ -132,7 +132,8 @@ def orphaned_claims(read: LedgerRead, now: datetime, cadence_minutes: int) -> li
         ``CLAIM_WINDOW_FACTOR * cadence_minutes`` and no record follows it before the
         next successor claim. A cycle that claims and then stalls leaves one. Claims
         posted within one window of the first claim of a group, with no record
-        between them, raced for one cycle and count as one orphan.
+        between them, raced for one cycle and count as one orphan. A claim in
+        ``read.waited`` is left out: a loop PR waited for a ruling on a dispute from its window.
     """
     window = timedelta(minutes=CLAIM_WINDOW_FACTOR * cadence_minutes)
     unanswered = [
@@ -140,7 +141,11 @@ def orphaned_claims(read: LedgerRead, now: datetime, cadence_minutes: int) -> li
         for claim in sorted(read.claims, key=lambda item: item.position)
         if _is_orphaned(read, claim, window, now)
     ]
-    return _one_per_race(unanswered, window)
+    return [
+        orphan
+        for orphan in _one_per_race(unanswered, window)
+        if orphan.claim.position not in read.waited
+    ]
 
 
 def _one_per_race(orphans: Sequence[Orphan], window: timedelta) -> list[Orphan]:
@@ -178,6 +183,25 @@ def active_claims(read: LedgerRead, now: datetime, cadence_minutes: int) -> list
         if claim.position > read.last_record_position and now - claim.started_at < window
     ]
     return sorted(live, key=lambda claim: claim.position)
+
+
+def claim_state(read: LedgerRead, now: datetime, cadence_minutes: int) -> JsonObject:
+    """Report ``claimed_at`` and ``claim_active`` from the claim that owns the cycle.
+
+    Args:
+        read: The ledger read.
+        now: The current time.
+        cadence_minutes: ``config.cadence_minutes``.
+
+    Returns:
+        ``claimed_at`` (ISO UTC or None) and ``claim_active``. The owner is the first
+        active claim. With none active, ``claimed_at`` is the newest claim seen.
+    """
+    if not read.claims:
+        return {"claimed_at": None, "claim_active": False}
+    active = active_claims(read, now, cadence_minutes)
+    shown = active[0] if active else max(read.claims, key=lambda claim: claim.position)
+    return {"claimed_at": shown.started_at.isoformat(), "claim_active": bool(active)}
 
 
 def append_conflicts(

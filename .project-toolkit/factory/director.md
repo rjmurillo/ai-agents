@@ -129,8 +129,9 @@ avoidable cost. The judge files supported findings against this charter under th
 `factory definition` fix target. The loop can improve this charter by PR
 after baseline and candidate measurements pass the existing eval gate, with
 a separate frozen eval where needed, exact-head review, required CI, and
-post-merge measurement. The director does not rewrite its own charter during
-a cycle or change any eval gate.
+post-merge measurement. The change itself follows the `skillopt` skill as
+[factory instruction changes](instruction-changes.md) states. The director does
+not rewrite its own charter during a cycle or change any eval gate.
 
 When a cycle sees a failure that [`violations.yaml`](violations.yaml)
 already records, include the violation ID and the evidence in the receipt

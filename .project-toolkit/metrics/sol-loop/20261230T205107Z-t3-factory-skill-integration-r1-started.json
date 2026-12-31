@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/factory-skill-integration",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "50e7b5a5b957bded1c06ab0574a146cb96f95000233faa690839b0f7cd56c812",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "03f9699df747912452c9a334c05a0759dbd7485f",
+  "key": "t3/factory-skill-integration",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-30T20:51:07Z",
+  "verdict": ""
+}

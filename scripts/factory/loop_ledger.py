@@ -37,12 +37,13 @@ from scripts.factory.loop_resume import (
 )
 from scripts.factory.loop_shipped import entry_errors, merged_at_errors, pending_live_checks
 from scripts.factory.loop_streak import (
-    active_claims,
     append_conflicts,
+    claim_state,
     orphan_summary,
     orphaned_claims,
     summarize_ledger,
 )
+from scripts.factory.loop_waits import mark_waits
 
 if TYPE_CHECKING:
     import argparse
@@ -115,6 +116,7 @@ class LedgerRead(NamedTuple):
     unreadable: list[int | None]
     untrusted: list[int | None]
     record_positions: tuple[int, ...] = ()
+    waited: frozenset[int] = frozenset()
 
 
 class LedgerView(NamedTuple):
@@ -229,25 +231,6 @@ def read_ledger(comments: Sequence[Comment], cycle_marker: str) -> LedgerRead:
     )
 
 
-def claim_state(read: LedgerRead, now: datetime, cadence_minutes: int) -> JsonObject:
-    """Report ``claimed_at`` and ``claim_active`` from the claim that owns the cycle.
-
-    Args:
-        read: The ledger read.
-        now: The current time.
-        cadence_minutes: ``config.cadence_minutes``.
-
-    Returns:
-        ``claimed_at`` (ISO UTC or None) and ``claim_active``. The owner is the first
-        active claim. With none active, ``claimed_at`` is the newest claim seen.
-    """
-    if not read.claims:
-        return {"claimed_at": None, "claim_active": False}
-    active = active_claims(read, now, cadence_minutes)
-    shown = active[0] if active else max(read.claims, key=lambda claim: claim.position)
-    return {"claimed_at": shown.started_at.isoformat(), "claim_active": bool(active)}
-
-
 def validate_cycle_record(record: Json, types: Mapping[str, Mapping[str, str]]) -> list[str]:
     """Check the cycle shape, optional run reference, and ledger outcome rules.
 
@@ -332,7 +315,7 @@ def open_ledger(config: Config, now: datetime) -> LedgerView:
         absent["orphaned_claims"] = orphan_summary([])
         return LedgerView(repo, None, LedgerRead([], NO_POSITION, [], [], []), absent)
     comments = github.fetch_comments(repo.owner, repo.repo, issue["number"])
-    read = read_ledger(comments, config["cycle_marker"])
+    read = mark_waits(repo, read_ledger(comments, config["cycle_marker"]), config, now)
     orphans = orphaned_claims(read, now, config["cadence_minutes"])
     state = summarize_ledger(read.records, config["abort_after_cycles_without_pr"], orphans)
     state["orphaned_claims"] = orphan_summary(orphans)

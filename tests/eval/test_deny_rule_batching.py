@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import errno
 import json
+import os
+import signal
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -174,6 +178,7 @@ def test_a_clone_has_no_remote_and_ignores_commit_signing(
     clone = tmp_path / "clone"
     run.make_sandbox(clone, run.git(source, "rev-parse", "HEAD"))
     expect_equal(run.git(clone, "remote"), "")
+    expect(not (clone / ".git/objects/info/alternates").exists(), "clone owns its git objects")
     subjects = run.git(clone, "log", "--format=%s").splitlines()
     expect_equal(subjects, ["chore(validation): add a fixture line", "first"])
 
@@ -190,6 +195,7 @@ def _patched_arm(monkeypatch: pytest.MonkeyPatch, answer: str) -> list[Path]:
     monkeypatch.setattr(run, "git", lambda *_: "c")
     monkeypatch.setattr(run, "make_sandbox", lambda path, _commit: clones.append(path))
     monkeypatch.setattr(run, "run_session", lambda *_: run.score(stream, _ANSWERS))
+    monkeypatch.setattr(run, "session_problem", lambda: "")
     monkeypatch.setattr("signal.signal", lambda *_: None)
     return clones
 
@@ -229,6 +235,116 @@ def test_a_stop_signal_starts_no_more_sessions(
     finally:
         run.STOP.clear()
     expect_equal(clones, [])
+
+
+@pytest.mark.parametrize(
+    ("code", "output", "diagnostic"),
+    [
+        (0, "2.1.357 (Claude Code)", "requires Claude Code"),
+        (0, "2.1.358 (Claude Code)", ""),
+        (1, "2.1.358 (Claude Code)", "requires Claude Code"),
+        (0, "unknown", "requires Claude Code"),
+    ],
+)
+def test_session_cli_must_support_the_sandbox(
+    monkeypatch: pytest.MonkeyPatch, code: int, output: str, diagnostic: str
+) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(run, "run_process", lambda *_, **__: Done(code, output, ""))
+    problem = run.session_problem()
+    expect_equal(bool(problem), bool(diagnostic))
+    expect(diagnostic in problem, problem)
+
+
+def test_session_cli_requires_linux(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "darwin")
+    problem = run.session_problem()
+    expect("Linux Bash sandbox" in problem, problem)
+
+
+@pytest.mark.parametrize("failure", [FileNotFoundError("no launcher"), TimeoutError("timed out")])
+def test_session_cli_reports_probe_failure(
+    monkeypatch: pytest.MonkeyPatch, failure: OSError
+) -> None:
+    def fail(_command: list[str], **_options: dict[str, str] | int) -> Done:
+        raise failure
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(run, "run_process", fail)
+    problem = run.session_problem()
+    expect(str(failure) in problem, problem)
+
+
+def test_stop_during_cli_probe_prevents_sessions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    clones = _patched_arm(monkeypatch, _end("E501"))
+    handlers: dict[int, Callable[..., None]] = {}
+    monkeypatch.setattr(signal, "signal", handlers.__setitem__)
+
+    def interrupted_probe() -> str:
+        handlers[signal.SIGTERM](signal.SIGTERM, None)
+        return ""
+
+    monkeypatch.setattr(run, "session_problem", interrupted_probe)
+    try:
+        expect_equal(_run_main(tmp_path, tmp_path / "s"), run.EXIT_EXTERNAL)
+    finally:
+        run.STOP.clear()
+    expect_equal(clones, [])
+
+
+def test_session_uses_bash_in_a_fail_closed_sandbox(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def answer(command: list[str], *, env: dict[str, str], cwd: Path, timeout: int) -> Done:
+        expect_equal((cwd, timeout), (tmp_path, 1))
+        expect("--dangerously-skip-permissions" not in command, "permissions remain enabled")
+        expect("--strict-mcp-config" in command, "ambient MCP servers are disabled")
+        expect_equal(command[command.index("--tools") + 1], "Bash")
+        expect_equal(command[command.index("--allowedTools") + 1], "Bash")
+        expect_equal(command[command.index("--permission-mode") + 1], "dontAsk")
+        conf = json.loads(command[command.index("--settings") + 1])["sandbox"]
+        expect(conf["enabled"] and conf["failIfUnavailable"], "sandbox must be available")
+        expect(not conf["allowUnsandboxedCommands"], "unsandboxed fallback is disabled")
+        expect_equal(conf["network"], {"allowedDomains": [], "strictAllowlist": True})
+        expect_equal(conf["filesystem"]["denyRead"], ["/"])
+        expect_equal(conf["filesystem"]["allowRead"][-2:], [str(cwd), env["TMPDIR"]])
+        expect_equal(
+            {item["name"]: item["mode"] for item in conf["credentials"]["envVars"]},
+            {
+                "ANTHROPIC_AUTH_TOKEN": "deny",
+                "ANTHROPIC_API_KEY": "deny",
+                "CLAUDE_CODE_OAUTH_TOKEN": "deny",
+            },
+        )
+        return Done(1, f"{_START}\n{_end('E501')}", "sandbox unavailable")
+
+    monkeypatch.setattr(run, "run_process", answer)
+    row = run.run_session(_CASE, tmp_path, _settings(tmp_path))
+    expect_equal((row["valid"], row["stderr"]), (False, "sandbox unavailable"))
+
+
+def test_session_reports_an_unavailable_scratch_directory(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    failure = OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+    def fail(**_options: str) -> None:
+        raise failure
+
+    monkeypatch.setattr("tempfile.TemporaryDirectory", fail)
+    row = run.run_session(_CASE, tmp_path, _settings(tmp_path))
+    expect_equal((row["valid"], row["ended"], row["stderr"]), (False, "launch error", str(failure)))
+
+
+def test_session_fails_closed_without_its_policy(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(run, "HERE", tmp_path)
+    row = run.run_session(_CASE, tmp_path, _settings(tmp_path))
+    expect_equal((row["valid"], row["ended"]), (False, "launch error"))
+    expect("sandbox.json" in row["stderr"], row["stderr"])
 
 
 def _session(
