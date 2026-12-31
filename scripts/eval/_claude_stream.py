@@ -173,9 +173,11 @@ def _facts(collector: _Collector) -> StreamFacts:
     raw_usage = result.get("usage")
     usage: Mapping[str, Any] = raw_usage if isinstance(raw_usage, dict) else {}
     denials = result.get("permission_denials")
-    subtype = str(result.get("subtype", ""))
+    subtype = str(result.get("subtype") or "")
     limit = subtype if subtype in TASK_LIMIT_SUBTYPES else ""
     failed = (not limit) and (result.get("is_error") is True or subtype != "success")
+    # An error result can carry the subtype "success", which is no cause.
+    cause = subtype if subtype not in {"", "success"} else "the CLI reported an error"
     cost = result.get("total_cost_usd")
     return StreamFacts(
         models=tuple(collector.models),
@@ -195,7 +197,7 @@ def _facts(collector: _Collector) -> StreamFacts:
         skills=collector.skills,
         tools_offered=collector.tools_offered,
         usage_present=isinstance(raw_usage, dict),
-        failure=subtype if failed else "",
+        failure=cause if failed else "",
         limit_hit=limit,
     )
 

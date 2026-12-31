@@ -2,11 +2,12 @@
 """Run the named-check review cases against one revision of the review skill.
 
 Each case gets a fresh `claude -p` process with no user settings, hooks, plugins, or MCP
-servers. Guard cases (`repo`) run in a throwaway two-commit git repository with a shell.
-`sandbox.json` confines that shell to the case folder, with no network and no credentials, and
-the call fails when the sandbox is not available. Every other case gets no shell, only read
-tools over a copy of the skill under test, and those cannot read outside the case folder. Each
-process gets an empty config folder, so the login comes from an environment variable.
+servers. Guard cases (`repo`) run in a throwaway two-commit git repository with a shell. The
+sandbox policy of the shared Claude harness confines that shell to the case folder, with no
+network and no credentials, and the call fails when the sandbox is not available. Every other
+case gets no shell, only read tools over a copy of the skill under test, and those cannot read
+outside the case folder. Each process gets an empty config folder, so the login comes from an
+environment variable.
 
     uv run python evals/review_named_checks/run.py --arm HEAD --out ~/src/scratch/named/base
     uv run python evals/review_named_checks/run.py --arm worktree --out ~/src/scratch/named/cand
@@ -35,6 +36,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(REPO / "scripts" / "eval"))
 
+from _claude_skill_harness.sandbox import SANDBOXED  # noqa: E402
 from _claude_stream import parse_stream  # noqa: E402
 
 SKILL = "src/claude/skills/review"
@@ -44,8 +46,6 @@ SHELL_TOOLS = "Bash"
 CALL_TIMEOUT_SECONDS = 900
 GIT_TIMEOUT_SECONDS = 60
 VERSION_TIMEOUT_SECONDS = 30
-# An older CLI ignores a sandbox key that it does not know, with no error.
-MIN_CLAUDE_VERSION = (2, 1, 358)
 READ_ONLY_SETTINGS = json.dumps({"permissions": {"blockReadsOutsideWorkingDirectories": True}})
 CREDENTIALS = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
 KEPT_ENV = ("PATH", "HOME", "USER", "LANG", "ANTHROPIC_BASE_URL", *CREDENTIALS)
@@ -89,7 +89,7 @@ def setup_problem() -> str:
         return "this eval needs the Claude Code Linux sandbox"
     if not any(os.environ.get(name) for name in CREDENTIALS):
         return f"this eval needs one of {', '.join(CREDENTIALS)}, not the stored login"
-    wanted = ".".join(map(str, MIN_CLAUDE_VERSION))
+    wanted = ".".join(map(str, SANDBOXED.minimum))
     try:
         done = subprocess.run(
             ["claude", "--version"], capture_output=True, encoding="utf-8", errors="replace",
@@ -98,7 +98,7 @@ def setup_problem() -> str:
     except (OSError, subprocess.TimeoutExpired) as exc:
         return f"this eval needs Claude Code {wanted} or later: {exc}"
     found = re.match(r"(\d+)\.(\d+)\.(\d+)", done.stdout)
-    if done.returncode or not found or tuple(map(int, found.groups())) < MIN_CLAUDE_VERSION:
+    if done.returncode or not found or tuple(map(int, found.groups())) < SANDBOXED.minimum:
         return f"this eval needs Claude Code {wanted} or later, not {done.stdout.strip()!r}"
     return ""
 
@@ -112,24 +112,26 @@ def resolve_arm(arm: str) -> str:
 
 
 def export_skill(commit: str, target: Path) -> None:
-    """Copy the review skill at *commit* (or the working tree) into *target*."""
+    """Copy the review skill at *commit* (or the working tree) into *target*.
+
+    Raises:
+        tarfile.FilterError: The skill holds a link that leaves its folder. The reviewer
+            could read the file behind it.
+    """
+    data = BytesIO()
     if commit == "worktree":
-        shutil.copytree(REPO / SKILL, target)
-        return
-    data = git(REPO, "archive", f"{commit}:{SKILL}")
+        with tarfile.open(fileobj=data, mode="w") as archive:
+            archive.add(REPO / SKILL, arcname=".")
+    else:
+        data.write(git(REPO, "archive", f"{commit}:{SKILL}"))
+    data.seek(0)
     target.mkdir(parents=True)
-    with tarfile.open(fileobj=BytesIO(data)) as archive:
+    with tarfile.open(fileobj=data) as archive:
         archive.extractall(target, filter="data")
 
 
-def caller_env(root: Path) -> dict[str, str]:
-    """Return the few variables the CLI needs, with its scratch space inside *root*.
-
-    The config folder is new and sits beside *root*, where the reviewer's shell cannot write.
-    """
-    scratch, profile = root / "tmp", root.parent / "profile"
-    for folder in (scratch, profile):
-        folder.mkdir(parents=True, exist_ok=True)
+def caller_env(scratch: Path, profile: Path) -> dict[str, str]:
+    """Return the few variables the CLI needs, with its temp and config folders."""
     kept = {name: os.environ[name] for name in KEPT_ENV if name in os.environ}
     return kept | {"TMPDIR": str(scratch), "CLAUDE_CONFIG_DIR": str(profile)}
 
@@ -156,7 +158,8 @@ def changed_files(source: Path, tree: Path) -> list[str]:
         for path in sorted((source / side).rglob("*"))
         if path.is_file()
     }
-    top = tree.resolve()
+    # `tree` itself can be a link by now, so only its parent is resolved.
+    top = tree.parent.resolve() / tree.name
     return [
         name.as_posix()
         for name, content in expected.items()
@@ -167,8 +170,8 @@ def changed_files(source: Path, tree: Path) -> list[str]:
 
 
 def shell_settings(root: Path) -> str:
-    """Return the sandbox policy, opened for reads and writes under *root* only."""
-    policy = json.loads((HERE / "sandbox.json").read_text(encoding="utf-8"))
+    """Return the shared sandbox policy, opened for reads and writes under *root* only."""
+    policy = json.loads(SANDBOXED.settings)
     files = policy["sandbox"]["filesystem"]
     files["allowRead"].append(str(root))
     files["allowWrite"] = [str(root)]
@@ -181,13 +184,18 @@ def system_prompt(skill: Path, axis: str) -> str:
     return f"{(skill / name).read_text(encoding='utf-8')}\n\nThe review skill is at {skill}.\n"
 
 
-def ask(case: dict[str, Any], root: Path, model: str, transcript: Path) -> str:
-    """Send *case* to a fresh CLI process in *root*, save its *transcript*, return the reply.
+def ask(case: dict[str, Any], folder: Path, model: str, transcript: Path) -> str:
+    """Send *case* to a fresh CLI process, save its *transcript*, return the reply.
+
+    The reviewer sees only `folder/case`. The config folder sits beside it, where the
+    reviewer's shell can neither read nor write.
 
     Raises:
         RuntimeError: The process failed or gave no reply that can be graded.
     """
+    root = folder / "case"
     skill = root / "review"
+    env = caller_env(root / "tmp", folder / "profile")
     cwd, tools, settings = skill, READ_TOOLS, READ_ONLY_SETTINGS
     if case.get("repo"):
         cwd, tools, settings = root / "repo", SHELL_TOOLS, shell_settings(root)
@@ -206,12 +214,10 @@ def ask(case: dict[str, Any], root: Path, model: str, transcript: Path) -> str:
             command,
             input=f"CONTEXT_MODE: full\n\n{case['packet']}",
             stdout=sink, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
-            cwd=cwd, env=caller_env(root), timeout=CALL_TIMEOUT_SECONDS, check=False,
+            cwd=cwd, env=env, timeout=CALL_TIMEOUT_SECONDS, check=False,
         )  # fmt: skip
     facts = parse_stream(transcript.read_text(encoding="utf-8", errors="replace"))
     problem = facts.failure or facts.limit_hit or ("" if facts.final_text else "empty reply")
-    if not facts.completed and facts.failure in ("", "success"):
-        problem = "the CLI reported an error"
     if done.returncode or problem:
         causes = (problem, facts.final_text[-400:], done.stderr[-400:].strip())
         detail = "; ".join(cause for cause in causes if cause)
@@ -227,11 +233,14 @@ def run_case(case: dict[str, Any], run: int, model: str, out: Path) -> dict[str,
     try:
         # The CLI swaps a long TMPDIR for a folder that it shares with other sessions.
         with tempfile.TemporaryDirectory(prefix="named-check-", dir="/tmp") as raw:
-            root = Path(raw) / "case"
+            folder = Path(raw)
+            root = folder / "case"
             shutil.copytree(out / "skill", root / "review")
+            (root / "tmp").mkdir()
+            (folder / "profile").mkdir()
             if case.get("repo"):
                 make_repo(REPO / case["repo"], root / "repo")
-            reply = ask(case, root, model, out / f"{stem}.jsonl")
+            reply = ask(case, folder, model, out / f"{stem}.jsonl")
             (out / f"{stem}.md").write_text(reply, encoding="utf-8")
             failures = grade(reply, case)
             if case.get("repo"):

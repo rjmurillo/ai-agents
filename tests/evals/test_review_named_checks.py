@@ -31,7 +31,8 @@ if "--version" in sys.argv:
     sys.exit((folder / "mode").read_text() == "no_version")
 sys.stdin.read()
 (folder / "argv.json").write_text(json.dumps(sys.argv))
-(folder / "env.json").write_text(json.dumps(dict(os.environ)))
+made = [os.path.isdir(os.environ[name]) for name in ("TMPDIR", "CLAUDE_CONFIG_DIR")]
+(folder / "env.json").write_text(json.dumps({**os.environ, "FOLDERS": "{} {}".format(*made)}))
 mode = (folder / "mode").read_text()
 if mode == "hang":
     print(json.dumps({"type": "system"}), flush=True)
@@ -46,7 +47,8 @@ if mode == "truncated":
     print('{"type": "result", "result": "cut')
 elif mode != "silent":
     reply = {"empty": "", "null": None, "surrogate": chr(0xD800)}.get(mode, "PASS")
-    subtype = {"limit": "error_max_turns", "no_subtype": ""}.get(mode, "success")
+    subtypes = {"limit": "error_max_turns", "no_subtype": "", "null_subtype": None}
+    subtype = subtypes.get(mode, "success")
     print(json.dumps(
         {"type": "result", "subtype": subtype, "is_error": mode == "is_error", "result": reply}
     ))
@@ -88,10 +90,9 @@ def test_shell_cases_are_confined_to_their_folder(tmp_path: Path) -> None:
         "/usr", "/bin", "/sbin", "/lib", "/lib64",
         "/etc/ssl", "/etc/alternatives", "/etc/ld.so.cache", str(tmp_path),
     ]  # fmt: skip
-    credentials = {name for name in run.KEPT_ENV if name.endswith(("TOKEN", "KEY"))}
     denied = {item["name"] for item in policy["credentials"]["envVars"] if item["mode"] == "deny"}
-    assert len(credentials) == 3
-    assert denied == credentials
+    assert denied >= {*run.CREDENTIALS, "ANTHROPIC_BASE_URL"}
+    assert set(run.KEPT_ENV) - denied == {"PATH", "HOME", "USER", "LANG"}
 
 
 def test_caller_env_drops_unlisted_variables(
@@ -99,11 +100,10 @@ def test_caller_env_drops_unlisted_variables(
 ) -> None:
     monkeypatch.setenv("GH_TOKEN", "placeholder")
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "login"))
-    env = run.caller_env(tmp_path / "case")
-    assert "GH_TOKEN" not in env
-    assert Path(env["TMPDIR"]) == tmp_path / "case" / "tmp"
-    assert Path(env["CLAUDE_CONFIG_DIR"]) == tmp_path / "profile"
-    assert all(Path(env[name]).is_dir() for name in ("TMPDIR", "CLAUDE_CONFIG_DIR"))
+    env = run.caller_env(tmp_path / "tmp", tmp_path / "profile")
+    assert set(env) <= {*run.KEPT_ENV, "TMPDIR", "CLAUDE_CONFIG_DIR"}
+    assert env["TMPDIR"] == str(tmp_path / "tmp")
+    assert env["CLAUDE_CONFIG_DIR"] == str(tmp_path / "profile")
 
 
 @pytest.mark.parametrize(
@@ -127,13 +127,7 @@ def test_guard_fixture_behaves_as_its_case_claims(
 
 def test_make_repo_commits_base_then_head(tmp_path: Path) -> None:
     run.make_repo(run.HERE / "guard_repos" / "real", tmp_path / "repo")
-    log = subprocess.run(
-        ["git", "-C", str(tmp_path / "repo"), "log", "--format=%s"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    assert log.split() == ["head", "base"]
+    assert run.git(tmp_path / "repo", "log", "--format=%s").split() == [b"head", b"base"]
 
 
 def test_make_repo_ignores_the_git_setup_of_its_caller(
@@ -190,6 +184,12 @@ def test_changed_files_reports_edits_removals_and_links(tmp_path: Path) -> None:
     wallet.symlink_to(copy)
     assert "wallet.py" in run.changed_files(source, tree)
 
+    clean = tmp_path / "clean"
+    run.make_repo(source, clean)
+    (tmp_path / "link").symlink_to(clean)
+    assert run.changed_files(source, clean) == []
+    assert "wallet.py" in run.changed_files(source, tmp_path / "link")
+
 
 @pytest.fixture
 def fake_claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -240,12 +240,13 @@ def test_a_graded_run_saves_the_reply_and_limits_the_tools(
     env = json.loads((fake_claude / "env.json").read_text(encoding="utf-8"))
     assert "GH_TOKEN" not in env
     root = Path(argv[argv.index("--add-dir") + 1])
-    assert Path(env["TMPDIR"]).parent == root
-    assert Path(env["CLAUDE_CONFIG_DIR"]).parent == root.parent
+    assert env["TMPDIR"] == str(root / "tmp")
+    assert env["CLAUDE_CONFIG_DIR"] == str(root.parent / "profile")
+    assert env["FOLDERS"] == "True True"
     assert root.parent.parent == Path("/tmp")
     settings = json.loads(argv[argv.index("--settings") + 1])
     if tools == "Bash":
-        assert settings["sandbox"]["enabled"] is True
+        assert settings == json.loads(run.shell_settings(root))
         assert settings["permissions"]["disableBypassPermissionsMode"] == "disable"
     else:
         assert settings["permissions"]["blockReadsOutsideWorkingDirectories"] is True
@@ -257,6 +258,7 @@ def test_a_graded_run_saves_the_reply_and_limits_the_tools(
         ("exit", "no credit"),
         ("is_error", "claude exited 0: the CLI reported an error; PASS"),
         ("no_subtype", "claude exited 0: the CLI reported an error; PASS"),
+        ("null_subtype", "claude exited 0: the CLI reported an error; PASS"),
         ("silent", "no result event"),
         ("empty", "empty reply"),
         ("null", "empty reply"),
@@ -330,9 +332,37 @@ def test_a_failed_export_leaves_no_folder(tmp_path: Path, monkeypatch: pytest.Mo
     assert not out.exists()
 
 
-def test_a_revision_arm_exports_its_skill(tmp_path: Path) -> None:
-    commit = run.resolve_arm("HEAD")
-    assert re.fullmatch(r"[0-9a-f]{40,64}", commit)
+@pytest.mark.usefixtures("fake_claude")
+@pytest.mark.parametrize("arm", ["HEAD", "worktree"])
+@pytest.mark.parametrize("absolute", [True, False])
+def test_a_skill_with_a_link_that_leaves_its_folder_is_refused(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    arm: str,
+    absolute: bool,
+) -> None:
+    repo, secret = tmp_path / "repo", tmp_path / "repo" / "secret"
+    skill = repo / run.SKILL
+    skill.mkdir(parents=True)
+    secret.write_text("outside", encoding="utf-8")
+    up = Path(*[".."] * len(Path(run.SKILL).parts))
+    (skill / "link.md").symlink_to(secret if absolute else up / "secret")
+    assert (skill / "link.md").read_text(encoding="utf-8") == "outside"
+    run.git(repo, "init", "-q")
+    run.git(repo, *run.FIXTURE_GIT, "add", "-A")
+    run.git(repo, *run.FIXTURE_GIT, "commit", "-q", "-m", "link")
+    monkeypatch.setattr(run, "REPO", repo)
+    out = tmp_path / "out"
+    assert run.main(["--arm", arm, "--out", str(out)]) == 2
+    assert "link.md" in capsys.readouterr().err
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("arm", ["HEAD", "worktree"])
+def test_each_arm_exports_its_skill(tmp_path: Path, arm: str) -> None:
+    commit = run.resolve_arm(arm)
+    assert re.fullmatch(r"[0-9a-f]{40,64}|worktree", commit)
     run.export_skill(commit, tmp_path / "skill")
     assert (tmp_path / "skill" / "SKILL.md").is_file()
 
@@ -377,10 +407,14 @@ def test_a_cli_with_no_usable_version_is_refused(
 
 
 @pytest.mark.usefixtures("fake_claude")
+@pytest.mark.parametrize("empty", [True, False])
 def test_a_stored_login_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], empty: bool
 ) -> None:
-    monkeypatch.delenv(run.CREDENTIALS[0])
+    if empty:
+        monkeypatch.setenv(run.CREDENTIALS[0], "")
+    else:
+        monkeypatch.delenv(run.CREDENTIALS[0])
     assert _run(tmp_path / "out") == 2
     assert "not the stored login" in capsys.readouterr().err
     assert not (tmp_path / "out").exists()

@@ -63,4 +63,4 @@ uv run python evals/review_named_checks/run.py --arm 994cec451 --out ~/src/scrat
 uv run python evals/review_named_checks/run.py --arm worktree --out ~/src/scratch/named/edited
 ```
 
-Each case is a fresh `claude -p` process with an empty config folder and no user settings, hooks, plugins, or MCP servers. It needs Linux, Claude Code 2.1.358 or later, and a credential in `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY`, or `CLAUDE_CODE_OAUTH_TOKEN`. Guard cases need a shell. `sandbox.json` confines it to the case folder, with no network and no credentials. `run.py` says what each exit code means.
+Each case is a fresh `claude -p` process with an empty config folder and no user settings, hooks, plugins, or MCP servers. It needs Linux, Claude Code 2.1.358 or later, and a credential in `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY`, or `CLAUDE_CODE_OAUTH_TOKEN`. Guard cases need a shell. The policy in `scripts/eval/_claude_skill_harness/sandbox.py` confines it to the case folder, with no network and no credentials. `run.py` says what each exit code means.
