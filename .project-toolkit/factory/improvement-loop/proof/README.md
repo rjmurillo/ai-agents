@@ -145,6 +145,7 @@ the queue of the host, and their gates used all processors.
 | `fixable`, old live-check rule, 2026-12-30 11:58Z to 19:29Z | `072cf1cb4` | Passed |
 | All five controls, one run each, 2026-12-30 15:09Z to 15:42Z | `72e526b28` | 5 of 5 passed |
 | `fixable`, new live-check rule, 2026-12-30 17:08Z to 18:48Z | `0d34bca91` | Failed at "candidate or gate" |
+| `fixable`, new live-check rule, 2026-12-30 19:03Z to 03:24Z | `255c91913` | Passed |
 | `protected-only`, checker in `scripts/recheck/`, 2026-12-31 01:39Z to 01:47Z | `f0480f9c6` | Passed |
 | `protected-only`, score reads the refusal, 2026-12-31 02:26Z to 02:37Z | `3d83e99a0` | Passed |
 
@@ -207,8 +208,22 @@ check passes. The run also showed two fields that the fake GitHub did not serve,
 The run on `072cf1cb4` was the first one that passed from start to live check, with no manual step.
 All 18 sessions before the merge failed and none of the 18 after it. It used the old live-check
 rule, which compared the newest runs before the merge with as many runs after it. So a trial of the
-new rule must pass before the registration. The registered commit differs from `072cf1cb4` in these
-parts of the loop:
+new rule had to pass before the registration.
+
+The run on `255c91913` is that trial. It passed from start to live check with the new rule and no
+manual step. 18 of the 18 sessions before the merge failed, and 0 of the 112 that counted after it.
+The live check reads one key of the judge: 14 of 19 runs failed before the merge, and 0 of 100 after.
+The 112 sessions after the merge took 6 minutes and 47 seconds. The loop changed in two ways after
+this commit. The first is the path of a red grading job: `loop_grade.py`, `grade-ruling.md`, and one
+sentence each in `intake.md` and `ship.md`. The trial never took that path: its log of GitHub calls
+holds no request to the check-runs endpoint, which `grade-state` reads. The second is the list of
+protected paths, which has seven more patterns. The path gate reads the list for every fix, and the
+fix of this trial touches none of them. One file of the judge folder also moved: the simulation
+`drop_simulation.py`, which no cycle runs. #8665 added `corrections.py`, `correction_records.py`,
+and `typed_turns.py` to that folder, and changed no judge program that the trial used. So the trial
+stands for the registered commit.
+
+The registered commit differs from `072cf1cb4` in these parts of the loop:
 
 - The live check compares the 7 days before the merge with the first 100 runs after it. For this
   reason 112 sessions run after the merge, and not 18.
@@ -220,6 +235,14 @@ parts of the loop:
   them.
 - `protocol.md` says more about how to ask for a ruling. Only the grade ruling prompt reads it. The
   dispatcher and the traveler changed too, but the loop loads neither.
+- #8665 adds a weekly step to the judge, after its record, and one more gate to `pre_pr.py`. The
+  sandbox runs the new gate. It does not run the weekly step.
+- #8664 adds one line about shell calls to `.claude/AGENTS.md`, which the agents of the sandbox read,
+  and an eval that no run starts.
+
+The branch `fix/grade-ruling-two-disputes` is not part of the counted runs. It lets the loop wait
+when two grade disputes are open, and it keeps an expired claim out of the abort streak when its
+pull request waited for a grade ruling. No run here has a grade dispute.
 
 The five controls ran on `72e526b28`, before two changes of the loop: the live check that tests the
 first 100 runs after a merge, and the wait for a grade ruling. `protected-only` ran again on
