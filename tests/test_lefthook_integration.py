@@ -6074,16 +6074,18 @@ def test_push_files_warning_is_quiet_for_new_branch_at_head_sha256(
     assert capsys.readouterr().err == ""
 
 
+@pytest.mark.parametrize("suffix", ["", "^{commit}"])
 @pytest.mark.parametrize("length", [40, 64])
 def test_push_files_warning_is_quiet_for_new_branch_pushed_by_commit_id(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     length: int,
+    suffix: str,
 ) -> None:
-    """ship publish pushes a commit id, so git reports the id as the local ref."""
+    """ship publish pushes ``<id>^{commit}``, which git reports as the local ref."""
     head = "1" * length
-    refs = [policy.PushRef(head, head, "refs/heads/new", "0" * length)]
+    refs = [policy.PushRef(head + suffix, head, "refs/heads/new", "0" * length)]
     _stub_head_without_push_base(monkeypatch, head)
 
     policy.warn_if_push_files_incomplete(refs, tmp_path)
@@ -6091,16 +6093,18 @@ def test_push_files_warning_is_quiet_for_new_branch_pushed_by_commit_id(
     assert capsys.readouterr().err == ""
 
 
+@pytest.mark.parametrize("suffix", ["", "^{commit}"])
 @pytest.mark.parametrize("remote_sha", ["0" * 40, "4" * 40])
 def test_push_files_warning_emits_for_commit_id_push_with_stale_push_base(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     remote_sha: str,
+    suffix: str,
 ) -> None:
     """A commit id as the local ref does not name a different branch on purpose."""
     head = "1" * 40
-    refs = [policy.PushRef(head, head, "refs/heads/current", remote_sha)]
+    refs = [policy.PushRef(head + suffix, head, "refs/heads/current", remote_sha)]
 
     def run_git(_repo_root: Path, args: list[str]) -> subprocess.CompletedProcess[str]:
         return _completed(0, f"{head if args == ['rev-parse', 'HEAD'] else '3' * 40}\n")

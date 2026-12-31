@@ -139,10 +139,13 @@ def test_mutation_removing_pin_sha_read_is_caught() -> None:
 # ---------------------------------------------------------------------------
 
 
+_REFSPEC_GUARD = 'ref.local_ref.removesuffix("^{commit}") not in (ref.remote_ref, ref.local_sha)'
+
+
 def test_mutation_disabling_explicit_refspec_quiet_path_is_caught() -> None:
-    """Replacing the local_ref != remote_ref guard with False must cause
+    """Replacing the explicit-refspec guard with False must cause
     test_push_files_warning_is_quiet_for_explicit_refspec_push to fail."""
-    old = "        if ref.local_ref != ref.remote_ref:\n            return\n"
+    old = f"        if {_REFSPEC_GUARD}:\n            return\n"
     new = (
         "        if False:  # mutation: explicit-refspec quiet path disabled\n            return\n"
     )
@@ -153,6 +156,16 @@ def test_mutation_disabling_explicit_refspec_quiet_path_is_caught() -> None:
         assert result.returncode != 0, (
             "Mutation survived: disabling explicit-refspec quiet path was not caught"
         )
+
+
+def test_mutation_treating_a_commit_id_push_as_a_refspec_push_is_caught() -> None:
+    """A guard that ignores the commit id would silence a stale push base."""
+    new = "ref.local_ref != ref.remote_ref"
+    with _mutated(_REFSPEC_GUARD, new) as count:
+        assert count > 0, f"DID-NOT-APPLY: {_REFSPEC_GUARD!r} not found in {_POLICY}"
+        result = _run_targeted("push_files_warning_emits_for_commit_id_push")
+        _assert_ran(result)
+        assert result.returncode != 0, "Mutation survived: commit-id push went quiet"
 
 
 def test_mutation_disabling_new_branch_quiet_path_is_caught() -> None:

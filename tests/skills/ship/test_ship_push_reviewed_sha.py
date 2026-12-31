@@ -72,6 +72,20 @@ def test_a_commit_after_the_review_gate_never_reaches_the_remote(
     assert len(moved) == 1
     assert late[0][:12] in moved[0]
     assert reviewed[:12] in moved[0]
+    assert "discharge cannot pass before that" in moved[0]
+
+
+def test_a_tag_named_like_the_commit_id_is_not_pushed(owner, scripts, capsys, tmp_path):
+    """git push reads a bare id as a ref name first; the review gate reads the commit."""
+    repo, body = owner
+    reviewed = git(repo, "rev-parse", "HEAD")
+    other = git(repo, "commit-tree", "-m", "unreviewed", f"{reviewed}^{{tree}}")
+    git(repo, "update-ref", f"refs/tags/{reviewed}", other)
+
+    code, lines = publish(scripts, capsys, body)
+
+    assert code == 0, lines
+    assert git(tmp_path / "remote.git", "rev-parse", REF) == reviewed
 
 
 def test_the_review_gate_judges_the_commit_that_is_pushed(
@@ -141,6 +155,40 @@ def test_a_failed_upstream_write_is_reported_after_the_push(
     assert lines[-1] == "NEXT: discharge"
 
 
+def test_an_unreadable_local_tip_is_reported_after_the_push(owner, scripts, capsys, monkeypatch):
+    repo, body = owner
+    common = scripts[0]
+    pushed: list[bool] = []
+
+    def lose_the_tip(args):
+        if args[:1] == ["push"]:
+            pushed.append(True)
+        elif pushed and args[-1] == f"{REF}^{{commit}}":
+            return common.Completed(common.TIMEOUT_CODE, "", "timed out\n")
+        return None
+
+    _git_spy(monkeypatch, common, answer=lose_the_tip)
+    code, lines = publish(scripts, capsys, body)
+
+    assert code == 0, lines
+    assert values(lines, "WARNING") == [f"pushed, but local {BRANCH} is unreadable: timed out"]
+
+
+@pytest.mark.parametrize("length", [40, 64])
+def test_a_full_object_id_is_pushed(owner, scripts, monkeypatch, length):
+    """A SHA-256 repository has 64-digit ids."""
+    repo, _ = owner
+    common, detect, pr = scripts[0], scripts[1], scripts[3]
+    head = "a" * length
+    ctx = detect.Context(repo, "github", "github.com", BRANCH, "main", head, None, "", "", "owner")
+    result = common.Result("ship_pr.py", pr.REASONS)
+    seen = _git_spy(monkeypatch, common, answer=lambda _: common.Completed(0, head, ""))
+
+    assert pr._push_now(ctx, result, 60) is True
+
+    assert seen[0] == ["push", "origin", f"{head}^{{commit}}:{REF}"]
+
+
 @pytest.mark.parametrize(
     "bad", ["", "0" * 40, "0" * 64, "HEAD", "abc1234", "g" * 40, "+" + "a" * 40, "a" * 41]
 )
@@ -196,7 +244,7 @@ def test_a_tag_with_the_branch_name_makes_no_stray_remote_branch(owner, scripts,
 
 
 def test_the_pre_push_hook_sees_the_reviewed_commit(owner, scripts, capsys, tmp_path):
-    """git gives the hook the commit id as the local ref, and the branch as the remote ref."""
+    """git gives the hook the push source as the local ref: an id, not a branch."""
     repo, body = owner
     reviewed = git(repo, "rev-parse", "HEAD")
     seen = tmp_path / "hook-stdin.txt"
@@ -211,4 +259,4 @@ def test_the_pre_push_hook_sees_the_reviewed_commit(owner, scripts, capsys, tmp_
 
     assert code == 0, lines
     fields = seen.read_text(encoding="utf-8").split()
-    assert fields == [reviewed, reviewed, REF, "0" * 40]
+    assert fields == [f"{reviewed}^{{commit}}", reviewed, REF, "0" * 40]

@@ -266,6 +266,7 @@ def _push_now(ctx: Context, result: common.Result, limit: float) -> bool:
 
     The branch name would send any commit made after the gate. An empty or
     all-zero source deletes the remote branch, so only a full object id passes.
+    ``^{commit}`` keeps git from pushing a tag or branch that has the id as its name.
 
     Returns:
         True when the push succeeded; False after a STOP.
@@ -276,7 +277,7 @@ def _push_now(ctx: Context, result: common.Result, limit: float) -> bool:
         )
         return False
     timeout = min(limit, common.remaining_seconds() - PR_RESERVE_SECONDS)
-    push = ["push", "origin", f"{ctx.head}:refs/heads/{ctx.branch}"]
+    push = ["push", "origin", f"{ctx.head}^{{commit}}:refs/heads/{ctx.branch}"]
     try:
         done = common.git(push, cwd=ctx.root, timeout=timeout, group=not common.on_windows())
     except (KeyboardInterrupt, SystemExit) as exc:  # run killed it (process group off Windows)
@@ -319,10 +320,15 @@ def _after_push(ctx: Context, result: common.Result) -> None:
             result.add("WARNING", f"pushed, but upstream not set: {name}={value}: {cause}")
             break
     read = ["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"]
-    tip = common.git(read, cwd=ctx.root).stdout.strip()
-    if tip != ctx.head:
-        detail = f"pushed {ctx.head[:12]}, but local {ctx.branch} is now {tip[:12] or 'unreadable'}"
-        result.add("WARNING", f"{detail}; review it, then publish again")
+    done = common.git(read, cwd=ctx.root)
+    tip = done.stdout.strip()
+    if done.returncode != 0:
+        cause = common.cause_line(done.stderr, f"exit {done.returncode}")
+        result.add("WARNING", f"pushed, but local {ctx.branch} is unreadable: {cause}")
+    elif tip != ctx.head:
+        detail = f"pushed {ctx.head[:12]}, but local {ctx.branch} is now {tip[:12]}"
+        redo = "review it, then publish again; discharge cannot pass before that"
+        result.add("WARNING", f"{detail}; {redo}")
 
 
 def _review_gate(ctx: Context, args: argparse.Namespace, result: common.Result) -> bool:
