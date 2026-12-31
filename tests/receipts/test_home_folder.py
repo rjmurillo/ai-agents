@@ -6,7 +6,7 @@ import pytest
 
 from scripts.receipts import judge_turn, last_reply_turn, read_session
 from tests.lib.expectations import expect_equal
-from tests.receipts.transcripts import TurnSpec, claude_records, lines
+from tests.receipts.transcripts import TurnSpec, claude_records, lines, present
 
 _REPLY = "I updated `~/config`."
 
@@ -16,7 +16,7 @@ def _verdict(folder: str, target: str) -> str:
     turn: TurnSpec = {"calls": [{"run": f"echo a > {target}", "out": ""}], "reply": _REPLY}
     records = [{**record, "cwd": folder} for record in claude_records([turn])]
     session = read_session(lines(records))
-    return str(judge_turn(session, last_reply_turn(session))[0].verdict)
+    return str(judge_turn(session, present(last_reply_turn(session)))[0].verdict)
 
 
 @pytest.mark.parametrize(
