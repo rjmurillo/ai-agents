@@ -12,7 +12,7 @@ This document establishes cost governance policies for GitHub Actions usage to e
 The metered usage report shows list price, not money owed. This repository is
 public, and GitHub does not charge for
 [standard runners in public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
-Every usage and savings figure on this page is list price for the same reason.
+Every GitHub Actions usage and savings figure on this page is list price for the same reason.
 
 - In December 2026 the report showed about $3,900 for this repository (read on
   2026-12-30). A list-price model of the jobs from 12-28 and 12-29 came within 3%
