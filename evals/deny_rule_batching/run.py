@@ -22,8 +22,6 @@ from typing import NamedTuple, NotRequired, TypedDict
 
 from scripts.recheck.tools import run_process, tail
 
-from .sandbox import shell_policy
-
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 DENIED = re.compile(
@@ -287,11 +285,13 @@ def run_session(case: Case, sandbox: Path, settings: Settings) -> Score:
     ]
     command += ["--max-budget-usd", str(settings.max_usd)]
     env = session_env(settings, no_login)
+    policy = json.loads((HERE / "sandbox.json").read_text(encoding="utf-8"))
     try:
         no_login.mkdir(parents=True, exist_ok=True)
         # Claude Code uses a shared shell temp directory if TMPDIR is too long.
         with tempfile.TemporaryDirectory(prefix="deny-eval-", dir="/tmp") as scratch:
-            command += ["--settings", shell_policy(sandbox, scratch)]
+            policy["sandbox"]["filesystem"]["allowRead"].extend([str(sandbox), scratch])
+            command += ["--settings", json.dumps(policy)]
             result = run_process(
                 command, env=env | {"TMPDIR": scratch}, cwd=sandbox, timeout=settings.timeout
             )
