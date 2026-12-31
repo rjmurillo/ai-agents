@@ -7,6 +7,7 @@ page and the skills stop agreeing on the change types.
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from operator import itemgetter
@@ -15,16 +16,12 @@ from pathlib import Path
 import pytest
 
 from tests.lib.expectations import expect, expect_equal, expect_in
+from tests.skills.debug.support import Done
 
 ROOT = Path(__file__).resolve().parents[2]
 SKILLS = ROOT / "src" / "claude" / "skills"
 SCRIPTS = SKILLS / "skillopt" / "scripts"
-sys.path.insert(0, str(SCRIPTS))
-try:
-    import change_record
-    import change_schema
-finally:
-    sys.path.remove(str(SCRIPTS))
+LIST_TYPES = "import json, change_schema; print(json.dumps(list(change_schema.TYPES)))"
 
 FACTORY = ".project-toolkit/factory"
 PAGE = f"{FACTORY}/instruction-changes.md"
@@ -96,7 +93,9 @@ def test_the_page_names_a_section_that_the_skill_has(skill: str, heading: str) -
 
 
 def test_the_page_lists_the_types_the_checker_accepts() -> None:
-    expect_equal([row[0] for row in _type_rows()], list(change_schema.TYPES))
+    done = Done([sys.executable, "-c", LIST_TYPES], SCRIPTS)
+    expect(done.returncode == 0, done.stderr)
+    expect_equal([row[0] for row in _type_rows()], json.loads(done.stdout))
 
 
 @pytest.mark.parametrize("row", _type_rows(), ids=itemgetter(0))
@@ -120,9 +119,10 @@ def test_every_relative_link_on_the_page_resolves() -> None:
 
 def test_the_command_on_the_page_reaches_the_checker(tmp_path: Path) -> None:
     [(script, step)] = re.findall(r"python (\S+change_record\.py) (check)", _read(PAGE))
-    expect_equal((ROOT / script).resolve(), Path(change_record.__file__).resolve())
+    expect_equal((ROOT / script).resolve(), (SCRIPTS / "change_record.py").resolve())
     missing = str(tmp_path / "change.json")
-    expect_equal(change_record.main([step, "--repo", str(ROOT), "--record", missing]), 2)
+    done = Done([sys.executable, script, step, "--repo", str(ROOT), "--record", missing], ROOT)
+    expect_equal(done.returncode, 2)
 
 
 def test_the_hypothesis_names_the_type_the_evidence_and_the_carriers() -> None:
