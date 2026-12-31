@@ -12,6 +12,7 @@ from typing import Literal, TypedDict
 import pytest
 import yaml
 
+from scripts.factory import loop_grade
 from scripts.grading import run, tree
 from tests.lib.expectations import expect, expect_equal
 
@@ -43,6 +44,7 @@ Step = TypedDict(
 Job = TypedDict(
     "Job",
     {
+        "name": str,
         "needs": list[str],
         "if": str,
         "continue-on-error": bool,
@@ -134,6 +136,12 @@ def test_the_required_check_needs_the_grade(jobs: dict[str, Job]) -> None:
     expect(JOB in result["needs"], "test-result does not need the job")
     expect_equal(step["env"]["GRADING_RESTORE_RESULT"], f"${{{{ needs.{JOB}.result }}}}")
     expect("--check GRADING_RESTORE_RESULT success" in step["run"], step["run"])
+
+
+def test_the_improvement_loop_reads_these_two_checks(jobs: dict[str, Job]) -> None:
+    # The loop finds a check by its name, so a new name here would hide a red grade from it.
+    expect_equal(jobs[JOB]["name"], loop_grade.GRADE_JOB)
+    expect_equal(jobs["test-result"]["name"], loop_grade.SUMMARY_JOB)
 
 
 def test_the_worker_brief_and_the_merge_rule_name_the_grader() -> None:
