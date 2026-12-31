@@ -357,7 +357,20 @@ def child_env() -> dict[str, str]:
 # One script run is one agent tool call, which the host kills at 600 seconds.
 # Every child call shares this budget, so the run ends on a terminal line.
 RUN_BUDGET_SECONDS = 540
-_RUN_DEADLINE = time.monotonic() + RUN_BUDGET_SECONDS
+
+
+@dataclass
+class RunBudget:
+    """The deadline that every child call in this run shares."""
+
+    deadline: float
+
+    def extend(self, seconds: float) -> None:
+        """Move the deadline later, for a run that no host tool limit ends."""
+        self.deadline += seconds
+
+
+run_budget = RunBudget(time.monotonic() + RUN_BUDGET_SECONDS)
 
 
 # Lines a helper prints after the real cause: they name the failure, not why.
@@ -375,7 +388,7 @@ def cause_line(stderr: str, fallback: str) -> str:
 
 def remaining_seconds() -> float:
     """Seconds left in this run's shared budget, or zero once it expires."""
-    return max(0.0, _RUN_DEADLINE - time.monotonic())
+    return max(0.0, run_budget.deadline - time.monotonic())
 
 
 def run(

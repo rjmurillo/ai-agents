@@ -1,87 +1,131 @@
-"""The pre-push CPU pressure waits must fit the time ship_pr.py gives a push.
+"""The time ship_pr.py gives a push must fit the pre-push hook.
 
-`ship_pr.py` ships in a plugin and cannot import `scripts/validation`, so this
-test is what binds the two sides. Each value comes from the code that uses it:
-the push timeout from `_push_now`, the waits from the functions the hook calls.
+`ship_pr.py` ships in a plugin and cannot read `lefthook.yml` or import
+`scripts/validation`, so these tests bind the two sides. No test uses a measured
+run time: hook time depends on the host and the diff. On a loaded 8-CPU host one
+passing hook run took 538s (2026-12-31).
 
-The waits run one after the other: lefthook runs `security-scan` before the
-group that holds `pre-pr-validation`. The check does not cover:
-
-- slot waits (issue #7843), which outlast a push on purpose and fail closed.
-- pushes that also run the conditional e2e and local-workflow jobs.
-- a scan longer than `_SCAN`. The 9,719-line `git_hook_policy.py` alone made a
-  three-file scan take 171s on a loaded 8-CPU host (2026-12-31).
+- A background push outlasts every timeout the pre-push hook declares, so a slow
+  job hits its own limit first.
+- A foreground push cannot promise that, because the host ends the call at 600s.
+  There the tests only check that the CPU pressure waits leave most of the push
+  time for hook work.
 """
 
 from __future__ import annotations
 
-from types import SimpleNamespace
+import re
+from pathlib import Path
 
 import pytest
+import yaml
 
 from scripts.validation import git_hook_policy, pre_pr_headroom
 from tests.require_support import require, require_equal
+from tests.skills.ship.ship_helpers import publish
 
-# Hook work, in seconds: the longest run on record for the current hook, rounded up.
-# Group (5) in gate-latency-w8/pre-push-markdown-warm-head.md, a sum over parallel jobs.
-_FAST_STAGE = 37
-# 100 files with one semgrep job, from the comment in `_semgrep_command`.
-_SCAN = 93
-# `pre_pr.py --compact --jobs 8` after its wait, timed by hand on a loaded 8-CPU host,
-# 2026-12-31. The 228s and 240s runs named in pre_pr_headroom.py predate that worker pool.
-_VALIDATION = 180
-_HOOK_WORK = _FAST_STAGE + _SCAN + _VALIDATION
-# Tree, review and body checks spend the run budget before the push starts (about 5s),
-# and git still has to upload after the hook.
-_MARGIN = 30
+_LEFTHOOK = Path(__file__).resolve().parents[3] / "lefthook.yml"
+_UNIT_SECONDS = {"s": 1, "m": 60}
+_OLD_SEMGREP_WAIT = 420
 
 
-@pytest.fixture
-def push_allowance(scripts, monkeypatch: pytest.MonkeyPatch) -> float:
-    """The timeout a push gets when it starts with the whole run budget left."""
-    common, _detect, _preflight, pr = scripts
-    monkeypatch.setattr(common, "remaining_seconds", lambda: float(common.RUN_BUDGET_SECONDS))
-    timeouts: list[float] = []
+def _seconds(job: dict) -> int:
+    """The declared timeout of one job; a job without one has no upper bound."""
+    match = re.fullmatch(r"(\d+)([sm])", str(job.get("timeout")))
+    if match is None:
+        pytest.fail(f"pre-push job {job.get('name')} declares no timeout in s or m")
+    return int(match[1]) * _UNIT_SECONDS[match[2]]
 
-    def git(_args: list[str], *, timeout: float, **_kwargs: object) -> object:
-        timeouts.append(timeout)
-        return common.Completed(0, "", "")
 
-    monkeypatch.setattr(common, "git", git)
-    context = SimpleNamespace(branch="feat/x", root=None)
-    require(pr._push_now(context, SimpleNamespace(add=lambda *_args: None)))
-    require_equal(len(timeouts), 1)
-    return timeouts[0]
+def _longest(jobs: list[dict], *, parallel: bool) -> int:
+    """The longest a job list can run when every job uses its whole timeout."""
+    times = [
+        _longest(job["group"]["jobs"], parallel=bool(job["group"].get("parallel")))
+        if "group" in job
+        else _seconds(job)
+        for job in jobs
+    ]
+    return max(times) if parallel else sum(times)
+
+
+def _hook_limit() -> int:
+    hook = yaml.safe_load(_LEFTHOOK.read_text(encoding="utf-8"))["pre-push"]
+    return _longest(hook["jobs"], parallel=bool(hook.get("parallel")))
 
 
 @pytest.fixture
-def hook_host(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A workstation push: no CI, no container, started by the hook."""
+def push_timeout(owner, scripts, capsys, monkeypatch: pytest.MonkeyPatch):
+    """Publish with the given flags and return the timeout the real push got."""
+    common = scripts[0]
+    _repo, body = owner
+    real_git = common.git
+
+    def run(*flags: str) -> float:
+        timeouts: list[float] = []
+
+        def git(args: list[str], **kwargs):
+            if args[0] == "push":
+                timeouts.append(kwargs["timeout"])
+            return real_git(args, **kwargs)
+
+        monkeypatch.setattr(common, "git", git)
+        code, lines = publish(scripts, capsys, body, *flags)
+        require(code == 0, str(lines))
+        require_equal(len(timeouts), 1)
+        return timeouts[0]
+
+    return run
+
+
+@pytest.fixture
+def pressure_waits(monkeypatch: pytest.MonkeyPatch):
+    """Both serial CPU pressure waits, as a workstation push runs them."""
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.setenv(pre_pr_headroom.FAST_STAGE_RAN_ENV, "1")
     monkeypatch.setattr(pre_pr_headroom, "_in_container", lambda: False)
 
+    def total() -> float:
+        semgrep = git_hook_policy._semgrep_headroom_wait_seconds(
+            git_hook_policy.SEMGREP_TIMEOUT_SECONDS
+        )
+        validation = pre_pr_headroom.wait_seconds()
+        require(semgrep > 0 and validation > 0, "a pressure wait is off, so nothing was checked")
+        return semgrep + validation
 
-def _spare_seconds(push_allowance: float) -> float:
-    """Push time left after both full pressure waits and the recorded hook work."""
-    semgrep = git_hook_policy._semgrep_headroom_wait_seconds(
-        git_hook_policy.SEMGREP_TIMEOUT_SECONDS
-    )
-    validation = pre_pr_headroom.wait_seconds()
-    require(semgrep > 0 and validation > 0, "a pressure wait is off, so nothing was checked")
-    return push_allowance - semgrep - validation - _HOOK_WORK
-
-
-@pytest.mark.usefixtures("hook_host")
-def test_a_push_outlasts_both_pressure_waits_and_the_hook_work(push_allowance: float) -> None:
-    spare = _spare_seconds(push_allowance)
-    require(spare >= _MARGIN, f"{spare:g}s spare of a {push_allowance:g}s push; need {_MARGIN}s")
+    return total
 
 
-@pytest.mark.usefixtures("hook_host")
-def test_the_old_semgrep_wait_does_not_fit(
-    push_allowance: float, monkeypatch: pytest.MonkeyPatch
+def test_a_background_push_outlasts_every_hook_timeout(push_timeout) -> None:
+    timeout, limit = push_timeout("--background"), _hook_limit()
+    require(timeout > limit, f"push gets {timeout:g}s; the hook may take {limit}s")
+
+
+def test_a_background_push_leaves_the_create_reserve(push_timeout, scripts) -> None:
+    timeout = push_timeout("--background")
+    left = scripts[0].remaining_seconds() - timeout
+    require(left >= scripts[3].PR_RESERVE_SECONDS, f"{left:g}s left for the PR create")
+
+
+def test_a_foreground_push_still_ends_before_the_host_limit(push_timeout, scripts) -> None:
+    common, pr = scripts[0], scripts[3]
+    require(push_timeout() <= common.RUN_BUDGET_SECONDS - pr.PR_RESERVE_SECONDS)
+
+
+def test_the_pressure_waits_leave_most_of_a_foreground_push(push_timeout, pressure_waits) -> None:
+    timeout, waits = push_timeout(), pressure_waits()
+    require(waits < timeout / 2, f"the waits take {waits:g}s of a {timeout:g}s push")
+
+
+def test_the_old_pair_does_not_fit(
+    push_timeout, pressure_waits, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Negative control: half of semgrep's 840s deadline used the whole push."""
-    monkeypatch.setattr(git_hook_policy, "SEMGREP_HEADROOM_WAIT_SECONDS", 420)
-    require(_spare_seconds(push_allowance) < 0, "the old 420s wait must not fit")
+    """Negative control: the old wait used a whole foreground push by itself."""
+    timeout = push_timeout()
+    require(timeout < _hook_limit(), "the old limit already covered the hook timeouts")
+    monkeypatch.setattr(git_hook_policy, "SEMGREP_HEADROOM_WAIT_SECONDS", _OLD_SEMGREP_WAIT)
+    require(pressure_waits() > timeout, "the old 420s wait fits, so these tests prove nothing")
+
+
+def test_a_job_without_a_timeout_fails_the_bound() -> None:
+    with pytest.raises(pytest.fail.Exception, match="declares no timeout"):
+        _longest([{"name": "unbounded"}], parallel=False)

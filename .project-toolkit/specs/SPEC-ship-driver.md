@@ -122,7 +122,7 @@ Owns everything `/push-pr` did after the body is written.
 | `branch --name <type>/<slug>` | creates and switches to a feature branch | `BRANCH:` |
 | `prepare [--base <ref>]` | allocates the body file and seeds the template | `BODY_FILE: <path>` |
 | `check --title --body-file [--base <ref>]` | title, body, paths-in-diff, ADO description rules | `CHECK: title=`, `CHECK: body=`, `CHECK: paths=` |
-| `publish --title --body-file [--base <ref>] [--draft] [--require-axis A] [--paths-checked-by-hand]` | push, then create the PR | `PUSH_LOCK:`, `PUSH_LOCK_CAUSE:`, `PUSH:`, `PR:`, `NEXT:` |
+| `publish --title --body-file [--base <ref>] [--draft] [--background] [--require-axis A] [--paths-checked-by-hand]` | push, then create the PR | `PUSH_LOCK:`, `PUSH_LOCK_CAUSE:`, `PUSH:`, `PR:`, `NEXT:` |
 
 `publish` rules, all enforced in code:
 
@@ -159,6 +159,9 @@ Owns everything `/push-pr` did after the body is written.
   `PUSH_LOCK: held` and `STOP: push-locked` print no cause.
 - The push may use the time left in the run budget, less a 120-second reserve for the create.
   With no time beyond the reserve, it ends `STOP: push-failed`, exit 3, without starting git.
+  `--background` adds 3600 seconds (`BACKGROUND_PUSH_SECONDS` in `ship_pr.py`) to the run budget and caps the push at that value. The reserve stays.
+  The cap exceeds the sum of the pre-push timeouts in `lefthook.yml`, so a hook job times out before the push does.
+  Pass it only from a background command, which the host's 600-second limit does not end.
 - GitHub create calls `new_pr.py` as today.
 - ADO create builds a fixed argument list and runs it without a shell.
 - Off Windows each create runs in a new session, as the push does. This holds on both hosts.
@@ -213,7 +216,7 @@ Each wait is clamped to the run budget (540 seconds, `RUN_BUDGET_SECONDS` in `_s
 So one run waits about 420 seconds at most, and less when earlier calls used time.
 Once the run budget expires, a new child call returns timeout status without starting a child.
 On GitHub each wait is also capped at 300 seconds.
-The host kills a tool call at 600 seconds, so the caller sets its tool timeout near 600, not the default 120.
+The host kills a foreground tool call at 600 seconds, so the caller sets its tool timeout near 600, not the default 120.
 `--deadline` can only shorten the stored 30-minute window. A value past 30 minutes from the call is refused, and an omitted value reuses the stored deadline.
 The base branch defaults to `origin/HEAD`, else `origin/main` or `origin/master`, else `main`.
 A failed paths check prints one `FINDING: <issue>: <file>` line per critical finding, at most 10. The Azure DevOps description check reads the helper's JSON `ErrorCount`.
@@ -245,7 +248,7 @@ The new `ship` SKILL.md is a driver. Each phase names one call.
    An unknown draft state needs the marker (owner ruling, 2026-11-25, #7581).
 3. Body: run `ship_pr.py prepare`. Fill the body from the real diff.
    Run `ship_pr.py check` until it passes. This is the model's main judgment step.
-4. Publish: run `ship_pr.py publish`. Copy its `PR:` line.
+4. Publish: run `ship_pr.py publish --background` as a background command. Copy its `PR:` line.
 5. Discharge: on `NEXT: discharge`, run `ship_preflight.py --check pipeline --pr <id>`.
 6. Report: host, mode, PR link, each `CHECK:` line, and any STOP.
 

@@ -53,7 +53,9 @@ def fresh_run_budget(monkeypatch):
     """Reset the ship runner's process-wide deadline, as the ship conftest does."""
     common = sys.modules.get("_ship_common")
     if common is not None:
-        monkeypatch.setattr(common, "_RUN_DEADLINE", time.monotonic() + common.RUN_BUDGET_SECONDS)
+        monkeypatch.setattr(
+            common.run_budget, "deadline", time.monotonic() + common.RUN_BUDGET_SECONDS
+        )
 
 
 @pytest.fixture

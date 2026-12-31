@@ -15,6 +15,8 @@ The host create lives in ``_ship_pr_create.py``.
 unreviewed HEAD, and any failed ``check``. ``--draft`` skips the review
 marker only for a new draft PR or an open PR the host reports as a draft. It never creates a commit and
 never force-pushes: a rejected push is ``STOP: push-rejected`` for a human.
+``--background`` gives the push up to an hour for slow pre-push hooks. Pass it
+only from a background command: the host ends a foreground call at 600 seconds.
 On Azure DevOps it passes only ``--title``, ``--description @<checked file>``,
 ``--target-branch``, ``--draft``, and ``--output json``, and stops when the
 returned description is still the ``@path`` text.
@@ -83,6 +85,9 @@ BODY_MARKER = checks_mod.BODY_MARKER
 # create. common.run clamps each call to the time left and refuses a spent budget.
 # A timeout kills the push's hooks.
 PUSH_TIMEOUT_SECONDS = 540
+# The push limit for ``publish --background``. The host's tool limit does not end a
+# background call, so a push may outlast slow pre-push hooks. It is still bounded.
+BACKGROUND_PUSH_SECONDS = 3600
 PR_RESERVE_SECONDS = 120
 _UNSURE_PUSH_NOTE = "check the remote, then rerun publish"
 _LOCK_BUSY = "another push of this branch holds the shared push lock; rerun publish after it ends"
@@ -238,7 +243,7 @@ def cmd_check(args: argparse.Namespace, result: common.Result, _root: Path) -> c
     return result.next("compare-paths-by-hand" if paths_not_run else "publish")
 
 
-def _push(ctx: Context, result: common.Result) -> bool:
+def _push(ctx: Context, result: common.Result, limit: float) -> bool:
     """Push under the shared per-branch push lock, so the commit guard sees the push.
 
     Returns:
@@ -249,11 +254,11 @@ def _push(ctx: Context, result: common.Result) -> bool:
             result.stop("push-locked", common.EXIT_EXTERNAL, _LOCK_BUSY)
             return False
         result.add("PUSH_LOCK", lock)
-        return _push_now(ctx, result)
+        return _push_now(ctx, result, limit)
 
 
-def _push_now(ctx: Context, result: common.Result) -> bool:
-    timeout = min(PUSH_TIMEOUT_SECONDS, common.remaining_seconds() - PR_RESERVE_SECONDS)
+def _push_now(ctx: Context, result: common.Result, limit: float) -> bool:
+    timeout = min(limit, common.remaining_seconds() - PR_RESERVE_SECONDS)
     ref = f"refs/heads/{ctx.branch}"
     push = ["push", "--set-upstream", "origin", f"{ref}:{ref}"]
     try:
@@ -342,6 +347,10 @@ def _checked_snapshot(
 
 
 def cmd_publish(args: argparse.Namespace, result: common.Result, _root: Path) -> common.Result:
+    push_limit = PUSH_TIMEOUT_SECONDS
+    if args.background:
+        push_limit = BACKGROUND_PUSH_SECONDS
+        common.run_budget.extend(BACKGROUND_PUSH_SECONDS)
     ctx = _detect(args, result)
     if ctx is None:
         return result
@@ -360,7 +369,7 @@ def cmd_publish(args: argparse.Namespace, result: common.Result, _root: Path) ->
     if body is None or not _review_gate(ctx, args, result):
         return result
     snapshot = _checked_snapshot(ctx, args, body, result)
-    if snapshot is None or not _push(ctx, result):
+    if snapshot is None or not _push(ctx, result, push_limit):
         return result
     if ctx.pr is not None:
         result.add("PR", f"host={ctx.host} number={ctx.pr} url={ctx.pr_url or 'unknown'} existing")
@@ -382,6 +391,11 @@ def build_parser() -> common.ResultParser:
         command.add_argument("--base", default=None)
         if name == "publish":
             command.add_argument("--draft", action="store_true")
+            command.add_argument(
+                "--background",
+                action="store_true",
+                help="Allow the push an hour; pass it only from a background command",
+            )
             command.add_argument("--require-axis", action="append", default=[])
             command.add_argument(
                 "--paths-checked-by-hand",
