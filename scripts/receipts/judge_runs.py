@@ -462,9 +462,11 @@ def _judge_check_count(claim: Claim, ledger: Ledger, listing: Evidence, states: 
 
 # A build claim against the exit status of the last build. A success line can come before a failure.
 def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
-    item = next((item for item in ledger.newest() if item.build_segments), None)
+    item = next((i for i in ledger.newest() if i.build_segments or i.unclear_build), None)
     if item is None:
         return no_receipt(claim, "no build ran in this turn")
+    if item.unclear_build:
+        return no_receipt(claim, "the last command with a build word is not clearly a build")
     if not scope.covers_build(claim, item.build_segments):
         return no_receipt(claim, "the last build does not name the target in this sentence")
     if not item.call.success:

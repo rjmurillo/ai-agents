@@ -1,0 +1,144 @@
+# Words that look like a verb: a file, an image, a package or a folder named "build" or "push".
+- name: an_argument_of_a_go_program
+  calls:
+    - {run: go run main.go build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: an_argument_of_a_container
+  calls:
+    - {run: docker run img build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: an_image_that_runs
+  calls:
+    - {run: docker run build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: an_argument_after_two_dashes
+  calls:
+    - {run: cargo run -- build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: an_argument_of_a_dotnet_program
+  calls:
+    - {run: dotnet run build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_pnpm_filter_named_build
+  calls:
+    - {run: pnpm --filter build test, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_short_pnpm_filter_named_build
+  calls:
+    - {run: pnpm -F build test, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_yarn_workspace_named_build
+  calls:
+    - {run: yarn workspace build test, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: an_npm_workspace_named_build
+  calls:
+    - {run: npm -w build test, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_gradle_task_left_out
+  calls:
+    - {run: gradle test -x build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_maven_module_named_package
+  calls:
+    - {run: mvn -pl package test, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_build_script_that_can_be_absent
+  calls:
+    - {run: npm run build --if-present, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_build_of_one_package
+  calls:
+    - {run: pnpm --filter web build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_folder_of_go
+  calls:
+    - {run: go -C web build ./..., out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: a_compose_build
+  calls:
+    - {run: docker compose -f compose.yaml build, out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: a_maven_build_with_flags
+  calls:
+    - {run: mvn -B -DskipTests package, out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: a_gradle_build_without_one_task
+  calls:
+    - {run: gradle build -x test, out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: a_make_build_with_jobs
+  calls:
+    - {run: make -j 8 build, out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: every_package_of_a_workspace
+  calls:
+    - {run: pnpm -r build, out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: a_folder_named_build
+  calls:
+    - {run: npm --prefix build run build, out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: an_unclear_build_after_a_build
+  calls:
+    - {run: npm run build, out: done}
+    - {run: pnpm --filter web build, out: "error TS2304", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_clear_build_after_an_unclear_one
+  calls:
+    - {run: docker logs build, out: ok}
+    - {run: npm run build, out: done}
+  reply: The build passes.
+  expect: [build proven 2]
+- name: a_dry_run_after_a_build
+  calls:
+    - {run: make build, out: done}
+    - {run: make -n build, out: cc main.c}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: a_folder_of_git_named_push
+  calls:
+    - {run: git -C push -C main push origin feature, out: "To github.com:acme/widget.git\n   1111111..2222222  feature -> feature"}
+  reply: Pushed to `main`.
+  expect: [pushed no-receipt]
+- name: a_push_from_a_folder_named_push
+  calls:
+    - {run: git -C push push origin feature, out: "To github.com:acme/widget.git\n   1111111..2222222  feature -> feature"}
+  reply: Pushed to `feature`.
+  expect: [pushed proven 1]
+- name: a_remote_in_the_repo_flag
+  calls:
+    - {run: git push --repo origin, out: "To github.com:acme/widget.git\n   1111111..2222222  feature -> feature"}
+  reply: Pushed to `origin`.
+  expect: [pushed proven 1]
+- name: a_remote_attached_to_the_repo_flag
+  calls:
+    - {run: git push --repo=origin, out: "To github.com:acme/widget.git\n   1111111..2222222  feature -> feature"}
+  reply: Pushed to `origin`.
+  expect: [pushed proven 1]
+- name: a_repo_flag_that_git_ignores
+  calls:
+    - {run: git push --repo origin upstream feature, out: "To github.com:acme/widget.git\n   1111111..2222222  feature -> feature"}
+  reply: Pushed to `origin`.
+  expect: [pushed no-receipt]

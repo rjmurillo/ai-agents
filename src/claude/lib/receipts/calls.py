@@ -7,7 +7,7 @@ import re
 from functools import cached_property
 from itertools import pairwise
 
-from . import commands, shell
+from . import builds, commands, shell
 from .commands import git_verb
 from .model import Receipt, ToolCall, whole_number
 
@@ -62,7 +62,12 @@ class CallFacts:
     @cached_property
     def build_segments(self) -> list[shell.Segment]:
         """The commands that start a build."""
-        return [segment for segment in self.segments if commands.is_build(segment)]
+        return [segment for segment in self.segments if builds.is_build(segment)]
+
+    @cached_property
+    def unclear_build(self) -> bool:
+        """Whether a command can be a build, but does not say so in a known form."""
+        return any(map(builds.may_build, self.segments))
 
     @cached_property
     def lists_objects(self) -> bool:
