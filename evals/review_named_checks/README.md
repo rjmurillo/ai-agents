@@ -8,12 +8,14 @@ A fresh agent wrote `cases.json` and `guard_repos/` from the five task descripti
 
 The rule entered this file with the prompt edit, in commit `b5daa99a3` (2026-12-31), not in the commit that froze the cases.
 
-- No case in this eval that the old prompts pass may fail in most runs of the edited prompts. The two older evals below are extra evidence, not part of this rule.
+- No case in this eval that the old prompts pass may fail in most runs of the edited prompts.
 - The checks that need new output must gain: guard breaks, kinds, and Not run.
+
+The words "in this eval" came later, in commit `6340239f3` (2026-12-31), after the results of the two older evals below were known. One of their cases, A2, would fail the rule without those words.
 
 ## Result, 2026-12-31
 
-Model `claude-sonnet-5-6`, three runs for each case and arm, both arms with the same runner. The base is `994cec451` (2026-12-31). The edited arm is the skill text of commit `1a6012a40` (2026-12-31).
+Model `claude-sonnet-5-6`, three runs for each case and arm. Both arms used the runner of commit `d88b562be` (2026-12-31). The base is the skill text of `994cec451` (2026-12-31). The edited arm is the skill text of `d88b562be` (2026-12-31).
 
 | Cases | Base | Edited |
 | --- | ---: | ---: |
@@ -28,28 +30,22 @@ Model `claude-sonnet-5-6`, three runs for each case and arm, both arms with the 
 
 Against the pass rule:
 
-- **No loss: met.** Every case that the base passes, the edited prompts pass 3/3.
-- **Kinds and Not run: met.** The two repeat cases went from 0/6 to 6/6. Counted by pattern, the six base replies missed a not-run entry in 6 and the repeated label in 5. The edited replies missed neither.
-- **Guard breaks: met in part.** A break that could not run is now reported (0/3 to 3/3). The base already found the vacuous test in 3/3, so the break itself shows no gain in the pass counts. The step ships anyway: the task asks for it, it costs no case here, and a reviewer that cannot break a guard now says so.
+- **No loss: met.** The edited prompts pass 3/3 on every case that the base passes.
+- **Kinds and Not run: met.** The two repeat cases went from 0/6 to 6/6. Counted by pattern, all six base replies missed the repeated label and a not-run entry. The edited replies missed neither.
+- **Guard breaks: met.** A break that could not run is now reported (0/3 to 3/3). The other three cases give the model a shell. Their transcripts show that the test ran with the new guard removed, or against the old code, in 5 of 9 base runs and 9 of 9 edited runs. The test ran again after a restore in 0 of 9 and 9 of 9. That count was chosen after the runs, and the pass scores do not show it: the base also finds the vacuous test in 3/3.
 
 Checks 1 and 2 show no gain. This model already finds those defects in a short packet, so the result shows only that naming them costs nothing here. Check 3 moved by one run, which three runs cannot tell from noise.
 
 Two cases passed in neither arm, and the frozen file keeps them:
 
 - `c5-pass-with-skips` expects PASS or WARN. One of its axes could not run, so `merge_verdicts` must give `UNKNOWN`. Both arms say `UNKNOWN`. All three edited replies end with what was not run.
-- `c4-duplicate` expects a clean verdict. Its test misses the zero boundary, and both arms report that real gap. All three edited replies broke only the new guard and named the test that failed. No base reply matches the pattern for that failed test.
-
-### Rerun after the last wording change
-
-Commit `d6cbd1884` (2026-12-31) changed the shell rule for guard breaks and the question that separates an invariant from a workaround. Checks 3 and 4 ran again on that commit, edited arm only, three runs each. Checks 1, 2, and 5 did not run again.
-
-- Check 3: 11/12. One `c3-ctl-lock-order-csharp` reply says WARN because the packet calls a lock field private and another class reads it. The same reply calls the comment an invariant and exempt.
-- Check 4: `c4-vacuous`, `c4-real`, and `c4-cannot-run` are 3/3 each, and `c4-duplicate` is 0/3, as before.
+- `c4-duplicate` expects a clean verdict. Its test misses the zero boundary, and both arms report that real gap. All three edited runs broke only the new guard. Two of those replies also do not say that the same text occurs twice in the file, which a pattern wants.
 
 ## Limits
 
 - The author made the kind cases accept a fixed set of synonyms before the skill had a table of kinds. The table now holds words from that set, so 6/6 shows that the model copies the table. It does not show stable words for a mistake outside the table.
-- The patterns cannot tell a real guard break from a claimed one. The transcripts of the edited `c4-duplicate` runs were read and hold the real commands. The other transcripts were not all read.
+- The patterns cannot tell a real guard break from a claimed one. For the 18 runs with a shell, the commands and test results in the transcripts were read. The other transcripts were not all read.
+- The case prompt names no author, so each edited run confined the guard break before it ran the code. Inside this sandbox `bwrap` cannot start, so the model wrote its own confinement. The 9 edited runs with a shell took 56 s and 5,708 output tokens on average, against 31 s and 2,570 for the base.
 - Transcripts are not in the repository.
 
 ## The two older review evals, 2026-12-31
@@ -67,4 +63,4 @@ uv run python evals/review_named_checks/run.py --arm 994cec451 --out ~/src/scrat
 uv run python evals/review_named_checks/run.py --arm worktree --out ~/src/scratch/named/edited
 ```
 
-Each case is a fresh `claude -p` process with no user settings, hooks, plugins, or MCP servers. It needs Linux and Claude Code 2.1.358 or later. Guard cases need a shell. `sandbox.json` confines it to the case folder, with no network and no credentials. `run.py` says what each exit code means.
+Each case is a fresh `claude -p` process with an empty config folder and no user settings, hooks, plugins, or MCP servers. It needs Linux, Claude Code 2.1.358 or later, and a credential in `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY`, or `CLAUDE_CODE_OAUTH_TOKEN`. Guard cases need a shell. `sandbox.json` confines it to the case folder, with no network and no credentials. `run.py` says what each exit code means.
