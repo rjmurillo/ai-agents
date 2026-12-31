@@ -8,12 +8,19 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
-import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal, expect_in
+from tests.lib.python_process import run_python
+
+if TYPE_CHECKING:
+    from subprocess import CompletedProcess
+
+ALLOWS = 0
+BLOCKS = 2
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GATE_LOGIC = """
 import json, os, sys
@@ -25,23 +32,16 @@ def find_violation(hook_input):
 
 
 def _python_block(doc: str, heading: str) -> str:
-    """Return the first Python block under a heading."""
-    section = (REPO_ROOT / doc).read_text(encoding="utf-8").split(f"\n{heading}\n", 1)[1]
-    match = re.search(r"```python\n(.*?)```", section, re.S)
-    assert match, f"no Python block under {heading!r} in {doc}"
+    # The first Python block under a heading.
+    _, found, section = (REPO_ROOT / doc).read_text(encoding="utf-8").partition(f"\n{heading}\n")
+    match = re.search(r"```python\n(.*?)```", section, re.DOTALL)
+    if not found or match is None:
+        pytest.fail(f"no Python block under {heading!r} in {doc}")
     return match.group(1)
 
 
-def _run(code: str, stdin: str, **env: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-I", "-c", code],
-        input=stdin,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        env={**os.environ, **env},
-        check=False,
-    )
+def _run(code: str, stdin: str, **env: str) -> CompletedProcess[str]:
+    return run_python("-c", code, stdin=stdin, env={**os.environ, **env})
 
 
 def _bash(command: str) -> str:
@@ -56,35 +56,35 @@ def _gate() -> str:
 def test_gate_denies_with_exit_2_and_a_reason() -> None:
     result = _run(_gate(), _bash("git push --force"))
 
-    assert result.returncode == 2
-    assert "Blocked: no force push" in result.stderr
+    expect_equal(result.returncode, BLOCKS)
+    expect_in("Blocked: no force push", result.stderr)
 
 
 def test_gate_allows_a_clean_command() -> None:
     result = _run(_gate(), _bash("git status"))
 
-    assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
+    expect_equal((result.returncode, result.stdout, result.stderr), (ALLOWS, "", ""))
 
 
 @pytest.mark.parametrize("stdin", ["", "  ", "{", "[]", "{}"])
 def test_gate_fails_closed_when_it_cannot_decide(stdin: str) -> None:
     result = _run(_gate(), stdin)
 
-    assert result.returncode == 2
-    assert "[hook-error] invoke_<purpose>" in result.stderr
-    assert "To recover" in result.stderr
+    expect_equal(result.returncode, BLOCKS)
+    expect_in("[hook-error] invoke_<purpose>", result.stderr)
+    expect_in("To recover", result.stderr)
 
 
 def test_gate_bypass_is_logged() -> None:
     result = _run(_gate(), _bash("git push --force"), **{"SKIP_<GATE>_GATE": "true"})
 
-    assert result.returncode == 0
-    assert "[hook-bypass]" in result.stderr
+    expect_equal(result.returncode, ALLOWS)
+    expect_in("[hook-bypass]", result.stderr)
 
 
-@pytest.mark.parametrize(("command", "code"), [("gh pr list", 2), ("git status", 0)])
+@pytest.mark.parametrize(("command", "code"), [("gh pr list", BLOCKS), ("git status", ALLOWS)])
 def test_customization_example_blocks_raw_gh(command: str, code: int) -> None:
     result = _run(_python_block("docs/customization.md", "### Example hook"), _bash(command))
 
-    assert result.returncode == code
-    assert ("Blocked" in result.stderr) is (code == 2)
+    expect_equal(result.returncode, code)
+    expect(("Blocked" in result.stderr) == (code == BLOCKS), result.stderr)

@@ -442,7 +442,7 @@ def test_validate_skill_root_comparison_is_case_normalized(
     module = _load_validator(script)
     # Each tree must run its own _path_guard.py, not a copy cached by an earlier load.
     assert (
-        Path(module.is_within.__code__.co_filename).resolve()
+        Path(vars(module)["_path_guard"].__file__).resolve()
         == (script.parent / "_path_guard.py").resolve()
     )
     skill = tmp_path / "Repo" / "sample"

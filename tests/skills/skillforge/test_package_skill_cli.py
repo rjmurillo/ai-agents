@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import os
-import subprocess
-import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
+
+from tests.lib.expectations import expect, expect_equal, expect_in
+from tests.lib.python_process import run_python
+
+if TYPE_CHECKING:
+    from subprocess import CompletedProcess
 
 SCRIPT = (
     Path(__file__).resolve().parents[3]
@@ -22,17 +27,8 @@ SCRIPT = (
 
 def run(
     *args: str, cwd: Path | None = None, env: dict[str, str] | None = None
-) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-I", str(SCRIPT), *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        cwd=cwd,
-        env=env,
-        check=False,
-    )
+) -> CompletedProcess[str]:
+    return run_python(str(SCRIPT), *args, cwd=cwd, env=env)
 
 
 def test_help_exits_zero_and_lists_examples_and_exit_codes() -> None:
@@ -64,8 +60,8 @@ def test_failed_package_reports_the_error_on_stderr(tmp_path: Path) -> None:
     assert "Please fix the errors" not in result.stdout
 
 
-def _package(home: Path, extra_frontmatter: str) -> subprocess.CompletedProcess[str]:
-    """Package a demo skill from a temporary home, the only place the script reads from."""
+def _package(home: Path, extra_frontmatter: str) -> CompletedProcess[str]:
+    # Package a demo skill from a temporary home, the only place the script reads from.
     skill = home / ".claude" / "skills" / "demo"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text(
@@ -79,14 +75,13 @@ def _package(home: Path, extra_frontmatter: str) -> subprocess.CompletedProcess[
 def test_package_names_the_fields_an_upload_rejects(tmp_path: Path) -> None:
     result = _package(tmp_path, "version: 1.0.0\nargument-hint: '[issue]'\n")
 
-    assert result.returncode == 0, result.stderr
-    assert "reject these frontmatter fields: argument-hint, version." in result.stderr
-    assert (tmp_path / "demo.skill").is_file()
+    expect(result.returncode == 0, result.stderr)
+    expect_in("reject these frontmatter fields: argument-hint, version.", result.stderr)
+    expect((tmp_path / "demo.skill").is_file(), "no demo.skill in the working directory")
 
 
 @pytest.mark.parametrize("extra", ["", "metadata:\n  version: 1.0.0\n"], ids=["plain", "nested"])
 def test_package_prints_no_note_for_upload_safe_fields(tmp_path: Path, extra: str) -> None:
     result = _package(tmp_path, extra)
 
-    assert result.returncode == 0, result.stderr
-    assert result.stderr == ""
+    expect_equal((result.returncode, result.stderr), (0, ""))

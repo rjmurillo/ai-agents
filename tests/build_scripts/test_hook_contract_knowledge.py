@@ -221,11 +221,12 @@ def test_official_sidecar_lists_both_exact_event_sets() -> None:
         text,
         "The official table lists 14 native events:",
     )
-    claude_table = text.split("| Effect of exit 2 | Events |", 1)[1].split("\n\n", 1)[0]
+    _, _, after_header = text.partition("| Effect of exit 2 | Events |")
+    claude_table, _, _ = after_header.partition("\n\n")
     claude_events = {
         event
-        for line in claude_table.splitlines()[2:]
-        for event in re.findall(r"\b(?:[A-Z][a-z]+)+\b", line.split("|")[2])
+        for _, _, events, _ in (line.split("|") for line in claude_table.splitlines()[2:])
+        for event in re.findall(r"\b(?:[A-Z][a-z]+)+\b", events)
     }
 
     assert copilot_events == COPILOT_NATIVE_EVENTS

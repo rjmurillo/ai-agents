@@ -25,6 +25,7 @@ from scripts.validation.skill_frontmatter import (
     validate_name,
     validate_skill_file,
 )
+from tests.lib.expectations import expect_equal
 
 # ---------------------------------------------------------------------------
 # parse_frontmatter
@@ -282,12 +283,6 @@ class TestValidateAllowedTools:
     def test_valid_tools_pascal_case_extended(self) -> None:
         # Extended Claude Code tool surface used by skills under .claude/skills/.
         assert validate_allowed_tools("Bash,Task,WebFetch,WebSearch,NotebookEdit") == []
-
-    def test_tools_with_documented_permission_rules(self) -> None:
-        # https://code.claude.com/docs/en/permissions, read 2026-12-31.
-        tools = ["PowerShell", "PowerShell(Get-ChildItem)", "Agent(Explore)", "Monitor", "Skill"]
-        assert validate_allowed_tools(tools) == []
-        assert validate_allowed_tools(" ".join(tools)) == []
 
     def test_none_is_optional(self) -> None:
         assert validate_allowed_tools(None) == []
@@ -889,3 +884,10 @@ class TestDefaultCorpus:
         outside.parent.mkdir(parents=True, exist_ok=True)
 
         assert _sf_mod._relative_display(outside) == outside
+
+
+def test_tools_with_documented_permission_rules() -> None:
+    # https://code.claude.com/docs/en/permissions, read 2026-12-31.
+    tools = ["PowerShell", "PowerShell(Get-ChildItem)", "Agent(Explore)", "Monitor", "Skill"]
+    expect_equal(validate_allowed_tools(tools), [])
+    expect_equal(validate_allowed_tools(" ".join(tools)), [])

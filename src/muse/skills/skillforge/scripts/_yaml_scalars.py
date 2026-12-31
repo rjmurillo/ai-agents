@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
+YamlValue = bool | int | float | str | list | dict | None
+
 
 def unquote_scalar(value: str) -> str:
     """Strip matching YAML quotes from a plain one-line scalar.
@@ -52,15 +54,16 @@ BOOLEAN_WORDS = {
 }
 
 
-def documented_bool(value: object) -> bool | None:
-    """Return the boolean Claude Code reads from a frontmatter value, or None.
+def documented_bool(value: YamlValue) -> bool | None:
+    """Read a frontmatter value the way Claude Code reads a boolean field.
 
     PyYAML turns ``yes`` into a bool, ``1`` into an int, and leaves ``yEs`` as
     text. The fallback parser leaves all three as text. This gives one answer.
+
+    Returns:
+        The boolean, or None when the value is not a documented spelling.
     """
-    if isinstance(value, (bool, int, str)):
-        return BOOLEAN_WORDS.get(str(value).strip().lower())
-    return None
+    return BOOLEAN_WORDS.get(str(value).strip().lower())
 
 
 def typed_scalar(value: str) -> Any:

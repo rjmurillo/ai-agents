@@ -132,7 +132,11 @@ _ALL_HOOK_TYPE_EVENTS = {
 
 
 def hook_types_for(event: str) -> set[str]:
-    """Return the handler types that Claude Code runs for a hook event."""
+    """Look up the handler types that Claude Code runs for a hook event.
+
+    Returns:
+        The values that a hook's ``type`` may hold on that event.
+    """
     if event in _ALL_HOOK_TYPE_EVENTS:
         return VALID_HOOK_TYPES
     return _HOOK_TYPES_BY_EVENT.get(event, VALID_HOOK_TYPES - {"prompt", "agent"})

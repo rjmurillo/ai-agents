@@ -67,14 +67,14 @@ def is_ignored(file_path: Path, skill_path: Path, patterns: list[str]) -> bool:
 
 # Import validation from quick_validate
 try:
-    from _constants import UPLOAD_PROPERTIES
+    import _constants
     from quick_validate import split_frontmatter, validate_skill
 except ImportError:
     # If running from different directory, try relative import
     import os
 
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from _constants import UPLOAD_PROPERTIES
+    import _constants
     from quick_validate import split_frontmatter, validate_skill
 
 
@@ -82,9 +82,13 @@ _TOP_LEVEL_KEY = re.compile(r"^([A-Za-z0-9_][A-Za-z0-9_.-]*)[ \t]*:", re.MULTILI
 
 
 def upload_note(skill_text: str) -> str | None:
-    """Name the frontmatter fields that a claude.ai or Skills API upload rejects."""
+    """Name the frontmatter fields that a claude.ai or Skills API upload rejects.
+
+    Returns:
+        The note to print, or None when an upload accepts every field.
+    """
     raw = split_frontmatter(skill_text).raw or ""
-    rejected = sorted(set(_TOP_LEVEL_KEY.findall(raw)) - UPLOAD_PROPERTIES)
+    rejected = sorted(set(_TOP_LEVEL_KEY.findall(raw)) - _constants.UPLOAD_PROPERTIES)
     if not rejected:
         return None
     return (

@@ -249,17 +249,8 @@ def _plain_continuation(
     return Scalar(" ".join(parts), plain=True), i
 
 
-def _record(lines: list[str], i: int, rest: str) -> tuple[object, int]:
-    """Read the mapping that starts on a '- key: value' line."""
-    indent = lines[i].index(rest)
-    if "\t" in lines[i][:indent]:
-        raise ParseError(f"line {i + 1}: tabs are not allowed in YAML indentation")
-    unmarked = [*lines[:i], " " * indent + rest, *lines[i + 1 :]]
-    return _mapping(unmarked, i, indent, records=True)
-
-
 def _sequence(
-    lines: list[str], start: int, indent: int, records: bool = False
+    lines: list[str], start: int, indent: int, *, records: bool = False
 ) -> tuple[list[object], int]:
     items: list[object] = []
     i = start
@@ -278,7 +269,9 @@ def _sequence(
                 raise UnsupportedError(
                     f"line {i + 1}: mappings inside a sequence are not supported"
                 )
-            item, i = _record(lines, i, rest)
+            # Blank the dash, so all keys of the item's mapping align.
+            unmarked = [*lines[:i], lines[i].replace("-", " ", 1), *lines[i + 1 :]]
+            item, i = _mapping(unmarked, i, lines[i].index(rest), records=True)
             items.append(item)
             continue
         items.append(_scalar(rest, i + 1))
@@ -308,7 +301,7 @@ def _inline_value(lines: list[str], i: int, indent: int, rest: str) -> tuple[obj
 
 
 def _nested_value(
-    lines: list[str], i: int, indent: int, records: bool = False
+    lines: list[str], i: int, indent: int, *, records: bool = False
 ) -> tuple[object, int]:
     """Read the block under a bare 'key:', or None when there is no block."""
     j = i
@@ -321,12 +314,12 @@ def _nested_value(
     if child < indent or (child == indent and not is_item):
         return None, i
     if is_item:
-        return _sequence(lines, j, child, records)
-    return _mapping(lines, j, child, records)
+        return _sequence(lines, j, child, records=records)
+    return _mapping(lines, j, child, records=records)
 
 
 def _mapping(
-    lines: list[str], start: int, indent: int, records: bool = False
+    lines: list[str], start: int, indent: int, *, records: bool = False
 ) -> tuple[dict[str, object], int]:
     result: dict[str, object] = {}
     i = start
@@ -348,7 +341,7 @@ def _mapping(
             result[key], i = _inline_value(lines, i + 1, indent, rest)
         else:
             in_records = records or (indent == 0 and key == RECORD_LIST_FIELD)
-            result[key], i = _nested_value(lines, i + 1, indent, in_records)
+            result[key], i = _nested_value(lines, i + 1, indent, records=in_records)
     return result, i
 
 

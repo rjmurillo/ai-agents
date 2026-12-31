@@ -66,4 +66,4 @@ def test_invalid_semver_is_rejected(version: str) -> None:
 def test_validator_holds_no_second_copy_of_the_pattern() -> None:
     source = (_SCRIPT_DIR / "validate-skill.py").read_text(encoding="utf-8")
     assert "SEMVER_REGEX =" not in source
-    assert "        SEMVER_REGEX,\n" in source
+    assert "_constants.SEMVER_REGEX" in source

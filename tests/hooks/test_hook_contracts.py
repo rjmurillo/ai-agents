@@ -21,7 +21,34 @@ sys.path.insert(0, str(PROJECT_ROOT / "scripts" / "validation"))
 
 import hook_contracts
 
+from tests.lib.expectations import expect_equal
+
 EVENT_NAME = re.compile(r"\b(?:[A-Z][a-z]+)+\b")
+HARNESS_REFERENCE = (
+    Path(__file__).resolve().parents[2]
+    / "src/claude/skills/agent-harness-reference/references/official-hook-contracts.md"
+)
+
+
+def _undocumented_script_violation(root: Path, hook_type: str) -> hook_contracts.Violation | None:
+    # Check a registered script whose docstring names no exit code.
+    (root / "hook.py").write_text('"""Simple hook."""\n', encoding="utf-8")
+    entry = hook_contracts.HookEntry(
+        hook_type=hook_type, script_path="hook.py", command="python3 hook.py"
+    )
+    return hook_contracts.validate_exit_code_docs(entry, root)
+
+
+@pytest.mark.parametrize("hook_type", ["PreCompact", "TaskCompleted", "TeammateIdle"])
+def test_events_that_exit_2_blocks_need_exit_code_docs(tmp_path: Path, hook_type: str) -> None:
+    violation = _undocumented_script_violation(tmp_path, hook_type)
+    expect_equal(violation and violation.category, "missing_exit_docs")
+
+
+def test_permission_request_is_not_an_exit_2_gate(tmp_path: Path) -> None:
+    # PermissionRequest denies through JSON, so exit-code docs are not needed.
+    expect_equal(_undocumented_script_violation(tmp_path, "PermissionRequest"), None)
+
 
 # ---------------------------------------------------------------------------
 # extract_script_path
@@ -257,33 +284,24 @@ class TestValidateScriptExists:
         assert violation.category == "invalid_script_path"
 
 
-# ---------------------------------------------------------------------------
-# Event sets
-# ---------------------------------------------------------------------------
+def test_no_event_is_in_both_sets() -> None:
+    both = hook_contracts.BLOCKING_HOOK_TYPES & hook_contracts.NON_BLOCKING_HOOK_TYPES
+    expect_equal(both, frozenset())
 
 
-class TestEventSets:
-    """The two sets follow the per-event exit-2 table in the hooks reference."""
-
-    def test_no_event_is_in_both_sets(self):
-        assert not hook_contracts.BLOCKING_HOOK_TYPES & hook_contracts.NON_BLOCKING_HOOK_TYPES
-
-    def test_the_sets_match_the_table_in_the_harness_reference(self):
-        """The reference groups all 35 events by the effect of exit 2."""
-        sidecar = (
-            Path(__file__).resolve().parents[2]
-            / "src/claude/skills/agent-harness-reference/references/official-hook-contracts.md"
-        ).read_text(encoding="utf-8")
-        table = sidecar.split("| Effect of exit 2 | Events |", 1)[1].split("\n\n", 1)[0]
-        blocking: list[str] = []
-        other: list[str] = []
-        for line in table.splitlines()[2:]:
-            _, effect, events, _ = line.split("|")
-            blocks = effect.strip().startswith(("Blocks the action", "Any non-zero code fails"))
-            (blocking if blocks else other).extend(EVENT_NAME.findall(events))
-        assert set(blocking) == hook_contracts.BLOCKING_HOOK_TYPES
-        assert set(other) == hook_contracts.NON_BLOCKING_HOOK_TYPES
-        assert len(blocking) + len(other) == len(hook_contracts.ALL_HOOK_TYPES)
+def test_the_event_sets_match_the_table_in_the_harness_reference() -> None:
+    # The reference groups all 35 events by the effect of exit 2.
+    text = HARNESS_REFERENCE.read_text(encoding="utf-8")
+    _, _, rest = text.partition("| Effect of exit 2 | Events |")
+    table, _, _ = rest.partition("\n\n")
+    blocking: list[str] = []
+    other: list[str] = []
+    for line in table.splitlines()[2:]:
+        _, effect, events, _ = line.split("|")
+        blocks = effect.strip().startswith(("Blocks the action", "Any non-zero code fails"))
+        (blocking if blocks else other).extend(EVENT_NAME.findall(events))
+    expect_equal(sorted(blocking), sorted(hook_contracts.BLOCKING_HOOK_TYPES))
+    expect_equal(sorted(other), sorted(hook_contracts.NON_BLOCKING_HOOK_TYPES))
 
 
 # ---------------------------------------------------------------------------
@@ -443,29 +461,6 @@ class TestValidateExitCodeDocs:
         script.write_text('"""No exit docs."""\n', encoding="utf-8")
         entry = hook_contracts.HookEntry(
             hook_type="PostToolUse",
-            script_path="hook.py",
-            command="python3 hook.py",
-        )
-        assert hook_contracts.validate_exit_code_docs(entry, tmp_path) is None
-
-    @pytest.mark.parametrize("hook_type", ["PreCompact", "TaskCompleted", "TeammateIdle"])
-    def test_events_that_exit_2_blocks_need_docs(self, tmp_path, hook_type):
-        """Exit 2 blocks these events, so an undocumented script is a violation."""
-        (tmp_path / "hook.py").write_text('"""Simple hook."""\n', encoding="utf-8")
-        entry = hook_contracts.HookEntry(
-            hook_type=hook_type,
-            script_path="hook.py",
-            command="python3 hook.py",
-        )
-        violation = hook_contracts.validate_exit_code_docs(entry, tmp_path)
-        assert violation is not None
-        assert violation.category == "missing_exit_docs"
-
-    def test_permission_request_is_not_an_exit_2_gate(self, tmp_path):
-        """PermissionRequest denies through JSON, so exit-code docs are not needed."""
-        (tmp_path / "hook.py").write_text('"""Simple hook."""\n', encoding="utf-8")
-        entry = hook_contracts.HookEntry(
-            hook_type="PermissionRequest",
             script_path="hook.py",
             command="python3 hook.py",
         )

@@ -63,35 +63,14 @@ except ImportError:
     from _path_guard import parse_args as _parse_args
     from _path_guard import resolve_root as _resolve_root
 
-# Import shared constants
+# Import shared constants and scalar reading
 try:
-    from _constants import (
-        ALLOWED_PROPERTIES,
-        COMPATIBILITY_MAX_LENGTH,
-        DESCRIPTION_MAX_LENGTH,
-        NAME_MAX_LENGTH,
-        NAME_REGEX,
-        REQUIRED_PROPERTIES,
-    )
+    import _constants
+    import _yaml_scalars
 except ImportError:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from _constants import (
-        ALLOWED_PROPERTIES,
-        COMPATIBILITY_MAX_LENGTH,
-        DESCRIPTION_MAX_LENGTH,
-        NAME_MAX_LENGTH,
-        NAME_REGEX,
-        REQUIRED_PROPERTIES,
-    )
-
-
-try:
-    from _yaml_scalars import typed_scalar as _typed_scalar
-    from _yaml_scalars import unquote_scalar as _unquote_scalar
-except ImportError:
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from _yaml_scalars import typed_scalar as _typed_scalar
-    from _yaml_scalars import unquote_scalar as _unquote_scalar
+    import _constants
+    import _yaml_scalars
 
 
 def _parse_frontmatter_fallback(frontmatter_text: str) -> dict[str, Any]:
@@ -132,7 +111,7 @@ def _parse_frontmatter_fallback(frontmatter_text: str) -> dict[str, Any]:
             else:
                 is_folded = False
                 is_literal = False
-                frontmatter[current_key] = _typed_scalar(value)
+                frontmatter[current_key] = _yaml_scalars.typed_scalar(value)
                 current_value_lines = []
 
         elif (is_folded or is_literal) and (line.startswith("  ") or line.startswith("\t")):
@@ -148,7 +127,7 @@ def _parse_frontmatter_fallback(frontmatter_text: str) -> dict[str, Any]:
             items = frontmatter.get(current_key)
             if not isinstance(items, list):
                 items = frontmatter[current_key] = []
-            items.append(_unquote_scalar(line.lstrip()[2:].strip()))
+            items.append(_yaml_scalars.unquote_scalar(line.lstrip()[2:].strip()))
 
         elif line.startswith("  ") and current_key == "metadata":
             # Basic nested parsing for metadata
@@ -227,15 +206,15 @@ def validate_skill(skill_path, root: str | None = None):
         frontmatter = _parse_frontmatter_fallback(split.raw.strip("\r\n"))
 
     # Check for unexpected properties
-    unexpected_keys = set(frontmatter.keys()) - ALLOWED_PROPERTIES
+    unexpected_keys = set(frontmatter.keys()) - _constants.ALLOWED_PROPERTIES
     if unexpected_keys:
         return False, (
             f"Unexpected key(s) in SKILL.md frontmatter: {', '.join(sorted(unexpected_keys))}. "
-            f"Allowed properties are: {', '.join(sorted(ALLOWED_PROPERTIES))}"
+            f"Allowed properties are: {', '.join(sorted(_constants.ALLOWED_PROPERTIES))}"
         )
 
     # Check required fields
-    for field in REQUIRED_PROPERTIES:
+    for field in _constants.REQUIRED_PROPERTIES:
         if field not in frontmatter:
             return False, f"Missing '{field}' in frontmatter"
 
@@ -247,7 +226,7 @@ def validate_skill(skill_path, root: str | None = None):
     if not name:
         return False, "Name must not be empty"
     # Check naming convention (lowercase letters, digits, hyphens; no edge hyphens)
-    if not re.match(NAME_REGEX, name):
+    if not re.match(_constants.NAME_REGEX, name):
         return False, (
             f"Name '{name}' should be hyphen-case "
             "(lowercase letters, digits, and hyphens only; no leading or trailing hyphen)"
@@ -255,9 +234,9 @@ def validate_skill(skill_path, root: str | None = None):
     if "--" in name:
         return False, f"Name '{name}' cannot contain consecutive hyphens"
     # Check name length
-    if len(name) > NAME_MAX_LENGTH:
+    if len(name) > _constants.NAME_MAX_LENGTH:
         return False, (
-            f"Name is too long ({len(name)} characters). Maximum is {NAME_MAX_LENGTH} characters."
+            f"Name is too long ({len(name)} characters). Maximum is {_constants.NAME_MAX_LENGTH} characters."
         )
     # Name must equal the parent directory name (agentskills.io specification)
     dir_name = skill_path.name or skill_path.resolve().name
@@ -275,10 +254,10 @@ def validate_skill(skill_path, root: str | None = None):
     if "<" in description or ">" in description:
         return False, "Description cannot contain angle brackets (< or >)"
     # Check description length (agentskills.io spec: max 1024 characters)
-    if len(description) > DESCRIPTION_MAX_LENGTH:
+    if len(description) > _constants.DESCRIPTION_MAX_LENGTH:
         return False, (
             f"Description is too long ({len(description)} characters). "
-            f"Maximum is {DESCRIPTION_MAX_LENGTH} characters."
+            f"Maximum is {_constants.DESCRIPTION_MAX_LENGTH} characters."
         )
 
     # Validate optional compatibility field (agentskills.io spec: 1-500 characters)
@@ -289,10 +268,10 @@ def validate_skill(skill_path, root: str | None = None):
         compatibility = compatibility.strip()
         if not compatibility:
             return False, "Compatibility must not be empty"
-        if len(compatibility) > COMPATIBILITY_MAX_LENGTH:
+        if len(compatibility) > _constants.COMPATIBILITY_MAX_LENGTH:
             return False, (
                 f"Compatibility is too long ({len(compatibility)} characters). "
-                f"Maximum is {COMPATIBILITY_MAX_LENGTH} characters."
+                f"Maximum is {_constants.COMPATIBILITY_MAX_LENGTH} characters."
             )
 
     return True, "Skill is valid!"

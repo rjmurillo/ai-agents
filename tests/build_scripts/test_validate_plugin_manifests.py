@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.lib.expectations import expect_equal
+
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT / "build" / "scripts"))
 
@@ -327,7 +329,7 @@ def test_unknown_hook_event_rejected(tmp_path: Path) -> None:
 @pytest.mark.parametrize("event", ["SubagentStart", "PostToolUseFailure", "PreModelSwitch"])
 def test_documented_hook_event_accepted(tmp_path: Path, event: str) -> None:
     hooks = {event: [{"hooks": [{"type": "command", "command": "x"}]}]}
-    assert vpm.validate_manifest(_write(tmp_path, {"name": "p", "hooks": hooks})) == []
+    expect_equal(vpm.validate_manifest(_write(tmp_path, {"name": "p", "hooks": hooks})), [])
 
 
 def test_hook_command_missing_rejected(tmp_path: Path) -> None:
