@@ -21,8 +21,8 @@ Every skill lives in a `SKILL.md` file inside a directory under `.claude/skills/
 |-------|------|-------------|---------|
 | `model` | string | Bare rolling alias only (`haiku`), never a versioned id. Requires `model-rationale`. See [Model Selection](#model-selection). | Overrides the harness-inherited model. |
 | `model-rationale` | string | Required whenever `model` is set | One line justifying the cheaper tier ([ADR-080](../.project-toolkit/architecture/ADR-080-model-pin-justification-policy.md) rule 3). |
-| `allowed-tools` | string | Space- or comma-separated tool names | Lets Claude use the tools without asking while the skill is active. It blocks nothing. |
-| `disallowed-tools` | string | Space- or comma-separated tool names | Denies the tools while the skill is active. |
+| `allowed-tools` | string or list | Space- or comma-separated tool names, or a block-style YAML list | Lets Claude use the tools without asking while the skill is active. It blocks nothing. |
+| `disallowed-tools` | string or list | Same forms as `allowed-tools` | Denies the tools while the skill is active. |
 | `disable-model-invocation` | boolean | Default `false` | `true` lets only the user start the skill. Use it for a workflow with side effects. |
 | `user-invocable` | boolean | Default `true` | `false` hides the skill from the slash menu. Use it for background knowledge. |
 | `metadata` | object | Custom key-value pairs | Domain-specific configuration. |
@@ -432,7 +432,7 @@ Before committing a new skill, verify:
 - [ ] `name` field: lowercase, alphanumeric + hyphens, < 64 chars; `version`: SemVer (`1.0.0`); `license`: SPDX (`MIT`)
 - [ ] `description` field: includes trigger keywords, < 1024 chars
 - [ ] `model` field: absent, or a bare cost alias (`haiku`) with `model-rationale`. Never a versioned id (ADR-080 rule 1)
-- [ ] `allowed-tools` (if present): comma-separated valid tool names
+- [ ] `allowed-tools` (if present): valid tool names, separated by spaces or commas, or a block-style YAML list
 - [ ] Frontmatter ends with `---` before Markdown content
 - [ ] YAML uses spaces for indentation (not tabs)
 - [ ] SKILL.md under 500 lines (use progressive disclosure if larger)

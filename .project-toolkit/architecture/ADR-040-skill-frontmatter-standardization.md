@@ -325,7 +325,7 @@ Frontmatter validation checklist:
 - [ ] `name`: lowercase, alphanumeric + hyphens, < 64 chars
 - [ ] `description`: includes trigger keywords, < 1024 chars
 - [ ] `model`: absent (inherit), or the bare cost alias `haiku` with a `model-rationale` line. Never a versioned id (ADR-080 rule 1)
-- [ ] `allowed-tools`: comma-separated valid tools if present
+- [ ] `allowed-tools`, if present: valid tools in a space- or comma-separated string, or a block-style YAML list
 - [ ] `tools`: uses block-style array format (hyphen-bulleted), not inline
 - [ ] YAML uses spaces (not tabs) for indentation
 

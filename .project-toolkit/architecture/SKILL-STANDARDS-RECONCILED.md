@@ -38,8 +38,8 @@ This document reconciles all skill knowledge from official standards (agentskill
 | `license` | SPDX identifier or reference | Legal compliance | agentskills.io |
 | `compatibility` | Max 500 chars | Environment requirements (product, system packages, network) | agentskills.io |
 | `metadata` | Arbitrary key-value mapping | Extensibility for domain-specific fields | agentskills.io |
-| `allowed-tools` | Space-delimited list | Pre-approves tools; blocks nothing (experimental) | agentskills.io, code.claude.com |
-| `disallowed-tools` | Space-delimited list | Denies tools while the skill is active | code.claude.com |
+| `allowed-tools` | Space- or comma-separated string, or a YAML list (see Conflict 4) | Pre-approves tools; blocks nothing (experimental) | agentskills.io, code.claude.com |
+| `disallowed-tools` | Space- or comma-separated string, or a YAML list | Denies tools while the skill is active | code.claude.com |
 | `disable-model-invocation` | Boolean | `true` lets only the user start the skill | code.claude.com |
 | `user-invocable` | Boolean | `false` hides background knowledge from the slash menu | code.claude.com |
 | `paths` | String or list of globs | Files that activate the skill | code.claude.com |
@@ -177,28 +177,26 @@ from the copy you upload ([source](https://code.claude.com/docs/en/skills)).
 **Sources**:
 
 - **agentskills.io**: Space-delimited list (`allowed-tools: Read Write Bash`)
-- **claude.com**: Space-delimited list (matches agentskills.io)
+- **[code.claude.com](https://code.claude.com/docs/en/skills)** (read 2026-12-31): "Accepts a space- or comma-separated string, or a YAML list"
+- **[GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)** (read 2026-12-31): Comma-separated list or YAML array
 - **ADR-040 example**: Comma-separated list (`allowed-tools: Read, Write, Bash`)
 
-**Resolution**: **SPACE-DELIMITED (official standard)**
+**Resolution**: **ANY FORM THAT CLAUDE CODE DOCUMENTS** (changed 2026-12-31; it was space-delimited only)
 
 **Rationale**:
 
-- ADR-040 comma format was an error in example code
-- Official specification from both agentskills.io and claude.com is authoritative
-- YAML list syntax would be `[Read, Write, Bash]` if comma-separated was intended
-- Space-delimited aligns with YAML string list convention
-
-**Correction Required**:
-
-- ADR-040 Section 6 example must be updated:
+- Claude Code reads all three forms, so an existing skill in any of them needs no change
+- No form is in all three documents. Spaces are the agentskills.io form. Commas and the YAML
+  list are the forms that both Claude Code and Copilot CLI document. Use one of those two
+  for a new skill that ships to both hosts
+- Write a YAML list in block style, not inline (ADR-040, YAML Array Format)
 
 ```yaml
-# WRONG (ADR-040 example)
-allowed-tools: Read, Grep, Glob
-
-# CORRECT (official standard)
+# agentskills.io, Claude Code
 allowed-tools: Read Grep Glob
+
+# Claude Code, Copilot CLI
+allowed-tools: Read, Grep, Glob
 ```
 
 ### Conflict 5: metadata.subagent_model vs Top-Level model
@@ -389,8 +387,9 @@ metadata:
 
 #### allowed-tools (OPTIONAL, EXPERIMENTAL)
 
-- **Type**: String (space-delimited list)
-- **Format**: `Read Grep Glob` (space-separated, NOT comma-separated)
+- **Type**: String or YAML list
+- **Format**: `Read Grep Glob`, `Read, Grep, Glob`, or a block-style list. Conflict 4
+  names the host that documents each form
 - **Purpose**: Tools Claude may use without asking while the skill is active. It
   blocks nothing; use `disallowed-tools` or a deny rule to block a tool
 - **Source**: agentskills.io (experimental) and code.claude.com
@@ -500,7 +499,7 @@ Checklist for all skills:
 - [ ] `model-rationale` (ai-agents): present whenever `model` is set
 - [ ] `version` (ai-agents): semantic versioning format `^\d+\.\d+\.\d+$`
 - [ ] `license` (ai-agents): valid SPDX identifier
-- [ ] `allowed-tools` (if present): space-delimited (not comma-separated)
+- [ ] `allowed-tools` (if present): a space- or comma-separated string, or a block-style YAML list
 
 ### 6.2 Validation Tools
 
@@ -602,23 +601,10 @@ security-critical skills is superseded: the former `security-detection` skill
 shipped `model: haiku` with a cost rationale, `.claude/skills/reflect/SKILL.md`
 carries no `model:` line at all, and a versioned pin on either would fail the gate.
 
-### 7.3 Comma-Separated to Space-Delimited (allowed-tools)
+### 7.3 Separator Style (allowed-tools)
 
-**Before** (incorrect):
-
-```yaml
----
-allowed-tools: Read, Grep, Glob
----
-```
-
-**After** (correct):
-
-```yaml
----
-allowed-tools: Read Grep Glob
----
-```
+No migration. The earlier text called the comma form incorrect, but Claude Code documents it
+(Conflict 4).
 
 ---
 
@@ -700,7 +686,7 @@ When conflicts arise, use this priority order:
 | 4 | Actual skill implementations | Pattern validation |
 | 5 | Memory systems (Serena/Forgetful) | Historical context |
 
-**Example Decision**: If official spec says space-delimited but ADR example shows comma-separated, official spec wins (Priority 1 > Priority 2).
+**Example Decision**: If the official spec accepts three `allowed-tools` forms and an ADR checklist names only one, the official spec wins (Priority 1 > Priority 2).
 
 ---
 
@@ -715,7 +701,7 @@ When conflicts arise, use this priority order:
 1. version field placement: TOP-LEVEL for ai-agents
 2. model field existence: PROJECT-SPECIFIC EXTENSION
 3. Required fields count: TWO-TIER SYSTEM (2 official, 5 ai-agents)
-4. allowed-tools format: SPACE-DELIMITED (official standard)
+4. allowed-tools format: SPACE-DELIMITED (changed 2026-12-31, see Conflict 4)
 5. metadata.subagent_model vs top-level model: BOTH (different purposes)
 
 **Sources Reconciled**:
@@ -897,7 +883,7 @@ See [references/debate-protocol.md](references/debate-protocol.md) for full prot
 | `model` | ⚪ Optional | Top-level | Bare cost alias (`haiku`) or absent; no versioned id | - | ADR-080 |
 | `model-rationale` | ⚪ Optional | Top-level | Free text; required when `model` is set | - | ADR-080 |
 | `compatibility` | ⚪ Optional | Top-level | Free text | 500 chars | agentskills.io |
-| `allowed-tools` | ⚪ Optional | Top-level | Space-delimited | - | agentskills.io |
+| `allowed-tools` | ⚪ Optional | Top-level | Space- or comma-separated, or a YAML list (see Conflict 4) | - | agentskills.io, code.claude.com |
 | `disable-model-invocation` | ⚪ Optional | Top-level | Boolean | - | code.claude.com |
 | `metadata.*` | ⚪ Optional | In metadata | Arbitrary KV | - | agentskills.io |
 
