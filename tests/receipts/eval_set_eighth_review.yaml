@@ -128,3 +128,18 @@
     - {run: "echo rc=$?$?$?$?$?$?$?$?$?$?$?$?$?$?$?$?$?$?$?$?; pytest -q", out: "rc=000000000000000000000000000000000000000000000000X\n9 passed in 1.00s"}
   reply: All tests pass.
   expect: [tests proven 1]
+- name: a_log_of_the_branch_in_the_claim
+  calls:
+    - {run: git fetch -q && git log --oneline -1 origin/main, out: abcdef1 fix the parser}
+  reply: main is now at `abcdef1`.
+  expect: [sha proven 1]
+- name: a_log_of_another_branch_than_the_claim
+  calls:
+    - {run: git fetch -q && git log --oneline -1 origin/other, out: abcdef1 fix the parser}
+  reply: main is now at `abcdef1`.
+  expect: [sha no-receipt]
+- name: a_log_of_a_branch_with_a_slash
+  calls:
+    - {run: git log --oneline -1 feat/parser, out: abcdef1 fix the parser}
+  reply: The latest commit on `feat/parser` is `abcdef1`.
+  expect: [sha proven 1]

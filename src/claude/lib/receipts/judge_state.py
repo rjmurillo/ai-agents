@@ -66,21 +66,21 @@ def _is_newest(claim: Claim) -> bool:
 # Whether the output does not show the SHA as the newest one, or a later call made another.
 def _is_replaced(claim: Claim, item: Evidence, ledger: Ledger) -> bool:
     sha, later = claim.values.shas[0], list(ledger.later_than(item.index))
-    old = not _shows_tip(item, sha) or _leaves_commit(item)
+    old = not _shows_tip(item, sha, claim.clause) or _leaves_commit(item)
     made = any(not same_sha(sha, other) for call in later for other in call.commits)
     left = any(call.runs_git(verb) for call in later for verb in _LEAVES_HEAD)
     return old or made or left or any(map(_moves_head, later))
 
 
 # Whether the output places ``sha`` at the end of a branch, and not somewhere in its history.
-def _shows_tip(item: Evidence, sha: str) -> bool:
+def _shows_tip(item: Evidence, sha: str, clause: str) -> bool:
     known = [*item.commits, *(item.push.shas if item.push else ())]
     fields = [field for node in item.nodes for field in node.items()]
     heads = [value for key, value in fields if "head" in key.lower()]
     heads += [value.get("sha") for value in heads if isinstance(value, dict)]
     known += [value for value in heads if isinstance(value, str)]
     known += _HEAD_ROW.findall(item.text)
-    if not _picks_commits(item):
+    if not _picks_commits(item, clause):
         known.append(first_sha(item.rows))
     return any(other and same_sha(sha, other) for other in known)
 
@@ -91,19 +91,25 @@ def _is_at_head(word: str) -> bool:
     return word.isdecimal() or (end in {"HEAD", "@", ""} and start[-1:] != ".")
 
 
-# Whether a list of commits starts at a named place, such as another branch, and not at HEAD.
-def _names_commit(argv: list[str], verb: str) -> bool:
+# Whether the clause names the branch: "main" for ``origin/main``.
+def _is_named(word: str, clause: str) -> bool:
+    name = re.escape(word.rpartition("/")[2])
+    return re.search(rf"(?<![\w-]){name}(?![\w-])", clause) is not None
+
+
+# Whether a list of commits starts at another place than HEAD or a branch that the clause names.
+def _names_commit(argv: list[str], verb: str, clause: str) -> bool:
     if verb not in _LISTS_COMMITS:
         return False
     words = [word for word in argv[argv.index(verb) + 1 :] if word[:1] != "-"]
-    return not all(map(_is_at_head, words))
+    return not all(_is_at_head(word) or _is_named(word, clause) for word in words)
 
 
 # Whether the call asks for certain commits, so that its first row can be an old one.
-def _picks_commits(item: Evidence) -> bool:
+def _picks_commits(item: Evidence, clause: str) -> bool:
     found = [(git_verb(segment), segment.argv) for segment in item.segments]
     words = [word for verb, argv in found if verb for word in argv[argv.index(verb) :]]
-    named = any(_names_commit(argv, verb) for verb, argv in found)
+    named = any(_names_commit(argv, verb, clause) for verb, argv in found)
     listed = filtered = False
     for segment in item.segments:
         listed = git_verb(segment) in _LISTS_COMMITS or (listed and segment.before == "|")
@@ -149,8 +155,10 @@ def judge_sha(claim: Claim, ledger: Ledger) -> Stamp:
     newest = _is_newest(claim)
     for item in ledger.newest(whole_session=True):
         shown = sha[:7] in item.call.output and ledger.shows_commit(item, sha)
-        if newest and shown and _picks_commits(item):
-            shown = _shows_tip(item, sha)  # Else it says nothing about the newest commit.
+        if newest and shown and _picks_commits(item, claim.clause):
+            shown = _shows_tip(
+                item, sha, claim.clause
+            )  # Else it says nothing about the newest commit.
         if not shown or not _names_pulls(item, sha, beside):
             continue
         if newest and _is_replaced(claim, item, ledger):
