@@ -138,6 +138,8 @@ config:
     - scripts/oneshot_cases/**
     - scripts/recheck/**
     - scripts/testing/**
+    # The judge that finds the problems and measures if a fix worked.
+    - scripts/friction_judge/**
     - .agents/governance/**
     - src/claude/skills/skillopt/scripts/_skillopt_trust.py
     # The loop imports friction_schema through src, which has no __init__.py files. A new

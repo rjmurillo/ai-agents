@@ -111,6 +111,12 @@ def test_the_job_setup_that_the_grader_runs_with_is_protected() -> None:
     check_equal(match_protected(action, PATTERNS), ".github/actions/**", "pattern")
 
 
+def test_the_judge_that_measures_the_fixes_is_protected() -> None:
+    judge = "scripts/friction_judge/recount.py"
+    check_equal((REPO / judge).is_file(), True, "the judge module exists")
+    check_equal(match_protected(judge, PATTERNS), "scripts/friction_judge/**", "pattern")
+
+
 def _shadowing_files(dotted: str) -> list[str]:
     """Name the absent files that would run if a branch added them.
 
