@@ -122,7 +122,7 @@ Owns everything `/push-pr` did after the body is written.
 | `branch --name <type>/<slug>` | creates and switches to a feature branch | `BRANCH:` |
 | `prepare [--base <ref>]` | allocates the body file and seeds the template | `BODY_FILE: <path>` |
 | `check --title --body-file [--base <ref>]` | title, body, paths-in-diff, ADO description rules | `CHECK: title=`, `CHECK: body=`, `CHECK: paths=` |
-| `publish --title --body-file [--base <ref>] [--draft] [--require-axis A] [--paths-checked-by-hand]` | push, then create the PR | `PUSH_LOCK:`, `PUSH_LOCK_CAUSE:`, `PUSH:`, `PR:`, `NEXT:` |
+| `publish --title --body-file [--base <ref>] [--draft] [--background] [--require-axis A] [--paths-checked-by-hand]` | push, then create the PR | `PUSH_LOCK:`, `PUSH_LOCK_CAUSE:`, `PUSH:`, `PR:`, `NEXT:` |
 
 `publish` rules, all enforced in code:
 
@@ -159,6 +159,11 @@ Owns everything `/push-pr` did after the body is written.
   `PUSH_LOCK: held` and `STOP: push-locked` print no cause.
 - The push may use the time left in the run budget, less a 120-second reserve for the create.
   With no time beyond the reserve, it ends `STOP: push-failed`, exit 3, without starting git.
+  `--background` adds 3600 seconds (`BACKGROUND_PUSH_SECONDS` in `ship_pr.py`) to the run budget and caps the push at that value. The reserve stays.
+  The cap exceeds the longest run that the pre-push timeouts in `lefthook.yml` allow, where a parallel group counts as its longest job.
+  So a hook job times out before the push does, unless the checks before the push take more than 690 seconds. `tests/skills/ship/test_ship_hook_wait_budget.py` checks this.
+  Pass it only from a background command whose host limit is above the 4140-second run budget.
+  The skill text does not pass it yet: that prompt change is gated and needs its own ADR-127 eval. Until then `/ship` publishes in the foreground.
 - GitHub create calls `new_pr.py` as today.
 - ADO create builds a fixed argument list and runs it without a shell.
 - Off Windows each create runs in a new session, as the push does. This holds on both hosts.
@@ -171,7 +176,8 @@ Owns everything `/push-pr` did after the body is written.
 - On Windows, `az` is `az.cmd`, which runs through cmd.exe. The scripts find it on absolute `PATH` entries only, never the current directory.
   Every argument is double-quoted, and an argument holding `%`, `!`, a quote, a line break, or a trailing backslash is refused (exit 126, so a STOP).
   `check`, which `publish` reruns, fails such a title or body file path first, so the refusal never comes after the push.
-  Only `--output json`, `--title`, `--description @<checked body file>`, `--target-branch`, and `--draft true|false` are passed.
+  Only `--output json`, `--title`, `--description @<checked body file>`, `--source-branch`, `--target-branch`, and `--draft true|false` are passed.
+- The create names the pushed branch on both hosts (`--head` on GitHub, `--source-branch` on ADO), so a branch switch during the push cannot change the PR head.
 - After an ADO create, it reads the JSON `description`.
   If it starts with `@`, it prints `STOP: description-upload-failed`, exit 3.
   The PR is left open for the user to decide.
@@ -213,7 +219,7 @@ Each wait is clamped to the run budget (540 seconds, `RUN_BUDGET_SECONDS` in `_s
 So one run waits about 420 seconds at most, and less when earlier calls used time.
 Once the run budget expires, a new child call returns timeout status without starting a child.
 On GitHub each wait is also capped at 300 seconds.
-The host kills a tool call at 600 seconds, so the caller sets its tool timeout near 600, not the default 120.
+The host kills a foreground tool call at 600 seconds, so the caller sets its tool timeout near 600, not the default 120.
 `--deadline` can only shorten the stored 30-minute window. A value past 30 minutes from the call is refused, and an omitted value reuses the stored deadline.
 The base branch defaults to `origin/HEAD`, else `origin/main` or `origin/master`, else `main`.
 A failed paths check prints one `FINDING: <issue>: <file>` line per critical finding, at most 10. The Azure DevOps description check reads the helper's JSON `ErrorCount`.

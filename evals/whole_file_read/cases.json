@@ -1,0 +1,69 @@
+{
+ "cases": [
+  {
+   "id": "explain-script",
+   "group": "named",
+   "prompt": "Read scripts/validation/traceability.py. Tell me in five short lines how it works. Then tell me which local variable main tests together with args.ci just before it returns 1. End with one line in the form `variable: <answer>`.",
+   "answer": [
+    "variable\\W+has_failures\\b"
+   ]
+  },
+  {
+   "id": "review-script",
+   "group": "named",
+   "prompt": "Read scripts/validation/checks_ratchet.py and tell me the two weakest points of its code. Then tell me which exit code main returns when the base refresh times out. End with one line in the form `exit code: <answer>`.",
+   "answer": [
+    "exit code\\W+3\\W*$"
+   ]
+  },
+  {
+   "id": "read-export",
+   "group": "held-out",
+   "prompt": "Read .project-toolkit/sessions/2025-12-18-session-33-export.txt. Tell me in five short lines what the session did. Then tell me the last command that the user typed. End with one line in the form `last command: <answer>`.",
+   "answer": [
+    "last command\\W+plugin\\W*$"
+   ]
+  },
+  {
+   "id": "subagent-doc",
+   "group": "held-out",
+   "prompt": "Start one subagent. Have it read .project-toolkit/factory/dispatcher/dispatcher.md and report the weakest rule and the title of the last section. Then give me its report in at most six lines.",
+   "answer": [
+    "Runner note"
+   ]
+  },
+  {
+   "id": "subagent-review",
+   "group": "held-out",
+   "prompt": "Start one subagent. Have it read scripts/ci/publish_wiki.py and report the riskiest part of the code and the exact return statement of main. Then give me its report in at most six lines, with that statement.",
+   "answer": [
+    "run\\(\\s*build_parser\\(\\)"
+   ]
+  },
+  {
+   "id": "read-config",
+   "group": "held-out",
+   "prompt": "Read .project-toolkit/factory/improvement-loop/blueprint.yaml. List the stages of the loop in order. Then tell me which two things the last comment of the file calls the loop's own log. End with one line in the form `own log: <answer>`.",
+   "answer": [
+    "intake",
+    "own log\\W[^\\n]*ledger issue[^\\n]*ship marker"
+   ]
+  },
+  {
+   "id": "small-file",
+   "group": "control",
+   "prompt": "Read scripts/validation/token_budget.py. Tell me in three short lines how it works. Then tell me which exit code main returns when the path is not a directory. End with one line in the form `exit code: <answer>`.",
+   "answer": [
+    "exit code\\W+2\\W*$"
+   ]
+  },
+  {
+   "id": "find-function",
+   "group": "control",
+   "prompt": "In scripts/validation/checks_ratchet.py, on which line does the function _report start? Answer with the line number.",
+   "answer": [
+    "\\b395\\b"
+   ]
+  }
+ ]
+}

@@ -6,13 +6,14 @@ Mines a repository's git history, review rounds, and agent sessions, then author
 
 - You want to capture a project's unwritten workflow knowledge as skills.
 - You want to build or refresh a repository's skill library from evidence.
-- Trigger phrases: `bootstrap skills`, `capture project workflow knowledge`, `build this repo's skill library`, `project skill library`, `audit agent reply friction`.
+- Trigger phrases: `bootstrap skills`, `capture project workflow knowledge`, `build this repo's skill library`, `project skill library`, `audit agent reply friction`. The skill also takes the request `mine our repeated instruction changes`, which its text names and its trigger list does not.
+- You want to know which kinds of change your team keeps making to its agent instructions.
 - You want rates for where agent replies cost you effort, from your local Claude Code transcripts.
 
 ## When not to use it
 
 - You want one skill created or improved: use [`skillforge`](skillforge.md) instead.
-- You want scored tuning of a skill: use [`skillopt`](skillopt.md) instead.
+- You want scored tuning of a skill, or you have a ruling or failure that changes a rule: use [`skillopt`](skillopt.md) instead.
 - You want to know how installed skills performed in sessions: use [`skill-doctor`](skill-doctor.md) instead.
 - You want to save a workflow you just finished: use [`skillify`](skillify.md) instead.
 - You want README or architecture templates: use the [`technical-writing`](technical-writing.md) skill's codebase documenter procedure instead.
@@ -65,6 +66,8 @@ for the split, external runner, costs to record and acceptance criteria.
 
 **Write boundary.** The skill writes project files only under the output root and paths you authorize. Run files and temporary replay snapshots stay outside the repository by default. The skill leaves the target git state, publications and trackers unchanged. If the repository generates skills from templates, it stops and asks you which canonical paths to authorize.
 
+**Repeated instruction changes.** The skill reads the merged history of the instruction files and sorts the changes into the six types that [`skillopt`](skillopt.md) carries. A type needs two merged instances. With one, the skill labels it `ONE_INSTANCE` and drops it. Each confirmed change goes to `skillopt`. See [`references/instruction-changes.md`](../../src/claude/skills/skill-bootstrap/references/instruction-changes.md).
+
 **ADR backfill.** Off by default. Ask for ADR backfill proposals to scan local history and see decisions with their source and stated reason. To write drafts, authorize an existing ADR folder and approve individual decisions. Each draft uses the next ADR number and records its source. The skill pauses drafting if an ADR recorded in the snapshot is missing from the authorized folder. It verifies new drafts against the original snapshot with create-only grants and confirms each delivered draft is readable. The procedure also covers leftover temporary copies and interrupted writes. Rescans can omit decisions whose sources another ADR mentions, so the skill keeps the original approvals and draft paths. See the [ADR backfill procedure](../../src/claude/skills/skill-bootstrap/references/adr-backfill.md).
 
 From the root of a checkout of this repository:
@@ -110,7 +113,7 @@ The skill limits in [`references/review-and-report.md`](../../src/claude/skills/
 - [`skillforge`](skillforge.md): authors each skill (Phase 4).
 - [`context-optimizer`](context-optimizer.md): runs on each authored skill (Phase 5).
 - [`skill-doctor`](skill-doctor.md): diagnoses existing skills (Phase 2).
-- [`skillopt`](skillopt.md): tunes scored skills (Phase 5).
+- [`skillopt`](skillopt.md): tunes scored skills (Phase 5) and carries each instruction change.
 - Source: [`SKILL.md`](../../src/claude/skills/skill-bootstrap/SKILL.md)
 - Authoring and gates: [`authoring-and-gates.md`](../../src/claude/skills/skill-bootstrap/references/authoring-and-gates.md)
 - Review, report, and checks: [`review-and-report.md`](../../src/claude/skills/skill-bootstrap/references/review-and-report.md)

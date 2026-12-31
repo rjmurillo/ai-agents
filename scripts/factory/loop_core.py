@@ -32,6 +32,7 @@ class Issue(TypedDict, total=False):
     title: str
     html_url: str
     created_at: str
+    updated_at: str
     body: str | None
     author_association: str | None
     comments: int
