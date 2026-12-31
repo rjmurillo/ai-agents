@@ -22,7 +22,9 @@ also while the PR waits for a ruling. Take "Wait" only when the other checks fin
 `refused`, read the `digests` field of the run record in the log of the red job. The digests match
 when `files` has each of these files with the same digest. A file that is only in `files` does not
 matter. When they do not match, or the log has no run record, the dispute is for an older text, and
-so is its ruling: act as for `undisputed`.
+so is its ruling: act as for `undisputed`. One exception: in the state `waiting` with
+`disputes_without_acceptance` at 2, count the digests as a match. No third dispute is possible, so
+the PR waits for the ruling.
 
 - `none` or `running`: no ruling is due. Go on in `ship.md`.
 - `undisputed`: read the log of the job.
