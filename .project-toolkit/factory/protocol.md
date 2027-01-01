@@ -94,7 +94,9 @@ Ask the judge first:
    only open items. Merge only after exit code 0, and only that head. A HOLD wins over
    a MERGE, also between the judge and June. Cite the comment ID.
 5. A new push voids the ruling, so send a new case. After a HOLD, do what it names. Ask
-   again on the same head only when you can name the fact that changed since then.
+   again on the same head only when you can name the fact that changed since then. After
+   `No ruling: cannot check <source>`, repair that source and ask again. For a dispute
+   about older text, post a new dispute for the files as they are now.
 
 June is the fallback. Ask June when the judge answers `No ruling: June rules`, when the
 send fails, when the judge's run ends without a ruling, or when one hour passes without
