@@ -136,3 +136,23 @@ def test_verdict_table_refuses_a_weak_result(protocol: str, result: str, verdict
 
     assert len(rows) == 1
     assert verdict in rows[0]
+
+
+@pytest.mark.parametrize(
+    ("heading", "clause"),
+    [
+        ("Verdict wording", "on our task set and an independent one"),
+        ("Verdict wording", "the pass rate per arm, and the scope from rule 1"),
+        ("Verdict wording", "or only one interval excludes zero"),
+        ("Verdict wording", "A weak number does not ship in softer words either"),
+        ("Verdict wording", "Report it only with at least 5 paired trials per arm"),
+        ("Verdict wording", "put that metric and its interval in the place of cost"),
+        ("Protocol block", "An empty Command, Trials, Pass rate, or Transcripts field blocks"),
+        ("Ledger entry", "Never mark it `qualified` and keep the effect"),
+        ("Worked example: Caveman", 'and never as "7% cheaper"'),
+    ],
+)
+def test_protocol_closes_each_way_around_the_rules(
+    protocol: str, heading: str, clause: str
+) -> None:
+    assert clause in _flat(_section(protocol, heading))

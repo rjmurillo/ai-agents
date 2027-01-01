@@ -61,10 +61,13 @@ fewer tokens" puts the same number in front of the same reader.
 
 The interval belongs to the metric in the claim. An interval for cost per pass
 does not clear a claim about the total bill. A metric with no interval is
-reported as an observed total, not as an effect.
+reported as an observed total, not as an effect. Report it only with at least 5
+paired trials per arm, and only beside the verdict for a metric that has an
+interval.
 
 For a speed or quality claim, put that metric and its interval in the place of
-cost. Write `n/a` in a model field when no model runs.
+cost. When no model runs, write `n/a` and the reason in each field that does not
+apply. That is not an empty field. Transcripts then holds the raw run logs.
 
 ## Protocol block
 
