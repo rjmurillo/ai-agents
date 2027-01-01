@@ -4,9 +4,10 @@
 `Model Release Benchmarks` workflow (issue #8325). When a pinned provider
 ships a new model, the workflow plans every enrolled corpus against it and
 files one issue per new model. The issue also carries the command for the
-difficulty audit (`evals/difficulty-audit/README.md`). CI never spends: live re-runs are by hand with
-`check --model <id> --live`, which runs each corpus and diffs the headline
-metrics against the saved baseline. Set `EVAL_PROVIDER=claude-cli` on every
+difficulty audit (`evals/difficulty-audit/README.md`). CI never spends. A T3
+scheduled task starts the live re-run and posts the diff on the issue (see
+"Scheduled live re-run"). By hand, the command is `check --model <id> --live`. It
+runs each corpus and diffs the headline metrics against the saved baseline. Set `EVAL_PROVIDER=claude-cli` on every
 live run, also where this file names only the short form (see "Spend").
 
 ## Registry fields
@@ -162,8 +163,8 @@ is kept in `report.json` only; no rendered report shows it, and a catalog
 
 CI never spends. The workflow has no model credential and passes no `--live`,
 so each corpus reports NOT RUN with its plan. It ships detection, the dry-run
-plan, the report, and the watch issue. A live run is by hand and needs
-no API key:
+plan, the report, and the watch issue. The scheduled task or a person starts a live
+run, and it needs no API key:
 
 ```bash
 EVAL_PROVIDER=claude-cli python3 scripts/eval/model_watch.py check --model <id> --live
@@ -267,7 +268,66 @@ a failed write leaves the registry as it was.
 - **CI plans only.** The runner has no model credential, packages, or CLIs, so
   it runs each corpus with `--dry-run` only.
 - **Every new model already has an issue from the plan-only pass,** so the
-  daily pass skips it. Run the live command under "Spend" for each.
+  daily pass skips it. The scheduled task runs the live command for it (see
+  "Scheduled live re-run").
+
+## Scheduled live re-run
+
+[`scheduled-live-run.md`](scheduled-live-run.md) is the job body. A T3 scheduled
+task reads it from `origin/main` and follows it, so a merge changes the job and no
+second copy exists. Each run does this:
+
+| State | What the run does |
+|---|---|
+| No open watch issue | One queue read and a refresh of its own worktree. No model call. |
+| Open issue, no attempt yet | A `--live --smoke` check, then a claim comment, then the full run. The oldest model goes first. |
+| The smoke check fails | A comment with the cause. No claim, so a later run tries again, after the models without such a comment. |
+| The full run cannot start after the claim | That run, or the next one, withdraws the claim. A later run tries again. |
+| The full run fails | The claim comment says FAILED or stopped. No scheduled run tries that model again. |
+| Open issue with an attempt | Nothing. |
+| A claim from a run that ended early | It waits for that job or posts its result. It never starts the job again. |
+
+The comment marker `model-watch-live-rerun` is the record of the attempt. To allow one more,
+delete each comment with that marker on the issue. Wait first while one says `is in
+progress`: its job can still run, and the next run would start a second one. The repository
+is public and the session holds logins, so the session never reads an issue or a comment.
+`scripts/eval/model_watch_queue.py` reads them, counts a marker only from an owner, member,
+or collaborator, and prints numbers, ids, states, and times without text. The account that `gh`
+uses must be one of those. A corpus with `auto_run: false` on `origin/main` makes no call,
+and its row reads OPTED OUT. The job does not close the watch issue.
+
+To create the task on a host:
+
+1. Make sure that `gh` is signed in, `uv` is installed, and the T3 thread runs Claude
+   through the login the evals use (on a hub host, a hub session).
+2. Make sure that no other host has the task. The claim comment does not stop two
+   hosts that start in the same moment.
+3. Call the T3 tool `schedule_task` with the values below. Replace `<worktree>` with a
+   path that only this task uses, and `<heavy>` with the host's queue prefix for heavy
+   commands, or with `none`.
+
+| Field | Value |
+|---|---|
+| `title` | `Model watch live re-run` |
+| `schedule` | `{"type": "fixed_time", "timeOfDay": "<HH:MM>"}`, daily, after the workflow's 07:23 UTC run |
+| `bindToCurrentThread` | `false` |
+| `freshSession` | `true`: all runs share one thread of their own |
+| `prompt` | the text below |
+
+```text
+Run the model watch job for rjmurillo/ai-agents (issue #8325).
+Work in the detached worktree <worktree> (an absolute path). If it is absent, create it from the main clone
+with `git worktree add --detach <worktree> origin/main` after `git fetch origin main`.
+Never change the main clone or the worktree of another thread.
+Run `git fetch origin main`, then read the job body with
+`git show origin/main:evals/model-watch/scheduled-live-run.md` and follow it exactly.
+HEAVY is: <heavy>.
+If a step fails in a way the job body does not name, report the error and end the run.
+Start no model call outside the job body.
+```
+
+To pause the task, call `schedule_task` with its `scheduledTaskId` and
+`enabled: false`. `list_scheduled_tasks` shows the id.
 
 ## Recorded live runs
 

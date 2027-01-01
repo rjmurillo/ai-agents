@@ -24,6 +24,7 @@ The six procedures were the `pr-comment-responder`, `pr-babysit`, `reviewer-find
 - You have an old PR and want to know whether it still belongs before you rebase it.
 - You are the repository owner and want a maintainer decision on one PR or issue.
 - Trigger phrases: `respond to PR comments`, `address the review feedback on this PR`, `handle bot review comments`, `reply to reviewer on this PR`, `/pr-review 1234`, `respond to review comments and tell me if it can merge`, `address this review comment`, `take over this PR`, `continue an abandoned PR`, `modernize this PR`, `rebase this old PR`, `maintainer decision on this PR`, `babysit this PR`, `watch this PR`, `monitor open prs`, `pr-autofix`, `autofix this pr`.
+- You want a PR merged when its checks go green.
 
 ## When not to use it
 
@@ -31,6 +32,7 @@ The six procedures were the `pr-comment-responder`, `pr-babysit`, `reviewer-find
 - You want a full pre-merge review of the diff: use [`review`](review.md).
 - You want to run the local quality gates before you push: use [`review`](review.md#pre-push-quality-gate).
 - You only have merge conflicts: use the [`merge-resolver`](../agents/merge-resolver.md) agent, or the [`merge-resolver`](merge-resolver.md) skill on a host that ships no agent, such as Hermes.
+- You want one GitHub operation, such as a label, an issue, or a CI run lookup: use [`github`](github.md).
 
 ## Quick start
 

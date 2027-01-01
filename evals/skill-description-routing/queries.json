@@ -343,5 +343,16 @@
 {"id": "work-operating-model:diagnostic-paraphrase", "skill": "work-operating-model", "kind": "paraphrase", "query": "Assess our AI readiness and where it is safe to automate judgment on the boundary layers."},
 {"id": "work-operating-model:diagnostic-heldout-1", "skill": "work-operating-model", "kind": "paraphrase", "query": "Which world model architecture suits our org: a vector store, a typed ontology, or something built around signal quality?"},
 {"id": "work-operating-model:diagnostic-heldout-2", "skill": "work-operating-model", "kind": "paraphrase", "query": "Before we wire agents into decisions, help me audit which of our judgment calls are safe to automate."},
-{"id": "work-operating-model:diagnostic-heldout-3", "skill": "work-operating-model", "kind": "paraphrase", "query": "Give me the short diagnostic that tells us how ready our team is for AI and which paradigm to build first."}
+{"id": "work-operating-model:diagnostic-heldout-3", "skill": "work-operating-model", "kind": "paraphrase", "query": "Give me the short diagnostic that tells us how ready our team is for AI and which paradigm to build first."},
+{"id": "skillforge:no-eval-set", "skill": "skillforge", "kind": "boundary", "query": "make the github skill better"},
+{"id": "ai-agents-debugging-playbook:hook-miss", "skill": "ai-agents-debugging-playbook", "kind": "boundary", "query": "a lint error got onto main. how did it slip past the pre-commit and pre-push hooks?"},
+{"id": "ai-agents-failure-archaeology:seen-before", "skill": "ai-agents-failure-archaeology", "kind": "boundary", "query": "have we hit this error before? hook exited with code 143"},
+{"id": "memory:save-to-serena", "skill": "memory", "kind": "boundary", "query": "the linter skips our config when the hook starts it from a subfolder. save that as a new Serena memory so we don't lose the time again"},
+{"id": "receipts:did-you-run-it", "skill": "receipts", "kind": "boundary", "query": "you said all the tests pass. did you actually run the tests or are you just saying that?"},
+{"id": "receipts:fixed-or-resolved", "skill": "receipts", "kind": "boundary", "query": "every review thread on PR 1200 is resolved. did you really fix the code or only close the threads?"},
+{"id": "stuck-detection:going-in-circles", "skill": "stuck-detection", "kind": "boundary", "query": "you keep going in circles, that's the same grep five times now"},
+{"id": "decision-critic:poke-holes", "skill": "decision-critic", "kind": "boundary", "query": "poke holes in our plan to drop Postgres for SQLite before we commit to it"},
+{"id": "prompt-engineer:tighten", "skill": "prompt-engineer", "kind": "boundary", "query": "the system prompt for my support bot is too long and wordy, tighten it up"},
+{"id": "technical-writing:still-right", "skill": "technical-writing", "kind": "boundary", "query": "are our docs still right?"},
+{"id": "pr:merge-on-green", "skill": "pr", "kind": "boundary", "query": "merge PR 1200 when its checks go green"}
 ]
