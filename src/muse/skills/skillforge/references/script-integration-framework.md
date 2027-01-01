@@ -556,9 +556,10 @@ hooks stay registered.
 
 Copilot CLI differs: any non-zero exit denies a `preToolUse` call.
 
-A gate with `onFailure: "block"` also blocks when it is broken. Give its users a way out: let the
+A gate with `onFailure: "block"` also blocks when it is broken. Give its users two ways out: let the
 script honor a `SKIP_<GATE>_GATE` variable, and name
 `claude --settings '{"disableAllHooks": true}'` in its header for a script that cannot start.
+Show each bypass with a JSON `systemMessage`. On an event that discards it, write a log record.
 
 ### Hook Script Template
 
@@ -569,9 +570,12 @@ hook_validator.py - Validate a tool call before it runs
 
 A PreToolUse hook runs this script with the event JSON on stdin.
 Exit 0 to allow, exit 2 to block. Exit 1 does not block by default.
+To skip this check, set SKIP_<GATE>_GATE=true. If the script cannot start, run
+claude --settings '{"disableAllHooks": true}' and repair it.
 """
 
 import json
+import os
 import sys
 
 
@@ -582,11 +586,15 @@ def validate_input(tool_input: dict) -> tuple[bool, str]:
 
 
 def main() -> int:
+    if os.environ.get("SKIP_<GATE>_GATE") == "true":
+        print(json.dumps({"systemMessage": "SKIP_<GATE>_GATE=true: this check did not run"}))
+        return 0
     try:
         event = json.load(sys.stdin)
         is_valid, reason = validate_input(event["tool_input"])
     except Exception as exc:  # any failure of the check blocks the call
         print(f"Blocked: cannot check the call: {exc!r}", file=sys.stderr)
+        print("To recover, set SKIP_<GATE>_GATE=true", file=sys.stderr)
         return 2
 
     if not is_valid:

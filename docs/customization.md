@@ -173,6 +173,12 @@ A pre-tool hook that blocks a force push:
 
 ```python
 #!/usr/bin/env python3
+"""Block a force push.
+
+To skip this check, set SKIP_FORCE_PUSH_GATE=true. If the script cannot start, run
+claude --settings '{"disableAllHooks": true}' and repair it.
+"""
+
 import json
 import os
 import sys
@@ -185,8 +191,10 @@ try:
     words = call["tool_input"]["command"].split() if call["tool_name"] == "Bash" else []
 except Exception as e:
     print(f"[hook-error] cannot read the tool call: {type(e).__name__}: {e}", file=sys.stderr)
+    print("To recover, set SKIP_FORCE_PUSH_GATE=true", file=sys.stderr)
     sys.exit(2)
-if "push" in words and ("--force" in words or "-f" in words):
+push_args = words[words.index("push") :] if "push" in words else []
+if "--force" in push_args or "-f" in push_args:
     print("Blocked: a force push rewrites shared history. Push a new commit.", file=sys.stderr)
     sys.exit(2)
 ```
@@ -196,11 +204,11 @@ That is why the example also exits 2 when it cannot read its input. See the
 [hooks reference](https://code.claude.com/docs/en/hooks#exit-code-output).
 
 Set `"onFailure": "block"` on the hook's settings entry (Claude Code v2.1.295 or later). Without it, a
-timeout or a hook that cannot start lets the command run. If the hook itself is broken, start Claude
-Code with `claude --settings '{"disableAllHooks": true}'` and repair it.
+timeout, or a failed start that does not exit 2, lets the command run. If the hook itself is broken,
+start Claude Code with `claude --settings '{"disableAllHooks": true}'` and repair it.
 
-A script cannot recognize every spelling of a command, so also add a permission deny rule or branch
-protection. Use a blocking hook only for harm that is hard to reverse.
+This word match can block a harmless command, such as `git push && rm -f old.log`. It also cannot
+recognize every spelling of a force push, so add a permission deny rule or branch protection too. Use a blocking hook only for harm that is hard to reverse.
 
 ## Project-Level Overrides
 

@@ -784,7 +784,7 @@ if __name__ == "__main__":
 
 **5. UTC dates only.** Use `datetime.now(tz=UTC).strftime("%Y-%m-%d")` for any date-derived path or timestamp. Naive `datetime.now()` will mismatch hooks running at UTC and split audit/session files across days.
 
-**6. Stderr on broad except.** Every `except Exception:` block must `print(f"[hook-error] <hook> <ctx>: {type(e).__name__}: {e}", file=sys.stderr)` before returning. An advisory hook then returns 0. A blocking gate returns 2.
+**6. Stderr on broad except.** Every `except Exception:` block must `print(f"[hook-error] <hook> <ctx>: {type(e).__name__}: {e}", file=sys.stderr)` before returning. An advisory hook then returns 0. A blocking gate prints the type without `{e}` and returns 2 (see [Blocking gates](#blocking-gates)).
 
 **7. Register in `.claude/settings.json`.** Add an entry under the matching event with `timeout: 5` (seconds). A hung hook without a timeout blocks the session, defeating fail-open. A blocking gate also sets `"onFailure": "block"`.
 
@@ -824,7 +824,7 @@ def main() -> int:
         reason = find_violation(hook_input)
     except Exception as e:
         print(
-            f"[hook-error] invoke_<purpose>: cannot check <invariant>: {type(e).__name__}: {e}. "
+            f"[hook-error] invoke_<purpose>: cannot check <invariant>: {type(e).__name__}. "
             "To recover, set SKIP_<GATE>_GATE=true.",
             file=sys.stderr,
         )
@@ -843,17 +843,19 @@ def main() -> int:
   timeout or an exit 1 crash lets the action through. The field has no effect on `Stop`,
   `SubagentStop`, `TaskCompleted`, or `TeammateIdle`.
 - **On `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle`, and a plugin's `UserPromptSubmit`,
-  block with JSON.** There, exit 2 with blank stdout does not block when stderr contains
-  `No such file` or `can't open`, and an exception message can hold either one. For a deny and for
-  an error, print `{"decision": "block", "reason": "..."}` to stdout and exit 0.
+  keep `No such file` and `can't open` out of stderr.** There, Claude Code reads exit 2 with blank
+  stdout and either phrase as a missing script, and it does not block. So the `except` above prints
+  the exception type without its message. Do not echo input text, and capture the stderr of a child
+  process. Put the full message in the audit record.
 - **Show each bypass.** Stderr at exit 0 goes only to the debug log. The `systemMessage` shows the
   user a warning, but some events discard it, so write the step 4 audit record for a bypass too.
+  The bypass returns before the stdin read, so leave `session_id` and `tool_use_id` empty there.
   An audit write that fails must not change the decision: catch it and print it to stderr.
 - **Give two ways out.** The `SKIP_<GATE>_GATE` variable is the first. A gate that cannot start does
   not read it, so the file header also names
   `claude --settings '{"disableAllHooks": true}'` (ADR-066 D8).
 - **Test the failure paths.** Empty stdin, bad stdin, and an internal error each return 2 with the hook name on
-  stderr.
+  stderr. On the events that read a phrase as a missing script, also check that stderr has neither phrase.
 
 ## Session Protocol
 

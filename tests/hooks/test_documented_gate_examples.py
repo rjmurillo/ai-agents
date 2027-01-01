@@ -48,9 +48,9 @@ def _bash(command: str) -> str:
     return json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
 
 
-def _gate() -> str:
+def _gate(logic: str = GATE_LOGIC) -> str:
     block = _python_block("CONTRIBUTING.md", "#### Blocking gates")
-    return f"{GATE_LOGIC}\n{block}\nsys.exit(main())\n"
+    return f"{logic}\n{block}\nsys.exit(main())\n"
 
 
 def test_gate_denies_with_exit_2_and_a_reason() -> None:
@@ -75,6 +75,16 @@ def test_gate_fails_closed_when_it_cannot_decide(stdin: str) -> None:
     expect_in("To recover", result.stderr)
 
 
+def test_gate_error_does_not_read_as_a_missing_script() -> None:
+    # On Stop, exit 2 with this text on stderr does not block.
+    logic = GATE_LOGIC.replace("command = ", 'open("absent"); command = ')
+    result = _run(_gate(logic), _bash("ls"))
+
+    expect_equal(result.returncode, BLOCKS)
+    expect_in("FileNotFoundError", result.stderr)
+    expect("no such file" not in result.stderr.lower(), result.stderr)
+
+
 def test_gate_bypass_is_logged() -> None:
     result = _run(_gate(), _bash("git push --force"), **{"SKIP_<GATE>_GATE": "true"})
 
@@ -89,7 +99,13 @@ def _customization_example() -> str:
 
 @pytest.mark.parametrize(
     ("command", "code"),
-    [("git push --force", BLOCKS), ("git push -f", BLOCKS), ("git push", ALLOWS)],
+    [
+        ("git push --force", BLOCKS),
+        ("git push -f", BLOCKS),
+        ("git push", ALLOWS),
+        ("rm -f old.log && git push", ALLOWS),
+        ("rm -f old.log", ALLOWS),
+    ],
 )
 def test_customization_example_blocks_a_force_push(command: str, code: int) -> None:
     result = _run(_customization_example(), _bash(command))
@@ -106,6 +122,7 @@ def test_customization_example_fails_closed(stdin: str) -> None:
 
     expect_equal(result.returncode, BLOCKS)
     expect_in("[hook-error]", result.stderr)
+    expect_in("To recover, set SKIP_FORCE_PUSH_GATE=true", result.stderr)
 
 
 def test_customization_example_shows_its_bypass() -> None:
@@ -132,3 +149,11 @@ def test_skill_hook_template_blocks_when_its_check_raises(stdin: str, code: int)
 
     expect_equal(result.returncode, code)
     expect(("Blocked" in result.stderr) == (code == BLOCKS), result.stderr)
+
+
+def test_skill_hook_template_shows_its_bypass() -> None:
+    template = _skill_template('tool_input["command"][0]')
+    result = _run(template, "", **{"SKIP_<GATE>_GATE": "true"})
+
+    expect_equal(result.returncode, ALLOWS)
+    expect_in("SKIP_<GATE>_GATE", json.loads(result.stdout)["systemMessage"])

@@ -209,9 +209,10 @@ hooks:
           onFailure: "block"
 ```
 
-A gate with `onFailure: "block"` also blocks when it is broken. Give its users a way out: let the
+A gate with `onFailure: "block"` also blocks when it is broken. Give its users two ways out: let the
 script honor a `SKIP_<GATE>_GATE` variable, and name
 `claude --settings '{"disableAllHooks": true}'` in its header for a script that cannot start.
+Show each bypass with a JSON `systemMessage`. On an event that discards it, write a log record.
 
 Do not end a validation command with `|| true`. It turns every failure into exit 0, so the
 hook never blocks.
