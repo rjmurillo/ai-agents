@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -46,8 +47,8 @@ if sys.platform != "win32":
 
 LOCK = Path.home() / ".cache/ai-agents/factory-heavy-turn.lock"
 # Lanes of this factory hold a push until the load is under this value. It is an absolute load,
-# chosen for the factory host with 8 CPUs. ``host_headroom`` uses a stricter limit per CPU, which
-# is a load of 8 there. Use ``--max-load`` on a host of another size.
+# chosen for the factory host with 8 CPUs. ``host_headroom`` reads CPU pressure and runnable tasks
+# first, so do not compare its limit with this one. Use ``--max-load`` on a host of another size.
 MAX_LOAD = 14.0
 LOAD_WAIT_SECONDS = 300.0
 POLL_SECONDS = 5.0
@@ -105,7 +106,7 @@ def run_turn(command: Sequence[str], lock: Path, max_load: float, load_wait: flo
     with os.fdopen(os.open(lock, os.O_RDONLY | os.O_CREAT, 0o600)) as held:
         _say("waiting for the turn")
         fcntl.flock(held, fcntl.LOCK_EX)
-        _say("got the turn")
+        _say(f"got the turn, waits at most {load_wait:g} s for a load under {max_load:g}")
         load = wait_for_calm(max_load, load_wait)
         state = "calm" if load < max_load else f"still loaded after {load_wait:g} s"
         _say(f"start, load {load:.1f} ({state})")
@@ -154,4 +155,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # On an interrupt, Python kills the command. That can be a ``timeout``, and the program that it
+    # limits then keeps the lock with no end. So stop as ``flock`` does, and let the command handle
+    # its own interrupt. A caller that ignores the signal, such as a background job, keeps that.
+    if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
     raise SystemExit(main())

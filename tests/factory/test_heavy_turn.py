@@ -24,6 +24,9 @@ fcntl = pytest.importorskip("fcntl", reason="the turn needs POSIX file locks")
 SCRIPT = Path(heavy_turn.__file__)
 REPO = SCRIPT.parents[2]
 NO_WAIT = ("--load-wait", "0")
+# The suite can run in a background job that ignores SIGINT, so each test sets the action itself.
+WITH_SIGINT = "import os, signal, sys; signal.signal(2, getattr(signal, sys.argv[1]))"
+WITH_SIGINT += "; os.execv(sys.argv[2], sys.argv[2:])"
 
 
 class _Host:
@@ -221,6 +224,7 @@ def test_a_log_that_recovers_gets_the_stderr_of_the_command(
 def test_a_loaded_host_still_runs_the_command(tmp_path: Path) -> None:
     done = _turn(tmp_path / "turn.lock", "--max-load", "0", *NO_WAIT, "--", "echo", "ran")
     expect_equal((done.returncode, done.stdout), (0, "ran\n"))
+    expect_in("got the turn, waits at most 0 s for a load under 0\n", done.stderr)
     expect_in("still loaded after 0 s", done.stderr)
 
 
@@ -257,7 +261,10 @@ def test_a_wrong_call_exits_with_two_and_says_why(
     expect("Traceback" not in done.stderr, done.stderr)
 
 
-def test_the_command_keeps_every_lock_when_a_signal_kills_the_turn(tmp_path: Path) -> None:
+@pytest.mark.parametrize("sent", [signal.SIGKILL, signal.SIGTERM, signal.SIGINT])
+def test_the_command_keeps_every_lock_when_a_signal_kills_the_turn(
+    tmp_path: Path, sent: signal.Signals
+) -> None:
     # A loop job gives its command a second lock, and reads that lock to see if it still runs.
     turn, job, begun, go = (tmp_path / name for name in ("turn", "job", "begun", "go"))
     code = (
@@ -266,17 +273,26 @@ def test_the_command_keeps_every_lock_when_a_signal_kills_the_turn(tmp_path: Pat
         "begun.touch()\n"
         "while go.parent.exists() and not go.exists(): time.sleep(0.02)"
     )
-    command = [sys.executable, str(SCRIPT), "--lock", str(turn), *NO_WAIT, "--"]
+    command = [sys.executable, "-c", WITH_SIGINT, "SIG_DFL"]
+    command += [sys.executable, str(SCRIPT), "--lock", str(turn), *NO_WAIT, "--"]
     command += [sys.executable, "-c", code, str(begun), str(go)]
     with job.open("a", encoding="utf-8") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
         started = subprocess.Popen(command, pass_fds=(held.fileno(),))
     _until(begun.exists)
-    started.send_signal(signal.SIGKILL)
-    expect_equal(started.wait(timeout=30), -signal.SIGKILL)
+    started.send_signal(sent)
+    expect_equal(started.wait(timeout=30), -sent)
     expect_equal((_is_free(turn), _is_free(job)), (False, False))
     go.touch()
     _until(lambda: _is_free(turn) and _is_free(job))
+
+
+def test_a_background_job_still_ignores_the_interrupt(tmp_path: Path) -> None:
+    command = [sys.executable, "-c", WITH_SIGINT, "SIG_IGN", sys.executable, str(SCRIPT)]
+    command += ["--lock", str(tmp_path / "turn.lock"), *NO_WAIT, "--"]
+    command += ["sh", "-c", "kill -INT $$; echo alive"]
+    done = subprocess.run(command, stdout=subprocess.PIPE, timeout=60, check=False)
+    expect_equal((done.returncode, done.stdout), (0, b"alive\n"))
 
 
 def test_a_job_that_only_waits_in_the_queue_does_not_delay_the_start(tmp_path: Path) -> None:
