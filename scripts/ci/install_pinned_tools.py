@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Install the pinned release binaries that the git hooks and CI jobs run.
+
+One pin table serves ``scripts/bootstrap-vm.sh`` and the workflows, so a
+workstation and a runner use the same release. Each download must match its SHA-256
+before anything reads the archive, and only the named binary leaves the archive.
+
+A tool already installed at the pinned version is left alone. In GitHub Actions the
+install directory is added to ``GITHUB_PATH`` for the later steps.
+
+This program uses the standard library only, because it runs before the project
+environment exists.
+
+EXIT CODES (ADR-035):
+  0  - Success: every tool is installed at its pinned version
+  2  - Error: usage/configuration (unsupported machine, checksum or archive mismatch)
+  3  - Error: a download failed
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+EXIT_SUCCESS = 0
+EXIT_CONFIG = 2
+EXIT_EXTERNAL = 3
+
+DOWNLOAD_TIMEOUT_SECONDS = 60
+DOWNLOAD_ATTEMPTS = 3
+RETRY_DELAY_SECONDS = 2
+MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
+
+
+class PinError(Exception):
+    """The pin table and the machine or the downloaded archive do not agree."""
+
+
+@dataclass(frozen=True)
+class Pin:
+    """One released binary: where it is, and the digest each archive must have."""
+
+    version: str
+    url: str
+    version_argument: str
+    archives: dict[str, tuple[str, str]]
+
+
+PINS = {
+    "actionlint": Pin(
+        version="1.7.11",
+        url=(
+            "https://github.com/rhysd/actionlint/releases/download/"
+            "v{version}/actionlint_{version}_linux_{arch}.tar.gz"
+        ),
+        version_argument="-version",
+        archives={
+            "x86_64": (
+                "amd64",
+                "900919a84f2229bac68ca9cd4103ea297abc35e9689ebb842c6e34a3d1b01b0a",
+            ),
+            "aarch64": (
+                "arm64",
+                "21bc0dfb57a913fe175298c2a9e906ee630f747cb66d0a934d0d4b69f4ee1235",
+            ),
+        },
+    ),
+    "gitleaks": Pin(
+        version="8.30.1",
+        url=(
+            "https://github.com/gitleaks/gitleaks/releases/download/"
+            "v{version}/gitleaks_{version}_linux_{arch}.tar.gz"
+        ),
+        version_argument="version",
+        archives={
+            "x86_64": (
+                "x64",
+                "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+            ),
+            "aarch64": (
+                "arm64",
+                "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080",
+            ),
+        },
+    ),
+}
+
+
+def is_installed(tool: str, pin: Pin) -> bool:
+    """Return True when the tool on PATH reports the pinned version."""
+    binary = shutil.which(tool)
+    if binary is None:
+        return False
+    try:
+        result = subprocess.run(
+            [binary, pin.version_argument],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=DOWNLOAD_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    first_line = result.stdout.strip().partition("\n")[0]
+    return first_line.strip() == pin.version
+
+
+def download(url: str) -> bytes:
+    """Return the body of ``url``. Retries a failed read a fixed number of times."""
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response:
+                body: bytes = response.read(MAX_ARCHIVE_BYTES + 1)
+        except OSError:
+            if attempt == DOWNLOAD_ATTEMPTS:
+                raise
+            time.sleep(RETRY_DELAY_SECONDS * attempt)
+            continue
+        if len(body) > MAX_ARCHIVE_BYTES:
+            raise PinError(f"{url} is larger than {MAX_ARCHIVE_BYTES} bytes")
+        return body
+    raise AssertionError("unreachable: the last attempt returns or raises")
+
+
+def read_binary(archive: bytes, tool: str, digest: str) -> bytes:
+    """Check the archive digest, then return the one member named ``tool``."""
+    actual = hashlib.sha256(archive).hexdigest()
+    if actual != digest:
+        raise PinError(f"{tool}: the archive has SHA-256 {actual}, and the pin is {digest}")
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as bundle:
+        for member in bundle:
+            source = bundle.extractfile(member) if member.name == tool else None
+            if source is not None:
+                return source.read()
+    raise PinError(f"{tool}: the archive holds no file named {tool}")
+
+
+def install(tool: str, pin: Pin, machine: str, bin_dir: Path) -> None:
+    """Download, check, and place one binary. The final rename is atomic."""
+    if machine not in pin.archives:
+        raise PinError(f"{tool}: no pinned archive for machine {machine!r}")
+    arch, digest = pin.archives[machine]
+    content = read_binary(download(pin.url.format(version=pin.version, arch=arch)), tool, digest)
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=bin_dir, prefix=f".{tool}-", delete=False) as handle:
+        handle.write(content)
+    staged = Path(handle.name)
+    staged.chmod(0o755)
+    staged.replace(bin_dir / tool)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Install each requested tool. Returns an ADR-035 exit code."""
+    parser = argparse.ArgumentParser(description="Install the pinned hook and CI binaries.")
+    parser.add_argument("tools", nargs="*", metavar="TOOL", help=f"default: {', '.join(PINS)}")
+    parser.add_argument("--bin-dir", type=Path, default=Path.home() / ".local" / "bin")
+    args = parser.parse_args(argv)
+    unknown = sorted(set(args.tools) - set(PINS))
+    if unknown:
+        print(f"ERROR: no pin for {', '.join(unknown)}", file=sys.stderr)
+        return EXIT_CONFIG
+
+    for tool in args.tools or PINS:
+        pin = PINS[tool]
+        if is_installed(tool, pin):
+            print(f"{tool} {pin.version} is already installed")
+            continue
+        try:
+            install(tool, pin, platform.machine(), args.bin_dir)
+        except (PinError, tarfile.TarError) as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            return EXIT_CONFIG
+        except OSError as error:
+            print(f"ERROR: {tool}: {error}", file=sys.stderr)
+            return EXIT_EXTERNAL
+        print(f"Installed {tool} {pin.version} in {args.bin_dir}")
+
+    path_file = os.environ.get("GITHUB_PATH")
+    if path_file:
+        with open(path_file, "a", encoding="utf-8") as handle:
+            handle.write(f"{args.bin_dir}\n")
+    return EXIT_SUCCESS
+
+
+if __name__ == "__main__":
+    sys.exit(main())
