@@ -37,10 +37,13 @@ def usage(chain: Chain) -> dict[str, dict[str, float]]:
     return {model: dict(counts) for model, counts in totals.items()}
 
 
+# A cut through a private value leaves a part that ``redact`` cannot find, so ``redact`` is first.
+
+
 def _steps(chain: Chain) -> list[Item]:
     rows = []
     for row in chain.log:
-        cut: Item = {name: row[name][-KEPT:] for name in ("out", "err") if name in row}
+        cut: Item = {name: redact(row[name])[-KEPT:] for name in ("out", "err") if name in row}
         rows.append({name: value for name, value in (row | cut).items() if name != "tokens"})
     return rows
 
@@ -53,8 +56,8 @@ def _items(chain: Chain) -> list[Item]:
             "title": item["title"],
             "state": item["state"],
             "labels": item["labels"],
-            "body": item["body"][: KEPT * 2],
-            "comments": [comment["body"][: KEPT * 2] for comment in item["comments"]],
+            "body": redact(item["body"])[: KEPT * 2],
+            "comments": [redact(comment["body"])[: KEPT * 2] for comment in item["comments"]],
         }
         for item in chain.box.store().items()
     ]

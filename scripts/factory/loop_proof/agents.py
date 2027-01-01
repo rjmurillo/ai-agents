@@ -50,7 +50,7 @@ def gateway(config: Path = HUB_SETTINGS) -> dict[str, str]:
         The variables for an agent. They go through the environment, never into a file.
     """
     held = json.loads(config.read_text(encoding="utf-8"))["env"] if config.exists() else {}
-    return {name: os.environ.get(name) or held[name] for name in GATEWAY}
+    return {name: (os.environ.get(name) or held[name]).strip() for name in GATEWAY}
 
 
 def redact(text: str) -> str:
