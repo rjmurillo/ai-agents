@@ -33,6 +33,7 @@ def _run_gate(tmp_path: Path, status: str, body: str = "") -> subprocess.Complet
         capture_output=True,
         text=True,
         encoding="utf-8",
+        errors="replace",
         env=env,
         timeout=60,
         check=False,
