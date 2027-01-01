@@ -12,10 +12,16 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 SCRATCH_REL = Path(".project-toolkit") / "scratch"
+MAX_LOG_LINES = 20_000  # per stream, from the end, where a hook runner names the failure
+_LINE_RE = re.compile(  # one line, joined to the next while a value can start there
+    r"(?:[^\n]*[:=][ \t]*(?:(?:[|>][-+\d]*|[\"'(\[{]+)[ \t]*)?\n)*[^\n]*\n?"
+)
 
 
 def scratch_dir(root: Path, *, create: bool = False) -> Path | None:
@@ -87,6 +93,19 @@ def write_private(root: Path, prefix: str, suffix: str, text: str) -> Path | Non
         return None
     path = directory / f"{prefix}-{uuid.uuid4().hex}{suffix}"
     return path if _create_private(path, text) else None
+
+
+def mask_lines(text: str, mask: Callable[[str], str]) -> str:
+    """Mask the last ``MAX_LOG_LINES`` lines of ``text`` for a scratch file, line by line.
+
+    One mask of the whole text would take every line after an unclosed quote or bracket.
+
+    Returns:
+        The masked lines, after a marker when earlier lines were cut.
+    """
+    lines = _LINE_RE.findall(text)
+    cut = "[earlier output cut]\n" if len(lines) > MAX_LOG_LINES else ""
+    return cut + "".join(map(mask, lines[-MAX_LOG_LINES:]))
 
 
 def stored_int(root: Path, name: str, initial: int, *, store: bool = True) -> int | None:

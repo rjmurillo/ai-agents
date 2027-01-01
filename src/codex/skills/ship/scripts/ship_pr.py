@@ -32,6 +32,7 @@ Exit codes (ADR-035): 0 NEXT, 1 logic STOP, 2 config STOP, 3 external STOP,
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import re
 import sys
@@ -263,10 +264,12 @@ def _push(ctx: Context, result: common.Result, limit: float) -> bool:
         pushed = _push_now(ctx, result, limit, printed)
         if printed and not pushed:
             title = f"push {ctx.head} to {ctx.branch}"
-            path, cause = create_mod.write_push_log(ctx.root, title, printed)
-            result.add("PUSH_LOG", path)
-            if cause:
-                result.add("PUSH_LOG_CAUSE", cause)
+            # A signal during the write must not cost the STOP line: publish ends here anyway.
+            with contextlib.suppress(KeyboardInterrupt, SystemExit), signals_mod.Cancellation():
+                path, cause = create_mod.write_push_log(ctx.root, title, printed)
+                result.add("PUSH_LOG", path)
+                if cause:
+                    result.add("PUSH_LOG_CAUSE", cause)
         return pushed
 
 

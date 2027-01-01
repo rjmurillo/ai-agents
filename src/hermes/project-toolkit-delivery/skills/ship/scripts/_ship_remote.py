@@ -1,4 +1,4 @@
-"""Parse and classify a git remote URL for the ship scripts (ADR-127 decision 3 item 4).
+"""Parse a git remote URL, and pick the cause line of a failed call (ADR-127 decision 3 item 4).
 
 Stdlib only, Python 3.10 floor. ``_ship_common`` loads this file by path and re-exports
 ``remote_host``, ``classify_host``, ``cause_line``, and ``CHILD_ENV_DROP``; ``clean`` calls
@@ -92,6 +92,11 @@ def classify_host(host: str) -> str:
 # A token ends only at ASCII whitespace. Unicode spaces and control
 # characters stay inside it, so a password holding one is still cut.
 _ASCII_SPACE = frozenset(string.whitespace)
+
+SECRET_NAME_RE = re.compile(  # variables whose values must not reach a saved log
+    r"(?i)token|secret|passw|passphrase|key|auth|cookie|credential|connection|dsn|(^|_)pat$|pass$|_pwd$"
+)
+MIN_SECRET_CHARS = 8  # a shorter value, such as ``1``, would mask ordinary text
 
 
 def strip_userinfo(text: str) -> str:

@@ -97,6 +97,7 @@ cause_line = _remote.cause_line
 SCRATCH_REL = _paths.SCRATCH_REL
 scratch_dir = _paths.scratch_dir
 write_private = _paths.write_private
+mask_lines = _paths.mask_lines
 confine_body_file = _paths.confine_body_file
 stored_int = _paths.stored_int
 push_lock = _push_lock.push_lock

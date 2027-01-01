@@ -7,9 +7,6 @@ timeout or a cancelling signal triggers group cleanup through ``kill_child``.
 A signal kill ends ``STOP: pr-create-failed``, exit 3, with
 the rerun note: the PR may already exist, and ``publish`` detects it.
 
-``write_push_log`` saves what a failed push printed, hook included, after it redacts
-secrets by pattern and by the values of this process's credential variables.
-
 Stdlib only, Python 3.10 floor.
 """
 
@@ -38,9 +35,6 @@ else:
 
 PR_TIMEOUT_SECONDS = 180  # the PR create's own cap; off Windows a timeout kills its group
 _GH_AUTH_EXIT = 4  # gh's own exit code for an auth error
-_SECRET_NAME_RE = re.compile(  # variables whose values must not reach the log
-    r"(?i)token|secret|passw|passphrase|key|auth|cookie|credential|connection|dsn|(^|_)pat$"
-)
 _RERUN_NOTE = "rerun publish; it detects an existing PR"
 _GITHUB_PR_URL_RE = re.compile(r"https://[^\s/]+/[^\s/]+/[^\s/]+/pull/(\d+)")
 
@@ -171,23 +165,27 @@ def create_pr(
 def write_push_log(root: Path, title: str, printed: list[str]) -> tuple[str, str]:
     """Write the outcome, stdout, and stderr in ``printed`` to a new owner-only scratch file.
 
-    Each stream is redacted alone, because an unterminated private key takes all text after it.
+    Secrets go first, by this process's credential variables and by pattern. Each stream is
+    redacted alone, because an unterminated private key takes all text after it.
 
     Returns:
         The path under ``root`` and ``""``, or ``unavailable`` and ``no-redactor`` or ``write-failed``.
     """
-    secrets = [text for name, text in common.child_env().items() if _SECRET_NAME_RE.search(name)]
+    outcome, stdout, stderr = printed
+    log = f"{title}: {outcome}"
+    named = (v for k, v in common.child_env().items() if remote_mod.SECRET_NAME_RE.search(k))
+    secrets = sorted((v for v in named if len(v) >= remote_mod.MIN_SECRET_CHARS), key=len)[::-1]
     script = common.skill_script("github", "issue", "redact_secrets.py")
     try:
         redact = runpy.run_path(str(script))["redact_ci_sink"]
-        out, err = (
-            redact(remote_mod.strip_userinfo(text), secret_values=secrets).text
-            for text in printed[1:]
-        )
+        for name, text in (("stdout", stdout), ("stderr", stderr)):
+            for secret in secrets:  # before the URL cut, which can split a value that holds ``@``
+                text = text.replace(secret, "***")
+            text = redact(remote_mod.strip_userinfo(text), redact_assignments=False).text
+            log += f"\n== {name} ==\n" + common.mask_lines(text, lambda line: redact(line).text)
     except Exception:  # any redactor fault: write no raw text, and keep the STOP
         return "unavailable", "no-redactor"
-    text = f"{title}: {printed[0]}\n== stdout ==\n{out}\n== stderr ==\n{err}\n"
-    path = common.write_private(root, "push-log", ".txt", text)
+    path = common.write_private(root, "push-log", ".txt", f"{log}\n")
     if path is None:
         return "unavailable", "write-failed"
     return path.relative_to(root.resolve()).as_posix(), ""

@@ -110,6 +110,24 @@ class TestPublish:
         verify(head.endswith(": interrupted\n"), head)
         verify("job one passed\n" in out, out)
 
+    @posix_only
+    def test_a_signal_during_the_write_keeps_the_stop(self, owner, scripts, capsys, monkeypatch):
+        repo, body = owner
+        _hook(repo, FAILING_HOOK)
+        real = scripts[3].create_mod.write_push_log
+
+        def interrupted(*args):
+            os.kill(os.getpid(), signal.SIGTERM)
+            return real(*args)
+
+        monkeypatch.setattr(scripts[3].create_mod, "write_push_log", interrupted)
+        with default_signal_handlers(signal.SIGTERM):
+            signal.signal(signal.SIGTERM, lambda *_: pytest.fail("the signal ended the write"))
+            code, lines = publish(scripts, capsys, body)
+        verify_equal(code, 3)
+        verify(lines[-1].startswith("STOP: push-failed"), str(lines))
+        verify("job ruff failed\n" in _read_log(repo, lines))
+
     def test_hook_text_that_looks_like_an_auth_error_still_gets_a_log(self, owner, scripts, capsys):
         repo, body = owner
         _hook(repo, "echo 'open /etc/x: Permission denied' >&2\nexit 1\n")
@@ -191,13 +209,53 @@ class TestRedaction:
         verify(secret not in log, log)
         verify("FAILED tests/test_x.py::test_token\n" in log, log)
 
-    def test_the_value_of_a_credential_variable_is_removed(self, scripts, tmp_path, monkeypatch):
+    @pytest.mark.parametrize(
+        "opener",
+        [
+            "12 |     token = {\n13 |         'a': build(\n",
+            "FAILED d::t - assert {'token': 'abcdefghijk...\n",
+            'E   c = Client(password="' + "hunter2" * 2 + '")\n',
+        ],
+    )
+    def test_an_unclosed_value_does_not_take_the_failed_job(self, scripts, tmp_path, opener):
+        log = _write(scripts, tmp_path, f"{opener}FAILED-JOB pre-push-tests\nsummary: 1 failed\n")
+        verify("FAILED-JOB pre-push-tests\nsummary: 1 failed\n" in log, log)
+        verify("hunter2" not in log, log)
+
+    @pytest.mark.parametrize(
+        "opener", ["password: |", '"password":', "env:\n  password:", "token = ("]
+    )
+    def test_a_value_on_the_next_line_is_removed(self, scripts, tmp_path, opener):
+        log = _write(scripts, tmp_path, f"{opener}\n  {'hunter2' * 2}\nFAILED-JOB ruff\n")
+        verify("hunter2" not in log, log)
+        verify("FAILED-JOB ruff\n" in log, log)
+
+    def test_a_long_stream_keeps_its_end(self, scripts, tmp_path, monkeypatch):
+        monkeypatch.setattr(scripts[0]._paths, "MAX_LOG_LINES", 3)
+        log = _write(scripts, tmp_path, "first\nsecond\nthird\nFAILED-JOB ruff\n", "short\n")
+        _head, out, err = _sections(log)
+        verify(out.startswith("[earlier output cut]\n") and "first" not in out, out)
+        verify("FAILED-JOB ruff\n" in out, out)
+        verify_equal(err, "short\n\n")
+
+    def test_a_variable_value_that_holds_an_at_sign_leaves_no_tail(
+        self, scripts, tmp_path, monkeypatch
+    ):
+        monkeypatch.setenv("DB_PASSWORD", "p@zzq0rd-long")
+        log = _write(scripts, tmp_path, "postgres://db/x?q=p@zzq0rd-long\n")
+        verify("zzq0rd" not in log, log)
+
+    @pytest.mark.parametrize("name", ["SOME_API_KEY", "SMTP_PASS", "MYSQL_PWD"])
+    def test_the_value_of_a_credential_variable_is_removed(
+        self, scripts, tmp_path, monkeypatch, name
+    ):
         value = "0123456789abcdef" * 2  # bare hex: no pattern masks it
-        monkeypatch.setenv("SOME_API_KEY", value)
+        monkeypatch.setenv(name, value)
+        monkeypatch.setenv("PWD", "/work/plain-dir")
         monkeypatch.setenv("SOME_FLAVOR", "plain-value")
-        log = _write(scripts, tmp_path, f"sent {value} ok\nkept plain-value\n")
+        log = _write(scripts, tmp_path, f"sent {value} ok\nkept plain-value /work/plain-dir\n")
         verify(value not in log, log)
-        verify("kept plain-value\n" in log, log)
+        verify("kept plain-value /work/plain-dir\n" in log, log)
 
     def test_an_unterminated_key_does_not_take_the_other_stream(self, scripts, tmp_path):
         key = "-----BEGIN " + "PRIVATE KEY-----\nabc\n"
