@@ -273,6 +273,7 @@ def test_queue_orders_the_judge_issues_by_cost() -> None:
             "unmeasured": 0,
             "needs_format": 0,
             "below_threshold": 1,
+            "outside_cause": 0,
             "ready": 3,
             "total": 4,
         },

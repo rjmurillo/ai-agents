@@ -176,6 +176,7 @@ class HubRow(TypedDict, total=False):
     provider: str
     msg_class: str
     sample: str
+    errors: int | str
     n: int | str
     sessions: int | str
     anomalous: int | str
