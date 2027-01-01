@@ -9,6 +9,7 @@ through ``pre_pr`` so callers and tests keep importing it from there.
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -23,7 +24,33 @@ from scripts.hook_utilities.frontmatter_block import load_frontmatter  # noqa: E
 _REQUIRED_FRONTMATTER_FIELDS = {"status", "priority", "blocking", "reviewer", "date"}
 _VALID_STATUSES = {"APPROVED", "CONCERNS", "NEEDS_CHANGES", "NEEDS_ADR", "BLOCKED", "REJECTED"}
 _VALID_PRIORITIES = {"P0", "P1", "P2"}
-_BLOCKING_STATUSES = {"NEEDS_ADR", "BLOCKED", "REJECTED"}
+_BLOCKING_STATUSES = {"BLOCKED", "REJECTED"}
+
+# "Hard block proof" in .project-toolkit/factory/protocol.md says what counts.
+_PROOF_SECTION_RE = re.compile(
+    r"^## Hard Block Proof[ \t]*$(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL
+)
+_PROOF_FIELDS = ("Exact action", "Irreversible or impossible because")
+
+
+def _missing_proof_fields(text: str) -> list[str]:
+    """Name the hard block proof fields that a review leaves out or empty.
+
+    Only the presence of each field is checked. A reviewer judges if it is true.
+    An unfilled ``[placeholder]`` or a bare ``...`` counts as empty.
+
+    Returns:
+        The missing field names, in the order of the template.
+    """
+    section = _PROOF_SECTION_RE.search(text)
+    body = section.group(1) if section else ""
+    missing: list[str] = []
+    for field in _PROOF_FIELDS:
+        value = re.search(rf"^\*\*{field}\*\*:[ \t]*(\S.*)$", body, re.MULTILINE)
+        filled = re.sub(r"\[[^\]]*\]", "", value.group(1)) if value else ""
+        if not re.search(r"\w", filled):
+            missing.append(field)
+    return missing
 
 
 def validate_design_review_frontmatter(repo_root: Path) -> bool:
@@ -33,7 +60,8 @@ def validate_design_review_frontmatter(repo_root: Path) -> bool:
     - Presence of YAML frontmatter
     - Required fields (status, priority, blocking, reviewer, date)
     - Valid status and priority values
-    - Blocking consistency (blocking=true when status is NEEDS_ADR/BLOCKED/REJECTED)
+    - Blocking consistency (blocking=true when status is BLOCKED/REJECTED)
+    - Hard block proof in the body when status is BLOCKED
 
     Returns True if all files pass or no files exist.
     """
@@ -88,6 +116,15 @@ def validate_design_review_frontmatter(repo_root: Path) -> bool:
         if blocking is True and status in _BLOCKING_STATUSES:
             blocking_reviews.append(filepath.name)
 
+        if status == "BLOCKED" and (absent := _missing_proof_fields(text)):
+            print(
+                f"  [FAIL] {filepath.name}: BLOCKED without hard block proof. In a section "
+                f"'## Hard Block Proof', fill: {', '.join(f'**{name}**' for name in absent)}. "
+                "Add the proof, or use the status that fits."
+            )
+            all_passed = False
+            continue
+
         print(f"  [PASS] {filepath.name} (status={status}, blocking={blocking})")
 
     if blocking_reviews:
@@ -95,6 +132,9 @@ def validate_design_review_frontmatter(repo_root: Path) -> bool:
         print(f"[WARNING] {len(blocking_reviews)} blocking review(s) detected:")
         for name in blocking_reviews:
             print(f"  - {name}")
-        print("  These will block PR merges via synthesis-panel-gate.yml")
+        print(
+            "  synthesis-panel-gate.yml fails on every PR that changes a DESIGN-REVIEW file "
+            "until they are settled"
+        )
 
     return all_passed
