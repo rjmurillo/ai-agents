@@ -1879,7 +1879,7 @@ _ACT_LIMITATION_RULES: tuple[tuple[str | None, Callable[[str], bool], str], ...]
         None,
         _is_act_base_ref_fetch_limitation,
         "act's synthetic event payload resolves the default branch to master, so "
-        "the count-ratchet job cannot fetch its base ref. GitHub populates the "
+        "a whole-tree guard job cannot fetch its base ref. GitHub populates the "
         "real default branch, so this fails only in local act, not in CI.",
     ),
     (
