@@ -359,8 +359,10 @@ def test_the_look_at_github_comes_after_the_end_of_the_server(
 
     @contextmanager
     def serving(_: _Box) -> Generator[SimpleNamespace]:
-        yield store
-        _Box.posted.append({"body": PASS})
+        try:
+            yield store
+        finally:
+            _Box.posted.append({"body": PASS})
 
     monkeypatch.setattr(judge_runs, "serving", serving)
     record = run(_session())
@@ -370,9 +372,9 @@ def test_the_look_at_github_comes_after_the_end_of_the_server(
 def test_a_record_hides_the_credential_in_each_form_that_json_changes(
     run: Callable[[Callable[[_Box], Answer]], Item], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    secret = 'a"token'
-    monkeypatch.setattr(agents, "gateway", lambda: {"ANTHROPIC_AUTH_TOKEN": secret})
-    record = run(_session(f"exit 1: {secret}"))
+    hidden = 'a"token'
+    monkeypatch.setattr(agents, "gateway", lambda: {"ANTHROPIC_AUTH_TOKEN": hidden})
+    record = run(_session(f"exit 1: {hidden}"))
     check_equal(record["error"], "exit 1: [removed]")
     check_flag("token" in json.dumps(record["faults"]), "the credential", expected=False)
 

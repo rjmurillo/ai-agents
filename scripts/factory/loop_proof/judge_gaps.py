@@ -141,8 +141,7 @@ def _document(call: Call, options: Options) -> Kind:
         variables = fields.pop("variables", fields)
         if len(text) > LENGTH_LIMIT:  # the fake refuses it, and the patterns would be slow
             return Kind(change=False, exact="mutation" not in text)
-        names = mutated(text, variables)
-        reason = odd(text, variables)
+        names, reason = mutated(text, variables), odd(text, variables)
     except (AttributeError, LookupError, RecursionError, ServiceError, TypeError, ValueError):
         # Nobody can read it, so the word decides.
         return Kind("mutation" in str(call))

@@ -6,7 +6,7 @@ import json
 from collections import Counter
 from typing import TYPE_CHECKING
 
-from scripts.factory.loop_proof.agents import redact as redact
+from scripts.factory.loop_proof import agents
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
 KEPT = 1500
 USED = ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens")
+redact = agents.redact
 
 
 def usage(chain: Chain) -> dict[str, dict[str, float]]:

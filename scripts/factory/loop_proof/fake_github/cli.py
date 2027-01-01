@@ -67,7 +67,8 @@ class Options:
         aliases = {**_ALIASES, "-F": "--field" if api else "--body-file", "-f": "--raw-field"}
         aliases |= {} if api else {"-H": "--head", "-j": "--job"}
         command = " ".join(args[:2])
-        aliases |= _OWN[command] if command in _OWN else {}
+        if command in _OWN:
+            aliases |= _OWN[command]
         #: Each flag that this parser does not know. It reads the rest of such a call by a guess.
         self.unknown: list[str] = []
         self.words: list[str] = []

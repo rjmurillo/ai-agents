@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import logging
 import os
 import sys
 import time
@@ -305,6 +306,7 @@ def one(commit: str, out: Path, name: str, number: int, jobs: int = 1) -> Item:
             _session(box, case, record, out)
             keep_logs(box, out / "logs" / f"{name}-{number}")
         except Exception as error:  # one session must never stop the round
+            logging.getLogger(__name__).exception("%s-%d", name, number)
             reason = f"{type(error).__name__}: {error}"
             if record["faults"] or "ended_at" in record:
                 record["faults"] = [*record["faults"], f"the runner failed: {reason}"]

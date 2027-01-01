@@ -145,10 +145,10 @@ def test_a_call_is_on_record_before_its_answer(
 def test_the_log_hides_the_credential_before_each_cut(
     repository: Repository, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    secret = 'a"token'
-    monkeypatch.setattr(agents, "gateway", lambda: {"ANTHROPIC_AUTH_TOKEN": secret})
+    hidden = 'a"token'
+    monkeypatch.setattr(agents, "gateway", lambda: {"ANTHROPIC_AUTH_TOKEN": hidden})
     with repository.serving(tmp_path) as client:
-        client("issue", "create", "--title", "t", "--body", "x" * 1996 + secret)
+        client("issue", "create", "--title", "t", "--body", "x" * 1996 + hidden)
         client("issue", "view", "9001", "--json", "body", "--jq", ".body")
     texts = [path.read_text("utf-8") for path in tmp_path.glob("calls.*")]
     check_equal([text for text in texts if "token" in text], [])
