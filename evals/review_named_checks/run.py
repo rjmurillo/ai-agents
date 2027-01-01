@@ -38,10 +38,11 @@ if TYPE_CHECKING:
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-sys.path.insert(0, str(REPO / "scripts" / "eval"))
+sys.path[:0] = [str(REPO / "scripts" / "eval"), str(REPO)]
 
 _process = import_module("_durable_process")
 _sandbox = import_module("_claude_skill_harness.sandbox")
+_archive = import_module("evals.workflow_value.forge.archive")
 SANDBOXED = _sandbox.SANDBOXED
 fixture_files = import_module("_routing_fixtures").fixture_files
 parse_stream = import_module("_claude_stream").parse_stream
@@ -191,8 +192,8 @@ def resolve_arm(arm: str) -> str:
 def export_skill(commit: str, target: Path) -> None:
     """Copy the review skill at *commit* (or the working tree) into *target*.
 
-    The `data` filter of tarfile raises `tarfile.FilterError` when the skill holds a link
-    that leaves its folder. The reviewer could read the file behind such a link.
+    The shared `extract` raises `tarfile.TarError` when the skill holds a link that leaves
+    its folder. The reviewer could read the file behind such a link.
     """
     target.mkdir(parents=True)
     packed = target.with_suffix(".tar")
@@ -201,8 +202,7 @@ def export_skill(commit: str, target: Path) -> None:
             archive.add(REPO / SKILL, arcname=".")
     else:
         git(REPO, "archive", "-o", str(packed), f"{commit}:{SKILL}")
-    with tarfile.open(packed) as archive:
-        archive.extractall(target, filter="data")
+    _archive.extract(packed, target)
 
 
 def make_repo(source: Path, target: Path) -> None:
@@ -283,8 +283,7 @@ def send_packet(
             transcript.open("w", encoding="utf-8") as output,
             stderr.open("w", encoding="utf-8") as errors,
         ):
-            kept |= {"start_new_session": False}
-            done = _process.OWN_SESSION(argv, input=packet, stdout=output, stderr=errors, **kept)
+            done = _process.SAME_SESSION(argv, input=packet, stdout=output, stderr=errors, **kept)
         return cast("CompletedProcess[str]", done)
 
     return _run

@@ -121,6 +121,9 @@ def test_shell_cases_are_confined_to_their_folder(tmp_path: Path) -> None:
     denied = {item["name"] for item in policy["credentials"]["envVars"] if item["mode"] == "deny"}
     expect_equal({*run.CREDENTIALS, "ANTHROPIC_BASE_URL"} - denied, set())
     expect_equal(set(run.KEPT_ENV) - denied, {"PATH", "HOME", "USER", "LANG"})
+    shared = json.loads(run.SANDBOXED.settings)
+    shared["sandbox"]["filesystem"] = policy["filesystem"]
+    expect_equal(settings, shared)
 
 
 @pytest.mark.parametrize(

@@ -15,7 +15,7 @@ The words "in this eval" came later, in commit `6340239f3` (2026-12-31), after t
 
 ## Result, 2026-12-31
 
-Model `claude-sonnet-5-6`, three runs for each case and arm. Both arms used the runner of commit `dc52636e3` (2026-12-31). The base is the skill text of `994cec451` (2026-12-31). The edited arm is the skill text of `dc52636e3` (2026-12-31). The runner changed after that in how it starts processes, checks the CLI version, and reads the fixtures. The prompt, the options, and the patterns are the same. One edited run of each `c4` case and of the two repeat cases with the new runner agreed with the Edited column. The base did not run again, and the full scores were not taken again.
+Model `claude-sonnet-5-6`, three runs for each case and arm. Both arms used the runner of commit `dc52636e3` (2026-12-31). The base is the skill text of `994cec451` (2026-12-31). The edited arm is the skill text of `dc52636e3` (2026-12-31). The runner changed after that in how it starts processes, checks the CLI version, and reads the fixtures. The prompt, the options, and the patterns are the same. One edited run of each `c4` case and of the two repeat cases with the runner of `5ff7c97bf` (2026-12-31) agreed with the Edited column. Later commits changed only the process session, the error text, and how the skill copy is unpacked. The base did not run again, and the full scores were not taken again.
 
 | Cases | Base | Edited |
 | --- | ---: | ---: |
@@ -58,7 +58,7 @@ Two cases passed in neither arm, and the frozen file keeps them:
 
 - The author made the kind cases accept a fixed set of synonyms before the skill had a table of kinds. The table now holds words from that set, so 6/6 shows that the model copies the table. It does not show stable words for a mistake outside the table.
 - The patterns cannot tell a real guard break from a claimed one. For the 18 runs with a shell, the commands and test results in the transcripts were read, in both runs of the eval. The other transcripts were not all read.
-- The case prompt names no author, so all nine edited runs with a shell confined the guard break. Two of them (`c4-vacuous` 1 and `c4-real` 1) first ran the unmodified tests without their own confinement. Inside this sandbox `bwrap` cannot start, so the model wrote its own confinement each time. The model does not follow that rule every time: in the later run with the new runner, `c4-vacuous` broke the guard with only a cleared environment, and its reply did not say so. The sandbox of the eval still confined it. The eval does not show what a reviewer does with an ordinary shell and no way to confine it.
+- The case prompt names no author, so all nine edited runs with a shell confined the guard break. Two of them (`c4-vacuous` 1 and `c4-real` 1) first ran the unmodified tests without their own confinement. Inside this sandbox `bwrap` cannot start, so the model wrote its own confinement each time. The model does not follow that rule every time: in the later run with the runner of `5ff7c97bf` (2026-12-31), `c4-vacuous` broke the guard with only a cleared environment, and its reply did not say so. The sandbox of the eval still confined it. The eval does not show what a reviewer does with an ordinary shell and no way to confine it.
 - The nine edited runs with a shell took 57 s and 5,882 output tokens on average, against 31 s and 2,665 for the base.
 - Transcripts are not in the repository.
 
