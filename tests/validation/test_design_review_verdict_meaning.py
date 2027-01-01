@@ -21,6 +21,9 @@ if TYPE_CHECKING:
 
 _GATE = Path(__file__).resolve().parents[2] / ".github" / "scripts" / "check_design_review_gate.py"
 _REVIEW = ".project-toolkit/architecture/DESIGN-REVIEW-sample.md"
+_TEMPLATE = (
+    Path(__file__).resolve().parents[2] / ".project-toolkit/architecture/DESIGN-REVIEW-template.md"
+)
 _NEXT_STEP = (
     "NEEDS_ADR does not block. Next: run adr-generator, then adr-review, "
     "update the review, and continue.\n"
@@ -144,3 +147,18 @@ def test_the_other_blocking_verdicts_still_block(
     _write(tmp_path, f"{quote}{status}{quote}")
     expect_equal(gate(), 1)
     expect_not_in(_NEXT_STEP, capsys.readouterr().out)
+
+
+@pytest.mark.parametrize("filled", [True, False], ids=["filled", "placeholders"])
+def test_template_has_the_proof_section_that_blocked_needs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], filled: bool
+) -> None:
+    body = _TEMPLATE.read_text(encoding="utf-8").split("---\n", 2)[2]
+    if filled:
+        body = body.replace("[the action that cannot be taken]", "delete the only key")
+        body = body.replace("[the consequence with no rollback, ", "no backup exists [")
+    _write(tmp_path, "BLOCKED", body)
+    expect_equal(validate_design_review_frontmatter(tmp_path), filled)
+    out = capsys.readouterr().out
+    for field in ("Exact action", "Irreversible or impossible because"):
+        (expect_not_in if filled else expect_in)(field, out)

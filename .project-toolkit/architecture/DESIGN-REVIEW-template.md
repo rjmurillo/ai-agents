@@ -1,5 +1,5 @@
 ---
-status: APPROVED              # APPROVED | NEEDS_CHANGES | BLOCKED
+status: APPROVED              # APPROVED | CONCERNS | NEEDS_CHANGES | NEEDS_ADR | BLOCKED | REJECTED
 priority: P1                  # P0 | P1 | P2 (severity if not approved)
 blocking: false               # true if status is BLOCKED (needs "## Hard Block Proof") or REJECTED
 reviewer: architect           # agent performing review
@@ -86,6 +86,13 @@ Each item MUST include:
 - Why it's required (reference ADRs or principles)
 - How to verify the change is complete
 
+## Hard Block Proof
+
+Fill only when `status: BLOCKED`. See "Hard block proof" in `.project-toolkit/factory/protocol.md`.
+
+**Exact action**: [the action that cannot be taken]
+**Irreversible or impossible because**: [the consequence with no rollback, or the enforced constraint and the self-unblock paths ruled out]
+
 ## Recommendations (Non-Blocking)
 
 Suggestions for improvement or future consideration:
@@ -109,7 +116,7 @@ Suggestions for improvement or future consideration:
 
 | Field | Required? | Valid Values | Example |
 |-------|-----------|--------------|---------|
-| `status` | Yes | `APPROVED`, `NEEDS_CHANGES`, `BLOCKED` | `APPROVED` |
+| `status` | Yes | `APPROVED`, `CONCERNS`, `NEEDS_CHANGES`, `NEEDS_ADR`, `BLOCKED`, `REJECTED` | `APPROVED` |
 | `priority` | Yes | `P0`, `P1`, `P2` | `P1` |
 | `reviewer` | Yes | agent name | `architect` |
 | `date` | Yes | `YYYY-MM-DD` | `2026-03-07` |
