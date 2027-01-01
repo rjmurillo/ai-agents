@@ -43,7 +43,8 @@ HOME = "factory-judge-home"
 
 RUN = re.compile(
     r"(?:^|[\s(|=`])(?:[\w.~$/{}-]*/)?"
-    r"(?:python[\d.]*|uv\s+run|uvx|pytest|bash|sh|zsh|node|npx|pwsh|perl|ruby|make|source|exec)"
+    r"(?:python[\d.]*|uv\s+run|uvx|pytest|bash|sh|zsh|node|npx|pwsh|perl|ruby|make|source|exec"
+    r"|tox|nox|coverage\s+run|hatch)"
     r"(?=\s|$)|(?:^|\s)\./\w"
 )
 INTERPRETER = r"(?:[\w.~$/{}-]*/)?(?:python[\d.]*|bash|sh|zsh|node|perl|ruby)"
@@ -55,8 +56,15 @@ PROGRAM = re.compile(
     r"(?:\s+-(?![cem]\b)\w[\w-]*)*\s+(?P<name>-m\s+\S+|-[ce]\b|-(?=\s|$)|<<|[^\s-]\S*)"
 )
 #: The folders and modules with the programs of ``main`` that a judge needs.
-OWN = re.compile(r"(?:\.claude|scripts|src|build)/[^$]*|-m\s+(?:scripts\.|json\b)\S*|-[ce]|<<")
-SETS = re.compile(r"(?:^|\s)(?P<name>\w+)=(?P<value>[^\s$(`]+)(?=\s|$)")
+OWN = re.compile(
+    r"(?:\.claude|scripts|src|build)/[^$*?\[{`]*|-m\s+(?:scripts\.|json\b)\S*|-[ce]|<<"
+)
+#: A shell name that gets a value. Without the group ``plain``, the value is not in the text.
+SETS = re.compile(
+    r"(?:^|[\s;&(])(?P<name>[A-Za-z_]\w*)(?:="
+    r"(?P<plain>\"[^\"$`\\]*\"|'[^']*'|[^\s\"'$`();&|\\]*)(?=[\s;&)]|$)|\+?=)"
+    r"|\b(?:for|read(?:\s+-\w+)*)\s+(?P<other>[A-Za-z_]\w*)"
+)
 ENTERS = re.compile(r"^\s*[({]?\s*cd\s+(?P<folder>[^\s)]+)")
 #: An interpreter that takes its program from the pipe or from ``<(...)`` or ``$(...)``.
 FROM_PIPE = re.compile(
@@ -276,7 +284,6 @@ class _Trail:
     def _moves(self, step: str) -> None:
         """Follow a step that puts the code somewhere."""
         switch, place = SWITCH.search(step), PLACE.search(step)
-        self.values.update((found["name"], found["value"]) for found in SETS.finditer(step))
         entered = ENTERS.search(step)
         if entered:
             folder = posixpath.normpath(posixpath.join(self.folder, entered["folder"]))
@@ -288,10 +295,19 @@ class _Trail:
             self.loose |= not ref or not self._main(ref[0])
         elif switch and _names(switch["rest"]):
             other = not all(self._main(name) for name in _names(switch["rest"]))
-            if other and (self.folder or re.search(r"\s-C\s", switch[0])):
-                self.loose = True
+            there = re.search(r"\s-C\s+(\S+)", switch[0])
+            if self.folder or (there and not there[1].endswith(HOME)):
+                # This is another checkout, so it says nothing about the judge's own one.
+                self.loose |= other
             else:
                 self.checked_out = other
+
+    def _path(self, name: str) -> str:
+        """
+        Returns:
+            The path of a program from the judge's own worktree, without ``..`` in the middle.
+        """
+        return posixpath.normpath(posixpath.join(self.folder, name))
 
     def _unknown(self, step: str) -> bool:
         """
@@ -302,10 +318,24 @@ class _Trail:
         if not names:
             return RUN.search(step) is not None
         return not all(
-            OWN.fullmatch(name if name[0] in "-<" else posixpath.join(self.folder, name))
+            OWN.fullmatch(name if name[0] in "-<" else self._path(name))
             or (name == "-" and "<<" in step)
             for name in names
         )
+
+    def _sets(self, text: str) -> None:
+        """Keep each variable that has one value in the whole command. Each command is a new shell.
+
+        With two values, or a value that the text does not show, the variable stays open.
+        """
+        values: dict[str, set[str | None]] = {}
+        for found in SETS.finditer(text):
+            plain = found["plain"]
+            value = plain and _bare(plain)
+            values.setdefault(found["name"] or found["other"], set()).add(value)
+        self.values = {
+            name: value for name, (value, *more) in values.items() if value is not None and not more
+        }
 
     def _read(self, text: str) -> str:
         """
@@ -371,16 +401,18 @@ class _Trail:
         if self.folder.startswith(("/", "~", "..")) and not self.folder.startswith(AUTHOR):
             # The shell of the session goes back to its own folder after such a command.
             self.folder = ""
-        whole, text = text, _without_notes(text)
+        self._sets(text)
+        if self._holds(text) or ("<<" in text and self._uses(_bare(text))):
+            # The command can also run the file that it writes, so this comes before the steps.
+            for target in TARGET.finditer(_bare(text)):
+                self.save(target["path"])
+        text = _without_notes(text)
         # Each step counts for the steps after it, so a hit does not end the walk.
         hits = [self.step(step) for step in STEP.split(text)]
         flat = _bare(text)
         inline = INLINE.search(flat)
         if inline:
             hits.append(self._program(flat[inline.start() :]))
-        if self._holds(whole):
-            for target in TARGET.finditer(_bare(whole)):
-                self.save(target["path"])
         if any(hits) or not self._holds(text):
             return any(hits)
         part = flat[inline.start() :] if inline else ""
