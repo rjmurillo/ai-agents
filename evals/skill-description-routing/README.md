@@ -23,14 +23,14 @@ The record keeps the first skill the model invoked. Each run gets one outcome:
 
 ## Queries
 
-`queries.json` holds 340 queries over 106 skills. Each query names its target skill and a kind.
+`queries.json` holds 356 queries over 81 skills (2026-12-31). Each query names its target skill and a kind.
 
 | Kind | Count | Source |
 |---|---|---|
 | `verbatim` | 98 | The first trigger phrase quoted in the `before` description, extracted by script |
-| `close` | 120 | Written by a separate agent that saw only `before` descriptions |
-| `paraphrase` | 120 | Written by the same agent as a reworded request |
-| `boundary` | 2 | Added for issue #7943. Each probes one routing boundary that the other kinds do not test |
+| `close` | 119 | Written by a separate agent that saw only `before` descriptions |
+| `paraphrase` | 126 | Written by the same agent as a reworded request |
+| `boundary` | 13 | 2 added for issue #7943, and 11 from the [2026-12-31 close questions](../reports/skill-boundary-questions-2026-12-31.md). Each probes one routing boundary that the other kinds do not test |
 
 The 2026-11-26 report scored 340 queries. The two `negotiation` queries (`close`, `paraphrase`) were removed when the skill left the toolkit. `score.py` reads `queries.json`, so rescoring the committed results against it (2026-12-03, `c81c7c340` plus the two `boundary` rows) scored 329 pairs per model and reported 11 rows as `missing`: 9 query ids that skill folds had renamed, and the 2 `boundary` rows, which postdate the results. Later folds renamed more ids, and on main at `2d3436367e` (2026-12-18) the same rescore reports 90 rows as `missing`. The `push-pr` retirement (#7587) renames 3 more to `ship:push-pr-*` and sends them to `ship`. On this branch (2026-12-18) the rescore matches 254 of 347 queries per model and reports 93 rows as `missing`.
 
@@ -43,6 +43,17 @@ The `verbatim` kind favors the `before` arm by design, since it quotes that arm.
 |---|---|---|
 | `github:verdict-only` | `github` | A merge verdict with no thread work stays out of `pr`, which works threads and can push fixes |
 | `retrospective:systemic-correction` | `retrospective` | A correction that shows a repeated, systemic failure goes to a retro, not to `reflect` |
+| `skillforge:no-eval-set` | `skillforge` | Improving a skill with no scored eval set stays out of `skillopt`, which stops without one |
+| `ai-agents-debugging-playbook:hook-miss` | `ai-agents-debugging-playbook` | A hook that let an error through is a gate failure, not a code bug for `debug` |
+| `ai-agents-failure-archaeology:seen-before` | `ai-agents-failure-archaeology` | A past failure goes to the settled incidents, not to `memory-search` |
+| `memory:save-to-serena` | `memory` | Saving a memory stays out of `ai-agents-docs-of-record` |
+| `receipts:did-you-run-it` | `receipts` | Doubt about the last reply stays out of `evidence-provenance` |
+| `receipts:fixed-or-resolved` | `receipts` | Doubt about claimed review fixes stays out of `pr` and `github` |
+| `stuck-detection:going-in-circles` | `stuck-detection` | A live loop stays out of `observability`, which reads past logs |
+| `decision-critic:poke-holes` | `decision-critic` | Testing a plan's reasoning stays out of `pre-mortem` |
+| `prompt-engineer:tighten` | `prompt-engineer` | Rewording a prompt stays out of `context-optimizer` |
+| `technical-writing:still-right` | `technical-writing` | Checking prose docs stays out of `sync`, which reads specs |
+| `pr:merge-on-green` | `pr` | Merging after a wait for checks stays out of `github` |
 
 ## Files
 
@@ -53,7 +64,7 @@ The `verbatim` kind favors the `before` arm by design, since it quotes that arm.
 | `score.py` | Scores one or more result files against gates G1 to G4 |
 | `triage_eval.py` | Runs SkillForge keyword triage on the queries and prints the action counts (issue #7800) |
 | `triage_negatives.json` | 70 requests no skill covers, the negative control for `triage_eval.py` |
-| `queries.json` | The 340 queries |
+| `queries.json` | The queries above |
 | `changed.json` | The skills whose description differs from the base and ships in the change |
 | `results/` | One JSONL file per model for the deciding run |
 

@@ -8,6 +8,7 @@ Checks whether a library, SaaS product, open source tool, or code already in you
 - You ask `should I build X or use a library`, `do we already have X`, `is there a package for X`, or `check if X exists before building`.
 - You want a quick build versus buy cost comparison with token estimates for writing the code yourself.
 - You want to find internal code to reuse or extend before you add a dependency.
+- You ask whether a library or tool for the job already exists.
 
 ## When not to use it
 

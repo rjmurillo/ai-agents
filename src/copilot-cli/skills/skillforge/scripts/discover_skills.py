@@ -39,8 +39,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from _inflection import has_term as _has_term
 from _packs import sibling_pack_roots
+from skill_text import claimed_text
+from skill_text import has_term as _has_term
 
 # ADR-047 keeps this bootstrap inline because imports need sys.path first.
 # This file's own plugin lib wins when it holds the shared frontmatter parser,
@@ -548,7 +549,7 @@ def extract_keywords(content: str, name: str) -> list[str]:
     purpose_pattern = r"(?<![\w-])(?:Purpose|Description)\b[:\s]+([^\n]+)"
     matches = re.findall(purpose_pattern, content, re.IGNORECASE)
     for match in matches:
-        words = re.findall(r"\b[a-z]{4,}\b", match.lower())
+        words = re.findall(r"\b[a-z]{4,}\b", claimed_text(match).lower())
         keywords.extend(words)
 
     return list(set(keywords))
@@ -569,7 +570,7 @@ def classify_domain(name: str, description: str, keywords: list[str]) -> list[st
     """
     domains = []
     name_text = name.lower().replace("-", " ").replace("_", " ")
-    description_lower = description.lower()
+    description_lower = claimed_text(description).lower()
     keyword_set = {k.lower() for k in keywords}
 
     for domain, domain_keywords in DOMAIN_KEYWORDS.items():
