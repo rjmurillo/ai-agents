@@ -162,7 +162,7 @@ def test_unfilled_template_proof_fails_a_blocked_review(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _write(tmp_path, "BLOCKED", _template_body())
-    expect_equal(validate_design_review_frontmatter(tmp_path), False)
+    expect(not validate_design_review_frontmatter(tmp_path), "the unfilled proof must fail")
     out = capsys.readouterr().out
     for field in _PROOF_FIELDS:
         expect_in(field, out)
@@ -175,7 +175,7 @@ def test_filled_template_proof_is_enough_for_a_blocked_review(
     body = body.replace("[the action that cannot be taken]", "delete the only key")
     body = body.replace("[the consequence with no rollback, ", "no backup exists [")
     _write(tmp_path, "BLOCKED", body)
-    expect_equal(validate_design_review_frontmatter(tmp_path), True)
+    expect(validate_design_review_frontmatter(tmp_path), "the filled proof must pass")
     out = capsys.readouterr().out
     for field in _PROOF_FIELDS:
         expect_not_in(field, out)
