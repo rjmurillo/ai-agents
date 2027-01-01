@@ -17,6 +17,23 @@ VALUE = "hunter2z"
 
 # Lines that the redactor must see together. Each text is one group, whole.
 ONE_GROUP = [
+    *('token: "a\nb""\n', "token: | #+\n  x\n"),
+    *('token: "a\nb\\"\n', "token='\\u00=\n\t',", "token: |  \n  x\n"),
+    *("+token:\n  x\n  y\n", "token:\n \n", "token:\n\n\nx\n", "token:\nx\n  "),
+    *("a + b", "a+token:\n  x\n", "token:\n+x\n  +y\n", "token:\nx\n y\n", "token:\n\nx\n"),
+    *(
+        'token: "+a\n+b\nc+"',
+        'token: "\na"',
+        'token: "a\n\nb"',
+        'token: "a\n  "',
+        'token: "a\nb"+ c\n',
+    ),
+    "token: | #\n  x\n",
+    *(f"run {name}:\n  x\n" for name in ("key", "secret", "Token", "passwd", "password")),
+    *("authorization=\n  x\n", "\\u0070ass:\n  x\n", "\\u00:\n  x\n", "token=\n  x\n"),
+    *(f"token: {opener}\n  x\n" for opener in ("[", "{", "(", "'", '"', "Basic", "token")),
+    *("token:\nx y\n  a b\n    c d\n\n\n  e\n", "token: >\n  x\n", "token: | # a b\n  x\n"),
+    *('token: "aa bb\n  cc\n  dd"', "token: 'aa bb\ncc\ndd'", 'token="a\nb"'),
     *("'token':\n  x\n", "token\t:\n  x\n", "token  :\n  x\n", 'token\\\\":\n  x\n'),
     *("token:\t\n  x\n", "token:  \n  x\n", 'token: \\"\n  x\n', "token: ({\n  x\n"),
     *("token: ( \n  x\n", "token: (\t\n  x\n", "token: (  \n  x\n"),
@@ -32,23 +49,85 @@ ONE_GROUP = [
 ]
 # Lines that must stay apart, so that one masked value does not take the next line.
 TWO_GROUPS = [
+    ("authorizationn:\n", "  x\n"),
+    *((f"token{end}\n", "  x\n") for end in ("+:", " +", ":=", ": |>", ": | +")),
+    *(('token: "\na"', "; c\n"), ("x\n", "\n")),
+    *(("  token:\n    x\n", "  y\n"), ("token:\n  x\n", "+y\n"), ("token:\n  x\n", "+\n")),
+    *(("token:\nx\n  \n", " "), ("token:\n  x\n", " "), ("token:\n", "\n"), ("token:\n+\n", "y\n")),
+    *(
+        (f"{line}\n", "  x\n")
+        for line in ("token[:", "tokenn:", "token: + ", "token: (+", "token: ( {")
+    ),
+    *(
+        (f"token: {word}\n", "  x\n")
+        for word in ("tokenn", "BearerBasic", "Bearer Basic", "Bearer+")
+    ),
+    *(("token: +a\n", "b+\n"), ("token: \"'a\n", "b'\n"), ('token: "a\nb"x\n', "\n")),
+    *(("check-token\n", "  x\n"), ("token]\n", "  x\n"), ("token: |[\n", "  x\n")),
     *(("\ttoken:\n\t\tx\n", "\ty\n"), ("fou00d:\n", "  x\n"), ("token: x\n", "  y\n")),
     *(('token: "a"\n', '"b"\n'), ("token: 'a'\n", "'b'\n"), ('token: "a\n', 'b c"\n')),
     *(('token: "a\n', "b'c\"\n"), ('token: "a\nb"x\n', 'c"\n'), ('token: "a\nb"', ',c" d\n')),
     *(('token: "a\nb"', f"{end}c\n") for end in " ;}])"),
     ("token = 'x'\n", f"'password':\n  {VALUE}\n"),
 ]
-# Three groups or more: a line with a space or a quote ends an open value.
+# Three groups or more: a space, a quote, or 100 lines end the search for the closing quote.
 MANY_GROUPS = [
     *(('token: "a\n', "b c\n", 'd"\n'), ('token: "a\n', "b'x\n", 'c"\n')),
     ('token: "a\n', *["b\n"] * 100, 'c"\n'),
 ]
 NAME_FORMS = [
+    *(" secret", "a.token: Basic", "a.token: Bearer"),
+    *("a", "-", "x" * 39, "GITHUB_TOKEN", ".key", ":secret", "/token", " passwd", " authorization"),
+    *("'key", '"key', "a.b key", ".PASSWORD: ", "authorization ", "a.key = ", ".key\t"),
     *("'a.token': '", "x-y.token", "a.passwd", 'a.token":Bearer', "a.token':Bearer"),
     *("a.token=Bearer", 'a.token: Basic "', "a.token: Basic '", "a.token: Basic:"),
     *("a.token: Basic=", "a.token: Basic  ", "a." + "b" * 37 + "token"),
 ]
-VALUE_FORMS = ["a." + "b" * 38 + "token", "b" * 40, "a.b", "a  key", "\u00e9.token"]
+VALUE_FORMS = [
+    ".b aauthorization",
+    *(f"a.b token{x}" for x in ("token", "bbearer", "bbasic", "basicbasic")),
+    "''key",
+    "x" * 40,
+    "a,key",
+    "a\\key",
+    ".key2",
+    "key bearer a",
+    "",
+    "a." + "b" * 38 + "token",
+    "b" * 40,
+    "a.b",
+    "a  key",
+    "\u00e9.token",
+]
+SECRET_NAMES = [
+    *("SOME_API_KEY", "SMTP_PASS", "MYSQL_PWD", "CI_TOKEN", "APP_SECRET", "DB_PASSWD"),
+    *("SSH_PASSPHRASE", "BASIC_AUTH", "SESSION_COOKIE", "AWS_CREDENTIAL"),
+    *("DB_CONNECTION", "SENTRY_DSN", "AZURE_DEVOPS_EXT_PAT", "PAT", "db_password", "TOKENS"),
+]
+PLAIN_NAMES = [
+    "SUBCLASS",
+    "PWDS",
+    "BOSS",
+    "PASSS",
+    "PATH",
+    "SOME_COMPAT",
+    "PWD",
+    "MY_PWD_DIR",
+    "BYPASS_ALL",
+    "MY_PAT_DIR",
+    "HOME",
+]
+_BEGIN, _END = ("-----" + word + " {0}PRIVATE " + "KEY{1}-----" for word in ("BEGIN", "END"))
+KEY_TEXTS = [  # each text holds "|" where the key block starts and ends
+    f"|{_BEGIN}x".format("", "") + _END.format("", " BLOCK BLOCK") + "y|",
+    *(f"-----|{_BEGIN}-----{_END}|-----".format("", ""), _BEGIN.format("-----", "")),
+    _BEGIN.format("", " BLOCK BLOCK"),
+    f"|{_BEGIN}|".format("", ""),
+    *(f"a\n|{_BEGIN}\nx\n{_END}|\nb".format(kind, "") for kind in ("", "RSA ", "PKCS8 ", "EC ")),
+    f"|{_BEGIN}\nx\n{_END}|\nb".format("PGP ", " BLOCK"),
+    f"a |{_BEGIN}\nx\n|".format("", ""),
+    f"|{_BEGIN}x{_END}||{_BEGIN}y{_END}| z".format("", ""),
+]
 
 
 def _write(scripts, root: Path, stdout: str, stderr: str = "") -> str:
@@ -240,7 +319,12 @@ class TestRedaction:
             ("https://u:hunter2\u2003x@h/r", True, "https://***"),
             ('https://u:p"q@h/r', True, "https://***"),
             ("'https://h/p@q' x", True, "'https://***' x"),
+            ("https://a.b~%41:c+d-e@h/r", True, "https://h/r"),
+            *((f"https://u{mark}p@h/r", True, "https://***") for mark in "?*/"),
             ("'https://h/p@q'", True, "'https://***'"),
+            ('"https://h/p@q"', True, '"https://***"'),
+            ("'https://h/p@q''", True, "'https://***'"),
+            ("'https://h/p@q\tx", True, "'https://***\tx"),
             *((f"'https://h/p@q'{end} x", True, f"'https://***'{end} x") for end in ",;:}])"),
         ],
     )
@@ -310,10 +394,11 @@ class TestRedaction:
 
     def test_short_and_overlapping_variable_values(self, scripts, tmp_path, monkeypatch):
         monkeypatch.setenv("CC_TOKEN", "1")
+        monkeypatch.setenv("D_TOKEN", "seven77")
         monkeypatch.setenv("A_TOKEN", "abcdefgh")
         monkeypatch.setenv("B_TOKEN", "abcdefgh-zzq9-tail")
-        log = _write(scripts, tmp_path, "a.py:113 abcdefgh-zzq9-tail\n")
-        verify("a.py:113 " in log and "zzq9" not in log, log)
+        log = _write(scripts, tmp_path, "a.py:113 seven77 abcdefgh-zzq9-tail\n")
+        verify("a.py:113 seven77 " in log and "zzq9" not in log, log)
 
     def test_a_variable_value_that_holds_an_at_sign_leaves_no_tail(
         self, scripts, tmp_path, monkeypatch
@@ -322,14 +407,7 @@ class TestRedaction:
         log = _write(scripts, tmp_path, "postgres://db/x?q=p@zzq0rd-long\n")
         verify("zzq0rd" not in log, log)
 
-    @pytest.mark.parametrize(
-        "name",
-        [
-            *("SOME_API_KEY", "SMTP_PASS", "MYSQL_PWD", "CI_TOKEN", "APP_SECRET", "DB_PASSWD"),
-            *("SSH_PASSPHRASE", "BASIC_AUTH", "SESSION_COOKIE", "AWS_CREDENTIAL"),
-            *("DB_CONNECTION", "SENTRY_DSN", "AZURE_DEVOPS_EXT_PAT", "PAT"),
-        ],
-    )
+    @pytest.mark.parametrize("name", SECRET_NAMES)
     def test_the_value_of_a_credential_variable_is_removed(
         self, scripts, tmp_path, monkeypatch, name
     ):
@@ -365,9 +443,38 @@ class TestPatterns:
         verify_equal(tuple(seen), groups)
 
     @pytest.mark.parametrize(
+        ("text", "shown"),
+        [("see https://h/x y", False), ("https://h/x", False), ("https://h/x@y", True)],
+    )
+    def test_the_redactor_sees_a_url_only_with_an_at_sign_after_it(self, scripts, text, shown):
+        """It reads on for that sign from each URL, which would take quadratic time."""
+        seen: list[str] = []
+
+        def see(text: str, **_options: bool) -> SimpleNamespace:
+            seen.append(text)
+            return SimpleNamespace(text=text)
+
+        verify_equal(scripts[0].mask_lines(text, see), text)
+        verify_equal(["://" in part for part in seen], [shown, shown])
+
+    @pytest.mark.parametrize(
         ("value", "is_name"),
         [*((value, True) for value in NAME_FORMS), *((value, False) for value in VALUE_FORMS)],
     )
     def test_which_variable_values_can_be_a_name(self, scripts, value, is_name):
         late = scripts[3].create_mod.remote_mod.LATE_SECRET_RE
         verify_equal(late.fullmatch(value) is not None, is_name)
+
+    @pytest.mark.parametrize(
+        ("name", "is_secret"),
+        [*((name, True) for name in SECRET_NAMES), *((name, False) for name in PLAIN_NAMES)],
+    )
+    def test_which_variables_hold_a_secret(self, scripts, name, is_secret):
+        secret_name = scripts[3].create_mod.remote_mod.SECRET_NAME_RE
+        verify_equal(secret_name.search(name) is not None, is_secret)
+
+    @pytest.mark.parametrize("marked", KEY_TEXTS)
+    def test_where_a_private_key_starts_and_ends(self, scripts, marked):
+        private_key = scripts[3].create_mod.remote_mod.PRIVATE_KEY_RE
+        text = marked.replace("|", "")
+        verify_equal(private_key.sub(lambda block: f"|{block[0]}|", text), marked)

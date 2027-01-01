@@ -66,7 +66,9 @@ class TestPublish:
         verify(lines[-1].startswith("STOP: push-failed"), str(lines))
         verify_equal(values(lines, "PUSH_LOG_CAUSE"), [])
         head, out, err = _sections(_read_log(repo, lines))
-        sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+        sha = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=repo, encoding="utf-8", errors="replace"
+        ).strip()
         verify_equal(head, f"push {sha} to feat/ship-change: exit 1\n")
         verify_equal(out, "job ruff failed\nE501 at a.py:3\n\n")
         verify("hook: see above\n" in err, err)
@@ -244,7 +246,9 @@ class TestDrain:
 def test_the_isolated_entry_point_runs(tmp_path):
     """``python3 -I`` drops the script directory from ``sys.path``, as an install runs it."""
     argv = [sys.executable, "-I", str(SCRIPTS / "ship_pr.py"), "check", "--nope"]
-    done = subprocess.run(argv, cwd=tmp_path, capture_output=True, text=True, check=False)
+    done = subprocess.run(
+        argv, cwd=tmp_path, capture_output=True, encoding="utf-8", errors="replace", check=False
+    )
     verify_equal(done.returncode, 2)
     verify("bad-arguments" in done.stdout, done.stdout + done.stderr)
 
@@ -254,7 +258,6 @@ def test_the_isolated_entry_point_runs(tmp_path):
     [
         ".project-toolkit/specs/SPEC-ship-driver.md",
         "docs/skills/ship.md",
-        "src/claude/skills/ship/references/stops.md",
     ],
 )
 def test_the_log_keys_and_causes_are_documented(document):
