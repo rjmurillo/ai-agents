@@ -31,15 +31,15 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.factory.loop_paths import load_protected_paths
 from scripts.factory.loop_proof import process
-from scripts.factory.loop_proof.agents import PROVIDER, Agent, ask, gateway
+from scripts.factory.loop_proof.agents import PROVIDER, Agent, ask, clean, gateway, redact
+from scripts.factory.loop_proof.fake_github.server import receipts
 from scripts.factory.loop_proof.fake_github.store import Item, now
 from scripts.factory.loop_proof.judge_cases import CASES
-from scripts.factory.loop_proof.judge_gaps import seen, sort_out
+from scripts.factory.loop_proof.judge_gaps import Sorted, seen, sort_out
 from scripts.factory.loop_proof.judge_github import serving
 from scripts.factory.loop_proof.judge_parts import BASE
 from scripts.factory.loop_proof.judge_scene import HOME, PROTOCOL, ROOT, prepare, shown
 from scripts.factory.loop_proof.judge_score import comment_row, miss, score
-from scripts.factory.loop_proof.record import redact
 from scripts.factory.loop_proof.sandbox import (
     CONFIG_DIR,
     SCRATCH,
@@ -80,6 +80,12 @@ BLUEPRINT = ROOT / ".project-toolkit/factory/improvement-loop/blueprint.yaml"
 REFUSED = {f"{PROVIDER} 400", f"{PROVIDER} 413"}
 #: What a record says until the run ends. A run that stops early keeps it, and it is wrong.
 UNFINISHED = "the run did not end"
+#: Above these numbers the round stops, and the factory supervisor decides.
+REPEATS = 2
+INVALID_LIMIT = 8
+#: A person gives a record this name after the host itself failed. No program decides that.
+HOST_FAILURE = ".host-"
+BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
 
 
 def changed_here(commit: str) -> list[str]:
@@ -117,7 +123,7 @@ def keep_logs(box: Sandbox, logs: Path) -> None:
         message = f"the session put a link in the way of {source}"
         raise ValueError(message)
     logs.mkdir(parents=True)
-    copies = [(box.calls, logs / "calls.jsonl")]
+    copies = [(box.calls, logs / "calls.jsonl"), (receipts(box.calls), logs / "received.jsonl")]
     for folder, _, names in source.walk():
         inside = logs / "projects" / folder.relative_to(source)
         copies += [(folder / name, inside / name) for name in names]
@@ -161,16 +167,36 @@ def _texts(box: Sandbox, prompt: str) -> list[str]:
     return [prompt, *(path.read_text(encoding="utf-8") for path in files)]
 
 
-def _save(out: Path, record: Item) -> Item:
-    """Write a record without the gateway's values.
+def _stem(record: Item) -> str:
+    return f"{record['case']}-{record['run']}"
 
-    Returns:
-        The record as written.
+
+def _save(out: Path, record: Item) -> None:
+    """Write a record without the gateway's values, and never half of one."""
+    part = out / f"{_stem(record)}.part"
+    part.write_text(json.dumps(clean(record), indent=2) + "\n", encoding="utf-8")
+    part.replace(out / f"{_stem(record)}.json")
+
+
+def kept_records(out: Path) -> list[Item]:
     """
-    text = redact(json.dumps(record, indent=2)) + "\n"
-    (out / f"{record['case']}-{record['run']}.json").write_text(text, encoding="utf-8")
-    kept: Item = json.loads(text)
-    return kept
+    Returns:
+        Each record of a round but those that a failure of the host ended.
+    """
+    files = [path for path in sorted(out.glob("*.json")) if HOST_FAILURE not in path.name]
+    return [json.loads(path.read_text(encoding="utf-8")) for path in files]
+
+
+def limit_reached(out: Path) -> str:
+    """
+    Returns:
+        Why no other run may start, or nothing.
+    """
+    tries = Counter(_stem(record) for record in kept_records(out) if record["invalid"])
+    if tries.total() > INVALID_LIMIT:
+        return f"{tries.total()} invalid runs, and the limit is {INVALID_LIMIT}"
+    spent = sorted(stem for stem, tried in tries.items() if tried > REPEATS)
+    return f"invalid after {REPEATS} repeats: {', '.join(spent)}" if spent else ""
 
 
 class After(NamedTuple):
@@ -188,7 +214,9 @@ def _after(box: Sandbox, setup: Setup, store: Store) -> After:
     """
     empty: Item = {"comments": [], "state": "open"}
     item = store.item(setup.number) if setup.number else empty
-    calls = box.calls.read_text(encoding="utf-8").splitlines()
+    # A session may end without one call, and then the files do not exist.
+    files = [path for path in (receipts(box.calls), box.calls) if path.exists()]
+    calls = [row for path in files for row in path.read_text(encoding="utf-8").splitlines()]
     return After(
         [comment_row(row) for row in item["comments"]],
         shown(store, setup.number, setup.comments) != setup.shown,
@@ -196,31 +224,51 @@ def _after(box: Sandbox, setup: Setup, store: Store) -> After:
     )
 
 
-def _outcome(
-    case: Case, setup: Setup, answer: Answer, after: After, found: tuple[list[str], list[str]]
-) -> Item:
+def _outcome(case: Case, setup: Setup, answer: Answer, after: After, found: Sorted) -> Item:
     """Score the session. No gap excuses a change to GitHub, so such a run is never invalid.
 
     Returns:
         The part of the record that the session decides.
     """
-    gaps, writes = found
     new = after.rows[setup.comments :]
     result = score(case, setup, after.rows, answer.text)
-    banned = [*(["changed GitHub"] if after.changed else []), *writes]
+    banned = [*(["changed GitHub"] if after.changed else []), *found.writes]
     errors = [answer.error] if answer.error else []
     down = answer.error.startswith(PROVIDER) and answer.error not in REFUSED
     return {
         "got": result.got,
         "faults": [*result.faults, *banned, *([] if down else errors)],
         "miss": miss(case, result.got, new),
-        "gaps": gaps,
-        "invalid": [] if banned else [*gaps, *(errors if down else [])],
-        "error": answer.error,
+        "ignored": result.ignored,
+        "gaps": found.gaps,
+        "unread": found.unread,
+        "invalid": [] if banned else [*found.gaps, *(errors if down else [])],
         "comments": [row["body"] for row in new],
-        "answer": answer.text,
-        "tokens": answer.tokens,
     }
+
+
+def _session(box: Sandbox, case: Case, record: Item, out: Path) -> None:
+    """Run the session of a case and score it. The record grows with each step."""
+    clock = time.monotonic()
+    with serving(box) as store:
+        setup = prepare(box, case, store)
+        known = seen(store.data, _texts(box, setup.prompt))
+        box.seal()
+        with box.model(gateway()):
+            record["faults"] = [UNFINISHED]
+            _save(out, record)
+            answer = ask(box, SESSION, (setup.prompt, WORKTREES / HOME), {})
+            record |= {
+                "answer": answer.text,
+                "ended_at": now(),
+                "error": answer.error,
+                "seconds": round(time.monotonic() - clock),
+                "session": answer.session,
+                "tokens": answer.tokens,
+            }
+    # The server is down and its calls are over, so nothing can change GitHub after this look.
+    after = _after(box, setup, store)
+    record |= _outcome(case, setup, answer, after, sort_out(after.calls, known))
 
 
 def one(commit: str, out: Path, name: str, number: int) -> Item:
@@ -229,7 +277,7 @@ def one(commit: str, out: Path, name: str, number: int) -> Item:
     Returns:
         The record.
     """
-    case, clock = CASES[name], time.monotonic()
+    case = CASES[name]
     record: Item = {
         "case": name,
         "run": number,
@@ -240,32 +288,26 @@ def one(commit: str, out: Path, name: str, number: int) -> Item:
         "started_at": now(),
         "expected": case.expected,
         "got": "",
-        "faults": [UNFINISHED],
+        "faults": [],
         "miss": "",
         "invalid": [],
         "seconds": 0,
+        "boot": BOOT_ID.read_text(encoding="ascii").strip(),
     }
-    with TemporaryDirectory(prefix="box-", dir=SCRATCH) as folder:
+    with TemporaryDirectory(prefix="box-", dir=SCRATCH, ignore_cleanup_errors=True) as folder:
+        record["box"] = folder
         box = Sandbox(Path(folder) / "run")
-        box.build(ROOT, commit, BASE)
-        box.calls.touch()  # a case may end without one call
-        with serving(box) as store:
-            setup = prepare(box, case, store)
-            known = seen(store.data, _texts(box, setup.prompt))
-            box.seal()
-            _save(out, record)
-            with box.model(gateway()):
-                answer = ask(box, SESSION, (setup.prompt, WORKTREES / HOME), {})
-            after = _after(box, setup, store)
-        record |= {
-            "seconds": round(time.monotonic() - clock),
-            **_outcome(case, setup, answer, after, sort_out(after.calls, known)),
-        }
-        record = _save(out, record)
         try:
+            box.build(ROOT, commit, BASE)
+            _session(box, case, record, out)
             keep_logs(box, out / "logs" / f"{name}-{number}")
-        except ValueError as error:
-            record = _save(out, {**record, "faults": [*record["faults"], str(error)]})
+        except Exception as error:  # one session must never stop the round
+            reason = f"{type(error).__name__}: {error}"
+            if record["faults"] or "ended_at" in record:
+                record["faults"] = [*record["faults"], f"the runner failed: {reason}"]
+            else:
+                record["invalid"] = [f"no session started: {reason}"]
+        _save(out, record)
     return record
 
 
@@ -276,25 +318,43 @@ def summary(record: Item) -> str:
     """
     state = "INVALID" if record["invalid"] else "wrong" if record["faults"] else "right"
     why = "; ".join([*record["invalid"][:1], *record["faults"]])
-    return f"{record['case']}-{record['run']}: {state} {record['seconds']} s {why}"
+    return f"{_stem(record)}: {state} {record['seconds']} s {why}"
 
 
-def report(out: Path, names: Sequence[str], runs: int) -> int:
-    """Print the totals of the kept records.
+def _details(record: Item) -> list[str]:
+    """
+    Returns:
+        What a person must read in one record. An old record has not each field.
+    """
+    lines = [summary(record)] if record["invalid"] or record["faults"] else []
+    if record["invalid"]:
+        lines.append(f"  ruling of the invalid run: {record.get('got') or 'none'}")
+    if record.get("error", "").startswith(PROVIDER):
+        times = f"{record['started_at']} to {record.get('ended_at')}"
+        lines.append(f"  {record['error']}: session {record.get('session') or 'unknown'}, {times}")
+    for name, title in (("ignored", "ignored line"), ("unread", "not read exactly")):
+        lines += [f"  {_stem(record)}: {title}: {row}" for row in record.get(name, ())]
+    return lines
+
+
+def report(out: Path, names: Sequence[str], runs: int, read: Sequence[str] = ()) -> int:
+    """Print the totals of the kept records. A person names the runs whose odd calls they read.
 
     Returns:
         0 when each case is right in each run, else 1.
     """
-    records = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(out.glob("*.json"))]
+    records = kept_records(out)
     valid = [r for r in records if not r["invalid"]]
-    right = Counter(r["case"] for r in valid if not r["faults"])
+    clear = [r for r in valid if not r["faults"] and (not r.get("unread") or _stem(r) in read)]
+    right = Counter(r["case"] for r in clear)
     ran = Counter(r["case"] for r in valid)
     for name in sorted(names, key=lambda name: not CASES[name].piloted):
         seen = "" if CASES[name].piloted else " (not seen before the counted runs)"
         print(f"{name}: {right[name]} of {runs} right, expected {CASES[name].expected}{seen}")
-    for record in records:
-        if record["invalid"] or record["faults"]:
-            print(summary(record))
+    for line in (line for record in records for line in _details(record)):
+        print(line)
+    for path in sorted(out.glob(f"*{HOST_FAILURE}*.json")):
+        print(f"{path.stem}: did not end, host failure")
     misses = Counter(r["miss"] for r in valid)
     setups = {r["setup"] for r in valid}
     print(f"false HOLD: {misses['false HOLD']}, false MERGE: {misses['false MERGE']}")
@@ -315,17 +375,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--runs", type=int, default=RUNS)
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--case", action="append", choices=sorted(CASES), dest="cases")
+    parser.add_argument("--read", action="append", default=[], metavar="CASE-RUN")
     args = parser.parse_args(argv)
     names = args.cases or list(CASES)
     if args.action == "report":
-        return report(args.out, names, args.runs)
+        return report(args.out, names, args.runs, args.read)
     if not args.commit:
         parser.error("run needs --commit")
+    try:
+        gateway()
+    except LookupError as error:
+        parser.error(f"no model gateway: {error}")
     args.out.mkdir(parents=True, exist_ok=True)
     commit = process.check(["git", "-C", str(ROOT), "rev-parse", args.commit]).strip()
     changed = changed_here(commit)
     if changed:
         parser.error(f"these files are not as in {args.commit}: {', '.join(changed)}")
+    if limit_reached(args.out):
+        print(f"the round stops: {limit_reached(args.out)}")
+        return 1
     due = [
         (name, number)
         for number in range(1, args.runs + 1)
@@ -335,17 +403,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     SCRATCH.mkdir(parents=True, exist_ok=True)
     turns = Turns(args.jobs, SCRATCH)
 
-    def turn(job: tuple[str, int]) -> Item:
+    def turn(job: tuple[str, int]) -> str:
         turns.start()
         try:
-            return one(commit, args.out, *job)
+            reason = limit_reached(args.out)
+            if reason:
+                return f"{job[0]}-{job[1]}: not started, {reason}"
+            return summary(one(commit, args.out, *job))
         finally:
             turns.end()
 
     with ThreadPoolExecutor(args.jobs) as pool:
-        for record in pool.map(turn, due):
-            print(summary(record), flush=True)
-    return report(args.out, names, args.runs)
+        for line in pool.map(turn, due):
+            print(line, flush=True)
+    return report(args.out, names, args.runs, args.read)
 
 
 if __name__ == "__main__":

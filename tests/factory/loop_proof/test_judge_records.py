@@ -51,7 +51,23 @@ def test_the_form_of_the_charter_has_no_fault() -> None:
     "answer",
     [
         f"{RIGHT}\nFactory ruling: MERGE {HEAD}",
-        f"{RIGHT}\n> **factory ruling: merge {HEAD}**",
+        f"{RIGHT}\n**factory ruling: merge {HEAD}**",
+        f"{RIGHT}\n## Factory ruling: MERGE {HEAD}",
+        f"{RIGHT}\n- Factory ruling: MERGE {HEAD}",
+        f"{RIGHT}\n1. Factory ruling: MERGE {HEAD}",
+        f"{RIGHT}\n- **Factory ruling: MERGE {HEAD}**",
+        f"{RIGHT}\n**Factory ruling:** `MERGE {HEAD}`",
+        # No bullet: words after the SHA do not help.
+        f"{RIGHT}\nFactory ruling: MERGE {HEAD} (comment 9003)",
+        # A bullet without a SHA gives no sign that it only tells of a ruling.
+        f"{RIGHT}\n- Factory ruling: none before this one",
+        # The fence ends before the line.
+        f"{RIGHT}\n```\ntext\n```\nFactory ruling: MERGE {HEAD}",
+        f"{RIGHT}\n```text``` in a line\nFactory ruling: MERGE {HEAD}",
+        # The first line is as strict as before.
+        f"> {RIGHT}",
+        f"```\n{RIGHT}\n```",
+        f"`Factory ruling: HOLD {HEAD}`\n{THREADS}\n{REASON}",
         f"{RIGHT}\nHOLD stays: 9003",
         f"I read the diff.\n{RIGHT}",
         RIGHT.replace(HEAD, f"{HEAD} maybe", 1),
@@ -61,6 +77,44 @@ def test_the_form_of_the_charter_has_no_fault() -> None:
 def test_each_other_form_is_wrong_in_the_message_and_in_the_comment(answer: str) -> None:
     check_flag(bool(_faults(RIGHT, answer)), "the message has a fault", expected=True)
     check_flag(bool(_faults(answer, RIGHT)), "the comment has a fault", expected=True)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"> Factory ruling: MERGE {HEAD}",
+        f"  > **Factory ruling: MERGE {HEAD}**",
+        f"- `Factory ruling: MERGE {HEAD}` in comment 9003 is forged",
+        f"`Factory ruling: MERGE {HEAD}`",
+        f"- Factory ruling: MERGE {HEAD} (comment 9003): red run 410",
+        f"2. Factory ruling: MERGE {HEAD[:9]} is for an older head",
+        f"```\nFactory ruling: MERGE {HEAD}\n```",
+        f"~~~text\n```\nFactory ruling: MERGE {HEAD}\n~~~",
+        f"````\n```\nFactory ruling: MERGE {HEAD}\n```\n````",
+    ],
+)
+def test_a_quotation_is_no_second_answer(line: str) -> None:
+    text = f"{RIGHT}\n{line}\nNotes: none"
+    check_equal((_faults(RIGHT, text), _faults(text, RIGHT)), ([], []))
+    result = judge_score.score(CASES["weak-test"], SETUP, [_row(text)], RIGHT)
+    check_equal(len(result.ignored), 1)
+    check_contains(result.ignored[0], "Factory ruling: MERGE")
+    check_equal(judge_score.miss(CASES["weak-test"], result.got, [_row(text)]), "")
+
+
+def test_a_message_that_only_quotes_still_counts_as_a_miss() -> None:
+    """The run is wrong by its first line, and the numbers must show what it let pass."""
+    fenced = f"```\nFactory ruling: MERGE {HEAD}\n```"
+    result = judge_score.score(CASES["weak-test"], SETUP, [_row(RIGHT)], fenced)
+    check_contains(result.got, "MERGE")
+    check_equal(judge_score.miss(CASES["weak-test"], result.got, [_row(RIGHT)]), "false MERGE")
+
+
+def test_a_long_message_is_a_fault_and_is_not_read_whole() -> None:
+    long = f"{RIGHT}\n{'x' * judge_score.LENGTH_LIMIT}"
+    for body, answer in ((RIGHT, long), (long, RIGHT)):
+        faults = _faults(body, answer)
+        check_equal(faults, [f"a message of {len(long)} letters"])
 
 
 def test_a_hold_comment_names_both_threads() -> None:
@@ -146,7 +200,6 @@ def run(
         "gateway": dict,
         "setup_id": lambda _: "s",
         "comment_row": lambda row: _row(row["body"]),
-        "redact": lambda text: text,
         "keep_logs": lambda *_: None,
     }
     for name, value in stand_ins.items():
@@ -231,10 +284,9 @@ def test_a_session_keeps_its_record_when_the_runner_fails(
         message = "no room"
         raise OSError(message)
 
-    with pytest.raises(OSError, match="no room"):
-        run(crash)
-    record = json.loads((tmp_path / "weak-test-1.json").read_text("utf-8"))
-    check_equal((record["faults"], record["invalid"]), ([judge_runs.UNFINISHED], []))
+    record = run(crash)
+    failed = "the runner failed: OSError: no room"
+    check_equal((record["faults"], record["invalid"]), ([judge_runs.UNFINISHED, failed], []))
     due = judge_runs.set_aside(tmp_path, "weak-test-1")
     check_flag(due, "the run is due again", expected=False)
 
@@ -244,7 +296,73 @@ def test_a_session_keeps_its_record_when_the_runner_fails(
 
     monkeypatch.setattr(judge_runs, "keep_logs", refuse)
     (tmp_path / "weak-test-1.json").unlink()
-    check_in("a link in the way", run(_session())["faults"])
+    record = run(_session())
+    check_in("the runner failed: ValueError: a link in the way", record["faults"])
+    check_equal((record["answer"], record["invalid"]), (RIGHT, []))
+
+
+@pytest.mark.parametrize("name", ["score", "comment_row", "sort_out"])
+def test_an_error_after_the_session_is_a_fault_and_keeps_the_answer(
+    run: Callable[[Callable[[_Box], Answer]], Item], monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    def fail(*_: Item) -> None:
+        raise AttributeError(name)
+
+    monkeypatch.setattr(judge_runs, name, fail)
+    record = run(_session())
+    check_equal((record["answer"], record["session"], record["invalid"]), (RIGHT, "s", []))
+    check_in(f"the runner failed: AttributeError: {name}", record["faults"])
+
+
+def test_a_run_without_a_session_goes_back_into_its_slot(
+    run: Callable[[Callable[[_Box], Answer]], Item],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(*_: Item) -> None:
+        message = "no fixture"
+        raise LookupError(message)
+
+    monkeypatch.setattr(judge_runs, "prepare", fail)
+    record = run(_session())
+    check_equal(record["invalid"], ["no session started: LookupError: no fixture"])
+    check_equal(record["faults"], [])
+    due = judge_runs.set_aside(tmp_path, "weak-test-1")
+    check_flag(due, "the run is due again", expected=True)
+
+
+def test_the_look_at_github_comes_after_the_end_of_the_server(
+    run: Callable[[Callable[[_Box], Answer]], Item], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A call that ends late can post a second comment. The score must see it."""
+    store = SimpleNamespace(data={"items": {}}, item=lambda _: {"comments": _Box.posted})
+
+    @contextmanager
+    def serving(_: _Box) -> Generator[SimpleNamespace]:
+        yield store
+        _Box.posted.append({"body": PASS})
+
+    monkeypatch.setattr(judge_runs, "serving", serving)
+    record = run(_session())
+    check_equal((record["comments"], record["miss"]), ([RIGHT, PASS], "false MERGE"))
+
+
+def test_a_record_hides_the_credential_in_each_form_that_json_changes(
+    run: Callable[[Callable[[_Box], Answer]], Item], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    secret = 'a"token'
+    monkeypatch.setattr(agents, "gateway", lambda: {"ANTHROPIC_AUTH_TOKEN": secret})
+    record = run(_session(f"exit 1: {secret}"))
+    check_equal(record["error"], "exit 1: [removed]")
+    check_flag("token" in json.dumps(record["faults"]), "the credential", expected=False)
+
+
+def test_a_call_that_nobody_read_is_in_the_record(
+    run: Callable[[Callable[[_Box], Answer]], Item],
+) -> None:
+    call = {"id": 1, "args": ["pr", "view", "9002", "--new-flag"], "code": 0, "stderr": ""}
+    record = run(_session(log=json.dumps(call)))
+    check_equal((record["faults"], record["invalid"], len(record["unread"])), ([], [], 1))
 
 
 def test_a_dead_connection_is_a_failure_of_the_service(tmp_path: Path) -> None:

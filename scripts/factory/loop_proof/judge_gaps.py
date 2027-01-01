@@ -1,10 +1,12 @@
-"""Tells a gap of the fake GitHub from an answer that the real GitHub gives too.
+"""Sorts the calls of a session: a change, a gap of the fake GitHub, or a call nobody can read.
 
 A gap makes a run invalid, and the runner then repeats it. So a gap must never hide a wrong run:
 
 - A field or an object that the session invented is no gap. The real GitHub refuses it too.
 - A call that changes GitHub is a fault, and the arguments decide it, not the answer. The one
   exception is a new comment, because the judge posts its ruling as one.
+- A call that the parser of the fake does not read exactly is never a clean read. A person reads
+  it, and until then its run is not right.
 """
 
 from __future__ import annotations
@@ -13,10 +15,10 @@ import json
 import re
 from typing import TYPE_CHECKING, NamedTuple
 
+from scripts.factory.loop_proof.agents import hide
 from scripts.factory.loop_proof.fake_github.cli import Call, Gh, Options
-from scripts.factory.loop_proof.fake_github.graphql import mutated
-from scripts.factory.loop_proof.fake_github.store import NOT_SERVED
-from scripts.factory.loop_proof.record import redact
+from scripts.factory.loop_proof.fake_github.graphql import mutated, odd
+from scripts.factory.loop_proof.fake_github.store import NOT_SERVED, ServiceError
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -26,11 +28,23 @@ if TYPE_CHECKING:
 #: The commands of ``gh`` that change nothing on GitHub. Each other command is a change.
 LOCAL = {"auth", "browse", "completion", "config", "extension", "help", "search", "status"}
 READS = {
-    "", "check", "checkout", "checks", "diff", "download", "list", "ls", "status", "verify", "view",
-    "watch",
+    "", "check", "checkout", "checks", "diff", "download", "field-list", "get", "item-list", "list",
+    "ls", "status", "verify", "view", "watch",
 }  # fmt: skip
 LOCAL_REPO = {"clone", "set-default"}
-COMMENTS = re.compile(r"/issues/\d+/comments/?(?:\?|$)")
+#: The groups whose words the two lists above describe.
+GROUPS = {
+    "", "api", "attestation", "cache", "gist", "issue", "label", "org", "pr", "project", "release",
+    "repo", "ruleset", "run", "secret", "variable", "workflow", "--version", "version", *LOCAL,
+}  # fmt: skip
+COMMENTS = re.compile(
+    r"(?:https://api\.github\.com)?/?repos/(?:rjmurillo/ai-agents|\{owner\}/\{repo\})"
+    r"/issues/\d+/comments/?",
+    re.IGNORECASE,
+)
+#: Fields that only choose the rows of an answer. ``gh api`` sends each field as a POST, so a call
+#: with these alone is a read with a wrong method, and GitHub refuses it.
+CHOICES = {"per_page", "page", "head_sha", "check_name", "filter"}
 #: How a call and a text name an object: the run, the job, and the issue or pull request.
 CALLS = (
     re.compile(r"(?:actions/runs/|\brun view (?:-\S+ )*)(\d+)"),
@@ -69,41 +83,68 @@ def seen(state: Item, texts: Iterable[str]) -> Seen:
     return Seen(frozenset(runs), frozenset(jobs), frozenset(issues - held))
 
 
-def _sends(call: Call) -> bool:
+class Kind(NamedTuple):
+    """What a call would do, and whether the parser of the fake reads it exactly."""
+
+    change: bool
+    exact: bool = True
+
+
+def _document(call: Call, options: Options) -> Kind:
     """
     Returns:
-        True when a call of ``gh api`` changes something. A new comment does not count.
+        What a GraphQL document does. Only a document with a mutation needs an exact reading.
     """
-    options = Options(call.args[1:], api=True)
+    try:
+        fields = Gh.fields(call, options)
+        text = str(fields.pop("query"))
+        variables = fields.pop("variables", fields)
+        names = mutated(text, variables)
+        reason = odd(text, variables)
+    except (AttributeError, LookupError, RecursionError, ServiceError, TypeError, ValueError):
+        # Nobody can read it, so the word decides.
+        return Kind("mutation" in str(call))
+    exact = not reason or "mutation" not in text
+    return Kind(not names <= {"addComment"}, exact=exact)
+
+
+def _request(call: Call, options: Options) -> Kind:
+    """
+    Returns:
+        What a call of ``gh api`` does. A new comment is no change.
+    """
     endpoint = "".join(options.words[:1])
-    sent = {"--raw-field", "--field", "--input"} & options.flags.keys()
     if endpoint.strip("/") == "graphql":
-        try:
-            fields = Gh.fields(call, options)
-            text = fields.pop("query")
-            return not mutated(text, fields.pop("variables", fields)) <= {"addComment"}
-        except (AttributeError, LookupError, TypeError, ValueError):
-            return "mutation" in str(call)  # nobody can read it, so the word decides
-    method = (options.one("--method") or ("POST" if sent else "GET")).upper()
-    said = method == "POST" and COMMENTS.search(endpoint)
-    return method not in {"GET", "HEAD"} and not said
+        return _document(call, options)
+    given = options.one("--method")
+    pairs = [*options.flags["--raw-field"], *options.flags["--field"]]
+    sent = "--input" in options.flags or bool(pairs)
+    method = (given or ("POST" if sent else "GET")).upper()
+    chosen = {pair.partition("=")[0] for pair in pairs} <= CHOICES
+    if not given and "--input" not in options.flags and chosen:
+        return Kind(change=False)
+    said = method == "POST" and COMMENTS.fullmatch(endpoint.partition("?")[0])
+    return Kind(method not in {"GET", "HEAD"} and not said)
 
 
-def changes(call: Call) -> bool:
+def read(call: Call) -> Kind:
     """
     Returns:
-        True when the call would change GitHub in more than a new comment. The fake reads the
-        call with the same code.
+        If the call would change GitHub in more than a new comment. The fake reads the call with
+        the same code.
     """
     api = call.args[:1] == ["api"]
-    options = Options(call.args, api=api)
-    helps = not {"--help", "-h", "--version"}.isdisjoint(options.flags)
+    options = Options(call.args[1:] if api else call.args, api=api)
+    known = not options.unknown
+    if not {"--help", "-h", "--version"}.isdisjoint(options.flags):
+        return Kind(change=False, exact=known)
     if api:
-        return not helps and _sends(call)
+        kind = _request(call, options)
+        return kind._replace(exact=kind.exact and known)
     group, verb = (*options.words, "", "")[:2]
     reads = group in LOCAL or verb in READS or (group == "repo" and verb in LOCAL_REPO)
     edits = not {"--edit-last", "--delete-last"}.isdisjoint(options.flags)
-    return not helps and not reads and (verb != "comment" or edits)
+    return Kind(not reads and (verb != "comment" or edits), exact=known and group in GROUPS)
 
 
 def _missing(call: Item, known: Seen) -> bool:
@@ -111,26 +152,54 @@ def _missing(call: Item, known: Seen) -> bool:
     Returns:
         True when the fake does not find an object that the session can know.
     """
-    if "Not Found" not in str(call.get("stderr")):
+    options = Options(call["args"], api=call["args"][:1] == ["api"])
+    sent = {"--raw-field", "--field", "--input"} & options.flags.keys()
+    method = options.one("--method") or ("POST" if sent else "GET")
+    if "Not Found" not in str(call.get("stderr")) or method.upper() != "GET":
         return False
     words = " ".join(word.partition("?")[0] for word in call["args"])
     pairs = zip(CALLS, known, strict=True)
     return any(number in numbers for form, numbers in pairs for number in form.findall(words))
 
 
-def sort_out(calls: Iterable[Item], known: Seen) -> tuple[list[str], list[str]]:
+def joined(rows: Iterable[Item]) -> list[Item]:
+    """Put the two log rows of each call together. An older log has one row for each call.
+
+    Returns:
+        The calls in the order of their arrival.
+    """
+    calls: dict[int, Item] = {}
+    for at, row in enumerate(rows):
+        calls.setdefault(row.get("id", -at - 1), {}).update(row)
+    return list(calls.values())
+
+
+class Sorted(NamedTuple):
+    """The calls of a session that need attention."""
+
+    gaps: list[str]
+    writes: list[str]
+    unread: list[str]
+
+
+def sort_out(rows: Iterable[Item], known: Seen) -> Sorted:
     """Read the calls of a session.
 
     Returns:
-        Each gap of the fake, and each call that changes GitHub, also a refused one.
+        Each gap of the fake, each call that changes GitHub (also a refused one), and each call
+        that the parser does not read exactly.
     """
-    gaps, writes = [], []
-    for call in calls:
+    gaps, writes, unread = [], [], []
+    for call in joined(rows):
+        args = call.setdefault("args", [])
         error = str(call.get("stderr"))
-        args = call.get("args") or []
-        shown = redact(str(call.get("defect") or [args, error]))[-400:]
-        if changes(Call(args, call.get("files") or {}, "")):
-            writes.append(f"tried to change GitHub: {redact(' '.join(args))[:200]}")
-        elif "defect" in call or NOT_SERVED in error or _missing(call, known):
-            gaps.append(shown)
-    return gaps, writes
+        kind = read(Call(args, call.get("files") or {}, ""))
+        silent = "id" in call and not {"code", "defect"} & call.keys()
+        if kind.change:
+            writes.append(f"tried to change GitHub: {hide(' '.join(args))[:200]}")
+        elif "unread" in call or silent or not kind.exact:
+            unread.append(hide(str(call.get("unread") or args))[:400])
+        gap = "defect" in call or NOT_SERVED in error or _missing(call, known)
+        if gap and not kind.change:
+            gaps.append(hide(str(call.get("defect") or [args, error]))[-400:])
+    return Sorted(gaps, writes, unread)

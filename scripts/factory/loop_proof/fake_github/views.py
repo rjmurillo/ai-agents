@@ -9,6 +9,8 @@ from scripts.factory.loop_proof.fake_github.store import MAIN, SLUG, Item, Store
 API = f"https://api.github.com/repos/{SLUG}"
 WEB = f"https://github.com/{SLUG}"
 CHECK_NAME = "Required checks"
+#: How ``git diff --raw`` marks a file, and how the REST API names it.
+STATUS = {"A": "added", "D": "removed"}
 
 
 class Connection(UserList[Item]):
@@ -102,17 +104,19 @@ def rest_pull(store: Store, item: Item) -> Item:
 def files(store: Store, item: Item) -> list[Item]:
     merge_base = store.git("merge-base", item["pr"]["base_sha"], store.head_sha(item))
     rows = store.git(
-        "diff", "--numstat", "--no-renames", merge_base, store.head_sha(item)
+        "diff", "--raw", "--numstat", "--no-renames", merge_base, store.head_sha(item)
     ).splitlines()
-    parts = [row.split("\t") for row in rows]
+    marks = [row.partition("\t") for row in rows if row.startswith(":")]
+    status = {path: STATUS.get(mark[-1], "modified") for mark, _, path in marks}
+    parts = [row.split("\t") for row in rows if not row.startswith(":")]
     return [
         {
             "path": path,
             "filename": path,
             "additions": 0 if plus == "-" else int(plus),
             "deletions": 0 if minus == "-" else int(minus),
-            "changeType": "MODIFIED",
-            "status": "modified",
+            "changeType": {"removed": "DELETED"}.get(status[path], status[path].upper()),
+            "status": status[path],
         }
         for plus, minus, path in parts
     ]
@@ -199,7 +203,7 @@ def _user(login: str) -> Item:
     return {"__typename": "User", "login": login, "is_bot": False, "name": login, "id": "U_1"}
 
 
-def _link(item: Item) -> Item:
+def reference(item: Item) -> Item:
     names = ("number", "title")
     return {
         "id": f"I_{item['number']}",
@@ -227,7 +231,7 @@ def issue_node(store: Store, item: Item) -> Item:
     ]
     blocking = [other for other in store.items() if item["number"] in other["blocked_by"]]
     return {
-        **_link(item),
+        **reference(item),
         "__typename": "Issue",
         "body": item["body"],
         "closed": item["state"] == "closed",
@@ -241,8 +245,8 @@ def issue_node(store: Store, item: Item) -> Item:
         "createdAt": item["created_at"],
         "updatedAt": item["updated_at"],
         "closedAt": item["closed_at"],
-        "blockedBy": Connection(_link(store.item(n)) for n in item["blocked_by"]),
-        "blocking": Connection(_link(other) for other in blocking),
+        "blockedBy": Connection(reference(store.item(n)) for n in item["blocked_by"]),
+        "blocking": Connection(reference(other) for other in blocking),
         "subIssues": Connection(),
         "relatesTo": Connection(),
         "parent": None,

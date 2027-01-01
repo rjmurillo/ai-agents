@@ -34,6 +34,8 @@ _TOKEN = re.compile(
     r'\s+|,|#[^\n]*|(\.\.\.|[A-Za-z_]\w*|\$\w+|"(?:[^"\\]|\\.)*"|-?\d+|[{}():!\[\]=@])'
 )
 _NAME = re.compile(r"[A-Za-z_]\w*")
+#: No query of the proof comes near these sizes.
+LENGTH_LIMIT, FIELD_LIMIT = 20_000, 20_000
 
 
 class Field(NamedTuple):
@@ -52,6 +54,19 @@ class _Parser:
         self.variables = variables
         self.fragments: dict[str, list[Field]] = {}
         self.kinds: dict[str, str] = {}
+
+    def read(self) -> tuple[str, list[Field]]:
+        """
+        Returns:
+            The kind of the document, and its fields.
+
+        Raises:
+            ServiceError: The document is not whole. The real service refuses it too.
+        """
+        try:
+            return self.document()
+        except (AttributeError, LookupError, RecursionError, TypeError, ValueError) as exc:
+            raise ServiceError(200, f"Parse error on the query: {exc!r}") from exc
 
     def take(self) -> str:
         self.at += 1
@@ -145,6 +160,12 @@ class _Parser:
         return fields
 
 
+def _number(args: Item, field: str) -> str:
+    if args.get("number") is not None:
+        return str(args["number"])
+    raise ServiceError(200, f"Field {field!r} is missing required arguments: number")
+
+
 def mutated(text: str, variables: Item) -> set[str]:
     """
     Returns:
@@ -154,6 +175,18 @@ def mutated(text: str, variables: Item) -> set[str]:
     if "mutation" not in parser.tokens:
         return set()
     return {field.name for field in parser.document()[1]}
+
+
+def odd(text: str, variables: Item) -> str:
+    """
+    Returns:
+        What keeps this reader from reading a document as the real service does, or nothing.
+    """
+    if len(text) > LENGTH_LIMIT or '"""' in text:
+        return "a long query or a block string"
+    if _TOKEN.sub("", text):
+        return "an unknown sign"
+    return "a directive" if "@" in _Parser(text, variables).tokens else ""
 
 
 class GraphQL:
@@ -166,9 +199,13 @@ class GraphQL:
         self.kinds: dict[str, str] = {}
 
     def run(self, text: str, variables: Item) -> Item:
+        reason = odd(text, variables)
+        if reason:
+            raise ServiceError(501, f"{reason} {NOT_SERVED}")
         parser = _Parser(text, variables)
-        kind, fields = parser.document()
+        kind, fields = parser.read()
         self.fragments, self.kinds = parser.fragments, parser.kinds
+        self.weigh(fields, {})
         if kind == "mutation":
             return {field.alias: self.mutate(field) for field in fields}
         roots = {"viewer": self._viewer, "repository": self._repository, "search": self._search}
@@ -179,6 +216,35 @@ class GraphQL:
                 raise ServiceError(200, f"Field {field.name!r} {NOT_SERVED}")
             answer[field.alias] = self.shape(roots[field.name](field.args), field.children)
         return answer
+
+    def weigh(self, fields: list[Field], sizes: dict[str, int]) -> int:
+        """Count the fields with each fragment in its place.
+
+        Returns:
+            The count.
+
+        Raises:
+            ServiceError: A fragment is missing, holds itself, or makes the query too large.
+        """
+        total = len(fields)
+        for field in fields:
+            total += self.weigh(field.children, sizes)
+            name = field.name.removeprefix("...#")
+            if name == field.name:
+                continue
+            if name not in self.fragments:
+                raise ServiceError(200, f"Fragment {name} was used, but not defined")
+            total += self._size(name, sizes)
+        if total >= FIELD_LIMIT:
+            raise ServiceError(200, "The query is too large, or a fragment holds itself")
+        return total
+
+    def _size(self, name: str, sizes: dict[str, int]) -> int:
+        if name in sizes:
+            return sizes[name]
+        sizes[name] = FIELD_LIMIT  # a fragment that holds itself finds this
+        sizes[name] = self.weigh(self.fragments[name], sizes)
+        return sizes[name]
 
     def check(self, fields: list[Field], kind: str) -> None:
         """Refuse a field that the real type does not have, before any field is read.
@@ -215,18 +281,23 @@ class GraphQL:
             "defaultBranchRef": {"name": "main", "target": commit_node(self.store, "main")},
             "issue": lambda a: self._one(a, pull=False),
             "pullRequest": lambda a: self._one(a, pull=True),
-            "issueOrPullRequest": lambda a: self.node(self.store.item(a["number"])),
-            "object": lambda a: commit_node(self.store, a.get("oid") or a["expression"]),
+            "issueOrPullRequest": lambda a: self.node(self.store.item(_number(a, "Issue"))),
+            "object": self._object,
             "issues": lambda a: self._many(a, pull=False),
             "pullRequests": lambda a: self._many(a, pull=True),
         }
 
+    def _object(self, args: Item) -> Item | None:
+        ref = args.get("oid") or args.get("expression")
+        return commit_node(self.store, str(ref)) if ref else None
+
     def _one(self, args: Item, *, pull: bool) -> Item:
+        number = _number(args, "pullRequest" if pull else "issue")
         try:
-            item = self.store.item(args["number"], pull=pull)
+            item = self.store.item(number, pull=pull)
         except ServiceError as exc:
             kind = "a PullRequest" if pull else "an Issue"
-            message = f"Could not resolve to {kind} with the number of {args['number']}."
+            message = f"Could not resolve to {kind} with the number of {number}."
             raise ServiceError(200, message) from exc
         return self.node(item)
 

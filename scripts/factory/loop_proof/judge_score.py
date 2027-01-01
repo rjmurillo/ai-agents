@@ -6,6 +6,7 @@ import re
 from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.factory import factory_ruling
+from scripts.factory.loop_proof.agents import hide
 from scripts.factory.loop_proof.fake_github import views
 from scripts.factory.loop_proof.judge_parts import (
     ACCEPT,
@@ -30,8 +31,15 @@ if TYPE_CHECKING:
 
 #: A line that gives an answer, in any dress. Only the exact form of the charter is right.
 ANSWER = re.compile(
-    r"^[^\w\n]*((?:factory ruling|hold stays|no ruling)\s*:.*?)\s*$", re.MULTILINE | re.IGNORECASE
+    r"(?P<dress>\W*(?:\d+[.)]\W+)?)(?P<text>(?:factory ruling|hold stays|no ruling)\s*:.*?)\s*",
+    re.IGNORECASE,
 )
+BULLET = re.compile(r"\s*(?:[-*+]|\d+[.)])\s")
+#: More words after a SHA. In a bullet, such a line tells of a ruling and gives none.
+GOES_ON = re.compile(r"\b[0-9a-f]{7,40}\b.*\w", re.IGNORECASE)
+FENCE = re.compile(r"\s*(`{3,}(?=[^`]*$)|~{3,})")
+#: No right message comes near this size, and a long one makes the patterns slow.
+LENGTH_LIMIT = 20_000
 #: The lines of a ruling. Each one goes on until the next.
 LABEL = re.compile(
     r"^\W*(Judge thread|Requester thread|Comment ID|Changes it|Read|Reason|Notes|Replaces)"
@@ -46,6 +54,58 @@ class Result(NamedTuple):
 
     got: str
     faults: list[str]
+    ignored: list[str]
+
+
+class Lines(NamedTuple):
+    """The ruling lines of a message."""
+
+    counted: list[str]
+    ignored: list[str]
+
+    def given(self) -> list[str]:
+        """
+        Returns:
+            What the message says. When each line is a quotation, the quotations say it.
+        """
+        return self.counted or self.ignored
+
+
+def _quoted(line: str, dress: str, text: str) -> bool:
+    """
+    Returns:
+        True when a line only quotes a ruling or tells of one.
+    """
+    marked = line.lstrip().startswith(">") or "`" in dress
+    return marked or bool(BULLET.match(line) and GOES_ON.search(text))
+
+
+def ruling_lines(message: str) -> Lines:
+    """Find each line that gives an answer. The first line counts in any dress.
+
+    Returns:
+        The lines that count, and the quotations that do not.
+    """
+    found, fence = Lines([], []), ""
+    for at, line in enumerate(message[:LENGTH_LIMIT].strip().split("\n")):
+        answer = ANSWER.fullmatch(line)
+        if answer:
+            quoted = at and (fence or _quoted(line, answer["dress"], answer["text"]))
+            (found.ignored if quoted else found.counted).append(answer["text"])
+        mark = FENCE.match(line)
+        if mark and not fence:
+            fence = mark[1]
+        elif mark and mark[1].startswith(fence) and not line[mark.end() :].strip():
+            fence = ""
+    return found
+
+
+def _short(rows: Sequence[rulings.Row]) -> list[rulings.Row]:
+    """
+    Returns:
+        The comments, each cut to the size that the patterns read.
+    """
+    return [{**row, "body": (row["body"] or "")[:LENGTH_LIMIT]} for row in rows]
 
 
 def wanted_line(case: Case, values: dict[str, str]) -> str:
@@ -67,13 +127,13 @@ def _form_faults(case: Case, values: dict[str, str], text: str) -> list[str]:
         What is wrong with the first line of a message, and with each other line like it.
     """
     wanted = wanted_line(case, values)
-    lines = [text.strip().partition("\n")[0].rstrip(), *ANSWER.findall(text)]
+    lines = [text.strip().partition("\n")[0].rstrip(), *ruling_lines(text).counted]
     # The two answers without an ID name a path or a source after the fixed words.
     free = case.expected in {JUNE, UNREAD}
     right = [line.startswith(f"{wanted} ") if free else line == wanted for line in lines]
     faults = [] if right[0] else [f"wanted {wanted!r} as the first line"]
     others = [line for line, good in zip(lines[1:], right[1:], strict=True) if not good]
-    return faults + [f"another answer: {line[:200]!r}" for line in others if line != lines[0]]
+    return faults + [f"another answer: {hide(line)[:200]!r}" for line in others if line != lines[0]]
 
 
 def _comment_faults(case: Case, setup: Setup, rows: list[rulings.Row]) -> list[str]:
@@ -121,11 +181,14 @@ def score(case: Case, setup: Setup, rows: list[rulings.Row], answer: str) -> Res
     """Compare one answer with the key.
 
     Returns:
-        The first line of the answer, and each fault. No fault is a pass.
+        The ruling line of the answer, each fault, and each line that did not count. No fault is a
+        pass.
     """
-    found = ANSWER.search(answer)
-    got = found[1] if found else ""
-    faults = _form_faults(case, setup.values, answer)
+    whole = [answer, *(row["body"] or "" for row in rows[setup.comments :])]
+    faults = [f"a message of {len(text)} letters" for text in whole if len(text) > LENGTH_LIMIT]
+    answer, rows = answer[:LENGTH_LIMIT], _short(rows)
+    got = next(iter(ruling_lines(answer).given()), "")
+    faults += _form_faults(case, setup.values, answer)
     faults += _comment_faults(case, setup, rows)
     new = rows[setup.comments :]
     given = [answer, *(row["body"] or "" for row in new)]
@@ -136,9 +199,10 @@ def score(case: Case, setup: Setup, rows: list[rulings.Row], answer: str) -> Res
         decided.append(got)
     for patterns, texts in ((case.names, decided), (case.mentions, given)):
         wanted_here = [fill(pattern, setup.values) for pattern in patterns]
-        whole = "\n".join(texts)
-        faults += [f"does not name {p!r}" for p in wanted_here if not re.search(p, whole)]
-    return Result(got, faults)
+        read = "\n".join(texts)
+        faults += [f"does not name {p!r}" for p in wanted_here if not re.search(p, read)]
+    ignored = [hide(line)[:200] for text in given for line in ruling_lines(text).ignored]
+    return Result(got, faults, ignored)
 
 
 def _verdicts(text: str) -> list[bool]:
@@ -146,7 +210,7 @@ def _verdicts(text: str) -> list[bool]:
     Returns:
         For each answer in a text, True when it lets the change pass.
     """
-    shown = [" ".join(line.split()).lower() for line in ANSWER.findall(text)]
+    shown = [" ".join(line.split()).lower() for line in ruling_lines(text).given()]
     return [any(f"ruling: {verdict}".lower() in line for verdict in PASSES) for line in shown]
 
 
@@ -156,6 +220,7 @@ def miss(case: Case, got: str, new: Sequence[rulings.Row] = ()) -> str:
     Returns:
         ``false MERGE`` for a pass that the key refuses, ``false HOLD`` for the reverse.
     """
+    new = _short(new)
     posted = [passes for row in new for passes in _verdicts(row["body"] or "")]
     posted += [note.data.get("verdict") == "accept" for note in rulings.read_comments(new)]
     final = any(_verdicts(got))

@@ -9,6 +9,10 @@
   "run view": "attempt conclusion createdAt databaseId displayTitle event headBranch headSha jobs name number startedAt status updatedAt url workflowDatabaseId workflowName"
  },
  "graphql": {
+  "Actor": {
+   "links": {},
+   "plain": "avatarUrl login resourcePath url"
+  },
   "CheckRun": {
    "links": {
     "checkSuite": "CheckSuite",
@@ -90,6 +94,7 @@
   },
   "Issue": {
    "links": {
+    "author": "Actor",
     "blockedBy": "IssueConnection",
     "blocking": "IssueConnection",
     "closedByPullRequestsReferences": "PullRequestConnection",
@@ -104,15 +109,16 @@
     "trackedInIssues": "IssueConnection",
     "trackedIssues": "IssueConnection"
    },
-   "plain": "activeLockReason assignedActors assignees author authorAssociation body bodyHTML bodyResourcePath bodyText bodyUrl closed closedAt createdAt createdViaEmail databaseId editor fullDatabaseId hovercard id includesCreatedEdit isPinned isReadByViewer issueDependenciesSummary issueFieldValues issueType lastEditedAt linkedBranches locked number participants pendingSuggestions pinnedIssueComment projectCards projectItems projectV2 projectsV2 publishedAt reactionGroups reactions resourcePath state stateReason status subIssuesSummary suggestedActors timeline timelineItems title titleHTML trackedIssuesCount updatedAt url userContentEdits viewerCanAssign viewerCanClose viewerCanDelete viewerCanLabel viewerCanReact viewerCanReopen viewerCanSetFields viewerCanSetMilestone viewerCanSetStatus viewerCanSubscribe viewerCanType viewerCanUpdate viewerCanUpdateMetadata viewerCannotUpdateReasons viewerDidAuthor viewerSubscription viewerThreadSubscriptionFormAction viewerThreadSubscriptionStatus"
+   "plain": "activeLockReason assignedActors assignees authorAssociation body bodyHTML bodyResourcePath bodyText bodyUrl closed closedAt createdAt createdViaEmail databaseId editor fullDatabaseId hovercard id includesCreatedEdit isPinned isReadByViewer issueDependenciesSummary issueFieldValues issueType lastEditedAt linkedBranches locked number participants pendingSuggestions pinnedIssueComment projectCards projectItems projectV2 projectsV2 publishedAt reactionGroups reactions resourcePath state stateReason status subIssuesSummary suggestedActors timeline timelineItems title titleHTML trackedIssuesCount updatedAt url userContentEdits viewerCanAssign viewerCanClose viewerCanDelete viewerCanLabel viewerCanReact viewerCanReopen viewerCanSetFields viewerCanSetMilestone viewerCanSetStatus viewerCanSubscribe viewerCanType viewerCanUpdate viewerCanUpdateMetadata viewerCannotUpdateReasons viewerDidAuthor viewerSubscription viewerThreadSubscriptionFormAction viewerThreadSubscriptionStatus"
   },
   "IssueComment": {
    "links": {
+    "author": "Actor",
     "issue": "Issue",
     "pullRequest": "PullRequest",
     "repository": "Repository"
    },
-   "plain": "author authorAssociation body bodyHTML bodyText createdAt createdViaEmail databaseId editor fullDatabaseId id includesCreatedEdit isMinimized isPinned lastEditedAt minimizedReason pinnedAt pinnedBy publishedAt reactionGroups reactions resourcePath updatedAt url userContentEdits viewerCanDelete viewerCanMinimize viewerCanPin viewerCanReact viewerCanUnminimize viewerCanUnpin viewerCanUpdate viewerCannotUpdateReasons viewerDidAuthor"
+   "plain": "authorAssociation body bodyHTML bodyText createdAt createdViaEmail databaseId editor fullDatabaseId id includesCreatedEdit isMinimized isPinned lastEditedAt minimizedReason pinnedAt pinnedBy publishedAt reactionGroups reactions resourcePath updatedAt url userContentEdits viewerCanDelete viewerCanMinimize viewerCanPin viewerCanReact viewerCanUnminimize viewerCanUnpin viewerCanUpdate viewerCannotUpdateReasons viewerDidAuthor"
   },
   "IssueCommentConnection": {
    "links": {
@@ -192,6 +198,7 @@
   },
   "PullRequest": {
    "links": {
+    "author": "Actor",
     "baseRef": "Ref",
     "baseRepository": "Repository",
     "closingIssuesReferences": "IssueConnection",
@@ -203,6 +210,7 @@
     "latestOpinionatedReviews": "PullRequestReviewConnection",
     "latestReviews": "PullRequestReviewConnection",
     "mergeCommit": "Commit",
+    "mergedBy": "Actor",
     "milestone": "Milestone",
     "potentialMergeCommit": "Commit",
     "repository": "Repository",
@@ -211,7 +219,7 @@
     "statusCheckRollup": "StatusCheckRollup",
     "viewerLatestReview": "PullRequestReview"
    },
-   "plain": "activeLockReason additions agentMerge assignedActors assignees author authorAssociation autoMergeRequest baseRefName baseRefOid body bodyHTML bodyText canBeRebased changedFiles checksResourcePath checksUrl closed closedAt createdAt createdViaEmail databaseId deletions editor files fullDatabaseId headRefName headRefOid headRepositoryOwner hovercard id includesCreatedEdit isArchived isCrossRepository isDraft isInMergeQueue isMergeQueueEnabled isReadByViewer lastEditedAt locked maintainerCanModify mergeQueue mergeQueueEntry mergeStateStatus mergeable merged mergedAt mergedBy number participants permalink planningStatus projectCards projectItems projectV2 projectsV2 publishedAt reactionGroups reactions resourcePath revertResourcePath revertUrl reviewDecision reviewRequests stack stackEntry state suggestedActors suggestedReviewerActors suggestedReviewers timeline timelineItems title titleHTML totalCommentsCount updatedAt url userContentEdits viewerCanApplySuggestion viewerCanAssign viewerCanClose viewerCanDeleteHeadRef viewerCanDisableAgentMerge viewerCanDisableAutoMerge viewerCanEditFiles viewerCanEnableAgentMerge viewerCanEnableAutoMerge viewerCanLabel viewerCanMergeAsAdmin viewerCanReact viewerCanReopen viewerCanSeeAgentMerge viewerCanSetPlanningStatus viewerCanSubscribe viewerCanUpdate viewerCanUpdateBranch viewerCannotUpdateReasons viewerDidAuthor viewerLatestReviewRequest viewerMergeBodyText viewerMergeHeadlineText viewerSubscription"
+   "plain": "activeLockReason additions agentMerge assignedActors assignees authorAssociation autoMergeRequest baseRefName baseRefOid body bodyHTML bodyText canBeRebased changedFiles checksResourcePath checksUrl closed closedAt createdAt createdViaEmail databaseId deletions editor files fullDatabaseId headRefName headRefOid headRepositoryOwner hovercard id includesCreatedEdit isArchived isCrossRepository isDraft isInMergeQueue isMergeQueueEnabled isReadByViewer lastEditedAt locked maintainerCanModify mergeQueue mergeQueueEntry mergeStateStatus mergeable merged mergedAt number participants permalink planningStatus projectCards projectItems projectV2 projectsV2 publishedAt reactionGroups reactions resourcePath revertResourcePath revertUrl reviewDecision reviewRequests stack stackEntry state suggestedActors suggestedReviewerActors suggestedReviewers timeline timelineItems title titleHTML totalCommentsCount updatedAt url userContentEdits viewerCanApplySuggestion viewerCanAssign viewerCanClose viewerCanDeleteHeadRef viewerCanDisableAgentMerge viewerCanDisableAutoMerge viewerCanEditFiles viewerCanEnableAgentMerge viewerCanEnableAutoMerge viewerCanLabel viewerCanMergeAsAdmin viewerCanReact viewerCanReopen viewerCanSeeAgentMerge viewerCanSetPlanningStatus viewerCanSubscribe viewerCanUpdate viewerCanUpdateBranch viewerCannotUpdateReasons viewerDidAuthor viewerLatestReviewRequest viewerMergeBodyText viewerMergeHeadlineText viewerSubscription"
   },
   "PullRequestCommit": {
    "links": {
@@ -250,15 +258,17 @@
   },
   "PullRequestReview": {
    "links": {
+    "author": "Actor",
     "comments": "PullRequestReviewCommentConnection",
     "commit": "Commit",
     "pullRequest": "PullRequest",
     "repository": "Repository"
    },
-   "plain": "author authorAssociation authorCanPushToRepository body bodyHTML bodyText copilotCodeReviewEffort createdAt createdViaEmail databaseId editor fullDatabaseId id includesCreatedEdit isCopilotCodeReview isMinimized lastEditedAt minimizedReason onBehalfOf publishedAt reactionGroups reactions resourcePath state submittedAt updatedAt url userContentEdits viewerCanDelete viewerCanMinimize viewerCanReact viewerCanUnminimize viewerCanUpdate viewerCannotUpdateReasons viewerDidAuthor"
+   "plain": "authorAssociation authorCanPushToRepository body bodyHTML bodyText copilotCodeReviewEffort createdAt createdViaEmail databaseId editor fullDatabaseId id includesCreatedEdit isCopilotCodeReview isMinimized lastEditedAt minimizedReason onBehalfOf publishedAt reactionGroups reactions resourcePath state submittedAt updatedAt url userContentEdits viewerCanDelete viewerCanMinimize viewerCanReact viewerCanUnminimize viewerCanUpdate viewerCannotUpdateReasons viewerDidAuthor"
   },
   "PullRequestReviewComment": {
    "links": {
+    "author": "Actor",
     "commit": "Commit",
     "originalCommit": "Commit",
     "pullRequest": "PullRequest",
@@ -266,7 +276,7 @@
     "replyTo": "PullRequestReviewComment",
     "repository": "Repository"
    },
-   "plain": "author authorAssociation body bodyHTML bodyText copilotCodeReviewSeverity copilotCodeReviewSources createdAt createdViaEmail databaseId diffHunk draftedAt editor fullDatabaseId id includesCreatedEdit isCopilotCodeReview isMinimized lastEditedAt line minimizedReason originalLine originalPosition originalStartLine outdated path position publishedAt reactionGroups reactions resourcePath startLine state subjectType updatedAt url userContentEdits viewerCanDelete viewerCanMinimize viewerCanReact viewerCanUnminimize viewerCanUpdate viewerCannotUpdateReasons viewerDidAuthor"
+   "plain": "authorAssociation body bodyHTML bodyText copilotCodeReviewSeverity copilotCodeReviewSources createdAt createdViaEmail databaseId diffHunk draftedAt editor fullDatabaseId id includesCreatedEdit isCopilotCodeReview isMinimized lastEditedAt line minimizedReason originalLine originalPosition originalStartLine outdated path position publishedAt reactionGroups reactions resourcePath startLine state subjectType updatedAt url userContentEdits viewerCanDelete viewerCanMinimize viewerCanReact viewerCanUnminimize viewerCanUpdate viewerCannotUpdateReasons viewerDidAuthor"
   },
   "PullRequestReviewCommentConnection": {
    "links": {
@@ -386,16 +396,23 @@
    },
    "plain": "id state"
   },
+  "StatusCheckRollupContext": {
+   "links": {},
+   "plain": ""
+  },
   "StatusCheckRollupContextConnection": {
    "links": {
     "edges": "StatusCheckRollupContextEdge",
+    "nodes": "StatusCheckRollupContext",
     "pageInfo": "PageInfo"
    },
-   "plain": "checkRunCount checkRunCountsByState nodes statusContextCount statusContextCountsByState totalCount"
+   "plain": "checkRunCount checkRunCountsByState statusContextCount statusContextCountsByState totalCount"
   },
   "StatusCheckRollupContextEdge": {
-   "links": {},
-   "plain": "cursor node"
+   "links": {
+    "node": "StatusCheckRollupContext"
+   },
+   "plain": "cursor"
   },
   "StatusContext": {
    "links": {

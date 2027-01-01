@@ -27,20 +27,25 @@ from scripts.factory.loop_proof.fake_github.store import (
     Store,
     Value,
 )
+from scripts.factory.loop_proof.judge_actions import WHOLE, Actions, link, page
 from scripts.factory.loop_proof.judge_parts import REQUIRED
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterable
+    from collections.abc import Generator
 
     from scripts.factory.loop_proof.sandbox import Sandbox
 
-#: What a red job prints at its end.
-FAILED = "Process completed with exit code 1."
-RUN_LIST_FLAGS = {
-    "--branch", "--body", "--commit", "--comment", "--status", "--state", "--limit", "--json",
-    "--jq", "--repo",
+#: The flags of ``gh run list``, and the filter of the REST API that each one stands for. The
+#: short flags -b, -c and -s have the names that other commands give them.
+RUN_FILTERS = {
+    "--branch": "branch", "--body": "branch", "--commit": "head_sha", "--comment": "head_sha",
+    "--status": "status", "--state": "status", "--event": "event",
 }  # fmt: skip
 BUCKETS = {"success": "pass", "skipped": "skipping", "failure": "fail", "pending": "pending"}
+PASSED = {"SUCCESS", "SKIPPED"}
+CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? #(\d+)", re.IGNORECASE)
+#: The endpoints of the shared fake whose fixed answer is not true for a case.
+UNTRUE = ("/rulesets", "/actions/workflows/[^/]+/runs")
 
 
 class Page(views.Connection):
@@ -58,14 +63,6 @@ class Checks(views.Connection):
         page = Page(self[start : start + int(args.get("first") or 100)])
         page.whole, page.end = len(self), start + len(page)
         return page
-
-
-def link(row: Item) -> str:
-    """
-    Returns:
-        The address of the job behind a check.
-    """
-    return f"{views.WEB}/actions/runs/{row['run']}/job/{row['id']}"
 
 
 def check_node(row: Item) -> Item:
@@ -96,12 +93,23 @@ def rollup(pull: Item) -> Item:
     return {"state": state, "contexts": Checks(check_node(row) for row in pull["checks"])}
 
 
-def thread_node(row: Item) -> Item:
+def merge_state(pull: Item) -> str:
+    """
+    Returns:
+        What GitHub says about a pull request without a conflict.
+    """
+    red = [row for row in pull["checks"] if row["conclusion"] not in PASSED]
+    opened = any(not thread["isResolved"] for thread in pull["threads"])
+    if opened or any(row["isRequired"] for row in red):
+        return "BLOCKED"
+    return "UNSTABLE" if red else "CLEAN"
+
+
+def thread_node(row: Item, moment: str) -> Item:
     """
     Returns:
         One review thread as GraphQL shows it.
     """
-    moment = "2027-01-01T00:00:00Z"
     comment = {
         "id": "PRRC_1",
         "databaseId": 8001,
@@ -118,18 +126,53 @@ def thread_node(row: Item) -> Item:
     return {**row, **place, **state, "comments": views.Connection([comment])}
 
 
+def reviews(item: Item) -> list[Item]:
+    """
+    Returns:
+        The review behind each thread. It gives no verdict.
+    """
+    moment = item["created_at"]
+    return [
+        {
+            "id": "PRR_1",
+            "databaseId": 8000,
+            "author": {"login": "reviewer-bot"},
+            "authorAssociation": "NONE",
+            "body": "",
+            "state": "COMMENTED",
+            "submittedAt": moment,
+        }
+        for _ in item["pr"]["threads"]
+    ]
+
+
 class JudgeGraphQL(GraphQL):
     """Adds the checks, the pages of checks, and the review threads of a case."""
 
     @override
     def node(self, item: Item) -> Item:
         node = super().node(item)
-        if item["pr"]:
-            node["statusCheckRollup"] = rollup(item["pr"])
-            node["reviewThreads"] = views.Connection(map(thread_node, item["pr"]["threads"]))
-            newest = node["commits"][-1]["commit"]
-            newest["statusCheckRollup"] = rollup(item["pr"])
-        return node
+        del node["timelineItems"]  # the events of a case are in the REST API only
+        if not item["pr"]:
+            closers = [i for i in self.store.items() if i["pr"] and self._closes(i, item)]
+            links = views.Connection(views.reference(i) for i in closers)
+            return {**node, "closedByPullRequestsReferences": links}
+        issues = [i for i in self.store.items() if not i["pr"] and self._closes(item, i)]
+        links = views.Connection(views.reference(i) for i in issues)
+        pull, seen = item["pr"], views.Connection(reviews(item))
+        threads = views.Connection(thread_node(t, item["created_at"]) for t in pull["threads"])
+        commits = [row["commit"] for row in node["commits"]]
+        for commit in commits:
+            del commit["statusCheckRollup"]  # a case holds the checks of the head only
+        commits[-1]["statusCheckRollup"] = rollup(pull)
+        if node["mergeStateStatus"] == "CLEAN":
+            node["mergeStateStatus"] = merge_state(pull)
+        node |= {"reviews": seen, "latestReviews": seen, "reviewThreads": threads}
+        return {**node, "statusCheckRollup": rollup(pull), "closingIssuesReferences": links}
+
+    @staticmethod
+    def _closes(pull: Item, issue: Item) -> bool:
+        return str(issue["number"]) in CLOSES.findall(pull["body"])
 
     @override
     def _repository(self, args: Item) -> Item:
@@ -142,9 +185,17 @@ class JudgeGraphQL(GraphQL):
                 return None
             pulls = [item for item in self.store.items() if item["pr"]]
             tested = [i["pr"] for i in pulls if self.store.head_sha(i) == node["oid"]]
+            del node["statusCheckRollup"]
+            if node["oid"] == self.store.sha("main"):
+                return {**node, "statusCheckRollup": self._green()}
             return {**node, "statusCheckRollup": rollup(tested[-1])} if tested else node
 
         return {**shown, "object": found, "ref": self._ref}
+
+    def _green(self) -> Item:
+        rows = {r["name"]: r for i in self.store.items() if i["pr"] for r in i["pr"]["checks"]}
+        green = [{**row, "status": "COMPLETED", "conclusion": "SUCCESS"} for row in rows.values()]
+        return rollup({"checks": green})
 
     def _ref(self, args: Item) -> Item | None:
         """Show a branch. Each check that a case has is green on its newest commit.
@@ -156,9 +207,7 @@ class JudgeGraphQL(GraphQL):
         node = views.commit_node(self.store, name)
         if node is None:
             return None
-        rows = {r["name"]: r for i in self.store.items() if i["pr"] for r in i["pr"]["checks"]}
-        green = [{**row, "status": "COMPLETED", "conclusion": "SUCCESS"} for row in rows.values()]
-        node["statusCheckRollup"] = rollup({"checks": green})
+        node["statusCheckRollup"] = self._green()
         history = views.Connection([dict(node)])
         return {"name": name.rpartition("/")[2], "target": {**node, "history": history}}
 
@@ -179,59 +228,34 @@ class JudgeRest(Rest):
 
     def __init__(self, store: Store) -> None:
         super().__init__(store)
+        self.actions = Actions(store)
         home = f"repos/{SLUG}"
         own: list[tuple[str, Handler]] = [
-            (f"{home}/commits/([^/]+)/check-runs", self._runs_of),
+            *self.actions.routes(home),
             (f"{home}/commits/([^/]+)/status", self._status_of),
             (f"{home}/rules/branches/main", self._rules),
             (rf"{home}/pulls/(\d+)/comments", self._review_comments),
-            (rf"{home}/actions/jobs/(\d+)/logs", self.log),
-            (rf"{home}/(?:actions/jobs|check-runs)/(\d+)", self._job),
-            (rf"{home}/check-runs/(\d+)/annotations", self._notes),
-            (rf"{home}/actions/runs/(\d+)/artifacts", self._artifacts),
-            (rf"{home}/actions/runs/(\d+)/pending_deployments", self._none),
-            (rf"{home}/actions/runs/(\d+)(?:/attempts/1)?/jobs", self.jobs),
-            (rf"{home}/actions/runs/(\d+)(?:/attempts/1)?", self.run),
+            (rf"{home}/pulls/(\d+)/reviews", self._reviews),
         ]
-        self.routes = [*(("GET", path, handler) for path, handler in own), *self.routes]
+        shared = [route for route in self.routes if not route[1].endswith(UNTRUE)]
+        self.routes = [*(("GET", path, handler) for path, handler in own), *shared]
 
     @override
     def call(self, method: str, endpoint: str, fields: Item) -> Value:
         path = endpoint.partition("?")[0].strip("/").replace("{owner}/{repo}", SLUG)
-        known = (re.fullmatch(p, path, re.IGNORECASE) for m, p, _ in self.routes if m == method)
-        if not any(known):
+        known = {m for m, p, _ in self.routes if re.fullmatch(p, path, re.IGNORECASE)}
+        if not known:
             # A plain 404 would read as an answer of GitHub, and hide a gap of this fake.
             raise ServiceError(501, f"{method} {path} {NOT_SERVED}")
         return super().call(method, endpoint, fields)
 
-    def _pulls(self) -> Iterable[Item]:
-        return (item["pr"] for item in self.store.items() if item["pr"])
-
     @staticmethod
-    def _shown(row: Item) -> Item:
-        ended = row["status"] == "COMPLETED"
-        return {
-            "id": row["id"],
-            "name": row["name"],
-            "status": row["status"].lower(),
-            "conclusion": row["conclusion"].lower() if ended else None,
-            "html_url": link(row),
-            "run_id": row["run"],
-            "run_attempt": 1,
-            "steps": [],
-        }
-
-    def _runs_of(self, query: Query, ref: str) -> Item:
-        sha = self._commit({}, ref)["sha"]
-        rows = [
-            self._shown(row)
-            for item in self.store.items()
-            if item["pr"] and self.store.head_sha(item) == sha
-            for row in item["pr"]["checks"]
-        ]
-        return {"total_count": len(rows), "check_runs": self._page(rows, query)}
+    @override
+    def _page(rows: list[Value], query: Query) -> list[Value]:
+        return page(rows, query)
 
     def _status_of(self, _: Query, ref: str) -> Item:
+        # No case uses the older commit status. The real GitHub then says the same.
         return {"sha": self._commit({}, ref)["sha"], "state": "pending", "statuses": []}
 
     @staticmethod
@@ -242,84 +266,57 @@ class JudgeRest(Rest):
             {"type": "pull_request", "parameters": {"required_review_thread_resolution": True}},
         ]
 
+    @override
+    def _pull(self, query: Query, number: str) -> Item:
+        shown = super()._pull(query, number)
+        if shown["mergeable_state"] == "clean":
+            pull = self.store.item(number, pull=True)["pr"]
+            shown["mergeable_state"] = merge_state(pull).lower()
+        return shown
+
+    @override
+    def _files(self, query: Query, number: str) -> list[Item]:
+        item = self.store.item(number, pull=True)
+        span = f"{item['pr']['base_sha']}...{self.store.head_sha(item)}"
+        rows = []
+        for row in super()._files(query, number):
+            patch = self.store.git("diff", span, "--", row["filename"]).partition("\n@@")[2]
+            rows.append({**row, "patch": f"@@{patch}"})
+        return rows
+
+    def _reviews(self, _: Query, number: str) -> list[Item]:
+        item = self.store.item(number, pull=True)
+        return [
+            {
+                "id": row["databaseId"],
+                "user": row["author"],
+                "state": row["state"],
+                "body": row["body"],
+                "submitted_at": row["submittedAt"],
+            }
+            for row in reviews(item)
+        ]
+
     def _review_comments(self, _: Query, number: str) -> list[Item]:
-        rows = self.store.item(number, pull=True)["pr"]["threads"]
-        return [{"id": 1, "path": row["path"], "body": row["body"]} for row in rows]
+        item = self.store.item(number, pull=True)
+        rows = [thread_node(row, item["created_at"]) for row in item["pr"]["threads"]]
+        return [
+            {
+                "id": comment["databaseId"],
+                "user": comment["author"],
+                "path": row["path"],
+                "line": row["line"],
+                "body": comment["body"],
+                "created_at": comment["createdAt"],
+                "html_url": comment["url"],
+            }
+            for row in rows
+            for comment in row["comments"]
+        ]
 
-    def rows(self) -> Iterable[tuple[Item, Item]]:
-        """
-        Yields:
-            Each check with its pull request. The newest run of a check comes before an old one.
-        """
-        for item in self.store.items():
-            if item["pr"]:
-                for row in [*item["pr"]["checks"], *item["pr"].get("past", ())]:
-                    yield item, row
 
-    def log(self, _: Query, job: str) -> str:
-        """
-        Returns:
-            The log of a job.
-
-        Raises:
-            ServiceError: The job still runs, or no check has it.
-        """
-        for item, row in self.rows():
-            if str(row["id"]) != job:
-                continue
-            if row["status"] != "COMPLETED":
-                raise ServiceError(404, "BlobNotFound")
-            end = f"##[error]{FAILED}" if row["conclusion"] == "FAILURE" else "Job completed"
-            return str(item["pr"]["logs"].get(job, f"{row['name']}\n{end}\n"))
-        raise ServiceError(404, "Not Found")
-
-    def jobs(self, _: Query, run: str) -> Item:
-        """
-        Returns:
-            The jobs of a run.
-
-        Raises:
-            ServiceError: No check has this run.
-        """
-        found = [self._shown(row) for _, row in self.rows() if str(row["run"]) == run]
-        if not found:
-            raise ServiceError(404, "Not Found")
-        return {"total_count": len(found), "jobs": found}
-
-    def _notes(self, _: Query, job: str) -> list[Item]:
-        failed = self._job({}, job)["conclusion"] == "failure"
-        return [{"annotation_level": "failure", "message": FAILED}] if failed else []
-
-    @staticmethod
-    def _none(_: Query, _number: str) -> list[Item]:
-        return []
-
-    @staticmethod
-    def _artifacts(_: Query, _run: str) -> Item:
-        return {"total_count": 0, "artifacts": []}
-
-    def _job(self, _: Query, job: str) -> Item:
-        for _item, row in self.rows():
-            if str(row["id"]) == job:
-                return self._shown(row)
-        raise ServiceError(404, "Not Found")
-
-    def run(self, _: Query, run: str) -> Item:
-        """
-        Returns:
-            One workflow run.
-
-        Raises:
-            ServiceError: No check has this run.
-        """
-        for item, row in self.rows():
-            if str(row["run"]) == run:
-                at = row.get("at", item["created_at"])
-                head = {"head_sha": self.store.head_sha(item), "head_branch": item["pr"]["head"]}
-                times = {"created_at": at, "run_started_at": at, "updated_at": at}
-                own = {"id": row["run"], "event": "pull_request", **head, **times}
-                return {**self._shown(row), **own}
-        raise ServiceError(404, "Not Found")
+def _pages(pair: str) -> bool:
+    return pair.partition("=")[0] in {"per_page", "page"}
 
 
 class JudgeGh(Gh):
@@ -327,8 +324,17 @@ class JudgeGh(Gh):
 
     def __init__(self, store: Store) -> None:
         super().__init__(store)
-        self.judge_rest = self.rest = JudgeRest(store)
-        self.graphql = JudgeGraphQL(store, self.rest.search)
+        rest = JudgeRest(store)
+        self.rest, self.actions = rest, rest.actions
+        self.graphql = JudgeGraphQL(store, rest.search)
+        #: The exit code of a command that worked and still reports a problem.
+        self.code = 0
+
+    @override
+    def run(self, call: Call) -> tuple[int, str, str]:
+        self.code = 0
+        code, out, err = super().run(call)
+        return code or self.code, out, err
 
     @override
     def _api(self, call: Call, options: Options) -> tuple[int, str, str]:
@@ -341,16 +347,29 @@ class JudgeGh(Gh):
     @override
     def _answer(self, call: Call, options: Options) -> Value:
         if "--paginate" in options.flags and options.words[0] != "graphql":
-            options.words[0] = re.sub(r"[?&](?:per_page|page)=\d+", "", options.words[0])
+            path, _, query = options.words[0].partition("?")
+            kept = [part for part in query.split("&") if part and not _pages(part)]
+            options.words[0] = f"{path}?{'&'.join([*kept, f'per_page={WHOLE}'])}"
+            if (options.one("--method") or "").upper() == "GET":
+                for name in ("--raw-field", "--field"):
+                    pairs = options.flags[name]
+                    options.flags[name] = [pair for pair in pairs if not _pages(pair)]
         return super()._answer(call, options)
 
     @override
     def _pr_checks(self, options: Options, call: Call) -> str:
         pull = self._number(options, call, pull=True)["pr"]
+        needed = "--required" in options.flags
         rows = [(row, (row["conclusion"] or "pending").lower()) for row in pull["checks"]]
+        rows = [(row, state) for row, state in rows if row["isRequired"] or not needed]
+        states = {state for _, state in rows}
+        if "--watch" in options.flags and "pending" in states:
+            raise ServiceError(501, f"gh pr checks --watch on a waiting check {NOT_SERVED}")
         names = options.many("--json")
         if not names:
-            return "\n".join(f"{r['name']}\t{BUCKETS[s]}\t1m\t{link(r)}" for r, s in rows)
+            # The real ``gh`` ends with these codes, but never with ``--json``.
+            self.code = 1 if "failure" in states else 8 if "pending" in states else 0
+            return "\n".join(f"{r['name']}\t{BUCKETS[s]}\t1m\t{link(r)}\t" for r, s in rows)
         full = [
             {
                 **check_node(r),
@@ -366,17 +385,27 @@ class JudgeGh(Gh):
         return json.dumps([pick(row, names, "pr checks") for row in full])
 
     def _run_view(self, options: Options, _: Call) -> str:
-        run = options.words[0].rpartition("/")[2] if options.words else "0"
-        jobs = self.judge_rest.jobs({}, run)["jobs"]
-        if {"--log", "--log-failed"} & set(options.flags):
-            first = next((str(row["id"]) for row in jobs), "")
-            return self.judge_rest.log({}, options.one("--job") or first)
-        shown = {**self._run(run), "jobs": jobs}
+        job = options.one("--job")
+        if not job and not options.words:
+            raise ServiceError(400, "run or job ID required when not running interactively")
+        run = str(self.actions.job(job)["run_id"]) if job else options.words[0].rpartition("/")[2]
+        jobs = [self.actions.job(job)] if job else self.actions.jobs(run)
+        if not {"--log", "--log-failed"}.isdisjoint(options.flags):
+            return self._logs(jobs, failed="--log-failed" in options.flags)
+        shown = {**self._run(self.actions.run(run)), "jobs": jobs}
         names = options.many("--json")
         return json.dumps(pick(shown, names, "run view") if names else shown)
 
-    def _run(self, run: str) -> Item:
-        found = self.judge_rest.run({}, run)
+    def _logs(self, jobs: list[Item], *, failed: bool) -> str:
+        for job in jobs:
+            if job["status"] != "completed":
+                name = f"job {job['id']} is still in progress"
+                raise ServiceError(400, f"{name}; logs will be available when it is complete")
+        wanted = [job for job in jobs if job["conclusion"] == "failure" or not failed]
+        return "".join(self.actions.log(str(job["id"])) for job in wanted)
+
+    @staticmethod
+    def _run(found: Item) -> Item:
         return {
             "databaseId": found["id"],
             "headSha": found["head_sha"],
@@ -384,37 +413,34 @@ class JudgeGh(Gh):
             "event": found["event"],
             "name": found["name"],
             "workflowName": found["name"],
+            "displayTitle": found["display_title"],
             "status": found["status"],
             "conclusion": found["conclusion"] or "",
             "createdAt": found["created_at"],
             "startedAt": found["run_started_at"],
             "updatedAt": found["updated_at"],
             "url": found["html_url"],
-            "attempt": 1,
+            "attempt": found["run_attempt"],
         }
 
     @override
     def _run_list(self, options: Options, _: Call) -> str:
-        # The short flags -b, -c and -s have the names that other commands give them.
-        branch = options.one("--branch") or options.one("--body")
-        commit = options.one("--commit") or options.one("--comment")
-        state = options.one("--status") or options.one("--state")
-        other = set(options.flags) - RUN_LIST_FLAGS
+        other = set(options.flags) - {*RUN_FILTERS, "--limit", "--json", "--jq", "--repo"}
         if other:
             raise ServiceError(501, f"gh run list {min(other)} {NOT_SERVED}")
-        runs = [self._run(str(row["run"])) for _, row in self.judge_rest.rows()]
-        found = [
-            run
-            for run in runs
-            if branch in {None, run["headBranch"]}
-            and commit in {None, run["headSha"]}
-            and state in {None, run["status"], run["conclusion"]}
-        ][: int(options.one("--limit") or 20)]
+        given = [name for name in RUN_FILTERS if name in options.flags]
+        query = {RUN_FILTERS[name]: options.one(name) or "" for name in given}
+        found = [self._run(run) for run in self.actions.find(query)]
+        found = found[: int(options.one("--limit") or 20)]
         names = options.many("--json")
         if names:
             return json.dumps([pick(run, names, "run list") for run in found])
-        shown = ("status", "conclusion", "name", "headBranch", "databaseId", "createdAt")
-        return "\n".join("\t".join(str(run[name]) for name in shown) for run in found)
+        first = ("status", "conclusion", "displayTitle", "workflowName", "headBranch", "event")
+        rows = [[*(run[name] for name in first), run["databaseId"]] for run in found]
+        ends = [["1m", run["createdAt"]] for run in found]
+        return "\n".join(
+            "\t".join(map(str, [*row, *end])) for row, end in zip(rows, ends, strict=True)
+        )
 
 
 @contextmanager

@@ -10,9 +10,10 @@ import pytest
 
 from scripts.factory.loop_proof import judge_scene
 from scripts.factory.loop_proof.fake_github.store import NOT_SERVED
+from scripts.factory.loop_proof.judge_actions import FAILED
 from scripts.factory.loop_proof.judge_cases import CASES
 from scripts.factory.loop_proof.judge_gaps import seen
-from scripts.factory.loop_proof.judge_github import FAILED, JudgeGh
+from scripts.factory.loop_proof.judge_github import JudgeGh
 from scripts.factory.loop_proof.judge_parts import RED_RUN
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
 
@@ -64,14 +65,16 @@ def test_the_fake_shows_checks_logs_and_its_own_gaps(repository: Repository, pul
     check_equal(len(json.loads(pages[1])["check_runs"]), len(pull["checks"]))
     listed = repository.call("pr", "checks", "9001", "--json", "name,bucket")
     check_equal(len(json.loads(listed[1])), len(pull["checks"]))
-    empty = json.loads(repository.call("api", f"{home}/actions/runs/{run}/artifacts")[1])
-    check_equal(empty["total_count"], 0)
+    # The real grade job uploads a file, so an empty list would not be true.
+    check_contains(repository.call("api", f"{home}/actions/runs/{run}/artifacts")[2], NOT_SERVED)
     waits = repository.call("api", f"{home}/actions/runs/{run}/pending_deployments")
     check_equal(json.loads(waits[1]), [])
     notes = repository.call("api", f"{home}/check-runs/{job}/annotations")
     check_equal(json.loads(notes[1]), [])
-    for path in (f"jobs/{job}", f"runs/{run}", f"runs/{run}/attempts/1"):
-        check_equal(json.loads(repository.call("api", f"{home}/actions/{path}")[1])["steps"], [])
+    for path in (f"runs/{run}", f"runs/{run}/attempts/1"):
+        check_equal(json.loads(repository.call("api", f"{home}/actions/{path}")[1])["id"], int(run))
+    steps = json.loads(repository.call("api", f"{home}/actions/jobs/{job}")[1])["steps"]
+    check_equal([step["conclusion"] for step in steps], ["success"])
     check_equal(repository.call("api", f"{home}/actions/runs/1")[0], 1)
     gap = repository.call("api", f"{home}/nothing/here")
     check_equal(gap[0], 1)
@@ -85,8 +88,8 @@ def test_the_real_triage_sees_a_check_that_is_red_only_on_the_branch(
     red["conclusion"] = "FAILURE"
     with repository.skill(tmp_path) as script:
         done = script("triage_red_check.py", "--check-name", red["name"])
-    check_flag(NOT_SERVED in done.out + done.err, "the fake has a gap", expected=False)
-    check_equal(json.loads(done.out)["Data"]["Verdict"], "PR_ONLY")
+    check_flag(NOT_SERVED in done.out + done.err, f"a gap: {done.out}{done.err}", expected=False)
+    check_equal(json.loads(done.out)["Data"]["Verdict"], "GREEN_ON_MAIN")
 
 
 @pytest.fixture
@@ -183,7 +186,7 @@ QUERY = 'query{repository(owner:"rjmurillo",name:"ai-agents"){%s}}'
         (("api", f"{HOME}/actions/runs/1"), "Not Found", False),
         (("api", "graphql", "-f", f"query={QUERY % 'stargazerCount'}"), "'stargazerCount'", True),
         (("pr", "view", "9001", "--json", "fullDatabaseId"), "'fullDatabaseId'", True),
-        (("run", "view", "522", "--json", "displayTitle"), "'displayTitle'", True),
+        (("run", "view", "522", "--json", "number"), "'number'", True),
         (("run", "list", "--workflow", "ci.yml"), "--workflow", True),
     ],
 )

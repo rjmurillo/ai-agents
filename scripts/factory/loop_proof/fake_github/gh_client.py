@@ -45,7 +45,7 @@ async def _filtered(text: str, jq: str) -> tuple[int, str]:
     pipe = asyncio.subprocess.PIPE
     program = await asyncio.create_subprocess_exec("jq", "-rc", jq, stdin=pipe, stdout=pipe)
     out = (await program.communicate(text.encode()))[0].decode()
-    return int(program.returncode or 0), out
+    return min(int(program.returncode or 0), 1), out
 
 
 def _send(call: dict[str, Value]) -> dict[str, Value]:
@@ -71,7 +71,7 @@ def main() -> int:
         code, out = asyncio.run(_filtered(out, answer["jq"]))
     sys.stdout.write(out)
     sys.stderr.write(answer["stderr"])
-    return min(code, 1)
+    return code
 
 
 if __name__ == "__main__":

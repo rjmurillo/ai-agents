@@ -30,7 +30,14 @@ _SWITCHES = {
     "--silent", "--comments", "--web", "--delete-branch", "--include", "-i", "-d", "--undo",
     "--required", "--patch", "--remove-milestone", "--yes", "--log", "--log-failed",
     "--exit-status", "--verbose", "-v", "--allow-escape-sequences", "--version", "--help", "-h",
-    "--create-if-none", "--edit-last", "--delete-last",
+    "--create-if-none", "--edit-last", "--delete-last", "--watch", "--fail-fast",
+}  # fmt: skip
+#: The long flags that take a value. The parser cannot know where any other flag ends.
+_VALUES = {
+    *_ALIASES.values(), "--add-assignee", "--add-label", "--assignee", "--attempt", "--author",
+    "--body-file", "--branch", "--cache", "--commit", "--event", "--field", "--head",
+    "--hostname", "--input", "--interval", "--job", "--json", "--match-head-commit",
+    "--preview", "--raw-field", "--remove-label", "--status", "--template", "--workflow",
 }  # fmt: skip
 
 
@@ -47,6 +54,9 @@ class Options:
 
     def __init__(self, args: list[str], *, api: bool) -> None:
         aliases = {**_ALIASES, "-F": "--field" if api else "--body-file", "-f": "--raw-field"}
+        aliases |= {} if api else {"-H": "--head", "-j": "--job"}
+        #: Each flag that this parser does not know. It reads the rest of such a call by a guess.
+        self.unknown: list[str] = []
         self.words: list[str] = []
         self.flags: defaultdict[str, list[str]] = defaultdict(list)
         rest = iter(args)
@@ -61,6 +71,7 @@ class Options:
                 if inline.lower() not in {"0", "f", "false"}:
                     self.flags[name] = ["1"]
             else:
+                self.unknown += [] if name in _VALUES else [arg]
                 self.flags[name].append(inline if equals else next(rest, ""))
 
     @classmethod
@@ -121,6 +132,8 @@ class Gh:
     # gh api
 
     def _api(self, call: Call, options: Options) -> tuple[int, str, str]:
+        if not options.words:
+            return 1, "", "accepts 1 arg(s), received 0\n"
         endpoint = options.words[0]
         try:
             answer = self._answer(call, options)
@@ -139,9 +152,11 @@ class Gh:
         fields = self.fields(call, options)
         endpoint = options.words[0]
         if endpoint == "graphql":
-            text = fields.pop("query")
-            return {"data": self.graphql.run(text, fields.pop("variables", fields))}
-        method = options.one("--method") or ("POST" if fields else "GET")
+            text = fields.pop("query", None)
+            if isinstance(text, str):
+                return {"data": self.graphql.run(text, fields.pop("variables", fields))}
+            raise ServiceError(400, "A query attribute must be specified and must be a string.")
+        method = options.one("--method") or ("POST" if fields or options.one("--input") else "GET")
         return self.rest.call(method.upper(), endpoint, fields)
 
     @staticmethod
@@ -361,7 +376,9 @@ def _plain(node: Item, names: list[str], command: str) -> Item:
     """
     shown = pick(node, names, command)
     if "commits" in shown:
-        shown["commits"] = [row["commit"] for row in shown["commits"]]
+        names = ["oid", "messageHeadline", "messageBody", "committedDate", "authors"]
+        rows = [row["commit"] for row in shown["commits"]]
+        shown["commits"] = [{name: row[name] for name in names} for row in rows]
     if "statusCheckRollup" in shown:
         shown["statusCheckRollup"] = shown["statusCheckRollup"]["contexts"]
     return shown

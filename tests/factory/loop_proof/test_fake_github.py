@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import json
+from threading import Event, Thread, Timer
 from typing import TYPE_CHECKING
 
 import pytest
 
+from scripts.factory.loop_proof import agents
+from scripts.factory.loop_proof.fake_github.cli import Call, Gh
+from scripts.factory.loop_proof.fake_github.server import REQUEST_LIMIT, Server, receipts
 from scripts.factory.loop_proof.fake_github.store import ServiceError
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
 
@@ -75,12 +79,80 @@ def test_gh_reads_a_flag_in_each_place_and_form(repository: Repository) -> None:
     check_equal(repository.gh.store.item(9001)["state"], "open")
 
 
-def test_a_defect_of_the_fake_keeps_its_call(repository: Repository, tmp_path: Path) -> None:
+def test_a_defect_of_the_fake_keeps_its_call(
+    repository: Repository, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_: Gh | Call) -> None:
+        raise IndexError
+
+    monkeypatch.setattr(Gh, "run", fail)
     with repository.serving(tmp_path) as client:
-        check_flag(client("api", "-X", "PATCH").code == 0, "an answer", expected=False)
+        check_flag(client("api", "x").code == 0, "an answer", expected=False)
     row = json.loads((tmp_path / "calls.jsonl").read_text(encoding="utf-8"))
     check_contains(row["defect"], "IndexError")
-    check_equal(row["args"], ["api", "-X", "PATCH"])
+    check_equal(row["args"], ["api", "x"])
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        b"",
+        b"no JSON",
+        b"[1]",
+        b'{"args": ["api"], "files": {}}',
+        b'{"args": "api", "files": {"a": 1}, "branch": ""}',
+        b'{"args": [1], "files": {}, "branch": ""}',
+        b'{"args": ["api", "' + b"x" * REQUEST_LIMIT + b'"], "files": {}, "branch": ""}',
+    ],
+    ids=["empty", "text", "list", "no-branch", "file", "number", "large"],
+)
+def test_a_request_that_is_no_call_is_on_record(
+    repository: Repository, tmp_path: Path, line: bytes
+) -> None:
+    log = tmp_path / "calls.jsonl"
+    with Server(tmp_path, repository.gh.store, log) as server:
+        check_equal(json.loads(server.answer(line))["code"], 1)
+    check_flag(bool(json.loads(log.read_text("utf-8"))["unread"]), "a reason", expected=True)
+
+
+def test_a_call_is_on_record_before_its_answer(
+    repository: Repository, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The end of the server waits for a late call, so no change can hide behind the look."""
+    started, go_on = Event(), Event()
+    seen: list[str] = []
+    real = Gh.run
+
+    def slow(self: Gh, call: Call) -> tuple[int, str, str]:
+        started.set()
+        go_on.wait(20)
+        return real(self, call)
+
+    monkeypatch.setattr(Gh, "run", slow)
+    log = tmp_path / "calls.jsonl"
+    with repository.serving(tmp_path) as client:
+        caller = Thread(target=lambda: seen.append(client("issue", "create", "--title", "t").out))
+        caller.start()
+        started.wait(20)
+        received = json.loads(receipts(log).read_text("utf-8"))
+        check_flag(log.exists(), "an answer", expected=False)
+        Timer(0.3, go_on.set).start()
+    caller.join()
+    check_equal(received["args"], ["issue", "create", "--title", "t"])
+    check_equal(json.loads(log.read_text("utf-8"))["id"], received["id"])
+
+
+def test_the_log_hides_the_credential_before_each_cut(
+    repository: Repository, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    secret = 'a"token'
+    monkeypatch.setattr(agents, "gateway", lambda: {"ANTHROPIC_AUTH_TOKEN": secret})
+    with repository.serving(tmp_path) as client:
+        client("issue", "create", "--title", "t", "--body", "x" * 1996 + secret)
+        client("issue", "view", "9001", "--json", "body", "--jq", ".body")
+    texts = [path.read_text("utf-8") for path in tmp_path.glob("calls.*")]
+    check_equal([text for text in texts if "token" in text], [])
+    check_equal(len(texts), len(("the receipts", "the answers")))
 
 
 @pytest.mark.parametrize(

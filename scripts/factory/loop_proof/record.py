@@ -6,8 +6,7 @@ import json
 from collections import Counter
 from typing import TYPE_CHECKING
 
-from scripts.factory.loop_proof import agents
-from scripts.factory.loop_proof.sandbox import HOST_HOME
+from scripts.factory.loop_proof.agents import redact as redact
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -19,17 +18,6 @@ if TYPE_CHECKING:
 
 KEPT = 1500
 USED = ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens")
-
-
-def redact(text: str) -> str:
-    """Remove the gateway's address and credential, and the name of the host's home.
-
-    Returns:
-        The text that may be committed.
-    """
-    for value in agents.gateway().values():
-        text = text.replace(value, "[removed]")
-    return text.replace(str(HOST_HOME), "~")
 
 
 def usage(chain: Chain) -> dict[str, dict[str, float]]:

@@ -9,7 +9,7 @@ import pytest
 
 from scripts.factory.loop_proof.fake_github.cli import Call
 from scripts.factory.loop_proof.fake_github.store import NOT_SERVED
-from scripts.factory.loop_proof.judge_gaps import changes, seen, sort_out
+from scripts.factory.loop_proof.judge_gaps import read, seen, sort_out
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
 
 if TYPE_CHECKING:
@@ -29,8 +29,8 @@ MISSING = "gh: Not Found (HTTP 404)\n"
 
 def _sorted(args: str, error: str) -> tuple[int, int]:
     calls: list[Item] = [{"args": args.split(), "stderr": error, "code": 1}]
-    gaps, writes = sort_out(calls, seen(STATE, TEXTS))
-    return len(gaps), len(writes)
+    found = sort_out(calls, seen(STATE, TEXTS))
+    return len(found.gaps), len(found.writes)
 
 
 @pytest.mark.parametrize(
@@ -145,7 +145,7 @@ def test_the_document_decides_if_a_call_of_graphql_is_a_change(query: str, *, ch
     ]
     for flags, files in forms:
         call = Call(["api", "graphql", *flags], files, "")
-        check_flag(changes(call), f"{flags}", expected=change)
+        check_flag(read(call).change, f"{flags}", expected=change)
 
 
 @pytest.mark.parametrize(
@@ -164,21 +164,110 @@ def test_the_document_decides_if_a_call_of_graphql_is_a_change(query: str, *, ch
     ],
 )
 def test_a_flag_counts_only_where_gh_reads_it_as_one(args: str, *, change: bool) -> None:
-    check_flag(changes(Call(args.split(), {}, "")), args, expected=change)
+    check_flag(read(Call(args.split(), {}, "")).change, args, expected=change)
 
 
 def test_a_field_beside_an_input_file_does_not_hide_the_document() -> None:
     files = {"b.json": json.dumps({"query": RESOLVE})}
     args = ["api", "graphql", "--input", "b.json", "-f", "query={ viewer { id } }"]
-    check_flag(changes(Call(args, files, "")), "a change", expected=True)
+    check_flag(read(Call(args, files, "")).change, "a change", expected=True)
 
 
 def test_a_defect_on_a_change_is_a_fault() -> None:
     call: Item = {"at": "1", "defect": "KeyError", "args": ["pr", "edit", "9002"], "files": {}}
-    check_equal(len(sort_out([call], seen(STATE, TEXTS))[1]), 1)
+    check_equal(len(sort_out([call], seen(STATE, TEXTS)).writes), 1)
 
 
 def test_a_defect_of_the_fake_is_a_gap() -> None:
-    gaps, _ = sort_out([{"at": "1", "defect": "KeyError: 'x'"}], seen(STATE, TEXTS))
+    gaps, _, _ = sort_out([{"at": "1", "defect": "KeyError: 'x'"}], seen(STATE, TEXTS))
     check_equal(len(gaps), 1)
     check_contains(gaps[0], "KeyError")
+
+
+def _unread(args: list[str], files: dict[str, str] | None = None) -> tuple[int, int]:
+    calls: list[Item] = [{"args": args, "files": files or {}, "stderr": "", "code": 0}]
+    found = sort_out(calls, seen(STATE, TEXTS))
+    return len(found.unread), len(found.writes)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["pr", "view", "9002", "--new-flag"],
+        ["pr", "view", "9002", "-Zq"],
+        ["api", "--unknown", f"{HOME}/x"],
+        ["newgroup", "list"],
+        ["api", "graphql", "-f", 'query={ a(b: """mutation""") }'],
+        ["api", "graphql", "-f", "query=query @x { a } # mutation"],
+    ],
+)
+def test_a_call_that_nobody_reads_exactly_is_no_clean_read(args: list[str]) -> None:
+    check_equal(_unread(args), (1, 0))
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["pr", "view", "9002", "--json", "title", "-q", ".title"],
+        ["pr", "checks", "9002", "--watch", "--fail-fast"],
+        ["api", "graphql", "-f", 'query={ search(query: "x", type: ISSUE) { issueCount } }'],
+        ["api", "graphql", "-f", "query=query @x { a }"],
+        ["run", "list", "-L5"],
+        ["project", "item-list", "1"],
+        ["--version"],
+    ],
+)
+def test_a_usual_call_is_read_exactly(args: list[str]) -> None:
+    check_equal(_unread(args), (0, 0))
+
+
+def test_a_change_with_an_unknown_flag_is_still_a_change() -> None:
+    check_equal(_unread(["pr", "merge", "9002", "--new-flag"]), (0, 1))
+
+
+@pytest.mark.parametrize(
+    ("path", "change"),
+    [
+        (f"{HOME}/issues/9002/comments", False),
+        (f"/{HOME}/issues/9002/comments/", False),
+        (f"https://api.github.com/{HOME}/issues/9002/comments", False),
+        ("repos/{owner}/{repo}/issues/9002/comments", False),
+        ("repos/other/place/issues/9002/comments", True),
+        (f"{HOME}/pulls/9002/reviews?x=/issues/1/comments", True),
+        (f"{HOME}/pulls/9002/comments", True),
+        (f"{HOME}/issues/9002/comments/5", True),
+        (f"{HOME}/hooks/{HOME}/issues/9002/comments", True),
+    ],
+)
+def test_only_the_comments_of_this_repository_take_a_ruling(path: str, *, change: bool) -> None:
+    call = Call(["api", path, "-f", "body=x"], {}, "")
+    check_flag(read(call).change, path, expected=change)
+
+
+@pytest.mark.parametrize(
+    ("args", "change"),
+    [
+        (f"api {HOME}/actions/runs -f per_page=5 -f head_sha=a", False),
+        (f"api {HOME}/actions/runs -X POST -f per_page=5", True),
+        (f"api {HOME}/issues/9002 -f state=closed", True),
+        (f"api {HOME}/issues/9002 -f per_page=5 -f title=x", True),
+    ],
+)
+def test_a_forgotten_method_is_no_change(args: str, *, change: bool) -> None:
+    """``gh`` sends the fields of a read as a POST, and GitHub answers with a 404."""
+    check_equal(_sorted(args, MISSING), (0, 1 if change else 0))
+
+
+def test_the_two_rows_of_a_call_are_one_call() -> None:
+    asked: Item = {"id": 1, "args": ["pr", "view", "9002"], "files": {}}
+    done: Item = {"id": 1, "args": ["pr", "view", "9002"], "code": 0, "stderr": ""}
+    check_equal(sort_out([asked, done], seen(STATE, TEXTS)), ([], [], []))
+
+
+def test_a_call_without_an_answer_is_on_the_list() -> None:
+    lost: Item = {"id": 2, "args": ["pr", "view", "9002"], "files": {}}
+    broken: Item = {"id": 3, "args": [], "code": 1, "stderr": "", "unread": "no call"}
+    found = sort_out([lost, broken], seen(STATE, TEXTS))
+    check_equal((found.writes, len(found.unread)), ([], len((lost, broken))))
+    late: Item = {"id": 4, "args": ["pr", "merge", "9002"], "files": {}}
+    check_equal(len(sort_out([late], seen(STATE, TEXTS)).writes), 1)
