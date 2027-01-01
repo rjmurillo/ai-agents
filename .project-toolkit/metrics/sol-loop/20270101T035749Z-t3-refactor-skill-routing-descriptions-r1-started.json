@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/refactor-skill-routing-descriptions",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "c5e1e5053bc372a9af01d398774329877b88a1b0b26884234d0e7f6ac9e16d37",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "e224b9b561793663c4746724a5d56eb6f2b67dbc",
+  "key": "t3/refactor-skill-routing-descriptions",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2027-01-01T03:57:49Z",
+  "verdict": ""
+}

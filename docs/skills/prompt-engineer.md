@@ -6,6 +6,7 @@ Improves a system prompt for an agent using documented prompt engineering patter
 
 - You have a prompt, tool instruction, or agent system prompt and want it improved, refined, or reviewed.
 - Trigger phrases: `optimize this prompt`, `improve this system prompt`, `review my agent prompt`, `refine this prompt for better results`, `make this prompt more effective`.
+- You want a wordy system prompt made tighter.
 
 ## When not to use it
 
@@ -13,6 +14,7 @@ Improves a system prompt for an agent using documented prompt engineering patter
 - The prompt already works and you only want validation.
 - The content is not a prompt, such as documentation or code.
 - You want a measured, eval-gated improvement of a skill or prompt: use [`skillopt`](skillopt.md) instead.
+- You want context files such as `CLAUDE.md` placed or compressed: use [`context-optimizer`](context-optimizer.md).
 
 ## Quick start
 

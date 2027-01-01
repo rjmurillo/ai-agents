@@ -103,7 +103,7 @@ def test_description_carries_the_folded_triggers() -> None:
     description = frontmatter_description(read_text(_TEMPLATE))
     for phrase in (
         '"document this API"',
-        "stale-doc checks against code",
+        "check docs: are they still right?",
         "README scaffolds",
         "AI-prose self-check",
         "broken markdown fences",

@@ -57,7 +57,7 @@ do I have a skill for database migrations?
 - `{any input}`: analyze and route automatically
 - `do I have a skill for`: search existing skills
 - `which skill` or `what skill`: recommend matching skills
-- `improve {skill-name} skill`: improve an existing skill
+- `improve {skill-name} skill` or `make this skill better`: improve an existing skill
 - `help me with` or `I need to`: detect task and route
 
 Folded rule: before adding a per-call hook, read [tool-use-hook-bar](references/rule-tool-use-hook-bar.md).

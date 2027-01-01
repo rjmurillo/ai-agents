@@ -8,6 +8,7 @@ Scores code on five design qualities: cohesion, coupling, encapsulation, testabi
 - You need refactoring priorities or a quality baseline.
 - You want a CI gate that flags quality regressions in changed files.
 - You say `assess code quality`, `evaluate maintainability`, `check code qualities`, `testability review`, or `run quality assessment`.
+- You ask to score code qualities such as cohesion, coupling, or testability.
 
 ## When not to use it
 

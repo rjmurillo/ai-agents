@@ -1,0 +1,39 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/refactor-skill-routing-descriptions",
+  "completes": "20270101T040809Z-t3-refactor-skill-routing-descriptions-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 1,
+    "sol_only": 1
+  },
+  "critic_sha256": "4931c3e0e77a6011c7093096a2e0e411344fd2f023e1e503561c129f25eded4c",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "treats `build skill` as a creation request before the improvement check runs",
+      "evidence": "31bb781a4: LEADING_IMPROVE_PATTERN accepts the skillforge prefix; two prefixed build cases in test_make_a_skill_better_is_an_improve_request",
+      "file": "src/claude/skills/skillforge/scripts/triage_skill_request.py",
+      "fix": "Strip the leading `SkillForge:` prefix for the leading-improvement check and add the prefixed `build` case to the existing test.",
+      "id": "S3",
+      "line": 224,
+      "outcome": "fixed",
+      "repro": "`classify_input(\"SkillForge: make build skill better\")` returns `explicit_create` with no skill name. `classify_input(\"make build skill better\")` returns `explicit_improve` for `build`",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "4924616f5d6575de6dbbf6a2d70eb066dc9b92ba",
+  "key": "t3/refactor-skill-routing-descriptions",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2027-01-01T04:10:28Z",
+  "verdict": "CHANGES"
+}

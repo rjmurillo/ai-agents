@@ -36,7 +36,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, TypedDict
 
-from _inflection import has_term, stem_forms
+from skill_text import claimed_text, has_term, stem_forms
 
 # ===========================================================================
 # RESULT TYPES
@@ -113,21 +113,31 @@ _DETERMINER_WORDS = frozenset({"the", "my", "our", "this", "a"})
 # A skill name is one word or hyphen-joined words ("build", "context-mode").
 SKILL_NAME = r"\w+(?:-\w+)*"
 
+# "make this skill better" asks for an improvement, although "make" is a create verb.
+# "make a skill better suited to X" and "make a new skill better than X" still create.
+MAKE_BETTER_PATTERN = (
+    rf"\bmake\s+(?!(?:a|new)\s)(?:{DETERMINERS}\s+)?(?:{SKILL_NAME}\s+)?skill\s+better\b"
+)
+
 # An improve verb that opens the request wins over a create verb used as a skill
 # name: "improve build skill" asks to change the build skill.
+# A "skillforge:" prefix in front of it only addresses the router.
 LEADING_IMPROVE_PATTERN = (
-    rf"^\s*(?:please\s+)?{IMPROVE_VERBS}\s+(?:{DETERMINERS}\s+)?(?:{SKILL_NAME}\s+)?skill\b"
+    rf"^\s*(?:skillforge[:\s]\s*)?(?:please\s+)?(?:{IMPROVE_VERBS}\s+(?:{DETERMINERS}\s+)?(?:{SKILL_NAME}\s+)?skill\b"
+    rf"|{MAKE_BETTER_PATTERN})"
 )
 
 EXPLICIT_IMPROVE_PATTERNS = [
     rf"\b{IMPROVE_VERBS}\s+(?:{DETERMINERS}\s+)?(?:{SKILL_NAME}\s+)?skill\b",
+    MAKE_BETTER_PATTERN,
     r"\bskill\s+(?:needs?|could\s+use|should\s+have)\b",
     r"\b(?:add|include)\s+(?:to|in)\s+(?:the\s+)?\w+\s+skill\b",
 ]
 
 # Captures the skill name an improve request names, hyphens included.
 IMPROVE_SKILL_NAME_PATTERN = re.compile(
-    rf"{IMPROVE_VERBS}\s+(?:{DETERMINERS}\s+)?({SKILL_NAME})\s+skill"
+    rf"(?:{IMPROVE_VERBS}\s+(?:{DETERMINERS}\s+)?({SKILL_NAME})\s+skill"
+    rf"|make\s+(?:{DETERMINERS}\s+)?({SKILL_NAME})\s+skill\s+better\b)"
 )
 
 SKILL_QUESTION_PATTERNS = [
@@ -184,8 +194,9 @@ def _explicit_create(query_lower: str, signals: dict[str, Any]) -> tuple[str, di
 def _explicit_improve(query_lower: str, signals: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """Build the EXPLICIT_IMPROVE result, naming the skill when the request does."""
     skill_match = IMPROVE_SKILL_NAME_PATTERN.search(query_lower)
-    if skill_match and skill_match.group(1) not in _DETERMINER_WORDS:
-        signals["mentioned_skill_name"] = skill_match.group(1)
+    name = skill_match and (skill_match.group(1) or skill_match.group(2))
+    if name and name not in _DETERMINER_WORDS:
+        signals["mentioned_skill_name"] = name
     return InputCategory.EXPLICIT_IMPROVE, signals
 
 
@@ -461,6 +472,7 @@ SCAFFOLDING_WORDS = frozenset(
         "of",
         "and",
         "or",
+        "not",
         "in",
         "on",
         "at",
@@ -514,7 +526,7 @@ SCAFFOLDING_WORDS = frozenset(
 # Matched terms may carry an inflection ("test" matches "tests", "testing",
 # "tested") but never extend into another word ("test" must not match "attest").
 # A final consonant also doubles before "ing" and "ed" ("debug" matches
-# "debugging", "ship" matches "shipped"). _inflection.py owns the rule, shared
+# "debugging", "ship" matches "shipped"). skill_text.py owns the rule, shared
 # with discover_skills.py and the coverage count below.
 
 _TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
@@ -590,20 +602,31 @@ def contains_term(text: str, term: str) -> bool:
     return has_term(text, term)
 
 
+def _word_forms(text: str) -> set[str]:
+    """
+    Stem every word in text except "not", which "notes" also stems to.
+
+    Returns:
+        Every stem form of every counted word
+    """
+    forms: set[str] = set()
+    for word in _TOKEN_PATTERN.findall(text.lower()):
+        if word != "not":
+            forms |= stem_forms(word)
+    return forms
+
+
 def _skill_text_forms(skill: dict[str, Any]) -> set[str]:
     """Return every word form in the skill name, keywords, triggers, and description."""
     skill_text = " ".join(
         [
             str(skill.get("name", "")).replace("-", " ").replace("_", " "),
-            str(skill.get("description", "")),
+            claimed_text(str(skill.get("description", ""))),
             " ".join(str(k) for k in skill.get("keywords", [])),
             " ".join(str(t) for t in skill.get("triggers", [])),
         ]
     )
-    forms: set[str] = set()
-    for word in _TOKEN_PATTERN.findall(skill_text.lower()):
-        forms |= stem_forms(word)
-    return forms
+    return _word_forms(skill_text)
 
 
 def count_explained_terms(
@@ -762,7 +785,7 @@ def score_skill_detail(
     skill_keywords = set(k.lower() for k in skill.get("keywords", []))
     skill_triggers = set(t.lower() for t in skill.get("triggers", []))
     skill_domains = set(d.lower() for d in skill.get("domains", []))
-    skill_description = skill.get("description", "").lower()
+    skill_description = claimed_text(str(skill.get("description", ""))).lower()
 
     score = 0
     reasons = []
@@ -1102,14 +1125,11 @@ def _trigger_forms(skill: SkillRecord) -> set[str]:
     text = " ".join(
         [
             str(skill.get("name", "")).replace("-", " ").replace("_", " "),
-            str(skill.get("description", "")),
+            claimed_text(str(skill.get("description", ""))),
             str(skill.get("trigger_text", "")),
         ]
     )
-    forms: set[str] = set()
-    for word in _TOKEN_PATTERN.findall(text.lower()):
-        forms |= stem_forms(word)
-    return forms
+    return _word_forms(text)
 
 
 def trigger_covering_skills(
