@@ -281,15 +281,16 @@ Before creating a skill, determine if the content belongs as passive context in 
 
 | Question | Yes = Passive Context | Yes = Skill |
 |----------|----------------------|-------------|
-| Is it reference knowledge (not an action)? | Passive context | |
+| Is it knowledge the agent needs in every session? | Passive context | |
+| Is it reference knowledge that only some tasks need? | | Skill (`user-invocable: false`) |
 | Does it need tool access (file mutation, API calls)? | | Skill |
-| Must the agent decide when to retrieve it? | Passive context (eliminates decision point) | |
+| Does it fail when the agent forgets to load it? | Passive context (eliminates decision point) | |
 | Is it a vertical, multi-step workflow? | | Skill |
-| Is the content outside model training data? | Passive context | |
+| Is the content outside model training data? | If every session needs it | If only some tasks need it |
 | Is it user-triggered on demand? | | Skill |
 | Does instruction wording sensitivity matter? | Passive context (immune to prompt fragility) | |
 
-**Rule**: If the content is knowledge the agent needs every session, use passive context. If the content is a procedure the agent executes on command, use a skill.
+**Rule**: If the content is knowledge the agent needs every session, use passive context. If the content is a procedure the agent executes on command, or knowledge that only some tasks need, use a skill. Claude Code loads a skill's body only when it is used, while passive context costs tokens in every session ([best practices](https://code.claude.com/docs/en/best-practices)).
 
 ### Why Passive Context Outperforms Skills for Knowledge
 

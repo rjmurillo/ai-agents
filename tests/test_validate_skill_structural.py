@@ -55,9 +55,9 @@ def _load_validator_module() -> ModuleType:
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        # The validator imports ``_constants`` when a check runs, with hardcoded
-        # fallbacks that lack newer keys such as ``model-rationale``. Cache the
-        # real module now, while the scripts directory is still on sys.path.
+        # The validator imports ``_constants`` at load. Resolve the name once more
+        # while the scripts directory is still on sys.path, so a load that did not
+        # leave the real module importable fails here.
         importlib.import_module("_constants")
     finally:
         sys.path[:] = saved_path
@@ -149,8 +149,8 @@ def test_the_validator_reads_the_real_constants_after_the_load(
 ) -> None:
     """A ``model-rationale`` key (ADR-080) is allowed, so ``_constants`` is the real module.
 
-    The hardcoded fallback in validate-skill.py predates that key and reports it as an
-    unexpected property, so a restored sys.path that hides ``_constants`` fails here.
+    The validator binds ``_constants`` at load. A module of that name without the key,
+    or an allowlist that loses it, reports an unexpected property here.
     The test loads a fresh validator with ``_constants`` evicted, so the result does
     not depend on which other test file cached ``_constants`` first.
     """

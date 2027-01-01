@@ -132,7 +132,9 @@ README_SCRIPTS = """\
 Automation scripts for the {name} skill.
 
 Scripts extend what the skill can do beyond prompt instructions.
-They run via `python scripts/<name>.py` from the skill root.
+In SKILL.md, call one by its full path, because the working directory is the
+user's project and not the skill folder. In Claude Code, write
+`python3 "${{CLAUDE_SKILL_DIR}}/scripts/<name>.py"`.
 
 ## Guidelines
 
@@ -364,7 +366,7 @@ Next steps:
      - Claude Code: copy to ~/.claude/skills/{name}/
 
 Tips:
-  - Keep SKILL.md under 500 lines (hard limit: 1000)
+  - Keep SKILL.md under 500 lines
   - Use tables over prose for structured info
   - Frontmatter only needs 'name' and 'description'
   - Reference files keep SKILL.md lean

@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.lib.expectations import expect_equal
+
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _SCRIPT_DIR = _PROJECT_ROOT / ".claude" / "skills" / "skillforge" / "scripts"
 
@@ -30,7 +32,7 @@ def _load(name: str, filename: str):
 audit = _load("skillforge_modularity_audit_cli", "skill_modularity_audit.py")
 docs_safety = _load("skillforge_check_docs_safety_cli", "check_docs_safety.py")
 
-SAFE_DOC = '---\nname: ok\n---\n## P\ncommand: run "$TOOL_INPUT"\n'
+SAFE_DOC = '---\nname: ok\n---\n## P\ncommand: "${CLAUDE_PROJECT_DIR}/check.py"\n'
 UNSAFE_DOC = "---\nname: bad\n---\n## P\ncommand: run $TOOL_INPUT\n"
 
 
@@ -279,3 +281,20 @@ def test_sibling_validators_answer_help(script: str):
     assert result.returncode == 0
     assert "Usage:" in result.stdout
     assert "Exit codes" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("line", "code"),
+    [
+        ('command: run "$TOOL_INPUT"', 1),
+        ('command: run "${TOOL_OUTPUT}"', 1),
+        ("command: run ${TOOL_INPUT}", 1),
+        ("command: run $TOOL_INPUTS", 0),
+        ("Do not read $TOOL_INPUT.", 0),
+    ],
+)
+def test_docs_safety_flags_the_variable_quoted_or_not(tmp_path: Path, line: str, code: int) -> None:
+    doc = tmp_path / "hook.md"
+    doc.write_text(f"{line}\n", encoding="utf-8")
+
+    expect_equal(docs_safety.main([str(doc)]), code)

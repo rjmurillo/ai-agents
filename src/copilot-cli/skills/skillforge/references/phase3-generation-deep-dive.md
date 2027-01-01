@@ -62,7 +62,7 @@
 
 | Check | Requirement |
 |-------|-------------|
-| Frontmatter | Only allowed properties (name, description, license, allowed-tools, metadata) |
+| Frontmatter | Only the properties in [output-structure.md](output-structure.md) |
 | Name | Hyphen-case, ≤64 chars |
 | Description | ≤1024 chars, no angle brackets |
 | Triggers | 3-5 distinct, natural language |
