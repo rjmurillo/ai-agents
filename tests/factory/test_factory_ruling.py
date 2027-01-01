@@ -53,11 +53,10 @@ class _GitHub:
 
     def gh(self, *args: str) -> str:
         path = next(arg for arg in args if arg.startswith("repos/"))
-        if "/comments" in path:
-            return "\n".join(json.dumps(row, ensure_ascii=False) for row in self.rows)
-        if "/files" in path:
-            return "\n".join(json.dumps(pair) for pair in self.files)
-        return json.dumps(self.pull)
+        part = path.partition("?")[0].rpartition("/")[2]
+        lists: dict[str, list[Json]] = {"comments": self.rows, "files": [*self.files]}
+        rows = lists.get(part, [self.pull])
+        return "\n".join(json.dumps(row, ensure_ascii=False) for row in rows)
 
 
 @pytest.fixture
@@ -69,7 +68,11 @@ def github(monkeypatch: pytest.MonkeyPatch) -> _GitHub:
 
 @pytest.fixture
 def run(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
-    """Give a call of the command with June's answers as Beads comments."""
+    """Give a call of the command with June's answers as Beads comments.
+
+    Returns:
+        The call.
+    """
 
     def call(*june: str, head: str = HEAD) -> tuple[int, dict[str, Json]]:
         items = tmp_path / "items.json"

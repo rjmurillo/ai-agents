@@ -32,7 +32,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from scripts.grading.rulings import FIELDS, MEMBERS
 from scripts.recheck.tools import LoginError, OutsideError, gh
@@ -133,6 +133,9 @@ LOADED = frozenset(
 
 class ShapeError(ValueError):
     """The Beads file does not hold what this check needs."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(f"{message} (--beads-file)")
 
 
 class Ruling(NamedTuple):
@@ -284,9 +287,18 @@ def read_june(text: str, head: str) -> dict[str, list[str]]:
     return found
 
 
-def decide(
-    pull: Pull, comments: Comments, june: dict[str, list[str]] | None, head: str
-) -> dict[str, object]:
+class Answer(TypedDict):
+    """What the check prints about one head."""
+
+    merge: bool
+    head: str
+    reasons: list[str]
+    factory_merge: list[int]
+    june_form: str | dict[str, list[str]]
+    ignored_comments: list[int]
+
+
+def decide(pull: Pull, comments: Comments, june: dict[str, list[str]] | None, head: str) -> Answer:
     """Weigh the rulings on one head.
 
     Returns:
@@ -311,7 +323,7 @@ def decide(
         "head": head,
         "reasons": reasons,
         "factory_merge": merges,
-        "june_form": "NOT CHECKED" if june is None else answers,
+        "june_form": answers if june else "NOT CHECKED",
         "ignored_comments": comments.ignored,
     }
 

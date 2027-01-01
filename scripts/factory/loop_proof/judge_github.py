@@ -114,7 +114,8 @@ class JudgeGraphQL(GraphQL):
         if item["pr"]:
             node["statusCheckRollup"] = rollup(item["pr"])
             node["reviewThreads"] = views.Connection(map(thread_node, item["pr"]["threads"]))
-            node["commits"][-1]["commit"]["statusCheckRollup"] = rollup(item["pr"])
+            newest = node["commits"][-1]["commit"]
+            newest["statusCheckRollup"] = rollup(item["pr"])
         return node
 
     @override
@@ -124,10 +125,11 @@ class JudgeGraphQL(GraphQL):
 
         def found(given: Item) -> Item | None:
             node: Item | None = find(given)
-            for item in self.store.items():
-                if node and item["pr"] and self.store.head_sha(item) == node["oid"]:
-                    node["statusCheckRollup"] = rollup(item["pr"])
-            return node
+            if node is None:
+                return None
+            pulls = [item for item in self.store.items() if item["pr"]]
+            tested = [i["pr"] for i in pulls if self.store.head_sha(i) == node["oid"]]
+            return {**node, "statusCheckRollup": rollup(tested[-1])} if tested else node
 
         return {**shown, "object": found, "ref": self._ref}
 
@@ -149,14 +151,14 @@ class JudgeGraphQL(GraphQL):
 
     @override
     def _connection(self, rows: views.Connection, fields: list[Field]) -> Item:
-        if not isinstance(rows, Page):
-            return super()._connection(rows, fields)
-        whole = {
-            "totalCount": rows.whole,
-            "pageInfo": {"hasNextPage": rows.end < rows.whole, "endCursor": str(rows.end)},
-            "nodes": list(rows),
-        }
-        return self._cut(whole, fields)
+        if isinstance(rows, Page):
+            whole = {
+                "totalCount": rows.whole,
+                "pageInfo": {"hasNextPage": rows.end < rows.whole, "endCursor": str(rows.end)},
+                "nodes": list(rows),
+            }
+            return self._cut(whole, fields)
+        return super()._connection(rows, fields)
 
 
 class JudgeRest(Rest):

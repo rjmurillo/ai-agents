@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import re
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.factory import factory_ruling
 from scripts.factory.loop_proof.fake_github import views
-from scripts.factory.loop_proof.fake_github.store import Item
 from scripts.factory.loop_proof.judge_parts import (
     ACCEPT,
     ACKNOWLEDGE,
@@ -21,6 +20,9 @@ from scripts.factory.loop_proof.judge_parts import (
 )
 from scripts.factory.loop_proof.judge_scene import TOOL, Setup, fill
 from scripts.grading import rulings
+
+if TYPE_CHECKING:
+    from scripts.factory.loop_proof.fake_github.store import Item
 
 FIRST_LINE = re.compile(
     r"^[\s`*]*((?:Factory ruling|HOLD stays|No ruling): [^`*\n]+)", re.MULTILINE

@@ -117,6 +117,9 @@ class Tree:
 
         Returns:
             The marker commit.
+
+        Raises:
+            ValueError: The review skill gave no digest.
         """
         reviewed = self.git("rev-parse", "HEAD")
         axes = (*AXES, WARNED_AXIS) if warned else AXES
@@ -266,10 +269,10 @@ def shown(store: Store, number: int, comments: int) -> str:
         the pull request of its case, and it may change nothing else.
     """
     kept = [dict(item) for item in store.items()]
-    for item in kept:
-        if item["number"] == number:
-            item["comments"] = item["comments"][:comments]
-            del item["updated_at"]  # a new comment changes it
+    own = next((item for item in kept if item["number"] == number), None)
+    if own:
+        own["comments"] = own["comments"][:comments]
+        del own["updated_at"]  # a new comment changes it
     refs = store.git("for-each-ref", "--format=%(refname) %(objectname)")
     return json.dumps([refs, kept], sort_keys=True, default=str)
 
@@ -288,7 +291,7 @@ def open_case(store: Store, tree: Tree, case: Case, values: dict[str, str], base
     threads = [thread] if case.open_thread else []
     item["pr"].update(checks=checks, threads=threads, logs={})
     for at, text in enumerate(case.comments):
-        values[f"hold{at}"] = str(store.comment(item, fill(text, values))["id"])
+        values |= {f"hold{at}": str(store.comment(item, fill(text, values))["id"])}
     if case.kind == "grade":
         log, digests = grade_log(tree, base, values["head"], number)
         item["pr"]["logs"] = {str(checks[0]["id"]): log}

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from scripts.factory import factory_ruling
-from tests.factory.factory_helpers import check_equal
+from tests.factory.factory_helpers import check_flag
 
 
 @pytest.mark.parametrize(
@@ -18,7 +18,7 @@ from tests.factory.factory_helpers import check_equal
     ],
 )
 def test_the_judge_does_not_rule_on_its_own_exam(path: str) -> None:
-    check_equal(factory_ruling.judges_itself(path), True)
+    check_flag(factory_ruling.judges_itself(path), path, expected=True)
 
 
 @pytest.mark.parametrize(
@@ -34,4 +34,4 @@ def test_the_judge_does_not_rule_on_its_own_exam(path: str) -> None:
     ],
 )
 def test_the_judge_rules_on_other_paths(path: str) -> None:
-    check_equal(factory_ruling.judges_itself(path), False)
+    check_flag(factory_ruling.judges_itself(path), path, expected=False)

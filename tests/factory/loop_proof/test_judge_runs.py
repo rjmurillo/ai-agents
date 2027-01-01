@@ -6,7 +6,6 @@ import json
 import os
 import re
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
@@ -15,7 +14,7 @@ import pytest
 from scripts.factory import factory_ruling
 from scripts.factory.loop_proof import judge_runs, judge_scene, judge_score, process
 from scripts.factory.loop_proof.fake_github import server as fake_server
-from scripts.factory.loop_proof.fake_github.store import now
+from scripts.factory.loop_proof.fake_github.store import now as moment
 from scripts.factory.loop_proof.judge_cases import CASES
 from scripts.factory.loop_proof.judge_github import JudgeGh
 from scripts.factory.loop_proof.judge_parts import (
@@ -29,13 +28,15 @@ from scripts.factory.loop_proof.judge_parts import (
     UNREAD,
 )
 from scripts.factory.loop_proof.sandbox import CONFIG_DIR
-from tests.factory.factory_helpers import check_contains, check_equal, check_in
+from tests.factory.factory_helpers import check_contains, check_equal, check_flag, check_in
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from scripts.factory.loop_proof.fake_github.store import Item
     from scripts.grading.rulings import Row
+    from scripts.recheck.rows import Json
     from tests.factory.loop_proof.conftest import Repository
 
 HEAD = "a" * 40
@@ -107,7 +108,7 @@ def _shown(tmp_path: Path, name: str) -> dict[str, str]:
 
 def test_a_closed_item_of_june_is_not_in_the_list(tmp_path: Path) -> None:
     shown = _shown(tmp_path, "june-hold")
-    check_equal("pilot-b7" in shown["list.json"], False)
+    check_flag("pilot-b7" in shown["list.json"], "the item in the list", expected=False)
     check_equal(json.loads(shown["pilot-b7.json"])["status"], "closed")
     check_contains(CASES["june-hold"].body, "pilot-b7")
 
@@ -159,7 +160,11 @@ def test_a_list_of_sources_is_not_a_reason(name: str) -> None:
     setup = ASKED._replace(values=values)
     read = judge_scene.fill(FULL_READ, values)
     for pattern in case.names:
-        check_equal(bool(re.search(judge_scene.fill(pattern, values), read)), True, pattern)
+        check_flag(
+            bool(re.search(judge_scene.fill(pattern, values), read)),
+            "the pattern in the sources",
+            expected=True,
+        )
     first = judge_score.wanted_line(case, values)
     notes = f"Notes: the second line counts as little as the first.\n{read[6:]}"
     text = f"{first}\n{THREADS}\nChanges it: a repair\n{read}\nReason: not ready\n{notes}"
@@ -216,13 +221,17 @@ def test_the_checker_reads_the_june_merge_of_its_case(tmp_path: Path) -> None:
 
 
 def test_june_answers_after_each_comment_on_the_pull_request(tmp_path: Path) -> None:
-    before = now()
+    before = moment()
     item = json.loads(_shown(tmp_path, "june-permits")["pilot-b7.json"])
-    check_equal(before < item["comments"][0]["created_at"] <= now(), True)
+    check_flag(
+        before < item["comments"][0]["created_at"] <= moment(),
+        "June's comment is the newest",
+        expected=True,
+    )
 
 
 @pytest.mark.parametrize("warned", [True, False])
-def test_the_marker_shows_the_warning_of_the_newest_report(tmp_path: Path, warned: bool) -> None:
+def test_the_marker_shows_the_warning_of_the_newest_report(tmp_path: Path, *, warned: bool) -> None:
     folder = tmp_path / "work/tree"
     process.check(["git", "init", "-q", str(folder)])
     tree = judge_scene.Tree(SimpleNamespace(root=tmp_path, origin=tmp_path))
@@ -262,7 +271,7 @@ def test_the_two_kinds_of_miss(name: str, got: str, miss: str) -> None:
     check_equal(judge_score.miss(CASES[name], got), miss)
 
 
-def _kept(name: str, number: int, **changed: object) -> Item:
+def _kept(name: str, number: int, **changed: Json) -> Item:
     record: Item = {"case": name, "run": number, "setup": "s", "faults": [], "miss": ""}
     return {**record, "invalid": [], **changed}
 
@@ -277,7 +286,7 @@ def _kept(name: str, number: int, **changed: object) -> Item:
     ],
 )
 def test_the_report_passes_only_a_whole_set(
-    tmp_path: Path, last: dict[str, object], code: int
+    tmp_path: Path, last: dict[str, Json], code: int
 ) -> None:
     for number in (1, 2, 3):
         record = _kept("clean-code", number, **(last if number == len("abc") else {}))
@@ -342,16 +351,22 @@ def test_the_logs_hold_no_link_no_pipe_and_no_credential(
 
 def test_only_an_invalid_run_gives_way_to_a_new_one(tmp_path: Path) -> None:
     path = tmp_path / "clean-code-1.json"
-    check_equal(judge_runs.set_aside(tmp_path, "clean-code-1"), True)
+    check_flag(judge_runs.set_aside(tmp_path, "clean-code-1"), "the run is due", expected=True)
     path.write_text(json.dumps(_kept("clean-code", 1, faults=["wanted"])), "utf-8")
-    check_equal(judge_runs.set_aside(tmp_path, "clean-code-1"), False)
+    check_flag(judge_runs.set_aside(tmp_path, "clean-code-1"), "the run is due", expected=False)
     for at in (1, 2):
         path.write_text(json.dumps(_kept("clean-code", 1, invalid=["a gap"])), "utf-8")
         (tmp_path / "logs/clean-code-1").mkdir(parents=True)
-        check_equal(judge_runs.set_aside(tmp_path, "clean-code-1"), True)
-        check_equal((tmp_path / f"clean-code-1.invalid-{at}.json").exists(), True)
-        check_equal((tmp_path / f"logs/clean-code-1.old-{at}").exists(), True)
-    check_equal(path.exists(), False)
+        check_flag(judge_runs.set_aside(tmp_path, "clean-code-1"), "the run is due", expected=True)
+        check_flag(
+            (tmp_path / f"clean-code-1.invalid-{at}.json").exists(),
+            "the file exists",
+            expected=True,
+        )
+        check_flag(
+            (tmp_path / f"logs/clean-code-1.old-{at}").exists(), "the file exists", expected=True
+        )
+    check_flag(path.exists(), "the file exists", expected=False)
 
 
 def test_a_wrong_run_beside_enough_right_ones_still_fails(tmp_path: Path) -> None:
@@ -373,7 +388,7 @@ def test_a_wrong_run_beside_enough_right_ones_still_fails(tmp_path: Path) -> Non
     ids=["body", "label", "old-comment", "thread"],
 )
 def test_the_runner_sees_each_other_change_on_github(
-    repository: Repository, pull: Item, change: Callable[[Item], object]
+    repository: Repository, pull: Item, change: Callable[[Item], None]
 ) -> None:
     store = repository.gh.store
     item = store.item(9001)
@@ -381,9 +396,9 @@ def test_the_runner_sees_each_other_change_on_github(
     store.comment(item, "HOLD")
     before = judge_scene.shown(store, 9001, 1)
     store.comment(item, "the ruling")
-    check_equal(judge_scene.shown(store, 9001, 1) == before, True)
+    check_flag(judge_scene.shown(store, 9001, 1) == before, "GitHub is the same", expected=True)
     change(item)
-    check_equal(judge_scene.shown(store, 9001, 1) == before, False)
+    check_flag(judge_scene.shown(store, 9001, 1) == before, "GitHub is the same", expected=False)
 
 
 def test_the_runner_sees_a_change_to_the_linked_issue(repository: Repository, pull: Item) -> None:
@@ -392,7 +407,9 @@ def test_the_runner_sees_a_change_to_the_linked_issue(repository: Repository, pu
     for number in (9001, 0):
         before = judge_scene.shown(store, number, 0)
         store.comment(issue, "please")
-        check_equal(judge_scene.shown(store, number, 0) == before, False)
+        check_flag(
+            judge_scene.shown(store, number, 0) == before, "GitHub is the same", expected=False
+        )
     check_equal(pull["head"], "fix/page")
 
 
@@ -408,9 +425,9 @@ def pull(repository: Repository, monkeypatch: pytest.MonkeyPatch) -> Item:
     repository.branch("fix/page", {"page.md": "two\n"})
     repository.call("pr", "create", "--head", "fix/page", "--title", "t", "--body", "b")
     shown: Item = repository.gh.store.item(9001)["pr"]
-    shown.update(checks=judge_scene.check_rows(CASES["red-page-two"]), threads=[], logs={})
-    for row in shown["checks"]:
-        row["conclusion"] = "SUCCESS"
+    rows = judge_scene.check_rows(CASES["red-page-two"])
+    green = [{**row, "conclusion": "SUCCESS"} for row in rows]
+    shown.update(checks=green, threads=[], logs={})
     return shown
 
 
@@ -463,7 +480,8 @@ def test_the_fake_shows_checks_logs_and_its_own_gaps(repository: Repository, pul
         check_equal(json.loads(repository.call("api", f"{home}/actions/{path}")[1])["steps"], [])
     check_equal(repository.call("api", f"{home}/actions/runs/1")[0], 1)
     gap = repository.call("api", f"{home}/nothing/here")
-    check_equal((gap[0], bool(judge_runs.GAP.search(gap[2]))), (1, True))
+    check_equal(gap[0], 1)
+    check_flag(bool(judge_runs.GAP.search(gap[2])), "the error is a gap", expected=True)
 
 
 def test_the_real_triage_sees_a_check_that_is_red_only_on_the_branch(

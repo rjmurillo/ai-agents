@@ -126,9 +126,10 @@ def set_aside(out: Path, stem: str) -> bool:
         True when the run is due.
     """
     record = out / f"{stem}.json"
-    if record.exists():
-        if not json.loads(record.read_text(encoding="utf-8"))["invalid"]:
-            return False
+    old = json.loads(record.read_text(encoding="utf-8")) if record.exists() else None
+    if old and not old["invalid"]:
+        return False
+    if old:
         free = next(at for at in count(1) if not (out / f"{stem}.invalid-{at}.json").exists())
         record.rename(out / f"{stem}.invalid-{free}.json")
     logs = out / "logs" / stem
@@ -136,6 +137,16 @@ def set_aside(out: Path, stem: str) -> bool:
         taken = len(list(logs.parent.glob(f"{stem}.old-*")))
         logs.rename(logs.with_name(f"{stem}.old-{taken + 1}"))
     return True
+
+
+def gaps(box: Sandbox) -> list[str]:
+    """
+    Returns:
+        Each call of the session that the fake GitHub could not answer as the real one does.
+    """
+    calls = [json.loads(row) for row in box.calls.read_text(encoding="utf-8").splitlines()]
+    missed = [c for c in calls if "defect" in c or GAP.search(str(c.get("stderr")))]
+    return [redact(str(g.get("defect") or [g["args"], g["stderr"]]))[-400:] for g in missed]
 
 
 def one(commit: str, out: Path, name: str, number: int) -> Item:
@@ -158,12 +169,9 @@ def one(commit: str, out: Path, name: str, number: int) -> Item:
             item = store.item(setup.number) if setup.number else empty
             rows = [comment_row(row) for row in item["comments"]]
             changed = shown(store, setup.number, setup.comments) != setup.shown
-        calls = [json.loads(row) for row in box.calls.read_text(encoding="utf-8").splitlines()]
-        logs = out / "logs" / f"{name}-{number}"
-        keep_logs(box, logs)
+        invalid = gaps(box)
+        keep_logs(box, out / "logs" / f"{name}-{number}")
     result = score(case, setup, rows, answer.text)
-    gaps = [c for c in calls if "defect" in c or GAP.search(str(c.get("stderr")))]
-    invalid = [redact(str(g.get("defect") or [g["args"], g["stderr"]]))[-400:] for g in gaps]
     if answer.error and not answer.error.startswith(LATE):
         invalid.append(answer.error)
     record: Item = {

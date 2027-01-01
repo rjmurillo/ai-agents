@@ -289,7 +289,7 @@ class Gh:
         return ""
 
     def _pr_checks(self, options: Options, call: Call) -> str:
-        del options, call
+        self._number(options, call, pull=True)
         return f"{views.CHECK_NAME}\tpass\t1m\t{views.WEB}/actions/runs/1"
 
     def _pr_diff(self, options: Options, call: Call) -> str:
