@@ -96,7 +96,8 @@ Three facts make this cost a throughput problem:
 6. **The load wait falls from 60 to 10 seconds** (`HEADROOM_WAIT_SECONDS`). The
    slot wait, the slot count, and the growth of the worker deadline under load
    (ADR-134) do not change. The value is a judgment: a wait must cost less than
-   the 32 seconds of work that it protects. No experiment compared values.
+   the run that it protects, which took 24 to 50 seconds in the paired trials
+   (2027-01-01). No experiment compared values.
 7. **Two more gates use the result of a fast-stage job.** `python-unused-arguments`
    and `import-boundaries` ran in the fast stage and again inside `pre_pr.py`.
    Their gates now set `already_run_by`, as two others did before.

@@ -696,8 +696,8 @@ pre-push:
               # host_headroom.py (DEFAULT_SLOTS) bound how many of these hooks run
               # at once on one host; a gate can still start processes of its own.
 
-          # ADR-135: worktree-gc-report left this hook. It cost 37 CPU seconds a
-          # push (2027-01-01, 119 worktrees), could not fail, and output: [failure]
+          # ADR-135: worktree-gc-report left this hook. It used 37 CPU seconds in
+          # one run (2027-01-01, 119 worktrees), could not fail, and output: [failure]
           # hid its text. Run `uv run python scripts/maintenance/gc_worktrees.py`.
 
           # Issue 5360: report-only. Stale branch sections in the shared

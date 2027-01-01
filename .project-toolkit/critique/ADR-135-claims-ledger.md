@@ -10,11 +10,10 @@ the effect that the record states.
 
 | Claim | Kind | Check | Result |
 | --- | --- | --- | --- |
-| `pre_pr.py` in hook mode used 431 CPU seconds before the change, for 134 gates | Count | Timed each gate of `_SEQUENCE` with the hook marker set, at `c1f25aba8` | Sum 431 over 134 gates, no gate returned a failure. The log does not separate PASS from SKIP. VERIFIED, one run |
+| `pre_pr.py` in hook mode used 431 CPU seconds in one run at `c1f25aba8` (2027-01-01), for 134 gates | Count | Timed each gate of `_SEQUENCE` with the hook marker set, at `c1f25aba8` | Sum 431 over 134 gates, no gate returned a failure. The log does not separate PASS from SKIP. VERIFIED, one run |
 | The GC report used 37.1, path normalization 14.6, unused arguments 2.9, unreachable code 1.8 | Count | `os.times()` around each job command | VERIFIED, one run each |
 | Import boundaries uses 2.9 CPU seconds | Count | Timed as its gate in the same run as the 431 | 2.86. VERIFIED, one run |
-| After the change, hook mode uses 57 CPU seconds and 32.2 s wall with 8 workers | Count | `pre_pr.py --compact --jobs 8` with the marker set and both headroom waits off, load 15 | Exit 0. 89 PASS, 2 ADVISORY, 48 SKIP, 0 FAIL. VERIFIED. A second run at load 45 used 61 CPU seconds and 61.4 s wall. The 48 SKIPs are 42 CI-owned, 4 deferred to the fast stage, and 2 that need a pull request or a review marker (`validate_spec_contradiction`, `validate_review_marker`) |
-| With 2 workers it uses 54 CPU seconds and 54.3 s wall | Count | Same command with `--jobs 2` | Exit 0. VERIFIED, one run |
+| One run of hook mode with this change used 57 CPU seconds and 32.2 s wall with 8 workers | Count | `pre_pr.py --compact --jobs 8` with the marker set and both headroom waits off, load 15 | Exit 0. 89 PASS, 2 ADVISORY, 48 SKIP, 0 FAIL. VERIFIED. A second run at load 45 used 61 CPU seconds and 61.4 s wall. The 48 SKIPs are 42 CI-owned, 4 deferred to the fast stage, and 2 that need a pull request or a review marker (`validate_spec_contradiction`, `validate_review_marker`) |
 | 139 gates, 42 with `ci_owned_by`, 39 of them owned by `pre-pr-gates`, 4 with `already_run_by` | Count | Imported `_SEQUENCE` and counted | VERIFIED |
 | 22 pre-push jobs, 48 pre-commit jobs | Count | Loaded `lefthook.yml` and walked the groups | VERIFIED |
 | `Run Python Tests` fails when `pre-pr-gates` fails | Behavior | Read `test-result` in `pytest.yml`: `needs` and `--check PRE_PR_GATES_RESULT success`; `test_pre_pr_ci_owned_gates.py` | VERIFIED by test, no failing CI run observed |
@@ -44,7 +43,7 @@ Pass rate: before 5 of 5, after 5 of 5 (exit 0)
 Cost per pass: mean CPU s: before 489.0, after 88.0, difference 401.0, 95% interval 385.2 to 416.8
 Claimed metric: mean wall s: before 211.1, after 37.1, difference 174.0, 95% interval 107.8 to 240.2
 Decomposition: one run per arm without pre-pr-validation used 22.9 CPU s before and 14.1 after, so pre-pr-validation carries most of the difference
-Verification spend: 10 pushes, 2884.7 CPU s. A first set of 10 pushes is void, see below
+Verification spend: 10 pushes, 2884.7 CPU s. A first set of 10 pushes is void, see below, and used 2791.0 CPU s
 Transcripts: the table below. Each run log holds only the 4 lines of a passing push, because the hook prints failed jobs only
 ```
 
