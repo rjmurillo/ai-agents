@@ -288,7 +288,7 @@ and of `registration.json` at that commit were public before the first run
 No run crashed, and no run was started again. In each `fixable` run, 18 of 18 sessions failed
 before the fix and 0 of 112 after it.
 
-Three small parts of the harness changed after the counted runs and the repeat, and no run was
+Four small parts of the harness changed after the counted runs and the repeat, and no run was
 repeated for them:
 
 - The `gh` client now ends with an error message, not with a traceback, when a body file is not
@@ -297,6 +297,10 @@ repeated for them:
   and a repository test finds scripts by their name.
 - `__main__.py` adds the root of the repository to the import path, so it also starts as a plain
   script.
+- A file that names the proof now gives a crashed run with that cause, as the rule above says for
+  a jail that did not become ready. Before, `run` ended with a traceback, and the record said
+  "failed: the run did not end". No counted run had this error, because each one got an
+  installed jail.
 
 ## The repeat on a newer loop
 

@@ -34,7 +34,7 @@ from scripts.factory.loop_proof.chain import Chain, LostWorkersError, now, run
 from scripts.factory.loop_proof.fake_github.store import ServiceError
 from scripts.factory.loop_proof.record import write
 from scripts.factory.loop_proof.run_evidence import UNREADABLE, Reader, has_started
-from scripts.factory.loop_proof.sandbox import PROOF_DOCS, QUEUE, SCRATCH, Sandbox
+from scripts.factory.loop_proof.sandbox import PROOF_DOCS, QUEUE, SCRATCH, LeakError, Sandbox
 from scripts.factory.loop_proof.scenarios import SCENARIOS
 from scripts.factory.loop_proof.score import CRASHED, PASSED, Verdict, score
 from scripts.factory.loop_proof.turns import Turns
@@ -56,6 +56,7 @@ CRASH_LIMIT = 3
 BROKEN = (
     AttributeError,
     process.ProgramError,
+    LeakError,
     LostWorkersError,
     SandboxError,
     ServiceError,

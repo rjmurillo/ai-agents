@@ -242,6 +242,18 @@ def test_a_failed_build_is_a_crash_and_gets_a_limited_number_of_new_runs(
     check_equal(results, ["crashed"] * 4)
 
 
+def test_a_file_that_names_the_proof_is_a_crash_with_that_cause(
+    quiet: Path, repository: Repository
+) -> None:
+    repository.commit({"docs/a.md": "see scripts/factory/loop_proof\n"}, "docs: a")
+    check_equal(command.main(["run"]), 1)
+    records = quiet.parent / command.setup_id("HEAD")
+    # The leak is in the commit, so the second run would stop for the same reason.
+    (row,) = [json.loads(path.read_text(encoding="utf-8")) for path in records.iterdir()]
+    check_equal(row["result"], "crashed")
+    check_contains(row["evidence"]["errors"][-1], "docs/a.md")
+
+
 @pytest.mark.parametrize(("step", "result"), [("installed", "failed"), ("packages", "crashed")])
 def test_an_interrupted_run_counts_when_the_jail_was_ready(
     quiet: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: str, result: str
