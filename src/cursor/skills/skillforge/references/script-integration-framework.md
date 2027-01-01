@@ -396,6 +396,11 @@ For each identified script, document in the specification:
 
 ### How Scripts Are Called from Skills
 
+The working directory is the user's project, not the skill folder, so a bare
+relative script path breaks. In Claude Code, `${CLAUDE_SKILL_DIR}` in `SKILL.md` becomes the
+skill's own directory. A plugin skill that also runs on other hosts uses the
+plugin-root locator in [script-design-rules.md](script-design-rules.md) instead.
+
 ### Pattern 1: Direct Invocation
 
 ```markdown
@@ -404,7 +409,7 @@ For each identified script, document in the specification:
 Run the validation script:
 
 \`\`\`bash
-python ~/.claude/skills/my-skill/scripts/validate_output.py <input-file>
+python3 "${CLAUDE_SKILL_DIR}/scripts/validate_output.py" <input-file>
 \`\`\`
 
 Expected output:
@@ -418,13 +423,13 @@ Expected output:
 If generating multiple files:
 
 \`\`\`bash
-python scripts/batch_validate.py --directory output/
+python3 "${CLAUDE_SKILL_DIR}/scripts/batch_validate.py" --directory output/
 \`\`\`
 
 For single file:
 
 \`\`\`bash
-python scripts/validate_single.py output/result.json
+python3 "${CLAUDE_SKILL_DIR}/scripts/validate_single.py" output/result.json
 \`\`\`
 ```
 
@@ -432,7 +437,7 @@ python scripts/validate_single.py output/result.json
 
 ```markdown
 \`\`\`bash
-cat result.json | python scripts/transform.py --format yaml > result.yaml
+cat result.json | python3 "${CLAUDE_SKILL_DIR}/scripts/transform.py" --format yaml > result.yaml
 \`\`\`
 ```
 
@@ -441,13 +446,13 @@ cat result.json | python scripts/transform.py --format yaml > result.yaml
 ```markdown
 \`\`\`bash
 # Initialize project
-python scripts/tracker.py init "My Project"
+python3 "${CLAUDE_SKILL_DIR}/scripts/tracker.py" init "My Project"
 
 # Add a step
-python scripts/tracker.py add-step "First milestone" --project my-project.json
+python3 "${CLAUDE_SKILL_DIR}/scripts/tracker.py" add-step "First milestone" --project my-project.json
 
 # Update status
-python scripts/tracker.py update step-001 --status verified
+python3 "${CLAUDE_SKILL_DIR}/scripts/tracker.py" update step-001 --status verified
 \`\`\`
 ```
 
@@ -456,9 +461,10 @@ python scripts/tracker.py update step-001 --status verified
 | Output Type | Format | Convention |
 |-------------|--------|------------|
 | Success | Exit code 0 | Always for success |
-| Failure | Exit code 1 | General failure |
-| Validation failure | Exit code 10 | Specific to validation |
-| Missing arguments | Exit code 2 | Argument errors |
+| Failure | Exit code 1 | A failed check or validation finding |
+| Missing arguments | Exit code 2 | Usage or configuration errors |
+| External failure | Exit code 3 | A failed API call, network error, or timeout |
+| Auth failure | Exit code 4 | An expired token or a denied permission |
 | Structured data | JSON to stdout | When `--json` flag used |
 | Progress messages | stderr | Keep stdout clean for data |
 | Error messages | stderr | Consistent with Unix convention |
@@ -472,18 +478,17 @@ Every script must be documented in SKILL.md:
 
 | Script | Purpose | Usage |
 |--------|---------|-------|
-| `validate_output.py` | Verify generated artifacts | `python scripts/validate_output.py <path>` |
-| `generate_report.py` | Create summary report | `python scripts/generate_report.py --project <name>` |
-| `tracker.py` | Track progress across sessions | `python scripts/tracker.py <command> [args]` |
+| `validate_output.py` | Verify generated artifacts | `python3 "${CLAUDE_SKILL_DIR}/scripts/validate_output.py" <path>` |
+| `generate_report.py` | Create summary report | `python3 "${CLAUDE_SKILL_DIR}/scripts/generate_report.py" --project <name>` |
+| `tracker.py` | Track progress across sessions | `python3 "${CLAUDE_SKILL_DIR}/scripts/tracker.py" <command> [args]` |
 
 ### Exit Codes
 
 | Code | Meaning |
 |------|---------|
 | 0 | Success |
-| 1 | General failure |
-| 2 | Invalid arguments |
-| 10 | Validation failure |
+| 1 | Validation or logic failure |
+| 2 | Invalid arguments or configuration |
 ```
 
 ---
@@ -514,7 +519,7 @@ Skills can leverage hooks for automatic script invocation during tool use.
 | Validate before generation | PreToolUse on Write | `validation/validate_input.py` |
 | Verify after generation | PostToolUse on Write | `validation/verify_output.py` |
 | Log all tool activity | PostToolUse (all) | `logging/activity_log.py` |
-| Cleanup on completion | Stop | `state/cleanup.py` |
+| Save state after each response | Stop | `state/save.py` |
 
 ### Hook + Script Integration Pattern
 
@@ -525,77 +530,95 @@ Skills can leverage hooks for automatic script invocation during tool use.
 name: validated-generator
 hooks:
   PreToolUse:
-    - matcher: "Bash(python:scripts/generate*)"
+    - matcher: "Bash"
       hooks:
         - type: command
-          command: "python scripts/validate_params.py"
+          if: "Bash(python*)"
+          command: 'python3 "${CLAUDE_PROJECT_DIR}/.claude/skills/validated-generator/scripts/validate_params.py"'
+          onFailure: "block"
   PostToolUse:
     - matcher: "Write"
       hooks:
         - type: command
-          command: "python scripts/verify_artifact.py"
+          command: 'python3 "${CLAUDE_PROJECT_DIR}/.claude/skills/validated-generator/scripts/verify_artifact.py"'
 ---
 ```
 
-Read `$TOOL_INPUT` and `$TOOL_OUTPUT` from environment variables inside the script.
-Avoid interpolating these values directly in shell command strings.
+`matcher` takes a tool name only. The `if` field filters by argument, with one permission
+rule. [output-structure.md](output-structure.md) lists the fields and how long a skill's
+hooks stay registered.
 
-**Script requirements for hook integration:**
+**Script requirements for hook integration (Claude Code):**
 
-1. Accept input via `$TOOL_INPUT` or `$TOOL_OUTPUT` environment variables
-2. Exit code 0 allows tool execution to proceed
-3. Exit code non-0 blocks tool execution (PreToolUse) or flags error (PostToolUse)
-4. Output to stderr for error messages (stdout may be captured)
+1. Read one JSON object from stdin. The arguments of the call are in `tool_input`
+2. Exit 0 lets the call proceed
+3. Exit 2 blocks the call on PreToolUse. On PostToolUse the tool already ran, so exit 2 only shows stderr to Claude
+4. Any other exit code, 1 included, does not block, unless the hook sets `onFailure: "block"`
+5. Write the reason to stderr. Claude reads it on exit 2
+
+Copilot CLI differs: any non-zero exit denies a `preToolUse` call.
+
+A gate with `onFailure: "block"` also blocks when it is broken. Give its users two ways out: let the
+script honor a `SKIP_<GATE>_GATE` variable, and name
+`claude --settings '{"disableAllHooks": true}'` in its header for a script that cannot start.
+Show each bypass with a JSON `systemMessage`. On an event that discards it, write a log record.
+
+The template below is for `PreToolUse`. On `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle`,
+and a plugin's `UserPromptSubmit`, exit 2 does not block when stdout is blank and stderr holds
+`No such file` or `can't open`. There, print the exception type without its message. Or print
+`json.dumps({"decision": "block", "reason": reason})` as the only stdout and exit 0.
+If Copilot CLI also runs the gate, use the JSON form on `Stop` and `SubagentStop`, because exit 2
+only warns there. On `UserPromptSubmit`, neither form blocks on Copilot CLI.
 
 ### Hook Script Template
 
 ```python
 #!/usr/bin/env python3
 """
-hook_validator.py - Validate tool input before execution
+hook_validator.py - Validate a tool call before it runs
 
-Called by PreToolUse hook with $TOOL_INPUT containing the tool parameters.
-Exit 0 to allow, exit 1 to block.
+A PreToolUse hook runs this script with the event JSON on stdin.
+Exit 0 to allow, exit 2 to block. Exit 1 does not block by default.
+To skip this check, set SKIP_<GATE>_GATE=true. If the script cannot start, run
+claude --settings '{"disableAllHooks": true}' and repair it.
 """
 
+import json
 import os
 import sys
-import json
 
 
-def validate_input(tool_input: str) -> tuple[bool, str]:
+def validate_input(tool_input: dict) -> tuple[bool, str]:
     """Validate the tool input. Returns (is_valid, reason)."""
+    # Add validation logic here
+    return True, "Input valid"
+
+
+def main() -> int:
+    if os.environ.get("SKIP_<GATE>_GATE") == "true":
+        print(json.dumps({"systemMessage": "SKIP_<GATE>_GATE=true: this check did not run"}))
+        return 0
     try:
-        params = json.loads(tool_input)
-        # Add validation logic here
-        return True, "Input valid"
-    except json.JSONDecodeError:
-        return False, "Invalid JSON input"
-
-
-def main():
-    tool_input = os.environ.get("TOOL_INPUT", "")
-
-    if not tool_input:
-        print("Warning: No TOOL_INPUT provided", file=sys.stderr)
-        sys.exit(0)  # Allow by default if no input
-
-    is_valid, reason = validate_input(tool_input)
+        event = json.load(sys.stdin)
+        is_valid, reason = validate_input(event["tool_input"])
+    except Exception as exc:  # any failure of the check blocks the call
+        print(f"Blocked: cannot check the call: {exc!r}", file=sys.stderr)
+        print("To recover, ask the user to set SKIP_<GATE>_GATE=true", file=sys.stderr)
+        return 2
 
     if not is_valid:
         print(f"Blocked: {reason}", file=sys.stderr)
-        sys.exit(1)
-
-    sys.exit(0)
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
 ```
 
 ### Agentic Capability Enhancement
 
-Hooks enable fully autonomous skill execution:
+Hooks check each tool call without a separate step from Claude:
 
 ```
 WITHOUT HOOKS:
@@ -603,16 +626,16 @@ WITHOUT HOOKS:
   (Multiple tool calls, potential for missed errors)
 
 WITH HOOKS:
-  PreToolUse validates → Only valid calls proceed → PostToolUse verifies
-  (Single tool call, guaranteed validation)
+  PreToolUse validates → exit 2 blocks a bad call → PostToolUse verifies
+  (Single tool call; a crash also blocks when the hook sets onFailure: "block")
 ```
 
 | Capability | Without Hooks | With Hooks |
 |------------|---------------|------------|
-| Input validation | Manual check in script | Automatic gate |
+| Input validation | Manual check in script | Blocked at exit 2 |
 | Output verification | Separate tool call | Inline verification |
 | Error handling | After-the-fact | Preventive |
-| Audit trail | Custom logging | Built-in hook logging |
+| Audit trail | Custom logging | A PostToolUse hook that writes the log |
 
 ---
 

@@ -1,0 +1,63 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/audit-skill-rules-and-exit-codes",
+  "completes": "20261231T181145Z-t3-audit-skill-rules-and-exit-codes-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 3,
+    "overlap": 0,
+    "raw": 3,
+    "sol_only": 3
+  },
+  "critic_sha256": "2bdb612a1a6324ba77b7c6235eb377accb8d3f7be041e7f9cefd5a106793a635",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "accepts hook types that Claude Code silently skips on specific events",
+      "evidence": "_constants.py hook_types_for; test_hook_type_must_run_on_its_event covers 8 pairs",
+      "file": "src/claude/skills/skillforge/scripts/validate-skill.py",
+      "fix": "Validate handler types against the event and add a regression test for this pairing.",
+      "id": "S1",
+      "line": 662,
+      "outcome": "fixed",
+      "repro": "Set `hooks.PermissionRequest` to `[{\"hooks\": [{\"type\": \"agent\", \"prompt\": \"Check approval\"}]}]` and call `validate_hooks()`. It returns no errors or warnings. The saved `hooks.md:4361` says Claude Code skips this handler and proceeds with the permission flow",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "rejects the documented `PowerShell` tool in `allowed-tools`",
+      "evidence": "Agent, Monitor, PowerShell added to skill_frontmatter.py VALID_TOOLS and _constants.py KNOWN_TOOLS; two new tests",
+      "file": "scripts/validation/skill_frontmatter.py",
+      "fix": "Add `PowerShell` to the validator\u2019s allowlist and test both bare and scoped entries.",
+      "id": "S2",
+      "line": 498,
+      "outcome": "fixed",
+      "repro": "`validate_allowed_tools(\"PowerShell(Get-ChildItem)\")` returns `Unknown tools in allowed-tools`. The saved `skills.md:645` and `permissions.md:374` document this tool and rule syntax",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "says exit 1 lets the action proceed while directing authors to register the gate with `onFailure: \"block\"`. [ADR-066](.project-toolkit/architecture/ADR-066-hook-fail-open-reconciliation.md:87), [customization.md](docs/customization.md:187), and the [SkillForge reference](src/claude/skills/skillforge/references/output-structure.md:181) repeat the unconditional claim",
+      "evidence": "CONTRIBUTING.md, customization.md, output-structure.md, script-integration-framework.md now say by default and with no JSON. ADR-066 line 87 unchanged: it points to its notes, and line 97 already says exit 1 with no JSON lets the tool proceed by default",
+      "file": "CONTRIBUTING.md",
+      "fix": "State the default behavior for exit 1 with empty stdout and describe how `onFailure` and valid JSON can change the outcome.",
+      "id": "S3",
+      "line": 836,
+      "outcome": "fixed",
+      "repro": "Take a `PreToolUse` command hook that exits 1 with empty stdout and has `onFailure: \"block\"`. The saved `hooks.md:1068` and `:1074` specify that the failure blocks the call",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "197f2086ec894f4d6b29f0a6ed13a6287a309549",
+  "key": "t3/audit-skill-rules-and-exit-codes",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-31T18:17:04Z",
+  "verdict": "CHANGES"
+}

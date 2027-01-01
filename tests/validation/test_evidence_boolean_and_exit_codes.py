@@ -135,7 +135,7 @@ def _auth_blocked(validator: str = "gh_auth") -> CheckOutcome:
 
 
 class TestAuthExitCode:
-    """ADR-035 line 58 reserves 4 for auth so the reader re-authenticates."""
+    """ADR-035 reserves 4 for auth so the reader re-authenticates."""
 
     def test_a_blocked_auth_gate_exits_four(self) -> None:
         """The discriminating case: this returned 1 before the fix."""
