@@ -101,8 +101,8 @@ def test_too_deep_hooks_block_is_reported_without_a_traceback(tmp_path: Path) ->
 
 
 def test_unusual_line_separator_does_not_crash_the_fallback(tmp_path: Path) -> None:
-    text = "compatibility: x\u2028hooks: y\nhooks:\u2028  Stop: z\n"
-    result = validate_demo(tmp_path, "validate-skill.py", text, flags=("-S",))
+    # The separator is whitespace to Python, but only "\n" ends a YAML line here.
+    result = validate_demo(tmp_path, "validate-skill.py", "\u2028 hooks:\n", flags=("-S",))
 
     expect("Traceback" not in output(result), output(result))
 

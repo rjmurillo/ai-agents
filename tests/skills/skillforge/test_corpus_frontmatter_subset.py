@@ -15,10 +15,12 @@ at `b8bedf583`; this test is the guard that keeps the defect class from returnin
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
 
+from tests.lib.expectations import expect
 from tests.skills.skillforge.conformance_support import load
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -34,6 +36,7 @@ _TREES = (
 
 
 _ABSOLUTE_FLOOR = 20
+_PARSE_LIMIT_SECONDS = 20
 
 
 def _skill_dirs(tree: str) -> list[Path]:
@@ -133,6 +136,16 @@ def test_shapes_outside_the_subset_are_refused(tmp_path: Path, block: str, reaso
     doc = subset_parser.load_skill(skill, tmp_path)
 
     assert doc.unsupported, f"{reason} should be outside the subset"
+
+
+def test_parse_time_does_not_grow_with_the_square_of_the_record_count() -> None:
+    # A copy of all lines for each record takes about 60 s here. One pass takes about 1 s.
+    text = "hooks:\n  Stop:\n" + "    - type: command\n" * 64_000
+    start = time.perf_counter()
+    subset_parser.parse_frontmatter(text)
+    elapsed = time.perf_counter() - start
+
+    expect(elapsed < _PARSE_LIMIT_SECONDS, f"64,000 records took {elapsed:.1f} s")
 
 
 def test_artifact_keyed_shape_is_inside_the_subset(tmp_path: Path) -> None:
