@@ -58,7 +58,8 @@ class Options:
             if not arg.startswith("-") or arg == "-":
                 self.words.append(arg)
             elif name in _SWITCHES:
-                self.flags[name] = ["1"]
+                if inline.lower() not in {"0", "f", "false"}:
+                    self.flags[name] = ["1"]
             else:
                 self.flags[name].append(inline if equals else next(rest, ""))
 
@@ -96,12 +97,16 @@ class Gh:
         options = Options(call.args, api=False)
         verbs, options.words = options.words[:2], options.words[2:]
         words = " ".join(verbs)
-        if "--version" in options.flags or verbs[:1] == ["version"]:
-            return 0, VERSION, ""
-        if not {"--help", "-h"}.isdisjoint(options.flags):
-            return 0, f"Usage: gh {words} [flags]\n", ""
-        if words == "auth status":
-            return 0, f"github.com\n  Logged in to github.com account {self.store.login}\n", ""
+        known = {
+            "version": VERSION,
+            "auth status": f"github.com\n  Logged in to github.com account {self.store.login}\n",
+        }
+        if "--version" in options.flags:
+            words = "version"
+        elif not {"--help", "-h"}.isdisjoint(options.flags):
+            known[words] = f"Usage: gh {words} [flags]\n"
+        if words in known:
+            return 0, known[words], ""
         if call.args[:1] == ["api"]:
             return self._api(call, Options(call.args[1:], api=True))
         command = getattr(self, "_" + "_".join(verbs).replace("-", "_"), None)
@@ -143,10 +148,14 @@ class Gh:
     def fields(call: Call, options: Options) -> Item:
         """
         Returns:
-            What a call of ``gh api`` sends: its input file and its field flags.
+            What a call of ``gh api`` sends: its input file, or its field flags without one. With
+            a file, the real ``gh`` adds the flags to the address and not to the body.
         """
         given = options.one("--input")
-        fields: Item = json.loads(call.files[given]) if given else {}
+        if given:
+            body: Item = json.loads(call.files[given])
+            return body
+        fields: Item = {}
         rows = [(pair, False) for pair in options.flags["--raw-field"]]
         rows += [(pair, True) for pair in options.flags["--field"]]
         for pair, typed in rows:

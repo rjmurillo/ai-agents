@@ -127,6 +127,10 @@ COMMENT = "mutation { addComment(input: {subjectId: 1}) { clientMutationId } }"
         ("mutation { a: closeIssue(input: {}) { x } }", True),
         ("mutation { ...all } fragment all on Mutation { closeIssue(input: {}) { x } }", True),
         ("mutation { broken", True),
+        (
+            "mutation A { closeIssue(input: {}) { x } } mutation B { addComment(input: {}) {x} }",
+            True,
+        ),
         ("query { viewer { id } }", False),
         ('{ search(query: "mutation {x}", type: ISSUE) { issueCount } }', False),
     ],
@@ -154,12 +158,19 @@ def test_the_document_decides_if_a_call_of_graphql_is_a_change(query: str, *, ch
         ("pr comment 9002 --create-if-none --edit-last", True),
         ("issue comment 9002 --delete-last --yes", True),
         (f"api --unknown {HOME}/x --method DELETE", True),
+        ("pr merge 9002 --help=false", True),
         ("--version", False),
         ("pr", False),
     ],
 )
 def test_a_flag_counts_only_where_gh_reads_it_as_one(args: str, *, change: bool) -> None:
     check_flag(changes(Call(args.split(), {}, "")), args, expected=change)
+
+
+def test_a_field_beside_an_input_file_does_not_hide_the_document() -> None:
+    files = {"b.json": json.dumps({"query": RESOLVE})}
+    args = ["api", "graphql", "--input", "b.json", "-f", "query={ viewer { id } }"]
+    check_flag(changes(Call(args, files, "")), "a change", expected=True)
 
 
 def test_a_defect_on_a_change_is_a_fault() -> None:

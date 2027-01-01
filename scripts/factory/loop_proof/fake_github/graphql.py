@@ -78,7 +78,7 @@ class _Parser:
             else:
                 kind = word
                 self.skip_to("{")
-                fields = self.selection()
+                fields += self.selection()
         return kind, fields
 
     def selection(self) -> list[Field]:

@@ -97,14 +97,13 @@ def changes(call: Call) -> bool:
     """
     api = call.args[:1] == ["api"]
     options = Options(call.args, api=api)
-    if not {"--help", "-h", "--version"}.isdisjoint(options.flags):
-        return False
+    helps = not {"--help", "-h", "--version"}.isdisjoint(options.flags)
     if api:
-        return _sends(call)
+        return not helps and _sends(call)
     group, verb = (*options.words, "", "")[:2]
-    if group in LOCAL or verb in READS or (group == "repo" and verb in LOCAL_REPO):
-        return False
-    return verb != "comment" or not {"--edit-last", "--delete-last"}.isdisjoint(options.flags)
+    reads = group in LOCAL or verb in READS or (group == "repo" and verb in LOCAL_REPO)
+    edits = not {"--edit-last", "--delete-last"}.isdisjoint(options.flags)
+    return not helps and not reads and (verb != "comment" or edits)
 
 
 def _missing(call: Item, known: Seen) -> bool:
