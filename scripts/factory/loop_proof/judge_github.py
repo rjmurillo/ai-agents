@@ -253,7 +253,7 @@ class JudgeRest(Rest):
         """
         for item in self.store.items():
             if item["pr"]:
-                for row in [*item["pr"]["checks"], *item["pr"].get("past", [])]:
+                for row in [*item["pr"]["checks"], *item["pr"].get("past", ())]:
                     yield item, row
 
     def log(self, _: Query, job: str) -> str:

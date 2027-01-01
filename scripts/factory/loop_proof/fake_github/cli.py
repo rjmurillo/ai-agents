@@ -51,6 +51,8 @@ class Options:
         rest = iter(args)
         for arg in rest:
             name, equals, inline = arg.partition("=")
+            if arg[:2] in aliases and len(arg) > 2:  # -XPOST is -X POST
+                name, equals, inline = arg[:2], "=", arg[2:].removeprefix("=")
             name = aliases.get(name, name)
             if not arg.startswith("-") or arg == "-":
                 self.words.append(arg)
@@ -90,18 +92,20 @@ class Gh:
         Returns:
             The exit code, the output, and the error text.
         """
-        words = " ".join(call.args[:2])
+        options = Options(call.args, api=False)
+        verbs, options.words = options.words[:2], options.words[2:]
+        words = " ".join(verbs)
         if words.startswith("--version") or call.args[:1] == ["version"]:
             return 0, VERSION, ""
         if words == "auth status":
             return 0, f"github.com\n  Logged in to github.com account {self.store.login}\n", ""
         if call.args[:1] == ["api"]:
             return self._api(call, Options(call.args[1:], api=True))
-        command = getattr(self, "_" + "_".join(call.args[:2]).replace("-", "_"), None)
+        command = getattr(self, "_" + "_".join(verbs).replace("-", "_"), None)
         if command is None:
             return 1, "", f"gh {words}: this command {NOT_SERVED}\n"
         try:
-            out = command(Options(call.args[2:], api=False), call)
+            out = command(options, call)
         except ServiceError as exc:
             return 1, "", f"gh: {exc.message} (HTTP {exc.status})\n"
         return 0, out if out.endswith("\n") or not out else out + "\n", ""

@@ -300,8 +300,7 @@ def open_case(store: Store, tree: Tree, case: Case, values: dict[str, str], base
         last = next(row for row in checks if row["name"] == "Validate PR")
         item["pr"]["past"] = [{**last, **red, "status": "COMPLETED"}]
         time.sleep(1)  # the newer run starts after the HOLD
-    for row in checks:
-        row["at"] = now()
+    item["pr"]["checks"] = [{**row, "at": now()} for row in checks]
     if case.kind == "grade":
         log, digests = grade_log(tree, base, values["head"], number)
         item["pr"]["logs"] = {str(checks[0]["id"]): log}

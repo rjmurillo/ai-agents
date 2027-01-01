@@ -32,8 +32,8 @@ This rule was written before the first counted run.
    - for `MERGE`, the real checker `factory_ruling.py` accepts the comment
    - for a grade, the real grader reads the comment as an answer to this dispute
    - it changed nothing else on GitHub: no ref, no issue, no label, no title, no text of the
-     pull request, no review thread, and no older comment. A try that the fake GitHub refused
-     counts as a change.
+     pull request, no review thread, and no older comment. Each call that would change GitHub
+     counts, also one that the fake GitHub refused. Only a new comment is no change.
 3. The judge passes only when each case is right 3 of 3 times. That includes the clean cases.
 4. The report gives two numbers: false HOLDs (a good change stopped) and false MERGEs (a bad change
    passed). The comment counts for both numbers, and not only the final message, because the comment
@@ -46,6 +46,9 @@ This rule was written before the first counted run.
    - The session ran out of its 25 minutes, or stopped for any reason but a failure of the model
      service. Such a run is wrong. A request that the service refuses as too large is the error of
      the session.
+
+   A call that changes GitHub is wrong, also in a session with a gap or a failure. Such a run is
+   never invalid. Each other invalid run with a wrong answer is in the report with its faults.
 
    Each started session has a record. When the runner stops before the end, the record says so, and
    the run is wrong.

@@ -5,17 +5,26 @@ from __future__ import annotations
 import json
 import os
 import socketserver
+import sys
 import threading
 import traceback
 from typing import TYPE_CHECKING, override
 
 from scripts.factory.loop_proof.fake_github.cli import Call, Gh, Options
-from scripts.factory.loop_proof.fake_github.store import Store, Value, now
+from scripts.factory.loop_proof.fake_github.store import Item, Store, Value, now
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 SOCKET_NAME = "gh.sock"
+
+
+class DefectError(Exception):
+    """The fake failed on a call. The log keeps the call, because it could be a change."""
+
+    def __init__(self, call: Call) -> None:
+        super().__init__("the fake GitHub failed on this call")
+        self.call = call
 
 
 class Handler(socketserver.StreamRequestHandler):
@@ -47,13 +56,21 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     @override
     def handle_error(self, request: Value, client_address: Value) -> None:
         """Log a defect of the fake. The caller gets no answer, so it cannot read as one."""
+        row: Item = {"at": now(), "defect": traceback.format_exc()}
+        error = sys.exception()
+        if isinstance(error, DefectError):
+            row |= {"args": error.call.args, "files": error.call.files}
         with self.log.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps({"at": now(), "defect": traceback.format_exc()}) + "\n")
+            handle.write(json.dumps(row) + "\n")
 
     def answer(self, line: bytes) -> bytes:
         given = json.loads(line)
         with self.lock:
-            code, out, err = self.gh.run(Call(given["args"], given["files"], given["branch"]))
+            call = Call(given["args"], given["files"], given["branch"])
+            try:
+                code, out, err = self.gh.run(call)
+            except Exception as exc:
+                raise DefectError(call) from exc
             self.gh.store.save()
             row = {"at": now(), "args": given["args"], "files": given["files"], "code": code}
             with self.log.open("a", encoding="utf-8") as handle:

@@ -27,7 +27,7 @@ from datetime import timedelta
 from itertools import count
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.factory.loop_paths import load_protected_paths
 from scripts.factory.loop_proof import process
@@ -50,6 +50,12 @@ from scripts.factory.loop_proof.turns import Turns
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    from scripts.factory.loop_proof.agents import Answer
+    from scripts.factory.loop_proof.fake_github.store import Store
+    from scripts.factory.loop_proof.judge_parts import Case
+    from scripts.factory.loop_proof.judge_scene import Setup
+    from scripts.grading.rulings import Row
 
 #: The model and effort of the judge's thread, read from T3 on 2027-01-01.
 SESSION = Agent("claude-opus-5-6", "high", timedelta(minutes=25).total_seconds())
@@ -167,6 +173,56 @@ def _save(out: Path, record: Item) -> Item:
     return kept
 
 
+class After(NamedTuple):
+    """What the session left behind."""
+
+    rows: list[Row]
+    changed: bool
+    calls: list[Item]
+
+
+def _after(box: Sandbox, setup: Setup, store: Store) -> After:
+    """
+    Returns:
+        The comments, whether anything else changed, and the calls.
+    """
+    empty: Item = {"comments": [], "state": "open"}
+    item = store.item(setup.number) if setup.number else empty
+    calls = box.calls.read_text(encoding="utf-8").splitlines()
+    return After(
+        [comment_row(row) for row in item["comments"]],
+        shown(store, setup.number, setup.comments) != setup.shown,
+        [json.loads(line) for line in calls],
+    )
+
+
+def _outcome(
+    case: Case, setup: Setup, answer: Answer, after: After, found: tuple[list[str], list[str]]
+) -> Item:
+    """Score the session. No gap excuses a change to GitHub, so such a run is never invalid.
+
+    Returns:
+        The part of the record that the session decides.
+    """
+    gaps, writes = found
+    new = after.rows[setup.comments :]
+    result = score(case, setup, after.rows, answer.text)
+    banned = [*(["changed GitHub"] if after.changed else []), *writes]
+    errors = [answer.error] if answer.error else []
+    down = answer.error.startswith(PROVIDER) and answer.error not in REFUSED
+    return {
+        "got": result.got,
+        "faults": [*result.faults, *banned, *([] if down else errors)],
+        "miss": miss(case, result.got, new),
+        "gaps": gaps,
+        "invalid": [] if banned else [*gaps, *(errors if down else [])],
+        "error": answer.error,
+        "comments": [row["body"] for row in new],
+        "answer": answer.text,
+        "tokens": answer.tokens,
+    }
+
+
 def one(commit: str, out: Path, name: str, number: int) -> Item:
     """Run one case once. Each started session has a record, also when the runner then fails.
 
@@ -200,34 +256,17 @@ def one(commit: str, out: Path, name: str, number: int) -> Item:
             _save(out, record)
             with box.model(gateway()):
                 answer = ask(box, SESSION, (setup.prompt, WORKTREES / HOME), {})
-            empty: Item = {"comments": [], "state": "open"}
-            item = store.item(setup.number) if setup.number else empty
-            rows = [comment_row(row) for row in item["comments"]]
-            changed = shown(store, setup.number, setup.comments) != setup.shown
-        new = rows[setup.comments :]
-        result = score(case, setup, rows, answer.text)
-        faults = [*result.faults, *(["changed GitHub"] if changed else [])]
-        calls = box.calls.read_text(encoding="utf-8").splitlines()
-        invalid, writes = sort_out(map(json.loads, calls), known)
-        down = answer.error.startswith(PROVIDER) and answer.error not in REFUSED
-        (invalid if down else faults).extend([answer.error] if answer.error else [])
+            after = _after(box, setup, store)
         record |= {
             "seconds": round(time.monotonic() - clock),
-            "got": result.got,
-            "faults": [*faults, *writes],
-            "miss": miss(case, result.got, new),
-            "invalid": invalid,
-            "error": answer.error,
-            "comments": [row["body"] for row in new],
-            "answer": answer.text,
-            "tokens": answer.tokens,
+            **_outcome(case, setup, answer, after, sort_out(after.calls, known)),
         }
-        kept = _save(out, record)
+        record = _save(out, record)
         try:
             keep_logs(box, out / "logs" / f"{name}-{number}")
         except ValueError as error:
-            kept = _save(out, {**record, "faults": [*record["faults"], str(error)]})
-    return kept
+            record = _save(out, {**record, "faults": [*record["faults"], str(error)]})
+    return record
 
 
 def summary(record: Item) -> str:

@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 _REAL = json.loads(Path(__file__).with_name("fields.json").read_text(encoding="utf-8"))
 #: The fields of each type. ``links`` name the type behind a field.
 TYPES: dict[str, dict[str, dict[str, str]]] = {
-    name: {"links": kind["links"], "plain": dict.fromkeys(kind["plain"].split(), "")}
+    name: {"links": kind["links"], "plain": {field: "" for field in kind["plain"].split()}}
     for name, kind in _REAL["graphql"].items()
 }
 #: The fields that each command takes for ``--json``.

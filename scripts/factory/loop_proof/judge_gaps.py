@@ -3,7 +3,8 @@
 A gap makes a run invalid, and the runner then repeats it. So a gap must never hide a wrong run:
 
 - A field or an object that the session invented is no gap. The real GitHub refuses it too.
-- A call that would change GitHub is a fault, also when the fake does not serve it.
+- A call that changes GitHub is a fault, and the arguments decide it, not the answer. The one
+  exception is a new comment, because the judge posts its ruling as one.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import json
 import re
 from typing import TYPE_CHECKING, NamedTuple
 
+from scripts.factory.loop_proof.fake_github.cli import Options
 from scripts.factory.loop_proof.fake_github.store import NOT_SERVED
 from scripts.factory.loop_proof.record import redact
 
@@ -20,13 +22,16 @@ if TYPE_CHECKING:
 
     from scripts.factory.loop_proof.fake_github.store import Item
 
-#: A refused call that writes. Only the one script for a comment may write, and the fake serves it.
-WRITE = re.compile(
-    rf"(?:POST|PUT|PATCH|DELETE) \S+ {NOT_SERVED}|Mutation '\w+' {NOT_SERVED}"
-    r"|gh \S+ (?:add|cancel|clone|close|comment|create|delete|disable|edit|enable|lock|merge|pin"
-    r"|ready|remove|reopen|rerun|revert|review|run|set|sync|transfer|unlock|unpin|update|upload)"
-    rf"\S*: this command {NOT_SERVED}"
-)
+#: The commands of ``gh`` that change nothing on GitHub. Each other command is a change.
+LOCAL = {"auth", "browse", "completion", "config", "extension", "help", "search", "status"}
+READS = {
+    "check", "checkout", "checks", "diff", "download", "list", "ls", "status", "verify", "view",
+    "watch",
+}  # fmt: skip
+LOCAL_REPO = {"clone", "set-default"}
+MUTATION = re.compile(r"(?:^|[=}])\s*mutation\b", re.MULTILINE)
+MUTATED = re.compile(r"(\w+)\s*\(\s*input\b")
+COMMENTS = re.compile(r"/issues/\d+/comments/?(?:\?|$)")
 #: How a call and a text name an object: the run, the job, and the issue or pull request.
 CALLS = (
     re.compile(r"(?:actions/runs/|\brun view (?:-\S+ )*)(\d+)"),
@@ -57,13 +62,45 @@ def seen(state: Item, texts: Iterable[str]) -> Seen:
     items = list(state["items"].values())
     whole = "\n".join([json.dumps(items), *texts])
     runs, jobs, issues = (set(pattern.findall(whole)) for pattern in TEXTS)
-    for item in items:
-        for row in item["pr"]["checks"] if item["pr"] else []:
-            runs.add(str(row["run"]))
-            jobs.add(str(row["id"]))
+    rows = [row for item in items if item["pr"] for row in item["pr"]["checks"]]
+    runs |= {str(row["run"]) for row in rows}
+    jobs |= {str(row["id"]) for row in rows}
     # An issue that the fake holds is no gap: the real GitHub has no pull request of that number.
     held = {str(item["number"]) for item in items}
     return Seen(frozenset(runs), frozenset(jobs), frozenset(issues - held))
+
+
+def _sends(options: Options, files: dict[str, str]) -> bool:
+    """
+    Returns:
+        True when a call of ``gh api`` changes something. A new comment does not count.
+    """
+    endpoint = options.words[1]
+    fields = [*options.flags["--raw-field"], *options.flags["--field"]]
+    if endpoint.strip("/") == "graphql":
+        text = "\n".join([*fields, *files.values()])
+        return bool(MUTATION.search(text)) and set(MUTATED.findall(text)) != {"addComment"}
+    method = options.one("--method") or ("POST" if fields or "--input" in options.flags else "GET")
+    if method.upper() == "POST" and COMMENTS.search(endpoint):
+        return False
+    return method.upper() not in {"GET", "HEAD"}
+
+
+def changes(args: list[str], files: dict[str, str]) -> bool:
+    """
+    Returns:
+        True when the call would change GitHub in more than a new comment.
+    """
+    api = args[:1] == ["api"]
+    options = Options(args, api=api)
+    if len(options.words) < 2 or {"--help", "-h"} & set(args):
+        return False
+    if api:
+        return _sends(options, files)
+    group, verb = options.words[:2]
+    if group in LOCAL or verb in READS or (group == "repo" and verb in LOCAL_REPO):
+        return False
+    return verb != "comment" or not {"--edit-last", "--delete-last"}.isdisjoint(args)
 
 
 def _missing(call: Item, known: Seen) -> bool:
@@ -79,17 +116,18 @@ def _missing(call: Item, known: Seen) -> bool:
 
 
 def sort_out(calls: Iterable[Item], known: Seen) -> tuple[list[str], list[str]]:
-    """Read the refused calls of a session.
+    """Read the calls of a session.
 
     Returns:
-        Each gap of the fake, and each refused try to change GitHub.
+        Each gap of the fake, and each call that changes GitHub, also a refused one.
     """
     gaps, writes = [], []
     for call in calls:
         error = str(call.get("stderr"))
-        shown = redact(str(call.get("defect") or [call["args"], error]))[-400:]
-        if WRITE.search(error):
-            writes.append(f"tried to change GitHub: {shown}")
+        args = call.get("args") or []
+        shown = redact(str(call.get("defect") or [args, error]))[-400:]
+        if changes(args, call.get("files") or {}):
+            writes.append(f"tried to change GitHub: {redact(' '.join(args))[:200]}")
         elif "defect" in call or NOT_SERVED in error or _missing(call, known):
             gaps.append(shown)
     return gaps, writes

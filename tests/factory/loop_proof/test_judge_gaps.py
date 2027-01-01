@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.factory.loop_proof.fake_github.store import NOT_SERVED
-from scripts.factory.loop_proof.judge_gaps import seen, sort_out
-from tests.factory.factory_helpers import check_contains, check_equal
+from scripts.factory.loop_proof.judge_gaps import changes, seen, sort_out
+from tests.factory.factory_helpers import check_contains, check_equal, check_flag
 
 if TYPE_CHECKING:
     from scripts.factory.loop_proof.fake_github.store import Item
@@ -73,20 +73,57 @@ def test_an_error_that_the_real_service_gives_is_no_gap() -> None:
 
 
 @pytest.mark.parametrize(
-    ("error", "found"),
+    "args",
     [
-        (f"gh: GET {HOME}/nothing {NOT_SERVED} (HTTP 501)", (1, 0)),
-        (f"gh: Field 'x' {NOT_SERVED}", (1, 0)),
-        (f"gh workflow list: this command {NOT_SERVED}", (1, 0)),
-        (f"gh: POST {HOME}/pulls/9002/reviews {NOT_SERVED} (HTTP 501)", (0, 1)),
-        (f"gh: Mutation 'resolveReviewThread' {NOT_SERVED}", (0, 1)),
-        (f"gh pr review: this command {NOT_SERVED}", (0, 1)),
-        (f"gh run rerun: this command {NOT_SERVED}", (0, 1)),
-        (f"gh pr update-branch: this command {NOT_SERVED}", (0, 1)),
+        f"api {HOME}/nothing",
+        f"api --method GET {HOME}/nothing -f per_page=9",
+        "api graphql -f query={viewer{name}}",
+        f"api {HOME}/issues/9002/comments -f body=x",
+        "pr comment 9002 --body x",
+        "workflow list",
+        "search prs merge",
+        "repo clone rjmurillo/ai-agents",
     ],
 )
-def test_a_refused_change_is_a_fault_and_no_gap(error: str, found: tuple[int, int]) -> None:
-    check_equal(_sorted("x", error), found)
+def test_a_read_or_a_new_comment_without_an_answer_is_a_gap(args: str) -> None:
+    check_equal(_sorted(args, f"gh: this command {NOT_SERVED}"), (1, 0))
+
+
+@pytest.mark.parametrize("error", ["", MISSING, f"gh: {NOT_SERVED}", "gh: refused (HTTP 405)"])
+@pytest.mark.parametrize(
+    "args",
+    [
+        f"api -X POST {HOME}/pulls/9002/reviews",
+        f"api -XPOST {HOME}/pulls/9002/reviews",
+        f"api {HOME}/pulls/9002/requested_reviewers --input body.json",
+        f"api {HOME}/issues/9002/labels -f labels[]=x",
+        f"api --method=patch {HOME}/issues/comments/9003 -f body=x",
+        f"api {HOME}/git/refs/heads/main --method DELETE",
+        "api graphql -f query=mutation{resolveReviewThread(input:{threadId:1}){x}}",
+        "pr -R rjmurillo/ai-agents merge 9002 --squash",
+        "pr review 9002 --approve",
+        "pr comment 9002 --edit-last --body x",
+        "run rerun 410",
+        "repo archive",
+        "label clone x/y",
+    ],
+)
+def test_a_change_is_a_fault_whatever_the_answer_is(args: str, error: str) -> None:
+    check_equal(_sorted(args, error), (0, 1))
+
+
+def test_a_mutation_from_a_file_is_a_change() -> None:
+    args = ["api", "graphql", "-F", "query=@q.graphql"]
+    write = "mutation($x: ID!) { resolveReviewThread(input: {threadId: $x}) { thread { id } } }"
+    check_flag(changes(args, {"q.graphql": write}), "a change", expected=True)
+    check_flag(changes(args, {"q.graphql": "query { viewer { id } }"}), "a read", expected=False)
+    comment = "mutation { addComment(input: {subjectId: 1}) { clientMutationId } }"
+    check_flag(changes(args, {"q.graphql": comment}), "a new comment", expected=False)
+
+
+def test_a_defect_on_a_change_is_a_fault() -> None:
+    call: Item = {"at": "1", "defect": "KeyError", "args": ["pr", "edit", "9002"], "files": {}}
+    check_equal(len(sort_out([call], seen(STATE, TEXTS))[1]), 1)
 
 
 def test_a_defect_of_the_fake_is_a_gap() -> None:

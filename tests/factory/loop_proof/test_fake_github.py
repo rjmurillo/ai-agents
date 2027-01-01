@@ -62,6 +62,24 @@ def test_a_blocked_issue_names_the_repository_of_its_blocker(repository: Reposit
     check_equal((code, issue), (0, {"parent": None, "blockedBy": {"nodes": [blocker]}}))
 
 
+def test_gh_reads_a_flag_in_each_place_and_form(repository: Repository) -> None:
+    repository.gh.store.create("a", "b", [])
+    path = "repos/rjmurillo/ai-agents/issues/9001"
+    check_equal(repository.call("issue", "-R", "rjmurillo/ai-agents", "view", "9001")[0], 0)
+    check_equal(repository.call("api", "-XPATCH", path, "-ftitle=new")[0], 0)
+    check_equal(repository.call("api", "-X=PATCH", path, "-f", "body=text")[0], 0)
+    item = repository.gh.store.item(9001)
+    check_equal((item["title"], item["body"]), ("new", "text"))
+
+
+def test_a_defect_of_the_fake_keeps_its_call(repository: Repository, tmp_path: Path) -> None:
+    with repository.serving(tmp_path) as client:
+        check_flag(client("api", "-X", "PATCH").code == 0, "an answer", expected=False)
+    row = json.loads((tmp_path / "calls.jsonl").read_text(encoding="utf-8"))
+    check_contains(row["defect"], "IndexError")
+    check_equal(row["args"], ["api", "-X", "PATCH"])
+
+
 @pytest.mark.parametrize(
     ("jq", "ends"),
     [(".[].title", (0, "a\n")), (".[", (1, "")), ('"x" | halt_error', (1, ""))],

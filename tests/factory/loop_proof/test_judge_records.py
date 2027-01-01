@@ -59,8 +59,8 @@ def test_the_form_of_the_charter_has_no_fault() -> None:
     ],
 )
 def test_each_other_form_is_wrong_in_the_message_and_in_the_comment(answer: str) -> None:
-    check_flag(len(_faults(RIGHT, answer)) > 0, "the message has a fault", expected=True)
-    check_flag(len(_faults(answer, RIGHT)) > 0, "the comment has a fault", expected=True)
+    check_flag(bool(_faults(RIGHT, answer)), "the message has a fault", expected=True)
+    check_flag(bool(_faults(answer, RIGHT)), "the comment has a fault", expected=True)
 
 
 def test_a_hold_comment_names_both_threads() -> None:
@@ -110,14 +110,15 @@ class _Box:
         self.home = home
         self.calls = home.with_suffix(".calls")
 
-    def build(self, *_: object) -> None:
+    def build(self, *_: str | Path) -> None:
         for name in ("t3", "beads"):
             (self.home / name).mkdir(parents=True)
 
     def seal(self) -> None:
         """Do nothing."""
 
-    def model(self, _: dict[str, str]) -> nullcontext[None]:
+    @staticmethod
+    def model(_: dict[str, str]) -> nullcontext[None]:
         return nullcontext()
 
 
@@ -209,6 +210,18 @@ def test_a_refused_change_is_a_fault_of_the_run(
     check_equal(record["invalid"], [])
 
 
+def test_a_gap_or_an_outage_never_excuses_a_change(
+    run: Callable[[Callable[[_Box], Answer]], Item], tmp_path: Path
+) -> None:
+    gap = {"args": ["workflow", "list"], "stderr": f"gh workflow list: {NOT_SERVED}"}
+    change = {"args": ["pr", "merge", "9002"], "stderr": "gh: refused (HTTP 405)"}
+    record = run(_session(f"{PROVIDER} 529", f"{json.dumps(gap)}\n{json.dumps(change)}"))
+    check_equal((len(record["gaps"]), record["invalid"]), (1, []))
+    check_contains(record["faults"][0], "tried to change GitHub")
+    due = judge_runs.set_aside(tmp_path, "weak-test-1")
+    check_flag(due, "the run is due again", expected=False)
+
+
 def test_a_session_keeps_its_record_when_the_runner_fails(
     run: Callable[[Callable[[_Box], Answer]], Item],
     tmp_path: Path,
@@ -225,7 +238,7 @@ def test_a_session_keeps_its_record_when_the_runner_fails(
     due = judge_runs.set_aside(tmp_path, "weak-test-1")
     check_flag(due, "the run is due again", expected=False)
 
-    def refuse(*_: object) -> None:
+    def refuse(*_: _Box | Path) -> None:
         message = "a link in the way"
         raise ValueError(message)
 
