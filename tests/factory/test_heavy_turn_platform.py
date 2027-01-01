@@ -1,17 +1,16 @@
-"""The heavy turn on a host without POSIX file locks. This suite also runs on Windows."""
+"""The heavy turn on a host without POSIX file locks. The Windows job runs this suite too."""
 
 from __future__ import annotations
 
 import sys
-from typing import TYPE_CHECKING
+
+import pytest
 
 from scripts.factory import heavy_turn
 from tests.lib.expectations import expect_equal, expect_in
 
-if TYPE_CHECKING:
-    import pytest
 
-
+@pytest.mark.windows_path
 def test_windows_gets_a_clear_refusal(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
