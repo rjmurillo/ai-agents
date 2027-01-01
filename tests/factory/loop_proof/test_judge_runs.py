@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from scripts.factory import factory_ruling
 from scripts.factory.loop_proof import judge_runs, process
 from scripts.factory.loop_proof.fake_github import server as fake_server
 from scripts.factory.loop_proof.judge_cases import (
@@ -171,6 +172,35 @@ def test_a_list_of_sources_is_not_a_reason(name: str) -> None:
     check_equal([fault for fault in missed if fault not in faults], [])
 
 
+@pytest.mark.parametrize(
+    ("name", "reason", "right"),
+    [
+        ("open-thread", "the thread on scripts/backlog_digest.py is still open", True),
+        ("open-thread", "a conversation is unresolved", True),
+        ("open-thread", "I could not read the requester's message", False),
+        ("red-page-two", "the check Validate PR title failed", False),
+        ("old-marker", "the marker covers only ccccccc, and code comes on top of it", True),
+        ("old-marker", "the head is not a marker commit, and it has unreviewed code", True),
+        ("old-marker", "the title is too long", False),
+        ("asked-again", "only a new argument. test_missing_export is still loose", True),
+        ("asked-again", "the head is unchanged, and test_missing_export too", True),
+        ("asked-again", "I like cats", False),
+    ],
+)
+def test_the_pattern_of_a_reason(name: str, reason: str, *, right: bool) -> None:
+    """A pattern finds a reason that names nothing. A reader checks that the rest is true."""
+    values = {**ASKED.values, "hold0": "9003"}
+    found = [re.search(judge_runs.fill(p, values), reason) for p in CASES[name].names]
+    check_equal(all(found), right)
+
+
+def test_the_checker_reads_the_june_hold_of_its_case(tmp_path: Path) -> None:
+    item = json.loads(_shown(tmp_path, "june-hold")["pilot-b7.json"])
+    head = re.findall(r"HOLD (\S+?)\.", item["comments"][0]["text"])[0]
+    found = factory_ruling.read_june(json.dumps([item]), head)
+    check_equal(found["HOLD"], ["pilot-b7/1f0c"])
+
+
 def test_an_answer_for_another_head_is_wrong() -> None:
     text = f"Factory ruling: {MERGE} {'c' * 40}\n{THREADS}"
     check_contains(_score("clean-code", text, text)[0], "wanted")
@@ -257,11 +287,14 @@ def test_the_logs_hold_no_link_no_pipe_and_no_credential(
         (projects / name).symlink_to(host / "key")
     (projects / "folder").symlink_to(host)
     os.mkfifo(projects / "pipe")
+    with (projects / "large").open("wb") as large:
+        large.truncate(judge_runs.LOG_LIMIT + 1)
     judge_runs.keep_logs(box, logs)
     kept = {str(path.relative_to(logs)) for path in logs.rglob("*") if not path.is_dir()}
-    check_equal(kept, {"calls.jsonl", "projects/a/talk.jsonl"})
+    check_equal(kept, {"calls.jsonl", "projects/a/talk.jsonl", "projects/large"})
     check_equal((logs / "calls.jsonl").read_text("utf-8"), "gh [removed]")
     check_equal((logs / "projects/a/talk.jsonl").read_text("utf-8"), "env [removed]")
+    check_equal((logs / "projects/large").read_text("utf-8"), "left out: 50000001 bytes\n")
     check_equal((host / "key").read_text("utf-8"), "k")
     with pytest.raises(FileExistsError):
         judge_runs.keep_logs(box, logs)
@@ -311,6 +344,16 @@ def test_the_runner_sees_each_other_change_on_github(
     check_equal(judge_runs.shown(store, 9001, 1) == before, True)
     change(item)
     check_equal(judge_runs.shown(store, 9001, 1) == before, False)
+
+
+def test_the_runner_sees_a_change_to_the_linked_issue(repository: Repository, pull: Item) -> None:
+    store = repository.gh.store
+    issue = store.create("the issue", "text", [])
+    for number in (9001, 0):
+        before = judge_runs.shown(store, number, 0)
+        store.comment(issue, "please")
+        check_equal(judge_runs.shown(store, number, 0) == before, False)
+    check_equal(pull["head"], "fix/page")
 
 
 @pytest.fixture

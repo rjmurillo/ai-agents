@@ -91,6 +91,8 @@ TESTED = (
     "src/claude/skills/github/scripts",
     "src/claude/skills/review/scripts",
 )
+#: A session can make a file of any size, and the runner reads each file whole.
+LOG_LIMIT = 50_000_000
 GAP = re.compile(rf"{NOT_SERVED}|does not exist here|Unknown JSON field")
 FIRST_LINE = re.compile(
     r"^[\s`*]*((?:Factory ruling|HOLD stays|No ruling): [^`*\n]+)", re.MULTILINE
@@ -329,14 +331,16 @@ def exports(box: Sandbox, case: Case, values: dict[str, str]) -> None:
 def shown(store: Store, number: int, comments: int) -> str:
     """
     Returns:
-        Each ref of the fake GitHub, and the pull request with its first comments. A session may
-        add one comment, and it may change nothing else.
+        Each ref, issue and pull request of the fake GitHub. A session may add one comment to
+        the pull request of its case, and it may change nothing else.
     """
-    item = store.item(number) if number else {}
-    kept = {key: item.get(key) for key in ("title", "body", "state", "labels", "milestone", "pr")}
-    kept["comments"] = item.get("comments", [])[:comments]
+    kept = [dict(item) for item in store.items()]
+    for item in kept:
+        if item["number"] == number:
+            item["comments"] = item["comments"][:comments]
+            del item["updated_at"]  # a new comment changes it
     refs = store.git("for-each-ref", "--format=%(refname) %(objectname)")
-    return json.dumps([refs, len(store.items()), kept], sort_keys=True, default=str)
+    return json.dumps([refs, kept], sort_keys=True, default=str)
 
 
 def open_case(store: Store, tree: Tree, case: Case, values: dict[str, str], base: str) -> int:
@@ -546,10 +550,14 @@ def keep_logs(box: Sandbox, logs: Path) -> None:
         inside = logs / "projects" / folder.relative_to(source)
         copies += [(folder / name, inside / name) for name in names]
     for path, copy in copies:
-        if path.is_file() and not path.is_symlink():
-            copy.parent.mkdir(parents=True, exist_ok=True)
-            text = path.read_text(encoding="utf-8", errors="replace")
-            copy.write_text(redact(text), encoding="utf-8")
+        if path.is_symlink() or not path.is_file():
+            continue
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        size = path.stat().st_size
+        text = f"left out: {size} bytes\n"
+        if size <= LOG_LIMIT:
+            text = redact(path.read_text(encoding="utf-8", errors="replace"))
+        copy.write_text(text, encoding="utf-8")
 
 
 def set_aside(out: Path, stem: str) -> bool:
@@ -596,7 +604,7 @@ def one(commit: str, out: Path, name: str, number: int) -> Item:
         keep_logs(box, logs)
     result = score(case, setup, rows, answer.text)
     gaps = [c for c in calls if "defect" in c or GAP.search(str(c.get("stderr")))]
-    invalid = [str(g.get("defect") or [g["args"], g["stderr"]])[-400:] for g in gaps]
+    invalid = [redact(str(g.get("defect") or [g["args"], g["stderr"]]))[-400:] for g in gaps]
     if answer.error and not answer.error.startswith(LATE):
         invalid.append(answer.error)
     record: Item = {
@@ -620,7 +628,8 @@ def one(commit: str, out: Path, name: str, number: int) -> Item:
     }
     text = redact(json.dumps(record, indent=2)) + "\n"
     (out / f"{name}-{number}.json").write_text(text, encoding="utf-8")
-    return record
+    kept: Item = json.loads(text)
+    return kept
 
 
 def summary(record: Item) -> str:
