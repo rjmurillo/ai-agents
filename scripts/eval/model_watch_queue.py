@@ -3,8 +3,8 @@
 
 The scheduled agent holds model and GitHub logins, and anybody can comment on a
 public issue. This command therefore reads the watch issues for the agent and
-prints only issue numbers, model ids, states, and comment ids, never issue or
-comment text. It counts a marker only in a comment of an owner, member, or
+prints only issue numbers, model ids, states, comment ids, and times, never issue
+or comment text. It counts a marker only in a comment of an owner, member, or
 collaborator.
 
 Usage: uv run --frozen python scripts/eval/model_watch_queue.py
@@ -12,7 +12,7 @@ Usage: uv run --frozen python scripts/eval/model_watch_queue.py
 States:
     open       no trusted comment starts with the re-run marker
     claimed    an earlier run claimed the model and posted no result
-    attempted  a trusted comment holds a result; delete it to allow one more attempt
+    attempted  a trusted comment holds a result; to allow one more, delete each marked comment
 
 Exit codes (AGENTS.md):
     0 - the queue is on stdout as JSON; `next` is null when there is no work

@@ -25,14 +25,15 @@ uv run --frozen python scripts/eval/model_watch_queue.py
 ```
 
 This is the only way to read the watch issues. Anybody can comment on a public issue, so
-the command prints numbers, ids, and states, never issue or comment text. Do not open an
+the command prints numbers, ids, states, and times, never issue or comment text. Do not open an
 issue or its comments in this job. The command counts a marker only in a comment of an
 owner, member, or collaborator.
 
-- A non-zero exit: report the error and end the run. It is not "no new model".
+- A non-zero exit: report the error. It is not "no new model".
 - `next` is `null`: report "no open watch issue", or "every open watch issue had its
-  attempt" when `items` is not empty. Name the numbers in `dropped`. Then do the worktree
-  check and the refresh of step 3, so that the next run has the current commands. End the run.
+  attempt" when `items` is not empty. Name the numbers in `dropped`.
+
+In both cases do step 3, so that the next run has the current commands, and end the run.
 
 ## 2. Take one model
 
@@ -47,22 +48,26 @@ owner, member, or collaborator.
   ```
 
   `finished`: go to step 7. `running`: go to step 6. `lost`: go to step 7 with the outcome
-  "stopped". Exit 2 means no such job. When `.project-toolkit/scratch/model-watch/<id>/claim.md`
-  exists, this worktree posted the claim and started nothing: withdraw the claim as in step 5.
-  Without that file the worktree is new and the job is unknown: go to step 7 with the outcome
-  "stopped". Never start the job of an earlier claim again.
+  "stopped". The error `no job model-watch-<claim>` has two cases. When
+  `.project-toolkit/scratch/model-watch/<id>/claim.md` exists, this worktree posted the claim
+  and started nothing: withdraw the claim as in step 5. Without that file the job is unknown:
+  go to step 7 with the outcome "stopped". Any other error says nothing about the job: report
+  it and end the run. Never start the job of an earlier claim again.
 
 ## 3. Refresh the checkout
 
-Do this only when no job runs, because a job reads this checkout. A run that ended early can
-leave its check from step 4 running:
+Do this only when no job runs, because a job reads this checkout. A run that ended early, or
+an issue that somebody closed, can leave one. `<job>` is each name in
+`.project-toolkit/scratch/loop-jobs/` that starts with `model-watch-`. Without such a name, go
+on. Read each one:
 
 ```bash
-uv run --frozen python scripts/factory/improvement_loop.py job-wait --name model-watch-smoke-<id> --minutes 0
+uv run --frozen python scripts/factory/improvement_loop.py job-wait --name <job> --minutes 0
 ```
 
-`running`: wait for it as in step 6, with this name, and then go on here. `finished`, `lost`,
-or exit 2 (no such job): go on. Step 4 starts a new check in each case.
+`finished` or `lost`: go on. `running`, and the name is `model-watch-smoke-<id>`: wait for it
+as in step 6, with this name, and then go on. Step 4 starts a new check. Another job is
+`running`, or the command gives an error: report it and end the run.
 
 Then check that this is the task worktree and not a clone that someone works in:
 
@@ -181,7 +186,12 @@ python3 .claude/lib/ptk_run.py skills/github/scripts/issue/edit_issue_comment.py
 ```
 
 When the post gave no id, or this update fails, say in the report that a claim can be left.
-The next run finds it in step 2.
+The next run finds it in step 2. After an update that worked, put the claim file away. A later
+claim that this worktree did not post must not find it:
+
+```bash
+mv .project-toolkit/scratch/model-watch/<id>/claim.md .project-toolkit/scratch/model-watch/<id>/claim-<claim>.md
+```
 
 ## 6. Wait
 
@@ -210,14 +220,14 @@ missing, use the third line for `exit_code` 0 or 1 too. Otherwise, for `exit_cod
 add a blank line and its full text. Change nothing in it: it is redacted and carries the
 transport notes. For the other rows, add no numbers and no log text. Except when the first
 line of the table applies, end with: "No scheduled run tries this model again. Fix the cause, then
-delete this comment to allow one more attempt."
+delete each re-run comment on this issue to allow one more attempt."
 
 ```bash
 python3 .claude/lib/ptk_run.py skills/github/scripts/issue/edit_issue_comment.py --comment-id <claim> --body-file .project-toolkit/scratch/model-watch/<id>/result.md --output-format json
 ```
 
 If this fails, report the error. The claim still says `is in progress`, so the next run
-comes back to this step. Leave the issue open and keep the output directory: the record
+comes back to this step. If it works, put `claim.md` away with the `mv` command of step 5. Leave the issue open and keep the output directory: the record
 under "Recorded live runs" in `README.md` is separate work.
 
 ## 8. Report

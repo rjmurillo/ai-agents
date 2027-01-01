@@ -31,6 +31,7 @@ def commands(text: str) -> list[list[str]]:
     """
     blocks = re.findall(r"^ *```bash\n(.*?)^ *```", text, flags=re.DOTALL | re.MULTILINE)
     filled = "\n".join(blocks).replace("<id>", MODEL).replace("<n>", "7").replace("HEAVY ", "")
+    filled = filled.replace("<job>", f"model-watch-smoke-{MODEL}")
     filled = filled.replace("<worktree>", "/w").replace("<claim>", "81").replace("<precheck>", "82")
     return [shlex.split(line) for line in filled.splitlines() if line.strip()]
 

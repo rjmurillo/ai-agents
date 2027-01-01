@@ -287,13 +287,14 @@ second copy exists. Each run does this:
 | Open issue with an attempt | Nothing. |
 | A claim from a run that ended early | It waits for that job or posts its result. It never starts the job again. |
 
-The comment marker `model-watch-live-rerun` is the record of the attempt. Delete that
-comment to allow one more. Do not delete a comment that says `is in progress`: its job can
-still run, and the next run would start a second one. The repository is public and the session holds logins, so the
-session never reads an issue or a comment. `scripts/eval/model_watch_queue.py` reads them,
-counts a marker only from an owner, member, or collaborator, and prints numbers, ids, and
-states without text. The account that `gh` uses must be one of those. A corpus with `auto_run: false` on `origin/main` makes no
-call, and its row reads OPTED OUT. The job does not close the watch issue.
+The comment marker `model-watch-live-rerun` is the record of the attempt. To allow one more,
+delete each comment with that marker on the issue. Wait first while one says `is in
+progress`: its job can still run, and the next run would start a second one. The repository
+is public and the session holds logins, so the session never reads an issue or a comment.
+`scripts/eval/model_watch_queue.py` reads them, counts a marker only from an owner, member,
+or collaborator, and prints numbers, ids, and states without text. The account that `gh`
+uses must be one of those. A corpus with `auto_run: false` on `origin/main` makes no call,
+and its row reads OPTED OUT. The job does not close the watch issue.
 
 To create the task on a host:
 
