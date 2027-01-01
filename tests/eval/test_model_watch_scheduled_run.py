@@ -91,6 +91,7 @@ def test_each_model_run_is_a_job_because_the_queue_can_outlast_a_command() -> No
 
 def test_the_checkout_is_checked_before_it_moves() -> None:
     order = [
+        position(f"job-wait --name model-watch-smoke-{MODEL} --minutes 0"),
         position("git rev-parse --show-toplevel"),
         position("git symbolic-ref"),
         position("git status"),
@@ -154,7 +155,7 @@ def test_the_job_commands_parse_with_the_real_parser() -> None:
         if "scripts/factory/improvement_loop.py" in argv:
             start = argv.index("scripts/factory/improvement_loop.py") + 1
             names.append(improvement_loop.build_parser().parse_args(argv[start:]).name)
-    expect_equal(names, [full, smoke, smoke, full, full])
+    expect_equal(names, [full, smoke, smoke, smoke, full, full])
 
 
 @pytest.mark.parametrize("marker", ["--live", "--smoke", "model_watch.py"])

@@ -50,8 +50,17 @@ owner, member, or collaborator.
 
 ## 3. Refresh the checkout
 
-Do this only when no job runs, because a job reads this checkout. First check that this is
-the task worktree and not a clone that someone works in:
+Do this only when no job runs, because a job reads this checkout. A run that ended early can
+leave its check from step 4 running:
+
+```bash
+uv run --frozen python scripts/factory/improvement_loop.py job-wait --name model-watch-smoke-<id> --minutes 0
+```
+
+`running`: wait for it as in step 6, with this name, and then go on here. `finished`, `lost`,
+or exit 2 (no such job): go on. Step 4 starts a new check in each case.
+
+Then check that this is the task worktree and not a clone that someone works in:
 
 ```bash
 git rev-parse --show-toplevel
