@@ -107,10 +107,11 @@ A direct `pre_pr.py` run sets no marker, so it still runs every gate.
 - A gate that looks at the changed files only, because its cost follows the
   diff.
 - A gate at or below the limit of Decision 1.
-- The fast-stage jobs `python-unused-arguments`, `import-boundaries`, and
-  `python-unreachable-statements`, at 1.8 to 2.9 CPU seconds each (2027-01-01).
-  They are hook jobs and not gates of `pre_pr.py`, and this record did not study
-  them. CI also runs the first two, so they are the next candidates to move.
+- The fast-stage jobs `python-unused-arguments` (2.9 CPU seconds, 2027-01-01),
+  `import-boundaries` (2.9), and `python-unreachable-statements` (1.8). Each one
+  also has a gate in `pre_pr.py`, and `already_run_by` skips that gate in the
+  hook, so a push pays once. This record does not move the jobs. CI also runs
+  the first two, so they are the next candidates.
 - `Serena Memory Worktree Scope` (4.8 CPU seconds, 2027-01-01), an advisory that
   reads the worktrees of this machine.
 - `Active Plan Closeout Advisory` (7.5 CPU seconds, 2027-01-01). It asks the
@@ -140,8 +141,8 @@ stale worktrees would be seen.
 
 The host now serves many lanes at once, and every push pays for the local signal.
 How often a moved gate stopped a bad push is not known. No gate failed in the one
-measured run, and one run does not show a rate. The third trigger below measures
-it from now on. The output of the GC report
+measured run, and one run does not show a rate. The third trigger below says how
+to count it. The output of the GC report
 did not reach the developer: the hook prints only the output of failed jobs, and
 this job could not fail. The host held 119 worktrees on 2027-01-01 with the
 report in place, against the 132 that issue #4193 recorded without it. Those are
