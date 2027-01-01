@@ -23,11 +23,11 @@ if TYPE_CHECKING:
 
 SKILL = Path(__file__).parents[3] / ".claude/skills/github/scripts/pr"
 IDENTITY = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
-TOKEN = "NOT-A-REAL-VALUE-ABCDEFGHIJKL"
+CREDENTIAL = "NOT-A-REAL-VALUE-ABCDEFGHIJKL"
 
 
-def check_no_part_of_the_token(text: str) -> None:
-    parts = {TOKEN[start : start + 5] for start in range(len(TOKEN) - 4)}
+def check_no_part_of_the_credential(text: str) -> None:
+    parts = {CREDENTIAL[start : start + 5] for start in range(len(CREDENTIAL) - 4)}
     check_equal({part for part in parts if part in text}, set())
 
 

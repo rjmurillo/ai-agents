@@ -25,7 +25,7 @@ from scripts.factory.loop_proof.run_evidence import (
 from scripts.factory.loop_proof.sandbox import HOST_HOME
 from scripts.factory.loop_proof.score import CRASHED, FAILED, PASSED, score
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
-from tests.factory.loop_proof.conftest import TOKEN, check_no_part_of_the_token
+from tests.factory.loop_proof.conftest import CREDENTIAL, check_no_part_of_the_credential
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -380,11 +380,14 @@ def test_the_record_hides_the_gateway_and_the_home(monkeypatch: pytest.MonkeyPat
 def test_a_cut_in_the_record_leaves_no_part_of_a_private_value(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    held = {"ANTHROPIC_BASE_URL": "https://hub.example", "ANTHROPIC_AUTH_TOKEN": TOKEN}
+    held = {"ANTHROPIC_BASE_URL": "https://hub.example", "ANTHROPIC_AUTH_TOKEN": CREDENTIAL}
     monkeypatch.setattr(agents, "gateway", lambda: held)
-    half = len(TOKEN) // 2
+    half = len(CREDENTIAL) // 2
     # A step keeps the end of its text, and an item keeps the start.
-    start, end = f"{TOKEN}{'y' * (record.KEPT - half)}", f"{'x' * (record.KEPT * 2 - half)}{TOKEN}"
+    start, end = (
+        f"{CREDENTIAL}{'y' * (record.KEPT - half)}",
+        f"{'x' * (record.KEPT * 2 - half)}{CREDENTIAL}",
+    )
     home = f"{HOST_HOME}/src{'y' * (record.KEPT - 6)}"
     item = {
         "number": 1, "pr": None, "title": "t", "state": "open", "labels": [],
@@ -395,11 +398,12 @@ def test_a_cut_in_the_record_leaves_no_part_of_a_private_value(
     chain = cast("Chain", SimpleNamespace(log=log, box=box))
     record.write(tmp_path / "x.json", {}, chain, (UNREADABLE, score("fixable", UNREADABLE)))
     text = (tmp_path / "x.json").read_text(encoding="utf-8")
-    check_no_part_of_the_token(text)
+    check_no_part_of_the_credential(text)
     kept = json.loads(text)
-    check_contains(kept["items"][0]["body"], "xxx")
-    check_contains(kept["steps"][0]["out"], "yyy")
-    check_equal(kept["steps"][0]["err"][:5], "~/src")
+    (kept_item,), (kept_step,) = kept["items"], kept["steps"]
+    check_contains(kept_item["body"], "xxx")
+    check_contains(kept_step["out"], "yyy")
+    check_equal(kept_step["err"][:5], "~/src")
 
 
 def test_a_ledger_record_without_the_worked_findings_is_scored() -> None:

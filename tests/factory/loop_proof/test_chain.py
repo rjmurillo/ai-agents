@@ -13,7 +13,7 @@ from scripts.factory.loop_proof import agents, process, registry, sandbox, scena
 from scripts.factory.loop_proof.chain import Chain, run
 from scripts.factory.loop_proof.sandbox import JAIL_HOME, WORKTREES, Sandbox
 from tests.factory.factory_helpers import check_contains, check_equal
-from tests.factory.loop_proof.conftest import TOKEN, check_no_part_of_the_token
+from tests.factory.loop_proof.conftest import CREDENTIAL, check_no_part_of_the_credential
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -65,7 +65,7 @@ def checked(box: Sandbox) -> str:
     return str(caught.value)
 
 
-GATEWAY = {"ANTHROPIC_BASE_URL": "http://127.0.0.1:1", "ANTHROPIC_AUTH_TOKEN": TOKEN}
+GATEWAY = {"ANTHROPIC_BASE_URL": "http://127.0.0.1:1", "ANTHROPIC_AUTH_TOKEN": CREDENTIAL}
 
 
 @pytest.fixture
@@ -93,7 +93,7 @@ def test_a_cut_of_an_output_leaves_no_part_of_the_token(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Each cut keeps the end of the text, and it starts in the middle of the token.
-    out, err = (f"{TOKEN}{'y' * (limit - len(TOKEN) // 2)}" for limit in limits)
+    out, err = (f"{CREDENTIAL}{'y' * (limit - len(CREDENTIAL) // 2)}" for limit in limits)
     monkeypatch.setattr(process, "run", lambda *_: process.Done(1, out, err))
     with box.model(GATEWAY):
         if step is judged:
@@ -101,13 +101,13 @@ def test_a_cut_of_an_output_leaves_no_part_of_the_token(
             monkeypatch.setattr(box, "worktree", lambda _: JAIL_HOME)
         shown = step(box)
     check_contains(shown, "yyy")
-    check_no_part_of_the_token(shown)
+    check_no_part_of_the_credential(shown)
 
 
 def test_an_answer_and_a_later_command_hide_the_gateway(
     box: Sandbox, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    said = f"{TOKEN} at {GATEWAY['ANTHROPIC_BASE_URL']}"
+    said = f"{CREDENTIAL} at {GATEWAY['ANTHROPIC_BASE_URL']}"
     good = {"is_error": False, "session_id": "s", "result": said, "modelUsage": {}}
     monkeypatch.setattr(process, "run", lambda *_: process.Done(0, json.dumps(good), ""))
     with box.model({**GATEWAY, "EMPTY": ""}):
