@@ -518,6 +518,18 @@ def _url_open_names(text: str) -> list[tuple[int, int]]:
     return names
 
 
+def _url_end_before_name(names: list[tuple[int, int]], at: int, end: int) -> int:
+    """Return the start of the first name after ``at`` with a value that goes on after ``end``.
+
+    Without such a name, return ``end``.
+    """
+    for index in range(bisect_left(names, (at, 0)), len(names)):
+        name_at, name_end = names[index]
+        if name_at >= end or name_end > end:
+            return min(end, name_at)
+    return end
+
+
 def _url_credentials(text: str, *, keep_names: bool) -> Iterator[tuple[int, int]]:
     """Find the user and password of each URL.
 
@@ -569,12 +581,7 @@ def _url_credentials(text: str, *, keep_names: bool) -> Iterator[tuple[int, int]
             continue
         if names is None:
             names = _url_open_names(text)
-        for index in range(bisect_left(names, (at, 0)), len(names)):
-            name_at, name_end = names[index]
-            if name_at >= value_end or name_end > value_end:
-                value_end = min(value_end, name_at)
-                break
-        yield value_start, value_end
+        yield value_start, _url_end_before_name(names, at, value_end)
 
 
 def _merge_spans(
