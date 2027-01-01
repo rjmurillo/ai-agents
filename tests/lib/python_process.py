@@ -21,6 +21,7 @@ def run_python(
     cwd: Path | None = None,
     env: Mapping[str, str] | None = None,
     errors: str = "strict",
+    timeout: float = 60,
 ) -> subprocess.CompletedProcess[str]:
     """Run isolated Python: ``-I`` keeps the script directory off ``sys.path``.
 
@@ -36,6 +37,7 @@ def run_python(
         errors=errors,
         cwd=cwd,
         env=env,
+        timeout=timeout,
         check=False,
     )
 

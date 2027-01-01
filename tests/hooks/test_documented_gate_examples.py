@@ -80,11 +80,19 @@ def test_gate_bypass_is_logged() -> None:
 
     expect_equal(result.returncode, ALLOWS)
     expect_in("[hook-bypass]", result.stderr)
+    expect_in("SKIP_<GATE>_GATE", json.loads(result.stdout)["systemMessage"])
 
 
-@pytest.mark.parametrize(("command", "code"), [("gh pr list", BLOCKS), ("git status", ALLOWS)])
-def test_customization_example_blocks_raw_gh(command: str, code: int) -> None:
-    result = _run(_python_block("docs/customization.md", "### Example hook"), _bash(command))
+def _customization_example() -> str:
+    return _python_block("docs/customization.md", "### Example hook")
+
+
+@pytest.mark.parametrize(
+    ("command", "code"),
+    [("git push --force", BLOCKS), ("git push -f", BLOCKS), ("git push", ALLOWS)],
+)
+def test_customization_example_blocks_a_force_push(command: str, code: int) -> None:
+    result = _run(_customization_example(), _bash(command))
 
     expect_equal(result.returncode, code)
     expect(("Blocked" in result.stderr) == (code == BLOCKS), result.stderr)
@@ -94,7 +102,33 @@ def test_customization_example_blocks_raw_gh(command: str, code: int) -> None:
     "stdin", ["", "{", "[]", "{}", '{"tool_name": "Bash", "tool_input": null}']
 )
 def test_customization_example_fails_closed(stdin: str) -> None:
-    result = _run(_python_block("docs/customization.md", "### Example hook"), stdin)
+    result = _run(_customization_example(), stdin)
 
     expect_equal(result.returncode, BLOCKS)
     expect_in("[hook-error]", result.stderr)
+
+
+def test_customization_example_shows_its_bypass() -> None:
+    skip = {"SKIP_FORCE_PUSH_GATE": "true"}
+    result = _run(_customization_example(), _bash("git push --force"), **skip)
+
+    expect_equal(result.returncode, ALLOWS)
+    expect_in("SKIP_FORCE_PUSH_GATE", json.loads(result.stdout)["systemMessage"])
+
+
+def _skill_template(logic: str) -> str:
+    reference = "src/claude/skills/skillforge/references/script-integration-framework.md"
+    template = _python_block(reference, "### Hook Script Template")
+    return template.replace("    # Add validation logic here\n", f"    {logic}\n")
+
+
+@pytest.mark.parametrize(
+    ("stdin", "code"),
+    [("", BLOCKS), ('{"tool_input": null}', BLOCKS), (_bash(""), BLOCKS), (_bash("ls"), ALLOWS)],
+    ids=["empty", "null", "logic-raises", "valid"],
+)
+def test_skill_hook_template_blocks_when_its_check_raises(stdin: str, code: int) -> None:
+    result = _run(_skill_template('tool_input["command"][0]'), stdin)
+
+    expect_equal(result.returncode, code)
+    expect(("Blocked" in result.stderr) == (code == BLOCKS), result.stderr)

@@ -96,7 +96,7 @@ def _top_level_block(frontmatter_text: str, key: str) -> str:
     # One top-level field, its nested lines included.
     kept: list[str] = []
     inside = False
-    for line in frontmatter_text.splitlines():
+    for line in frontmatter_text.split("\n"):
         if line and line[0] not in " \t-#":
             inside = line.split(":", 1)[0].strip() == key
         if inside:
@@ -105,7 +105,7 @@ def _top_level_block(frontmatter_text: str, key: str) -> str:
 
 
 def _typed_tree(value: _yaml_scalars.YamlValue) -> _yaml_scalars.YamlValue:
-    # Give the plain scalars of a parsed tree the types PyYAML would give them.
+    # Give the plain scalars of a parsed tree the types that a type check needs.
     match value:
         case dict():
             return {key: _typed_tree(item) for key, item in value.items()}
@@ -234,10 +234,14 @@ class SkillValidator:
             hooks = _conformance_parse.parse_frontmatter(
                 _top_level_block(frontmatter_text, "hooks")
             )
-        except (_conformance_parse.ParseError, _conformance_parse.UnsupportedError) as e:
+        except (
+            _conformance_parse.ParseError,
+            _conformance_parse.UnsupportedError,
+            RecursionError,
+        ) as e:
             self.errors.append(f"Failed to parse the hooks field without PyYAML: {e}")
             return False
-        self.frontmatter["hooks"] = _typed_tree(hooks["hooks"])
+        self.frontmatter["hooks"] = _typed_tree(hooks.get("hooks"))
         return True
 
     def _parse_frontmatter_fallback(self, frontmatter_text: str) -> None:
@@ -468,7 +472,7 @@ class SkillValidator:
                     f"{key} must be a boolean (got {type(value).__name__})",
                 )
 
-        # Validate allowed-tools field
+        # Validate the tool list fields
         self.validate_tool_lists()
 
         # Validate hooks field
@@ -606,7 +610,7 @@ class SkillValidator:
                         )
                         self.check(
                             f"frontmatter.hooks.{hook_name}[{i}].hooks[{j}].type",
-                            hook_type in valid_types,
+                            isinstance(hook_type, str) and hook_type in valid_types,
                             f"Hook type should be one of {sorted(valid_types)} "
                             f"on {hook_name} (got '{hook_type}')",
                         )
@@ -623,7 +627,7 @@ class SkillValidator:
                     if "once" in inner_hook:
                         self.check(
                             f"frontmatter.hooks.{hook_name}[{i}].hooks[{j}].once",
-                            isinstance(inner_hook["once"], bool),
+                            _yaml_scalars.documented_bool(inner_hook["once"]) is not None,
                             "'once' field must be a boolean",
                         )
 
@@ -773,19 +777,16 @@ class SkillValidator:
         loads on activation, so keep it under about 5,000 tokens and move
         detail to references/. Tokens are estimated as characters / 4.
         """
-        try:
-            from _constants import BODY_TOKEN_BUDGET, CHARS_PER_TOKEN_ESTIMATE
-        except ImportError:
-            BODY_TOKEN_BUDGET = 5000  # noqa: N806
-            CHARS_PER_TOKEN_ESTIMATE = 4  # noqa: N806
+        budget = _constants.BODY_TOKEN_BUDGET
+        per_token = _constants.CHARS_PER_TOKEN_ESTIMATE
         split = split_frontmatter(self.content)
         body = self.content[split.fence_end :] if split.found else self.content
-        estimate = len(body) // CHARS_PER_TOKEN_ESTIMATE
+        estimate = len(body) // per_token
         self.check(
             "structure.body_token_budget",
-            estimate <= BODY_TOKEN_BUDGET,
+            estimate <= budget,
             f"SKILL.md body is about {estimate} tokens (characters / "
-            f"{CHARS_PER_TOKEN_ESTIMATE}); keep it under {BODY_TOKEN_BUDGET} and "
+            f"{per_token}); keep it under {budget} and "
             "move detail to references/",
             warning=True,
         )

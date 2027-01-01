@@ -97,6 +97,12 @@ def upload_note(skill_text: str) -> str | None:
     )
 
 
+def _print_upload_note(skill_md: Path) -> None:
+    note = upload_note(skill_md.read_text(encoding="utf-8"))
+    if note:
+        print(note, file=sys.stderr)
+
+
 def package_skill(skill_path, output_dir=None) -> PackageResult:
     """
     Package a skill folder into a .skill file.
@@ -134,9 +140,7 @@ def package_skill(skill_path, output_dir=None) -> PackageResult:
     if not valid:
         return PackageResult(False, f"Validation failed: {message}")
     print(f"✅ {message}\n")
-    note = upload_note(skill_md.read_text(encoding="utf-8"))
-    if note:
-        print(note, file=sys.stderr)
+    _print_upload_note(skill_md)
 
     # Determine output location
     skill_name = skill_path.name

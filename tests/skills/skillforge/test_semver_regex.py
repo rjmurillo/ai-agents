@@ -2,7 +2,7 @@
 
 The pattern follows SemVer 2.0.0. Before this, it accepted ``01.0.0`` and
 rejected the valid ``1.0.0-rc-hotfix``. ``validate-skill.py`` imports the
-pattern, so a test also checks that no second copy comes back.
+pattern, so one test runs the validator on both versions.
 """
 
 from __future__ import annotations
@@ -12,6 +12,10 @@ import sys
 from pathlib import Path
 
 import pytest
+
+from tests.lib.expectations import expect
+from tests.lib.python_process import output
+from tests.skills.skillforge.validator_support import expect_accepted, validate_demo
 
 _SCRIPT_DIR = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "skillforge" / "scripts"
 _SAVED_SYS_PATH = list(sys.path)
@@ -63,7 +67,9 @@ def test_invalid_semver_is_rejected(version: str) -> None:
     assert not re.match(SEMVER_REGEX, version)
 
 
-def test_validator_holds_no_second_copy_of_the_pattern() -> None:
-    source = (_SCRIPT_DIR / "validate-skill.py").read_text(encoding="utf-8")
-    assert "SEMVER_REGEX =" not in source
-    assert "_constants.SEMVER_REGEX" in source
+@pytest.mark.parametrize(("version", "warns"), [("1.0.0-rc-hotfix", False), ("01.0.0", True)])
+def test_validator_applies_the_pattern(tmp_path: Path, version: str, *, warns: bool) -> None:
+    result = validate_demo(tmp_path, "validate-skill.py", f"version: {version}\n")
+
+    expect_accepted(result)
+    expect(("Version should be semver format" in output(result)) == warns, output(result))

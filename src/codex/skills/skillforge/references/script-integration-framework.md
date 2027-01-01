@@ -556,6 +556,10 @@ hooks stay registered.
 
 Copilot CLI differs: any non-zero exit denies a `preToolUse` call.
 
+A gate with `onFailure: "block"` also blocks when it is broken. Give its users a way out: let the
+script honor a `SKIP_<GATE>_GATE` variable, and name
+`claude --settings '{"disableAllHooks": true}'` in its header for a script that cannot start.
+
 ### Hook Script Template
 
 ```python
@@ -580,12 +584,11 @@ def validate_input(tool_input: dict) -> tuple[bool, str]:
 def main() -> int:
     try:
         event = json.load(sys.stdin)
-        tool_input = event["tool_input"]
-    except (json.JSONDecodeError, KeyError, TypeError) as exc:
-        print(f"Blocked: cannot read the hook input: {exc!r}", file=sys.stderr)
+        is_valid, reason = validate_input(event["tool_input"])
+    except Exception as exc:  # any failure of the check blocks the call
+        print(f"Blocked: cannot check the call: {exc!r}", file=sys.stderr)
         return 2
 
-    is_valid, reason = validate_input(tool_input)
     if not is_valid:
         print(f"Blocked: {reason}", file=sys.stderr)
         return 2
@@ -615,7 +618,7 @@ WITH HOOKS:
 | Input validation | Manual check in script | Blocked at exit 2 |
 | Output verification | Separate tool call | Inline verification |
 | Error handling | After-the-fact | Preventive |
-| Audit trail | Custom logging | Built-in hook logging |
+| Audit trail | Custom logging | A PostToolUse hook that writes the log |
 
 ---
 

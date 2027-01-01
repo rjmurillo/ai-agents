@@ -136,6 +136,7 @@ hooks:
       hooks:
         - type: command
           command: 'python3 "${CLAUDE_PROJECT_DIR}/.claude/skills/secure-skill/scripts/validate_input.py"'
+          onFailure: "block"
   PostToolUse:
     - matcher: "Write"
       hooks:
@@ -171,8 +172,8 @@ time Claude finishes a response, not when the skill is done.
 | Field | Description |
 |-------|-------------|
 | `matcher` | Tool name only: `Bash`, `Edit\|Write`, or a regular expression |
-| `if` | One permission rule that filters by argument, such as `"Bash(python*)"`. Tool events only |
-| `type` | `command`, `http`, `mcp_tool`, `prompt`, or `agent`. Some events take fewer types, and Claude Code skips the others. `validate-skill.py` checks the pair |
+| `if` | One permission rule that filters by argument, such as `"Bash(python*)"`. Tool events only. The match is best-effort, so the script checks the command too |
+| `type` | `command`, `http`, `mcp_tool`, `prompt`, or `agent`. Some events take fewer types. Claude Code skips a `prompt` or `agent` hook there, but on `PreSkillShellCommand` it blocks each matched command. `validate-skill.py` checks the pair |
 | `command` | Shell command to run (for `type: command`) |
 | `onFailure` | `"block"` makes a crash or a timeout block the action |
 | `once` | If `true`, Claude Code removes the hook after its first successful run. It works only in skill frontmatter |
@@ -207,6 +208,10 @@ hooks:
           command: 'python3 "${CLAUDE_PROJECT_DIR}/.claude/skills/my-skill/scripts/check_params.py"'
           onFailure: "block"
 ```
+
+A gate with `onFailure: "block"` also blocks when it is broken. Give its users a way out: let the
+script honor a `SKIP_<GATE>_GATE` variable, and name
+`claude --settings '{"disableAllHooks": true}'` in its header for a script that cannot start.
 
 Do not end a validation command with `|| true`. It turns every failure into exit 0, so the
 hook never blocks.

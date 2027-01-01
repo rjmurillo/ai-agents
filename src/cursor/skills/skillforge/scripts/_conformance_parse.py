@@ -270,11 +270,11 @@ def _sequence(
                     f"line {i + 1}: mappings inside a sequence are not supported"
                 )
             # Blank all but tabs up to the first key, so the keys of the mapping align.
-            # A tab stays, and _mapping refuses it.
+            # A tab stays, and _mapping refuses it. No caller rereads this line, so it
+            # changes in place: a copy for each record makes the parse quadratic.
             column = line.index(rest)
-            unmarked = re.sub(r"[^\t]", " ", line[:column]) + line[column:]
-            shifted = [*lines[:i], unmarked, *lines[i + 1 :]]
-            item, i = _mapping(shifted, i, column, records=True)
+            lines[i] = re.sub(r"[^\t]", " ", line[:column]) + line[column:]
+            item, i = _mapping(lines, i, column, records=True)
             items.append(item)
             continue
         items.append(_scalar(rest, i + 1))

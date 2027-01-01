@@ -11,6 +11,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 from scripts.validation import hook_contracts
 from tests.lib.expectations import expect_equal
 
@@ -58,3 +60,35 @@ def test_events_match_the_repository_hook_contract() -> None:
 
 def test_handler_types_are_the_five_the_hooks_page_lists() -> None:
     expect_equal(_constants.VALID_HOOK_TYPES, {"command", "http", "mcp_tool", "prompt", "agent"})
+
+
+def _events_with(*types: str) -> set[str]:
+    by_event = _constants.HOOK_TYPES_BY_EVENT
+    return {event for event, allowed in by_event.items() if allowed == set(types)}
+
+
+@pytest.mark.parametrize(
+    ("types", "events"),
+    [
+        (
+            ("command", "http", "mcp_tool", "prompt", "agent"),
+            """PermissionDenied PostToolBatch PostToolUse PostToolUseFailure PreToolUse Stop
+            SubagentStop TaskCompleted TaskCreated TeammateIdle UserPromptExpansion
+            UserPromptSubmit""",
+        ),
+        (("command", "http", "mcp_tool", "prompt"), "PermissionRequest"),
+        (
+            ("command", "http", "mcp_tool"),
+            """ConfigChange CwdChanged DirectoryAdded Elicitation ElicitationResult FileChanged
+            InstructionsLoaded Interrupt MessageDisplay Notification PostCompact PostModelSwitch
+            PreCompact PreModelSwitch PreSkillShellCommand SessionEnd StopFailure SubagentStart
+            WorktreeCreate WorktreeRemove""",
+        ),
+        (("command", "mcp_tool"), "SessionStart"),
+        (("command",), "Setup"),
+    ],
+    ids=["all", "no-agent", "no-model", "session-start", "setup"],
+)
+def test_handler_types_per_event_match_the_hooks_page(types: tuple[str, ...], events: str) -> None:
+    # Lists copied from https://code.claude.com/docs/en/hooks, read 2026-12-31.
+    expect_equal(_events_with(*types), set(events.split()))

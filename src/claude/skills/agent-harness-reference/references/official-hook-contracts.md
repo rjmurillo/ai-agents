@@ -367,7 +367,7 @@ Source: Claude Code hooks reference, Hook lifecycle.
 
 | Exit code | Effect |
 |---|---|
-| 0 | Success. If stdout is one schema-valid JSON object, its fields decide |
+| 0 | Success. If stdout is one schema-valid JSON object, its fields decide. Elicitation and ElicitationResult apply `hookSpecificOutput` at this code only |
 | 2 | Blocks on an event that can block. Claude Code still reads schema-valid JSON: a blocking decision's reason replaces stderr, and `permissionDecision: "allow"` does not unblock |
 | Any other | Non-blocking error, and the action proceeds. Schema-valid JSON on stdout still decides |
 

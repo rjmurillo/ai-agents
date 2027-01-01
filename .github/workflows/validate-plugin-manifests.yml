@@ -44,8 +44,11 @@ jobs:
               - '**/.claude-plugin/plugin.json'
               - '**/hooks/hooks.json'
               - 'build/scripts/validate_plugin_manifests.py'
+              - 'scripts/validation/__init__.py'
               - 'scripts/validation/hook_contracts.py'
+              - 'scripts/validation/models.py'
               - 'tests/build_scripts/test_validate_plugin_manifests.py'
+              - 'tests/lib/expectations.py'
               - '.github/actions/validate-plugin-manifests/**'
               - '.github/workflows/validate-plugin-manifests.yml'
 

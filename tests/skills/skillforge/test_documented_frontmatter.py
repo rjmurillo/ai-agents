@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.lib.expectations import expect_equal, expect_in
+from tests.lib.expectations import expect, expect_equal, expect_in
+from tests.lib.python_process import output
 from tests.skills.skillforge.lint_support import _lint, _messages, _skill_text, lint
 from tests.skills.skillforge.validator_support import (
     WITH_AND_WITHOUT_PYYAML,
@@ -64,11 +65,15 @@ def test_hooks_block_the_stdlib_parser_refuses_is_an_error(tmp_path: Path) -> No
             "Hook type should be one of",
         ),
         (
+            "hooks:\n  Stop:\n    - hooks:\n        - type:\n            - command\n",
+            "Hook type should be one of",
+        ),
+        (
             "hooks:\n  Stop:\n    - hooks:\n        - type: command\n          once: maybe\n",
             "'once' field must be a boolean",
         ),
     ],
-    ids=["event", "type", "once"],
+    ids=["event", "type", "type-list", "once"],
 )
 def test_wrong_hook_value_is_rejected(
     tmp_path: Path, hooks: str, message: str, flags: tuple[str, ...]
@@ -76,6 +81,30 @@ def test_wrong_hook_value_is_rejected(
     result = validate_demo(tmp_path, "validate-skill.py", hooks, flags=flags)
 
     expect_rejected(result, message)
+
+
+@WITH_AND_WITHOUT_PYYAML
+@pytest.mark.parametrize("value", ["true", "yes", "off"])
+def test_once_takes_each_boolean_spelling(
+    tmp_path: Path, value: str, flags: tuple[str, ...]
+) -> None:
+    hooks = DOCUMENTED_HOOKS.replace("args: []", f"once: {value}")
+    expect_accepted(validate_demo(tmp_path, "validate-skill.py", hooks, flags=flags))
+
+
+def test_too_deep_hooks_block_is_reported_without_a_traceback(tmp_path: Path) -> None:
+    text = "hooks:\n" + "".join(f"{' ' * depth}k:\n" for depth in range(1, 1200))
+    result = validate_demo(tmp_path, "validate-skill.py", text, flags=("-S",))
+
+    expect_rejected(result, "Failed to parse the hooks field")
+    expect("Traceback" not in output(result), output(result))
+
+
+def test_unusual_line_separator_does_not_crash_the_fallback(tmp_path: Path) -> None:
+    text = "compatibility: x\u2028hooks: y\nhooks:\u2028  Stop: z\n"
+    result = validate_demo(tmp_path, "validate-skill.py", text, flags=("-S",))
+
+    expect("Traceback" not in output(result), output(result))
 
 
 def _validate_hook(tmp_path: Path, event: str, hook_type: str) -> CompletedProcess[str]:
