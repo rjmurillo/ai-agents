@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, TypedDict, cast
+from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 
 import yaml
 
@@ -68,7 +68,13 @@ JUDGE_FORMAT_SCHEMA: JsonObject = {
     },
 }
 
-STATE_LABEL_KEYS = ("attempted", "unmeasured", "needs_format", "below_threshold")
+STATE_LABEL_KEYS = (
+    "attempted",
+    "unmeasured",
+    "needs_format",
+    "below_threshold",
+    "outside_cause",
+)
 STATE_LABELS_SCHEMA: JsonObject = {
     "type": "object",
     "required": list(STATE_LABEL_KEYS),
@@ -78,7 +84,29 @@ STATE_LABELS_SCHEMA: JsonObject = {
         "unmeasured": _TEXT,
         "needs_format": _TEXT,
         "below_threshold": _TEXT,
+        "outside_cause": _TEXT,
     },
+}
+
+# A key alone never matches: each entry names the error, and a hub entry also names the
+# upstream status and whether the hub sent the requests to a provider.
+OUTSIDE_CAUSE_SCHEMA: JsonObject = {
+    "type": "object",
+    "required": ["key", "error", "cause", "proof"],
+    "additionalProperties": False,
+    "properties": {
+        "key": {
+            "type": "string",
+            "pattern": r"^(hub:error:\d{3}:[^:]+:[a-z#][^:]*|transcripts:tool-failure:[0-9a-f]+)$",
+        },
+        "upstream_status": _TEXT,
+        "never_sent": {"enum": ["all", "none"]},
+        "error": {"type": "string", "pattern": r"\S{4}"},
+        "cause": _TEXT,
+        "proof": {"type": "array", "minItems": 1, "items": _POSITIVE_INT},
+    },
+    "if": {"properties": {"key": {"pattern": "^hub:"}}},
+    "then": {"required": ["upstream_status", "never_sent"]},
 }
 
 CONFIG_SCHEMA: JsonObject = {
@@ -115,6 +143,7 @@ CONFIG_SCHEMA: JsonObject = {
         "protected_paths": _TEXT_LIST,
         "scoreboard_metrics": _TEXT_LIST,
         "judge_format": JUDGE_FORMAT_SCHEMA,
+        "outside_causes": {"type": "array", "items": OUTSIDE_CAUSE_SCHEMA},
         "cost_ranking": {
             "type": "object",
             "required": [
@@ -175,6 +204,18 @@ class StateLabels(TypedDict):
     unmeasured: str
     needs_format: str
     below_threshold: str
+    outside_cause: str
+
+
+class OutsideCause(TypedDict):
+    """A reviewed cause outside this repository, and the evidence a finding must show."""
+
+    key: str
+    upstream_status: NotRequired[str]
+    never_sent: NotRequired[str]
+    error: str
+    cause: str
+    proof: list[int]
 
 
 class Config(TypedDict):
@@ -190,6 +231,7 @@ class Config(TypedDict):
     abort_after_cycles_without_pr: int
     cost_ranking: CostRanking
     judge_format: JudgeFormat
+    outside_causes: NotRequired[list[OutsideCause]]
     protected_paths: list[str]
     scoreboard_window_days: int
     scoreboard_metrics: list[str]
