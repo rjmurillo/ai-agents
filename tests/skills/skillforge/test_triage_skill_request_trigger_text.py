@@ -387,6 +387,21 @@ def test_exclusion_clause_does_not_explain_a_query_about_notes() -> None:
     expect_equal([m["name"] for m in triage.trigger_covering_skills("specs", [skill])], ["sync"])
 
 
+def test_the_word_not_in_a_query_does_not_lower_the_skill_match() -> None:
+    """Skill text drops "not", so a query that keeps it would count an unexplained term."""
+    skill = {"name": "pr", "description": "Fix a blocked push hook. Do NOT use for bugs."}
+
+    expect_equal(triage.tokenize_for_scoring("push hook not blocked"), ["push", "hook", "blocked"])
+    expect_equal(
+        triage.trigger_covering_skills("push hook not blocked", [skill]),
+        triage.trigger_covering_skills("push hook blocked", [skill]),
+    )
+    expect_equal(
+        [m["name"] for m in triage.trigger_covering_skills("push hook not blocked", [skill])],
+        ["pr"],
+    )
+
+
 def test_clarify_output_names_the_covering_skills() -> None:
     details = triage.trigger_clarification([triage.TriggerMatch(name="memory", share=0.6)])
     result = triage.Result(

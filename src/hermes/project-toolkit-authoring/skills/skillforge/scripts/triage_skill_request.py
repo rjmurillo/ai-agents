@@ -461,6 +461,7 @@ SCAFFOLDING_WORDS = frozenset(
         "of",
         "and",
         "or",
+        "not",
         "in",
         "on",
         "at",

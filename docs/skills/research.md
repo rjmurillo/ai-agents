@@ -8,7 +8,7 @@ It also holds two context procedures that were separate skills until ADR-131 Ame
 
 - You need a sourced analysis of an outside practice, and a spec, issue, or artifact is waiting to consume it.
 - Trigger phrases: `research this topic`, `what does the literature say about X`, `analyze this external practice for us`, `research and incorporate`.
-- You want context before you plan: `gather context before planning`, `what do we know about X`. The skill searches memory, Context7, DeepWiki, and the web and returns a summary that ends with a `CONTEXT_LOADED: <topic>` line.
+- You want context before you plan: `gather context before planning`. The skill searches memory, Context7, DeepWiki, and the web and returns a summary that ends with a `CONTEXT_LOADED: <topic>` line.
 - You want to check the context plugins: `set up context hub`, `check my plugin prerequisites`. The skill reports whether Serena and Context7 are installed and gives the install command for each missing one.
 
 ## When not to use it

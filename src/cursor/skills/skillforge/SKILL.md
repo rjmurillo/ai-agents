@@ -26,6 +26,7 @@ metadata:
     user-facing: true
     intents:
       - make this skill better
+      - improve this skill
 ---
 
 # SkillForge 4.1 - Intelligent Skill Router and Creator

@@ -14,10 +14,6 @@ metadata:
     invoker: autoplan
     trigger: autoplan routes what-do-we-know-about-X requests to memory-search
     user-facing: false
-    intents:
-      - what did we decide
-      - what do we know about
-      - search memory
 ---
 
 # Memory Search

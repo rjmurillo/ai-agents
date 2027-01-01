@@ -25,6 +25,11 @@
       "github": [
         "analyze this PR"
       ],
+      "memory-search": [
+        "search memory",
+        "what did we decide",
+        "what do we know about X"
+      ],
       "security-scan": [
         "scan for command injection"
       ],

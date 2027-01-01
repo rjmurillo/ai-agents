@@ -77,7 +77,7 @@ step of Phase 1 of that workflow.
 
 | Request | Reference |
 |---|---|
-| `gather context before planning`, `what do we know about X`: collect memory, Context7, DeepWiki, and web context into a summary | [context-gather.md](references/context-gather.md), with the source strategy in [context-retrieval.md](references/context-retrieval.md) |
+| `gather context before planning`: collect memory, Context7, DeepWiki, and web context into a summary | [context-gather.md](references/context-gather.md), with the source strategy in [context-retrieval.md](references/context-retrieval.md) |
 | `set up context hub`, `check my plugin prerequisites`: check Serena and Context7, list missing parts with install commands | [context-hub-setup.md](references/context-hub-setup.md) |
 
 ## Arguments
