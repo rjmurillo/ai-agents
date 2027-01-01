@@ -35,7 +35,54 @@ if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 import pre_pr_sequence
 
-from tests.validation.test_pre_pr_sequence_registry import CI_OWNED_GATES
+# Heavy whole-tree gates a CI job owns (ruling 2026-11-27, ADR-135): skipped, with a
+# visible [SKIP], when pre_pr runs inside the pre-push hook.
+CI_OWNED_GATES = frozenset(
+    {
+        "ADR Lifecycle Frontmatter (ratchet)",
+        "ADR Link Resolution",
+        "ADR Supersession Citations (ratchet)",
+        "Always-on Corpus Claims",
+        "Argument-Hint Frontmatter",
+        "Bypass Allowlist",
+        "Canonical Citation Check",
+        "Closure Manifest (advisory)",
+        "Correction Eval Cases",
+        "Count Ratchets",
+        "Documented Interpreter Portability",
+        "Duplicate Test Helper Detection",
+        "External Contract Records (external-contract)",
+        "Generated Artifact Staleness",
+        "Host-Neutral Dispatch",
+        "Index Line Endings",
+        "Instruction Bytes (per-fixture)",
+        "Legacy .agents Write Targets",
+        "Markdown Link Resolution",
+        "NL Structural Debt Ratchet",
+        "Nested Test Detection",
+        "Path Normalization",
+        "Plugin-Root Interpreter",
+        "Push Lock Path Agreement",
+        "Python Syntax (compile gate)",
+        "Rule ADR Citations (ratchet)",
+        "Rule Lossless Fixtures",
+        "Shipped Skill Routes",
+        "Skill ADR Bindings (ratchet)",
+        "Skill Contract Tests",
+        "Skill Markdown Exec Portability",
+        "Skill Markdown Portability",
+        "Skill Memory References",
+        "Skill Script Portability",
+        "Skill Shell Detection",
+        "Stale Script References",
+        "Subprocess Encoding Convention",
+        "Test Working Tree Writes",
+        "Tracked Conflict Markers",
+        "Unused Dependency Detection",
+        "Vendor Portability",
+        "Worktree Recipe Destinations",
+    }
+)
 
 
 class TestCiOwnedGates:
@@ -88,6 +135,30 @@ class TestCiOwnedGates:
         )
         for entry in _ci_owned_entries(gate):
             assert _owner_problems(entry, needle="build/scripts/build_all.py --check") == []
+
+    def test_the_pre_pr_gates_job_runs_the_rows_that_name_it(self) -> None:
+        """The hook skip and the CI run read the same rows (ADR-135)."""
+        owner = pre_pr_sequence.CI_GATES_JOB
+        needle = f'scripts/validation/pre_pr.py --ci-owner "{owner}"'
+        assert _owner_problems(owner, needle=needle) == []
+
+    def test_the_pre_pr_gates_job_keeps_its_workers(self) -> None:
+        """``--jobs`` counts only with SKIP_AUTOFIX=1, and the setup action sets that
+        variable for every later step, over the ``env`` of the job."""
+        workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/pytest.yml").read_text("utf-8"))
+        assert "needs" not in workflow["jobs"]["pre-pr-gates"]
+        steps = workflow["jobs"]["pre-pr-gates"]["steps"]
+        setup = next(s for s in steps if "setup-code-env" in s.get("uses", ""))
+        assert setup["with"]["skip-autofix"] == "1"
+        assert any("--jobs 4" in step.get("run", "") for step in steps)
+
+    def test_line_endings_owner_runs_the_script_the_gate_wraps(self) -> None:
+        gate = next(g for g in pre_pr_sequence._SEQUENCE if g.name == "Index Line Endings")
+        for entry in _ci_owned_entries(gate):
+            assert (
+                _owner_problems(entry, needle="scripts/validation/check_index_line_endings.py")
+                == []
+            )
 
     def test_count_ratchets_owners_are_exactly_the_jobs_that_run_the_registry(self) -> None:
         """Every RATCHETS script has a required, unconditional CI owner, and the

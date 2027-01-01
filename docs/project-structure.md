@@ -47,7 +47,7 @@ Root map: what to edit, what is generated, what to skip. `AGENTS.md` owns protoc
 ## Dependencies
 
 - `build_all.py --check` is the drift gate: direct in `validate-generated-agents.yml`, indirect in `agent-drift-detection.yml` via `scripts/ci/check_plugin_lib_mirrors.py`, local via `pre_pr.py` Generated Artifact Staleness.
-- No workflow invokes `scripts/validation/pre_pr.py`; `lefthook.yml` runs it pre-push and pre-commit (`--markdown-lint-only`).
+- `lefthook.yml` runs `scripts/validation/pre_pr.py` pre-push and pre-commit (`--markdown-lint-only`). The `pre-pr-gates` job in `pytest.yml` runs it with `--ci-owner` for the gates that the push skips (ADR-135).
 - Template-drift and parity gate semantics: `build/AGENTS.md`.
 
 ## Architecture

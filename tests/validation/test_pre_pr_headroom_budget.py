@@ -13,7 +13,7 @@ from scripts.validation import host_headroom, pre_pr_headroom
     ("pressure_clears_at", "validation_seconds"),
     [
         pytest.param(0, 110, id="quiet-host"),
-        pytest.param(50, 235, id="pressure-clears-during-wait"),
+        pytest.param(5, 235, id="pressure-clears-during-wait"),
         pytest.param(None, 300, id="sustained-pressure-300s"),
         pytest.param(None, 390, id="sustained-pressure-390s"),
         pytest.param(None, 455, id="sustained-pressure-455s"),

@@ -589,7 +589,6 @@ def test_configuration_uses_named_native_jobs() -> None:
         "security-scan",
         "security-suppression-policy",
         "workflow-local-run",
-        "path-normalization",
         "placeholder-identity",
         "additions-advisory",
         "hook-anchoring-e2e",

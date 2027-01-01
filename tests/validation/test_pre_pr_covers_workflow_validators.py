@@ -60,6 +60,10 @@ from tests.lib.expectations import expect_equal
 # Validators a pull-request workflow runs that no pre_pr gate runs, with the
 # reason. One place, so a reader can see every gap and why it is allowed.
 EXEMPT: dict[str, str] = {
+    "pre_pr": (
+        "is the gate runner itself. The pytest.yml pre-pr-gates job runs it with "
+        "--ci-owner to run the gates the pre-push hook defers to CI (ADR-135)."
+    ),
     "explain_dispatch_closure": (
         "posts a pull request comment about a result that verify_dispatch_closure.py "
         "already decided. It needs a pull request and a write token, and it judges no file."

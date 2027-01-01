@@ -196,13 +196,14 @@ QUICK_SKIPPED: frozenset[str] = frozenset(
         "Agent Drift Detection",
     }
 )
-# Heavy whole-tree gates a CI job owns (owner ruling 2026-11-27): skipped, with a
-# visible [SKIP], when pre_pr runs inside the pre-push hook.
-CI_OWNED_GATES = frozenset({"Count Ratchets", "Generated Artifact Staleness"})
+# Heavy whole-tree gates a CI job owns (ruling 2026-11-27, ADR-135): skipped, with a
+# visible [SKIP], inside the pre-push hook. test_pre_pr_ci_owned_gates.py pins the names.
+CI_OWNED_GATES = frozenset(g.name for g in pre_pr_sequence._SEQUENCE if g.ci_owned_by)
 FAST_STAGE_DUPLICATES = frozenset(
     {
         "Unreachable Code Detection",
-        "Path Normalization",
+        "Unused Argument Detection",
+        "Import Boundaries",
         "Em/en-dash Prohibition",
     }
 )

@@ -42,8 +42,9 @@ import push_file_list  # noqa: E402
 FAST_STAGE_FLAG = "AI_AGENTS_PRE_PR_FAST_STAGE_RAN"
 EXPECTED_DEFERRALS = {
     "Unreachable Code Detection": "python-unreachable-statements",
-    "Path Normalization": "path-normalization",
     "Em/en-dash Prohibition": "dash-prohibition",
+    "Unused Argument Detection": "python-unused-arguments",
+    "Import Boundaries": "import-boundaries",
 }
 
 
@@ -286,12 +287,10 @@ def test_the_rule_rejects_a_target_under_a_conditional_group(
     )
 
 
-# ADR-104 rule 9. A job that cannot fail is not a gate, and pre-push carries six
-# of them. Five guarantee it in their own code, where a reader of the script can
-# see it: `ruff --exit-zero`, or a handler whose only top-level return is
-# `return 0`. `worktree-gc-report` is the exception and the hazard:
-# `gc_worktrees.py` returns 2 or 3 on failure and the job appends `|| echo ...`
-# here to swallow it (issue #4257). Nothing in the script says so.
+# ADR-104 rule 9. A job that cannot fail is not a gate. Most such jobs guarantee
+# it in their own code, where a reader of the script can see it. A job that
+# discards a non-zero exit in lefthook.yml is the hazard (issue #4257): nothing
+# in the script says so. `worktree-gc-report` was one until ADR-135 removed it.
 #
 # The direction that fails silently is a NEW job written this way. A gate whose
 # exit is discarded in YAML reports OK on every push, and the pipe carries on to
@@ -306,7 +305,7 @@ def test_the_rule_rejects_a_target_under_a_conditional_group(
 # still a job that cannot fail, so it stays declared here, and the helper's
 # name is a second marker of a swallow beside `||`. `--propagate-errors` marks a
 # ruff job that still fails on a crash, so it is not a swallower.
-EXIT_SWALLOWING_PREPUSH_JOBS = frozenset({"worktree-gc-report", "branch-config-prune-report"})
+EXIT_SWALLOWING_PREPUSH_JOBS = frozenset({"branch-config-prune-report"})
 _ADVISORY_REPORTER = "scripts/ci/report_advisory_result.py"
 
 
@@ -337,7 +336,7 @@ class TestNonBlockingJobsAreDeclaredNotDiscovered:
     def test_every_declared_swallower_still_swallows(self) -> None:
         """Negative control: the entry above is not stale.
 
-        If `worktree-gc-report` were made blocking, the assertion above would
+        If `branch-config-prune-report` were made blocking, the assertion above would
         still pass while the allowlist quietly documented the wrong thing.
         """
         for name in EXIT_SWALLOWING_PREPUSH_JOBS:

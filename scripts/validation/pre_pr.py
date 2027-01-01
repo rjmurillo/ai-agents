@@ -158,8 +158,8 @@ from checks_tooling import (
     validate_yaml_style,
 )
 from citation_reverse_pass import validate_citation_reverse_pass
+from pre_pr_ci_owner import add_ci_owner_argument, owner_policy
 from pre_pr_console import enable_line_buffering
-from pre_pr_headroom import headroom_stage
 from pre_pr_held_output import HeldOutput
 from pre_pr_jobs import PoolUse, reading_started, recording_pool_timeout, started_gates
 from pre_pr_reexports import *  # noqa: F403  (identity re-exports, see module docstring)
@@ -204,6 +204,7 @@ from scripts.validation.evidence import (
     exit_code_for,
     pre_pr_policy,
 )
+from scripts.validation.pre_pr_headroom import headroom_stage
 from scripts.validation.pre_pr_pool_deadline import PoolTimeoutError
 from scripts.validation.pre_pr_pooled_gate import TimesItself
 
@@ -220,12 +221,8 @@ from scripts.validation.pre_pr_report import (
     print_pass_guidance,
     state_counts,
 )
-from scripts.validation.pre_pr_report import (
-    print_blocking_guidance as _print_blocking_guidance,
-)
-from scripts.validation.pre_pr_report import (
-    print_result_line as _print_result_line,
-)
+from scripts.validation.pre_pr_report import print_blocking_guidance as _print_blocking_guidance
+from scripts.validation.pre_pr_report import print_result_line as _print_result_line
 from scripts.validation.pre_pr_report import (
     write_summary_json as _write_summary_json,
 )
@@ -359,6 +356,7 @@ def build_parser() -> argparse.ArgumentParser:
             "in sequence order (the pre-push hook uses this). Needs SKIP_AUTOFIX=1. Default 1."
         ),
     )
+    add_ci_owner_argument(parser)
     parser.add_argument(
         "--summary-json",
         default=os.environ.get("PRE_PR_SUMMARY_JSON", ""),
@@ -473,7 +471,8 @@ def _main(argv: list[str] | None) -> int:
         run_all_validations(repo_root, args, state, reading_started(run_validation, started))
     total_duration = time.monotonic() - start_time
 
-    summary = aggregate("pre_pr", state.outcomes(), _POLICY, total_duration)
+    policy = owner_policy(args.ci_owner, _POLICY)
+    summary = aggregate("pre_pr", state.outcomes(), policy, total_duration)
     _print_summary(summary, state)
     _write_summary_json(summary, args.summary_json, use.summary())
 

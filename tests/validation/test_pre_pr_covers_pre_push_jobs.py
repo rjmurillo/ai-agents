@@ -49,7 +49,6 @@ _MIN_REASON_LENGTH = 40
 GATED: dict[str, str] = {
     "python-unreachable-statements": "Unreachable Code Detection",
     "python-unused-arguments": "Unused Argument Detection",
-    "path-normalization": "Path Normalization",
     "dash-prohibition": "Em/en-dash Prohibition",
     "import-boundaries": "Import Boundaries",
     "security-suppression-policy": "Security Suppressions Diff",
@@ -96,10 +95,6 @@ EXEMPT: dict[str, str] = {
     ),
     "pre-pr-validation": (
         "This is the job that runs pre_pr.py. A gate cannot be its own parity row."
-    ),
-    "worktree-gc-report": (
-        "Advisory report on registered worktrees, run through report_advisory_result. "
-        "It reports machine state and does not block the push."
     ),
     "python-lint-advisory": (
         "Advisory ruff report over pushed files. Findings do not block the push. "

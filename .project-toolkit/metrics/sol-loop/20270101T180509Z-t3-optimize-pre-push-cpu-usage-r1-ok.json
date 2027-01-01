@@ -1,0 +1,52 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/optimize-pre-push-cpu-usage",
+  "completes": "20270101T175845Z-t3-optimize-pre-push-cpu-usage-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 1
+  },
+  "critic_sha256": "10b4841416cc74ed36caf6334d50331f3fa989d55c3eace5ec8470ae4f5b86e6",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "`--markdown-lint-only` silently overrides `--ci-owner`",
+        "file": "scripts/validation/pre_pr.py",
+        "fix": "make the two options mutually exclusive.",
+        "id": "S2",
+        "line": 437,
+        "repro": "pass `--ci-owner \"pytest.yml pre-pr-gates\" --markdown-lint-only` with clean Markdown. The command can exit 0 having run only markdownlint",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "A push that changes `pytest.yml` alongside another workflow still schedules `pre-pr-gates` in full local `act`. It pays for the runner setup and runs all 39 moved gates if the base fetch succeeds",
+      "evidence": "pre-pr-gates is in the jobs the full act stage skips; the fetch-failure rule is back to its form on main; test_a_local_full_act_run_does_not_repeat_the_moved_gates covers it",
+      "file": "scripts/validation/run_workflow_local_test.py",
+      "fix": "omit `pre-pr-gates` from full local execution, retain dry-run validation, and drop the added fetch-failure exception for that job.",
+      "id": "S1",
+      "line": 1355,
+      "outcome": "fixed",
+      "repro": "pass `pytest.yml` and `pr-validation.yml` to `run_workflow_local`. The command omits `--no-full`, and `_act_job_filters(..., full_stage=True)` returns `[\"-j\", \"pre-pr-gates\"]`",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "0d3e461f9f629be5aee8b6bdb98034410a28fe95",
+  "key": "t3/optimize-pre-push-cpu-usage",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2027-01-01T18:05:09Z",
+  "verdict": "CHANGES"
+}

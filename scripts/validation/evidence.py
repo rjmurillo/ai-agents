@@ -113,6 +113,7 @@ __all__ = [
     "REASON_MALFORMED_OUTPUT",
     "REASON_MERGE_IN_PROGRESS",
     "REASON_NO_OUTCOMES",
+    "REASON_NOT_SELECTED",
     "REASON_POLICY_EXEMPT",
     "REASON_PROCESS_SETUP_FAILED",
     "REASON_PROCESS_SIGNALED",
@@ -196,6 +197,9 @@ REASON_ALREADY_RUN: Final = "policy.already_run"
 #: owns it. Unlike ``REASON_ALREADY_RUN``, nothing proved the check locally, so
 #: the skip stays visible (owner ruling 2026-11-27: CI is the test authority).
 REASON_CI_OWNED: Final = "policy.ci_owned"
+#: A ``--ci-owner`` run left this gate out because another job owns it. The gate
+#: is not recorded at all, so this code never reaches a summary.
+REASON_NOT_SELECTED: Final = "policy.not_selected"
 REASON_VALIDATOR_RAISED: Final = "validator.raised"
 REASON_LEGACY_BOOLEAN: Final = "legacy.boolean_contract"
 REASON_NO_OUTCOMES: Final = "aggregate.no_outcomes"
