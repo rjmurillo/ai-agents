@@ -227,17 +227,17 @@ def panel(title: str, points: list[Point], top: float) -> tuple[list[str], float
 
 
 def legend(top: float) -> list[str]:
-    """Explain the color and the fill.
+    """Show each mix of color and fill, so no two entries share a marker.
 
     Returns:
         The SVG elements.
     """
-    sample = Point("", "", "", 1, 1, 1, frontier=True, small_sample=True, doubt="")
+    sample = Point("", "", "", 1, 1, 1, frontier=True, small_sample=False, doubt="")
     items = (
-        (sample, "On the frontier"),
-        (sample._replace(frontier=False), "Dominated"),
-        (sample._replace(frontier=False, small_sample=False), "Filled: large sample"),
-        (sample._replace(frontier=False), "Hollow: small sample, provisional"),
+        (sample, "Frontier, large sample"),
+        (sample._replace(small_sample=True), "Frontier, small sample"),
+        (sample._replace(frontier=False), "Dominated, large sample"),
+        (sample._replace(frontier=False, small_sample=True), "Dominated, small sample"),
     )
     out, x = [], float(LEFT)
     for point, name in items:

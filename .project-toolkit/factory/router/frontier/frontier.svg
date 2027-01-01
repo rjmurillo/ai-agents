@@ -3,14 +3,14 @@
 <text x="64.0" y="30.0" font-size="17" font-weight="600">Cost and merge rate by model and thinking level</text>
 <text x="64.0" y="51.0" fill="#666666">The windows count spend differently. Compare points only inside one window.</text>
 <text x="16.0" y="100.0" fill="#666666" font-size="11">Merged / decided PRs</text>
-<circle cx="70.0" cy="74.0" r="6" fill="#ffffff" stroke="#257de0" stroke-width="2.5"/>
-<text x="82.0" y="78.0" fill="#666666">On the frontier</text>
-<circle cx="213.5" cy="74.0" r="6" fill="#ffffff" stroke="#767676" stroke-width="2.5"/>
-<text x="225.5" y="78.0" fill="#666666">Dominated</text>
-<circle cx="315.6" cy="74.0" r="6" fill="#767676" stroke="#767676" stroke-width="2.5"/>
-<text x="327.6" y="78.0" fill="#666666">Filled: large sample</text>
-<circle cx="493.6" cy="74.0" r="6" fill="#ffffff" stroke="#767676" stroke-width="2.5"/>
-<text x="505.6" y="78.0" fill="#666666">Hollow: small sample, provisional</text>
+<circle cx="70.0" cy="74.0" r="6" fill="#257de0" stroke="#257de0" stroke-width="2.5"/>
+<text x="82.0" y="78.0" fill="#666666">Frontier, large sample</text>
+<circle cx="261.8" cy="74.0" r="6" fill="#ffffff" stroke="#257de0" stroke-width="2.5"/>
+<text x="273.8" y="78.0" fill="#666666">Frontier, small sample</text>
+<circle cx="453.6" cy="74.0" r="6" fill="#767676" stroke="#767676" stroke-width="2.5"/>
+<text x="465.6" y="78.0" fill="#666666">Dominated, large sample</text>
+<circle cx="652.3" cy="74.0" r="6" fill="#ffffff" stroke="#767676" stroke-width="2.5"/>
+<text x="664.3" y="78.0" fill="#666666">Dominated, small sample</text>
 <text x="64.0" y="126.0" font-size="14" font-weight="600">Current window, 2026-12-26 to 2026-12-31</text>
 <line x1="64.0" y1="365.0" x2="856.0" y2="365.0" stroke="#767676" stroke-width="1"/>
 <line x1="64.0" y1="365.0" x2="856.0" y2="365.0" stroke="#e4e4e4" stroke-width="1"/>

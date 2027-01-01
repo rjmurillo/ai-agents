@@ -12,6 +12,8 @@ from scripts.factory.model_frontier_chart import (
     draw,
     frontier_line,
     label_boxes,
+    legend,
+    marker,
     scale,
 )
 from tests.factory.model_frontier_helpers import WINDOWS
@@ -63,6 +65,20 @@ def test_the_chart_escapes_a_name() -> None:
     expect_in(
         "a&lt;b&gt;&amp;c: 10 of", draw([POINT._replace(name="a<b>&c", frontier=True)], WINDOWS)
     )
+
+
+def test_the_legend_shows_each_marker_once_with_its_own_name() -> None:
+    marks, names = legend(0)[::2], legend(0)[1::2]
+    shapes = [mark.split(" fill=")[1] for mark in marks]
+    for frontier, small_sample, name in (
+        (True, False, "Frontier, large sample"),
+        (True, True, "Frontier, small sample"),
+        (False, False, "Dominated, large sample"),
+        (False, True, "Dominated, small sample"),
+    ):
+        drawn = marker(POINT._replace(frontier=frontier, small_sample=small_sample), 0, 0)
+        expect_in(f">{name}<", names[shapes.index(drawn.split(" fill=")[1])])
+    expect_equal(len(set(shapes)), len(shapes))
 
 
 def test_a_chart_with_no_point_is_an_error() -> None:
