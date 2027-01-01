@@ -8,8 +8,9 @@ A signal kill ends ``STOP: pr-create-failed``, exit 3, with
 the rerun note: the PR may already exist, and ``publish`` detects it.
 
 ``write_push_log`` saves what a failed push printed, pre-push hook included, to a
-scratch file. Secrets are redacted by pattern before anything reaches the disk, and
-a log that cannot be written never changes the push result.
+scratch file. Secrets are redacted before anything reaches the disk, by pattern and by
+the values of this process's credential variables. A log that cannot be written never
+changes the push result.
 
 Stdlib only, Python 3.10 floor.
 """
@@ -17,6 +18,7 @@ Stdlib only, Python 3.10 floor.
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
 import sys
 from typing import TYPE_CHECKING
@@ -41,6 +43,9 @@ else:
 PR_TIMEOUT_SECONDS = 180  # the PR create's own cap; off Windows a timeout kills its group
 _GH_AUTH_EXIT = 4  # gh's own exit code for an auth error
 _REDACTOR = "_ship_redact_secrets"  # the module name of the github skill's redactor
+_SECRET_NAME_RE = re.compile(  # variables whose values must not reach the log
+    r"(?i)token|secret|passw|passphrase|key|auth|cookie|credential|connection|dsn|(^|_)pat$"
+)
 _RERUN_NOTE = "rerun publish; it detects an existing PR"
 _GITHUB_PR_URL_RE = re.compile(r"https://[^\s/]+/[^\s/]+/[^\s/]+/pull/(\d+)")
 
@@ -169,7 +174,7 @@ def create_pr(
 
 
 def _redactor() -> Callable[[str], str]:
-    """Load the github skill's redactor; hex stays readable, because commit ids are hex.
+    """Load the github skill's log redactor. Commit ids stay readable.
 
     Returns:
         A function that returns its text with secrets replaced.
@@ -188,7 +193,10 @@ def _redactor() -> Callable[[str], str]:
         spec.loader.exec_module(module)
     finally:
         del sys.modules[_REDACTOR]
-    return lambda text: module.redact(remote_mod.strip_userinfo(text), include_hex=False).text
+    secrets = [value for name, value in os.environ.items() if _SECRET_NAME_RE.search(name)]
+    return lambda text: (
+        module.redact_ci_sink(remote_mod.strip_userinfo(text), secret_values=secrets).text
+    )
 
 
 def write_push_log(root: Path, title: str, capture: common.Capture) -> tuple[str, str]:

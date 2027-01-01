@@ -179,6 +179,27 @@ class TestRedaction:
         verify("https://host/x\n" in log, log)
         verify(f"head {sha}\n" in log, log)
 
+    @pytest.mark.parametrize(
+        ("line", "secret"),
+        [
+            ("PASSWORD=" + "hunter2" * 2, "hunter2"),
+            ("Authorization: Basic " + "dXNlcjpw" * 2, "dXNlcjpw"),
+            ("GET https://host/x?token=" + "abc123" * 2, "abc123"),
+        ],
+    )
+    def test_a_named_credential_is_removed(self, scripts, tmp_path, line, secret):
+        log = _write(scripts, tmp_path, f"{line}\nFAILED tests/test_x.py::test_token\n")
+        verify(secret not in log, log)
+        verify("FAILED tests/test_x.py::test_token\n" in log, log)
+
+    def test_the_value_of_a_credential_variable_is_removed(self, scripts, tmp_path, monkeypatch):
+        value = "0123456789abcdef" * 2  # bare hex: no pattern masks it
+        monkeypatch.setenv("SOME_API_KEY", value)
+        monkeypatch.setenv("SOME_FLAVOR", "plain-value")
+        log = _write(scripts, tmp_path, f"sent {value} ok\nkept plain-value\n")
+        verify(value not in log, log)
+        verify("kept plain-value\n" in log, log)
+
     def test_an_unterminated_key_does_not_take_the_other_stream(self, scripts, tmp_path):
         key = "-----BEGIN " + "PRIVATE KEY-----\nabc\n"
         log = _write(scripts, tmp_path, key, "lefthook: ruff failed\n")
