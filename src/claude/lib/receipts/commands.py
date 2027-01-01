@@ -1,4 +1,4 @@
-"""What kind of command a shell segment is: test, build, deploy, check list, git verb."""
+"""What kind of command a shell segment is: test, deploy, check list, git verb."""
 
 from __future__ import annotations
 
@@ -41,21 +41,6 @@ _TEST_VERBS = {
     "mvn": {"test", "verify"},
     "swift": {"test"},
 }
-_SAYS_BUILD = {"bun", "cargo", "docker", "go", "next", "npm", "pnpm", "swift", "uv", "vite", "yarn"}
-_BUILD_VERBS = {
-    "dotnet": {"build", "publish"},
-    "gradle": {"build", "assemble"},
-    "mvn": {"package", "compile", "install"},
-    "make": {"all", "build"},
-}
-_BUILD_PROGRAMS = {"tsc", "msbuild", "webpack", "esbuild", "ninja", "build_all.py"}
-_ANY_WORD = re.compile(r".*", re.DOTALL)
-_RUNS_EVERY_WORD = {"gradle", "make", "mvn"}
-# After one of these words, "build" is a package, an image, a filter or an argument.
-_BEFORE_BUILD = re.compile(
-    r"(?!(?:add|bench|check|clean|create|exec|get|help|i|info|init|inspect|install|link|lint|list|ls|"
-    r"pip|pull|push|remove|rm|rmi|show|start|stop|tag|test|tool|uninstall|update|upgrade|view|why)$).*"
-)
 _DEPLOY_VERBS = {
     "wrangler": {"deploy", "publish"},
     "kubectl": {"rollout"},
@@ -77,7 +62,7 @@ _NO_ACTION = {"--dry-run", "--help", "-h"}
 _PLACE_FLAGS = {"-C", "-f", "-p", "--directory", "--file", "--prefix", "--project-dir"}
 _NODE_TOOLS = {"npm", "pnpm", "yarn"}  # Their ``-f`` and ``-p`` take no value.
 _SHOWS_VERSION = {"docker", "gradle", "make", "mvn", "npm", "tsc", "vite", "webpack"}
-_MAKE_DRY_RUN = re.compile(r"-[Bbdeikqrstw]{0,8}n[a-zA-Z]{0,8}|--just-print|--recon")
+_MAKE_DRY_RUN = re.compile(r"-[Bbdeikrstw]{0,8}[nq][a-zA-Z]{0,8}|--just-print|--question|--recon")
 _PUSH_DRY_RUN = re.compile(r"-[a-zA-Z0-9]{0,20}n[a-zA-Z0-9]{0,20}|--dr[a-z-]{0,6}")
 _COMMIT_FIELD = re.compile(r"commit|oid|head", re.IGNORECASE)
 _OTHER_OBJECT = re.compile(r"%[tT]\b|\^\{(?:tree|blob)\}")
@@ -307,15 +292,20 @@ _QUIET_GIT = {
 }
 
 
-# The git subcommand of a segment, or an empty string.
-def git_verb(segment: Segment) -> str:
+# The words of a git command from its subcommand on.
+def git_words(segment: Segment) -> list[str]:
     argv = segment.argv
     if segment.program != "git":
-        return ""
+        return []
     index = 1
     while index < len(argv) and argv[index].startswith("-"):
         index += 2 if argv[index] in GIT_VALUE_FLAGS else 1
-    return argv[index] if index < len(argv) else ""
+    return argv[index:]
+
+
+# The git subcommand of a segment, or an empty string.
+def git_verb(segment: Segment) -> str:
+    return next(iter(git_words(segment)), "")
 
 
 # The option words of a segment, each without its ``=value``.
@@ -329,6 +319,7 @@ def is_dry_run(segment: Segment) -> bool:
     found = flags(segment)
     dry_push = git_verb(segment) == "push" and any(map(_PUSH_DRY_RUN.fullmatch, found))
     dry_make = segment.program == "make" and any(map(_MAKE_DRY_RUN.fullmatch, found))
+    dry_make = dry_make or (segment.program == "gradle" and "-m" in found)
     asks = segment.argv[-1:] == ["--version"] or segment.argv[1:] == ["-V"]
     asks = asks or (segment.argv[1:] == ["-v"] and segment.program in _SHOWS_VERSION)
     return dry_push or dry_make or asks or bool(found & _NO_ACTION)
@@ -410,35 +401,25 @@ def _lists_rows(segment: Segment) -> bool:
     return verb == "diff" and bool(found & _FILE_ROWS) and found <= _DIFF_FLAGS
 
 
-# Whether one of the first words is such a verb. A file or folder named "build" is none.
-def _verb_match(
-    segment: Segment, table: dict[str, set[str]], before: re.Pattern[str] = _ANY_WORD
-) -> bool:
-    verbs = table.get(segment.program, set())
+# The flags whose next word is a file or a folder.
+def place_flags(segment: Segment) -> set[str]:
+    if segment.program == "mvn":
+        return _PLACE_FLAGS | {"-s"}
+    return _PLACE_FLAGS - ({"-f", "-p"} if segment.program in _NODE_TOOLS else set())
+
+
+# Whether one of the first words is such a verb. A file or folder named "test" is none.
+def _verb_match(segment: Segment, table: dict[str, set[str]]) -> bool:
+    verbs, places = table.get(segment.program, set()), place_flags(segment)
     pairs = pairwise(segment.argv[:5])
-    places = _PLACE_FLAGS - ({"-f", "-p"} if segment.program in _NODE_TOOLS else set())
     head = [word for flag, word in pairs if word != "run" and flag not in places]
-    second = segment.program in _RUNS_EVERY_WORD or any(map(before.fullmatch, head[:1]))
-    return any(word in verbs for word in head[: 1 + second])
+    return any(word in verbs for word in head[:2])
 
 
 # Whether the segment starts a test runner.
 def is_test(segment: Segment) -> bool:
     known = segment.program in _TEST_PROGRAMS or _verb_match(segment, _TEST_VERBS)
     return known and not is_dry_run(segment)
-
-
-# Whether the segment starts a build.
-def is_build(segment: Segment) -> bool:
-    if is_dry_run(segment):
-        return False
-    if segment.program == "cmake":
-        return "--build" in segment.argv
-    bare_make = segment.program == "make" and set(segment.argv[1:]) <= {"make"}
-    known = bare_make or segment.program in _BUILD_PROGRAMS
-    # "uv add build" and "cargo test build" only name something that is called "build".
-    table = {segment.program: {"build"}} if segment.program in _SAYS_BUILD else _BUILD_VERBS
-    return known or _verb_match(segment, table, _BEFORE_BUILD)
 
 
 # Whether the segment starts a deploy.
