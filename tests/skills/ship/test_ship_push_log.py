@@ -162,9 +162,8 @@ class TestPublish:
 
 
 def _write(scripts, root: Path, stdout: str, stderr: str = "") -> str:
-    capture = scripts[0].Capture()
-    capture.keep("exit 1", stdout, stderr)
-    path, cause = scripts[3].create_mod.write_push_log(root, "push", capture)
+    printed = ["exit 1", stdout, stderr]
+    path, cause = scripts[3].create_mod.write_push_log(root, "push", printed)
     verify_equal(cause, "")
     return (root / path).read_text(encoding="utf-8")
 
@@ -221,15 +220,15 @@ class _Child:
 class TestDrain:
     def test_partial_bytes_are_decoded(self, scripts):
         error = subprocess.TimeoutExpired("git", 2, output=b"one\r\ncut \xe2\x82", stderr=None)
-        capture = scripts[0].Capture()
-        scripts[0]._signals.drain(_Child(error), capture, "timed out after 2s")
-        verify_equal((capture.stdout, capture.stderr), ("one\ncut \ufffd", ""))
+        printed: list[str] = []
+        scripts[0]._signals.drain(_Child(error), printed, "timed out after 2s")
+        verify_equal(printed[1:], ["one\ncut \ufffd", ""])
 
     @pytest.mark.parametrize("error", [OSError("io"), ValueError("closed"), KeyboardInterrupt()])
     def test_a_drain_fault_never_replaces_the_result(self, scripts, error):
-        capture = scripts[0].Capture()
-        scripts[0]._signals.drain(_Child(error), capture, "interrupted")
-        verify_equal((capture.kept, capture.outcome, capture.stdout), (True, "interrupted", ""))
+        printed: list[str] = []
+        scripts[0]._signals.drain(_Child(error), printed, "interrupted")
+        verify_equal(printed, ["interrupted", "", ""])
 
     @posix_only
     def test_a_process_that_left_the_group_cannot_hang_the_drain(
@@ -244,22 +243,22 @@ class TestDrain:
             f"open({str(pid_file)!r}, 'w').write(str(p.pid))\n"
             "time.sleep(60)\n"
         )
-        capture = scripts[0].Capture()
+        printed: list[str] = []
         start = time.monotonic()
         try:
             done = scripts[0].run(
-                [sys.executable, "-c", code], timeout=3, group=True, capture=capture
+                [sys.executable, "-c", code], timeout=3, group=True, printed=printed
             )
             verify(time.monotonic() - start < 30, "the drain waited for the escaped process")
         finally:
             reap(pid_file)
         verify_equal(done.returncode, scripts[0].TIMEOUT_CODE)
-        verify_equal((capture.outcome, capture.stdout), ("timed out after 3s", "before\n"))
+        verify_equal(printed[:2], ["timed out after 3s", "before\n"])
 
     def test_a_command_that_cannot_start_keeps_nothing(self, scripts):
-        capture = scripts[0].Capture()
-        done = scripts[0].run(["/nonexistent-ship-binary"], capture=capture)
-        verify_equal((done.returncode, capture.kept), (127, False))
+        printed: list[str] = []
+        done = scripts[0].run(["/nonexistent-ship-binary"], printed=printed)
+        verify_equal((done.returncode, printed), (127, []))
 
 
 def test_the_isolated_entry_point_runs(tmp_path):

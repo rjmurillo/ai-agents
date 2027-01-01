@@ -259,18 +259,18 @@ def _push(ctx: Context, result: common.Result, limit: float) -> bool:
             result.stop("push-locked", common.EXIT_EXTERNAL, _LOCK_BUSY)
             return False
         result.add("PUSH_LOCK", lock)
-        capture = common.Capture()
-        pushed = _push_now(ctx, result, limit, capture)
-        if capture.kept and not pushed:
+        printed: list[str] = []  # stays empty when no push ran
+        pushed = _push_now(ctx, result, limit, printed)
+        if printed and not pushed:
             title = f"push {ctx.head} to {ctx.branch}"
-            path, cause = create_mod.write_push_log(ctx.root, title, capture)
+            path, cause = create_mod.write_push_log(ctx.root, title, printed)
             result.add("PUSH_LOG", path)
             if cause:
                 result.add("PUSH_LOG_CAUSE", cause)
         return pushed
 
 
-def _push_now(ctx: Context, result: common.Result, limit: float, capture: common.Capture) -> bool:
+def _push_now(ctx: Context, result: common.Result, limit: float, printed: list[str]) -> bool:
     """Push ``ctx.head``, the commit the review gate judged, to the branch on origin.
 
     A branch name would send a commit made after the gate, and a bare id would send a
@@ -287,7 +287,7 @@ def _push_now(ctx: Context, result: common.Result, limit: float, capture: common
     push = ["push", "origin", f"{ctx.head}^{{commit}}:refs/heads/{ctx.branch}"]
     try:
         group = not common.on_windows()
-        done = common.git(push, cwd=ctx.root, timeout=timeout, group=group, capture=capture)
+        done = common.git(push, cwd=ctx.root, timeout=timeout, group=group, printed=printed)
     except (KeyboardInterrupt, SystemExit) as exc:  # run killed it (process group off Windows)
         cause = signals_mod.cancel_cause(exc)
         result.stop("push-interrupted", common.EXIT_EXTERNAL, f"{cause}; {_UNSURE_PUSH_NOTE}")

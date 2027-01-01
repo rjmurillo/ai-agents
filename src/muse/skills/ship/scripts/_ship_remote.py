@@ -1,7 +1,8 @@
 """Parse and classify a git remote URL for the ship scripts (ADR-127 decision 3 item 4).
 
 Stdlib only, Python 3.10 floor. ``_ship_common`` loads this file by path and re-exports
-``remote_host``, ``classify_host``, and ``CHILD_ENV_DROP``; ``clean`` calls ``strip_userinfo``.
+``remote_host``, ``classify_host``, ``cause_line``, and ``CHILD_ENV_DROP``; ``clean`` calls
+``strip_userinfo``.
 """
 
 from __future__ import annotations
@@ -118,3 +119,16 @@ def strip_userinfo(text: str) -> str:
         token = text[token_start:token_end]
         out.extend([text[start:token_start], token[token.rfind("@") + 1 :]])
         start = token_end
+
+
+# Lines a helper prints after the real cause: they name the failure, not why.
+_FOOTER_RE = re.compile(
+    r"^(PR creation failed \(exit code|error: failed to push some refs|hint:|To \S)"
+)
+
+
+def cause_line(stderr: str, fallback: str) -> str:
+    """The last stderr line that states a cause, skipping helper footer lines."""
+    lines = [line.strip() for line in stderr.splitlines() if line.strip()]
+    causes = [line for line in lines if not _FOOTER_RE.match(line)]
+    return (causes or lines or [fallback])[-1]

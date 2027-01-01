@@ -7,25 +7,21 @@ timeout or a cancelling signal triggers group cleanup through ``kill_child``.
 A signal kill ends ``STOP: pr-create-failed``, exit 3, with
 the rerun note: the PR may already exist, and ``publish`` detects it.
 
-``write_push_log`` saves what a failed push printed, pre-push hook included, to a
-scratch file. Secrets are redacted before anything reaches the disk, by pattern and by
-the values of this process's credential variables. A log that cannot be written never
-changes the push result.
+``write_push_log`` saves what a failed push printed, hook included, after it redacts
+secrets by pattern and by the values of this process's credential variables.
 
 Stdlib only, Python 3.10 floor.
 """
 
 from __future__ import annotations
 
-import importlib.util
-import os
 import re
+import runpy
 import sys
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable
     from pathlib import Path
 
     import _ship_common as common
@@ -42,7 +38,6 @@ else:
 
 PR_TIMEOUT_SECONDS = 180  # the PR create's own cap; off Windows a timeout kills its group
 _GH_AUTH_EXIT = 4  # gh's own exit code for an auth error
-_REDACTOR = "_ship_redact_secrets"  # the module name of the github skill's redactor
 _SECRET_NAME_RE = re.compile(  # variables whose values must not reach the log
     r"(?i)token|secret|passw|passphrase|key|auth|cookie|credential|connection|dsn|(^|_)pat$"
 )
@@ -173,48 +168,25 @@ def create_pr(
     return _create_ado(ctx, args, body, result)
 
 
-def _redactor() -> Callable[[str], str]:
-    """Load the github skill's log redactor. Commit ids stay readable.
+def write_push_log(root: Path, title: str, printed: list[str]) -> tuple[str, str]:
+    """Write the outcome, stdout, and stderr in ``printed`` to a new owner-only scratch file.
+
+    Each stream is redacted alone, because an unterminated private key takes all text after it.
 
     Returns:
-        A function that returns its text with secrets replaced.
-
-    Raises:
-        ImportError: When the redactor is not installed.
+        The path under ``root`` and ``""``, or ``unavailable`` and ``no-redactor`` or ``write-failed``.
     """
-    path = common.skill_script("github", "issue", "redact_secrets.py")
-    spec = importlib.util.spec_from_file_location(_REDACTOR, path)
-    if spec is None or spec.loader is None:
-        msg = f"cannot load {path}"
-        raise ImportError(msg)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[_REDACTOR] = module  # its dataclass looks itself up here
+    secrets = [text for name, text in common.child_env().items() if _SECRET_NAME_RE.search(name)]
+    script = common.skill_script("github", "issue", "redact_secrets.py")
     try:
-        spec.loader.exec_module(module)
-    finally:
-        del sys.modules[_REDACTOR]
-    secrets = [value for name, value in os.environ.items() if _SECRET_NAME_RE.search(name)]
-    return lambda text: (
-        module.redact_ci_sink(remote_mod.strip_userinfo(text), secret_values=secrets).text
-    )
-
-
-def write_push_log(root: Path, title: str, capture: common.Capture) -> tuple[str, str]:
-    """Write ``capture`` to a new owner-only scratch file under ``root``.
-
-    Each stream is redacted alone: an unterminated private key is redacted to the
-    end of its text, which would otherwise take the other stream with it.
-
-    Returns:
-        The file's path relative to ``root`` and ``""``, or ``unavailable`` and the
-        cause: ``no-redactor`` or ``write-failed``.
-    """
-    try:
-        redact = _redactor()
-        out, err = redact(capture.stdout), redact(capture.stderr)
+        redact = runpy.run_path(str(script))["redact_ci_sink"]
+        out, err = (
+            redact(remote_mod.strip_userinfo(text), secret_values=secrets).text
+            for text in printed[1:]
+        )
     except Exception:  # any redactor fault: write no raw text, and keep the STOP
         return "unavailable", "no-redactor"
-    text = f"{title}: {capture.outcome}\n== stdout ==\n{out}\n== stderr ==\n{err}\n"
+    text = f"{title}: {printed[0]}\n== stdout ==\n{out}\n== stderr ==\n{err}\n"
     path = common.write_private(root, "push-log", ".txt", text)
     if path is None:
         return "unavailable", "write-failed"

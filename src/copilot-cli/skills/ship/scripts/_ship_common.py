@@ -93,8 +93,7 @@ else:
     _push_lock = load_sibling("_ship_push_lock")
     _signals = load_sibling("_ship_signals")
     _windows = load_sibling("_ship_windows")
-Capture = _signals.Capture
-cause_line = _signals.cause_line
+cause_line = _remote.cause_line
 SCRATCH_REL = _paths.SCRATCH_REL
 scratch_dir = _paths.scratch_dir
 write_private = _paths.write_private
@@ -384,22 +383,22 @@ def run(
     env: dict[str, str] | None = None,
     *,
     group: bool = False,
-    capture: _signals.Capture | None = None,
+    printed: list[str] | None = None,
 ) -> Completed:
     """Run ``argv`` without a shell. A missing binary is 127; a timeout is 124.
 
     ``env`` extends ``child_env()``. ``group`` starts a POSIX session. Cleanup uses ``kill_child``;
     Windows lookup refuses unsafe ``.cmd`` arguments (126). Both deadlines bound the wait. A spent
-    budget returns 124 without spawning. ``capture`` keeps the output, a killed child's included.
+    budget returns 124 without spawning. ``printed`` gets the outcome, stdout, and stderr.
     """
     timeout = min(timeout, remaining_seconds())
     if timeout <= 0:
         return Completed(TIMEOUT_CODE, "", f"{argv[0]}: no time left in the call budget")
     deadline = time.monotonic() + timeout
     if not group:
-        return _spawn(argv, cwd, timeout, stdin_text, env, None, deadline, capture)
+        return _spawn(argv, cwd, timeout, stdin_text, env, None, deadline, printed)
     with _signals.Cancellation() as cancel:
-        return _spawn(argv, cwd, timeout, stdin_text, env, cancel, deadline, capture)
+        return _spawn(argv, cwd, timeout, stdin_text, env, cancel, deadline, printed)
 
 
 def _spawn(
@@ -410,7 +409,7 @@ def _spawn(
     env: dict[str, str] | None,
     cancel: _signals.Cancellation | None,
     deadline: float,
-    capture: _signals.Capture | None,
+    printed: list[str] | None,
 ) -> Completed:
     """``run`` after the signals are set up; ``cancel`` is set exactly when the child is grouped."""
     try:
@@ -439,19 +438,19 @@ def _spawn(
                 out, err = child.communicate(stdin_text, timeout=max(0.0, wait))
             except subprocess.TimeoutExpired:
                 _signals.kill_child(child, cancel)
-                _signals.drain(child, capture, f"timed out after {timeout:g}s")
+                _signals.drain(child, printed, f"timed out after {timeout:g}s")
                 return Completed(TIMEOUT_CODE, "", f"{argv[0]}: timed out after {timeout:g}s")
             except BaseException:  # KeyboardInterrupt or a trapped signal: never orphan it
                 _signals.kill_child(child, cancel)
-                _signals.drain(child, capture, "interrupted")
+                _signals.drain(child, printed, "interrupted")
                 raise
     except FileNotFoundError:
         return Completed(127, "", f"{argv[0]}: not found")
     except OSError as exc:
         # A binary that cannot run is a failed call, never a crash: still STOP.
         return Completed(126, "", f"{argv[0]}: cannot run: {exc.strerror or exc}")
-    if capture is not None:
-        capture.keep(f"exit {child.returncode}", out, err)
+    if printed is not None:
+        printed += [f"exit {child.returncode}", out or "", err or ""]
     return Completed(child.returncode, out or "", err or "")
 
 
@@ -461,9 +460,9 @@ def git(
     timeout: float = 60,
     *,
     group: bool = False,
-    capture: _signals.Capture | None = None,
+    printed: list[str] | None = None,
 ) -> Completed:
-    return run(["git", *args], cwd=cwd, timeout=timeout, group=group, capture=capture)
+    return run(["git", *args], cwd=cwd, timeout=timeout, group=group, printed=printed)
 
 
 def repo_root(cwd: Path | None = None) -> Path | None:
