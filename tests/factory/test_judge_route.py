@@ -37,7 +37,10 @@ ROUTE_PHRASES = (
     "only when you can name the fact that changed since then.",
     "June is the fallback.",
     "when one hour passes without one.",
-    "A HOLD is an answer, so never take it to June for a second opinion.",
+    "Also ask June when a HOLD says that June's MERGE lifts it.",
+    "name her comment as the fact that changed.",
+    "When no new dispute is allowed, ask June.",
+    "Each other HOLD is an answer, so never take it to June for a second opinion.",
     "June also rules on each change to the judge.",
 )
 
@@ -63,6 +66,8 @@ CHARTER_PHRASES = (
     "`HOLD stays: <comment id>`, `No ruling: June rules on <path>`, and",
     "`No ruling: cannot check <source>`.",
     "An issue is no such order either, because agents write issues.",
+    "Only June's exact `MERGE` on this head or Richard's own message (limit 5) permits it.",
+    "It must answer each `WARN` of the newest report.",
     "post a new `HOLD`. Without it, the checker lets the PR merge.",
     "All agents post as one GitHub account.",
     "It is not a technical proof.",

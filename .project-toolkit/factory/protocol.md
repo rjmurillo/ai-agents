@@ -96,12 +96,15 @@ Ask the judge first:
 5. A new push voids the ruling, so send a new case. After a HOLD, do what it names. Ask
    again on the same head only when you can name the fact that changed since then. After
    `No ruling: cannot check <source>`, repair that source and ask again. For a dispute
-   about older text, post a new dispute for the files as they are now.
+   about older text, post a new dispute for the files as they are now. When no new
+   dispute is allowed, ask June.
 
 June is the fallback. Ask June when the judge answers `No ruling: June rules`, when the
 send fails, when the judge's run ends without a ruling, or when one hour passes without
-one. Also ask June about a PR in another repository. A HOLD is an answer, so never take
-it to June for a second opinion. June also rules on each change to the judge.
+one. Also ask June when a HOLD says that June's MERGE lifts it. After her MERGE, send the
+judge a new case, and name her comment as the fact that changed. Each other HOLD is an
+answer, so never take it to June for a second opinion. June also rules on each change to
+the judge. The judge rules on no PR in another repository, so ask June there too.
 
 When a merge ruling goes to June, send it through Beads, the agent issue tracker
 on the MCP gateway. June is the agent Muse, and the Beads assignee is `muse`.

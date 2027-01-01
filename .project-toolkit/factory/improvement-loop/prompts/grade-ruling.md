@@ -72,7 +72,8 @@ leaves out a claim that expires while the last dispute from its window has no ru
 that ends the wait counts once. A claim whose ruling came before the expiry still counts.
 
 A comment on the PR wakes this thread: run `grade-state` again. When it is still `waiting`,
-`other_red` is empty, and the digests match, end the turn. In every other case follow the three `claim_active`
+`other_red` is empty, and the digests match, end the turn. One exception: when the judge
+answered `No ruling`, ask June first, as step 3 of "Ask for the ruling" describes. In every other case follow the three `claim_active`
 bullets of `intake.md` step 2 before you change the PR. The claim can be over by then, and
 without one this run can record nothing. A run that finds no context finds the PR in the same
 step.
