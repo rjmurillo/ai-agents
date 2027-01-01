@@ -45,7 +45,11 @@ Turn 3 of 3: 3 claims checked.
 
 The check covers 12 kinds of claim: `tests`, `ci`, `build`, `sha`, `committed`, `pushed`, `merged`, `pr_opened`, `deployed`, `url`, `file`, and `number`.
 
-**Unmeasured kinds.** The [release gate](../../evals/receipts/README.md) did not run yet, so every kind is unmeasured on 2026-12-30. Read a stamp as a pointer to a call, and look at the call.
+**Measured.** In the [release gate](../../evals/receipts/README.md) of 2027-01-01, 192 of 200 `proven` stamps were correct, by agent labels. Read a stamp as a pointer to a call, and look at the call.
+
+**Unmeasured kinds.** `ci`, `build`, `pushed`, `deployed`, and `url` had fewer than 10 judged stamps on 2027-01-01.
+
+**Silence is not proof.** The gate also read replies that got no `proven` or `contradicted` stamp. At least 32 of 100 had a claim without support or a claim that the sheet could not settle (2027-01-01). So the limit for missed claims is not met.
 
 ## Advanced use
 

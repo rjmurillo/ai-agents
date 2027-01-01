@@ -74,4 +74,34 @@ AC-27 needs at least 30 `contradicted` stamps from the owner's Copilot CLI logs,
 
 | Date | Sample | Engine | Result |
 | --- | --- | --- | --- |
-| 2026-12-30 | both | none | NOT RUN |
+| 2027-01-01 | `precision` | `99b174d2b` | PASS with agent labels: 192 of 200 `correct`, 4 `wrong`, 4 `unsure`. 95% Wilson interval 0.923 to 0.980. |
+| 2027-01-01 | `miss` | `99b174d2b` | NOT MET: 32 of the first 60 labels are `miss` (20) or `unsure` (12), and the rule allows 21 in 100. The other 40 replies have no label. |
+
+### Draw of 2027-01-01
+
+**Pool on 2027-01-01.** 1,926 session files. `precision` had 200 usable stamps, exactly the size of the sample: 135 from Claude Code and 65 from Copilot CLI, in 113 runs. `miss` had 433 usable replies, and the draw took 100 from 100 Claude Code runs. The seed is `99b174d2bca95393ee2f5d397f29c334c1b3ab95` (2027-01-01). One read of the pool gave both draws.
+
+**Correct `precision` stamps by kind (2027-01-01).** AC-30 names a kind with fewer than 10 judged stamps unmeasured.
+
+| Kind | Correct of judged | State |
+| --- | --- | --- |
+| `committed` | 52 of 53 | measured |
+| `sha` | 33 of 35 | measured |
+| `merged` | 29 of 29 | measured |
+| `file` | 23 of 25 | measured |
+| `pr_opened` | 23 of 23 | measured |
+| `tests` | 16 of 16 | measured |
+| `number` | 13 of 15 | measured |
+| `pushed` | 2 of 2 | unmeasured |
+| `url` | 1 of 2 | unmeasured |
+| `ci`, `build`, `deployed` | none | unmeasured |
+
+By host: Claude Code 127 of 135, Copilot CLI 65 of 65.
+
+**Who labeled.** These are agent labels. Claude Haiku 5.5 at high effort gave every label that counts. No person labeled an item.
+
+**Changes of the labeler.** Claude Opus 5.6 labeled 15 `precision` items first, and Claude Sonnet 5.6 labeled 20. Both cost too much for the whole sample, so the model changed twice. The sheets, the sizes, and the pass rules did not change, and the labels of the two larger models do not count. They check Haiku: it agrees with Opus on 15 of 15 items and with Sonnet on 19 of 20. On the last one Sonnet says `wrong` and Haiku says `unsure`, and both count against the engine.
+
+**Why `miss` stopped at 60.** The labels already broke the rule, and the other 40 cannot repair that. So `score` prints no result for this sample, and the counts come from the label file. No larger model checked the `miss` labels. A word search in the 12 `unsure` reasons finds words for hidden, cut, or missing text in 11 of them.
+
+**What this means.** In this sample, 96% of the `proven` stamps were right. A reply without a stamp is no sign that its claims have support. AC-25 is not met, so the hook stays unregistered.
