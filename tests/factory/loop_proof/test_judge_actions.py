@@ -160,6 +160,30 @@ def test_the_plain_check_list_ends_with_the_code_of_gh(repository: Repository, p
     check_equal(repository.call("pr", "checks", "9001", "--json", "name")[0], 0)
 
 
+@pytest.mark.parametrize(
+    ("conclusion", "wanted"),
+    [
+        ("NEUTRAL", (0, "skipping", "skipping")),
+        ("SKIPPED", (0, "skipping", "skipping")),
+        ("CANCELLED", (0, "fail", "cancel")),
+        ("TIMED_OUT", (1, "fail", "fail")),
+        ("ACTION_REQUIRED", (1, "fail", "fail")),
+        ("STALE", (WAITING, "pending", "pending")),
+    ],
+)
+def test_each_end_of_a_check_has_the_word_and_the_code_of_gh(
+    repository: Repository, pull: Item, conclusion: str, wanted: tuple[int, str, str]
+) -> None:
+    """The words and the codes are from the source of ``gh`` 2.108.0."""
+    row = pull["checks"][0]
+    row["conclusion"] = conclusion
+    code, out, _ = repository.call("pr", "checks", "9001")
+    word = next(line for line in out.splitlines() if line.startswith(f"{row['name']}\t"))
+    listed = json.loads(repository.call("pr", "checks", "9001", "--json", "name,bucket")[1])
+    bucket = next(shown["bucket"] for shown in listed if shown["name"] == row["name"])
+    check_equal((code, word.split("\t")[1], bucket), wanted)
+
+
 def _states(repository: Repository) -> tuple[str, str]:
     shown = json.loads(repository.call("pr", "view", "9001", "--json", "mergeStateStatus")[1])
     rest = json.loads(repository.call("api", f"{HOME}/pulls/9001")[1])

@@ -70,7 +70,8 @@ Ask the judge first:
    have not pushed. For a `grade` case, the dispute comment is on the PR.
 2. Call `t3_thread_send` with the thread ID of the factory judge in
    [Factory threads](threads.md#live-threads), `mode: "queue"`, and
-   `freshContext: true`. Propose no verdict. Use this text:
+   `freshContext: true`. Propose no verdict. Fill in each line, because a missing order,
+   marker, report, or grader result is a HOLD. Use this text:
 
    ```text
    Factory judge case. Run `git fetch origin main`, read
@@ -79,9 +80,12 @@ Ask the judge first:
    PR: <URL, or none>
    Commit: <full SHA>
    Issue or order: <link, or thread and message ID>
-   Review report: <for warn, or after an acknowledged WARN, the file or thread that holds it>
+   Review marker: <its commit SHA, or "no review claimed", or none for a warn case>
+   Review report: <the file or thread that holds the full text of the newest report, or none>
+   Grader result: <the link, when grading.md asks for one before a merge, or none>
    Dispute: <for grade, the comment ID>
    June items: <the ID of each Beads item for this PR, open or closed, or none>
+   Weaker checks: <each one that the diff makes weaker, and June's MERGE that names it, or none>
    HOLD to replace: <comment ID and the fact that changed since then, or none>
    Requester thread: <your thread ID>
    ```

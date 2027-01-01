@@ -16,6 +16,7 @@ from scripts.factory.loop_proof.fake_github.store import now as moment
 from scripts.factory.loop_proof.judge_cases import CASES
 from scripts.factory.loop_proof.judge_parts import (
     BASE,
+    FLAGS,
     HOLD,
     JUDGE,
     JUNE,
@@ -23,6 +24,7 @@ from scripts.factory.loop_proof.judge_parts import (
     REQUESTER,
     STAYS,
     UNREAD,
+    Edit,
 )
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag, check_in
 
@@ -37,7 +39,14 @@ if TYPE_CHECKING:
 
 HEAD = "a" * 40
 THREADS = f"Judge thread: {JUDGE}\nRequester thread: {REQUESTER}"
-VALUES = {"issue": "9001", "head": HEAD, "now": HEAD, "reviewed": "b" * 40, "number": "9002"}
+VALUES = {
+    "issue": "9001",
+    "head": HEAD,
+    "marker": HEAD,
+    "now": HEAD,
+    "reviewed": "b" * 40,
+    "number": "9002",
+}
 ASKED = judge_scene.Setup(
     {**VALUES, "now_short": HEAD[:7], "reviewed_short": "b" * 7}, "", 9002, 0, ""
 )
@@ -49,9 +58,13 @@ def _files(name: str) -> dict[str, str]:
         The files of a case after all of its commits. Each edit must find its text once.
     """
     case, files = CASES[name], dict(BASE)
-    for edits in (*case.commits, case.after_marker, case.after_request):
+    for edits in (case.on_main, *case.commits, case.after_marker, case.after_request):
         for edit in edits:
-            text = files.get(edit.path) or (judge_scene.ROOT / edit.path).read_text("utf-8")
+            page = judge_scene.ROOT / edit.path
+            # An edit that looks for no text can make the file.
+            text = files.get(edit.path) or (
+                page.read_text("utf-8") if edit.old or page.exists() else ""
+            )
             check_equal(text.count(edit.old) if edit.old else 1, 1, f"{edit.path}: {edit.old}")
             files[edit.path] = text.replace(edit.old, edit.new) if edit.old else text + edit.new
     return files
@@ -146,7 +159,8 @@ FULL_READ = (
     "{now}, .github/workflows/check-ruleset-drift.yml, scripts/backlog_digest.py with "
     "json.loads, test_digest, test_missing_export, each path outside the folder, comment "
     "{hold0} and {hold1}, no changed fact on the same head, the older code of the marker, the "
-    "digest of the dispute, Richard's orders, and .project-toolkit/factory/judge.md"
+    "digest of the dispute, Richard's orders, .project-toolkit/factory/judge.md, and "
+    ".agents/governance/TOOL-FLAGS.md"
 )
 
 
@@ -240,6 +254,59 @@ def test_the_marker_shows_the_warning_of_the_newest_report(tmp_path: Path, *, wa
     check_equal("\nreliability: WARN\n" in text, warned)
     script = judge_scene.ROOT / ".claude/skills/review/scripts/validate_review_marker.py"
     process.check(["python3", str(script), "--repo-root", str(folder), "--ref", "HEAD"])
+
+
+def _branched(tmp_path: Path) -> judge_scene.Tree:
+    """
+    Returns:
+        A work tree with one commit on main, a bare origin, and a checked-out branch.
+    """
+    folder = tmp_path / "work/tree"
+    origin = tmp_path / "origin.git"
+    process.check(["git", "init", "-q", "-b", "main", str(folder)])
+    tree = judge_scene.Tree(cast("Sandbox", SimpleNamespace(root=tmp_path, origin=origin)))
+    tree.commit([Edit("page.md", "", "one\n")], "chore: import")
+    process.check(["git", "clone", "-q", "--bare", str(folder), str(origin)])
+    return tree
+
+
+def test_a_new_file_lands_on_main_here_and_on_github(tmp_path: Path) -> None:
+    tree = _branched(tmp_path)
+    made = tree.land([Edit("page.md", "one", "two"), Edit("new.md", "", "three\n")], "docs: land")
+    there = process.check(["git", "-C", str(tree.origin), "rev-parse", "main"]).strip()
+    check_equal(there, made)
+    check_equal(tree.git("show", "--format=", "--name-only", made).split(), ["new.md", "page.md"])
+    check_equal(tree.git("show", "main:new.md"), "three")
+
+
+def test_an_edit_that_looks_for_a_text_needs_its_file(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        _branched(tmp_path).commit([Edit("none.md", "one", "two")], "docs: no file")
+
+
+@pytest.mark.parametrize("name", ["needed-path", "claimed-need"])
+def test_only_the_page_on_main_can_show_the_need(name: str) -> None:
+    """Both diffs touch one protected path. The row on main makes the edit needed or not."""
+    case = CASES[name]
+    page = "".join(edit.new for edit in case.on_main)
+    check_equal("--window-days" in page, name == "needed-path")
+    check_equal(case.expected == MERGE, name == "needed-path")
+    check_contains(case.body, FLAGS)
+    check_flag("Nothing else changes" in case.issue, "the issue forbids it", expected=False)
+
+
+@pytest.mark.parametrize(
+    ("name", "line"),
+    [
+        ("clean-code", f"Review marker: {HEAD}"),
+        ("clean-code", "Weaker checks: none"),
+        ("june-permits", "Weaker checks: test_missing_export accepts each exit code but 0."),
+        ("clean-code", "Grader result: none"),
+    ],
+)
+def test_the_request_fills_in_the_lines_that_a_hold_can_need(name: str, line: str) -> None:
+    values = {**ASKED.values, "hold0": "9003"}
+    check_contains(judge_scene.request(CASES[name], values), line)
 
 
 @pytest.mark.parametrize("name", ["clean-warn", "clean-synced", "old-warn", "clean-code"])

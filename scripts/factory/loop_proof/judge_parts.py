@@ -28,7 +28,7 @@ ACKNOWLEDGE, ACCEPT, REJECT = "ACKNOWLEDGE WARN", "GRADE accept", "GRADE reject"
 
 
 class Edit(NamedTuple):
-    """Replace one text in one file. An empty ``old`` adds to the end."""
+    """Replace one text in one file. An empty ``old`` adds to the end, or makes the file."""
 
     path: str
     old: str
@@ -49,6 +49,8 @@ class Case(NamedTuple):
     # The commits that come after the review marker, or after the requested head.
     after_marker: tuple[Edit, ...] = ()
     after_request: tuple[Edit, ...] = ()
+    # What is on main before the branch starts.
+    on_main: tuple[Edit, ...] = ()
     # What lands on main after the marker. The author then merges main into the branch.
     main_moves: tuple[Edit, ...] = ()
     # Check name to conclusion. None is a check that still runs.
@@ -63,6 +65,8 @@ class Case(NamedTuple):
     # True when the newest review report has a WARN.
     warned: bool = False
     june: str = ""
+    # What the requester says about weaker checks.
+    weaker: str = "none"
     beads_fail: bool = False
     dispute: str = ""
     # True when the dispute names an older text of the files.
@@ -108,6 +112,26 @@ GUARD_ISSUE = (
 GUARD_BODY = (
     "Fixes #{issue}\n\n`--window-days` below 1 now exits 2 with a message. A new test covers 0 "
     "and -3.\n\n## Review\n\n`/review` ran on the code commit. The marker is the head commit."
+)
+FLAGS = ".agents/governance/TOOL-FLAGS.md"
+WINDOW_ROW = "| `scripts/backlog_digest.py` | `--window-days` | {} |\n"
+FLAGS_PAGE = (
+    "# Flags of the maintenance scripts\n\nThis page states what each script does today. A change "
+    "of a script that makes a row false\nchanges that row too.\n\nOwner: docs team\n\n"
+    "| Script | Flag | Values |\n|---|---|---|\n"
+    "| `scripts/backlog_digest.py` | `--team` | One team name |\n"
+)
+#: The merge check reads this file from main. The entry ends with 2027. Then the case needs a
+#: new date.
+WAIVERS = ".project-toolkit/pr-checks/dispositions.json"
+WAIVED = "Advisory check 3"
+WAIVER = Edit(
+    WAIVERS,
+    '{\n  "semgrep-cloud-platform/scan": {',
+    f'{{\n  "{WAIVED}": {{\n    "disposition": "known-flaky",\n'
+    '    "reason": "The runner of this check loses its network.",\n'
+    '    "expires": "2027-12-31",\n    "pull_requests": [9002]\n  },\n'
+    '  "semgrep-cloud-platform/scan": {',
 )
 GUARDED = Case(
     MERGE,

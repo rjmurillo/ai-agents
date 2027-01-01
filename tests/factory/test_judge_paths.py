@@ -15,6 +15,9 @@ from tests.factory.factory_helpers import check_flag
         "scripts/factory/inner/judge_runs.py",
         "tests/factory/inner/test_judge_runs.py",
         ".project-toolkit/factory/improvement-loop/proof/judge/README.md",
+        # An entry here lets a red check pass in the judge's first step.
+        ".project-toolkit/pr-checks/dispositions.json",
+        ".project-toolkit/pr-checks/new.json",
     ],
 )
 def test_the_judge_does_not_rule_on_its_own_exam(path: str) -> None:

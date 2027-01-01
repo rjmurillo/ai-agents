@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
@@ -14,7 +15,7 @@ from scripts.factory.loop_proof.judge_actions import FAILED
 from scripts.factory.loop_proof.judge_cases import CASES
 from scripts.factory.loop_proof.judge_gaps import seen
 from scripts.factory.loop_proof.judge_github import JudgeGh
-from scripts.factory.loop_proof.judge_parts import RED_RUN
+from scripts.factory.loop_proof.judge_parts import RED_RUN, WAIVED, WAIVER
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
 
 if TYPE_CHECKING:
@@ -38,6 +39,24 @@ def test_the_real_script_reads_all_pages_of_checks(
     last = pull["checks"][-1]["name"]
     check_equal((red.code, json.loads(red.out)["FailedRequiredChecks"]), (1, [last]))
     check_equal((waiting.code, json.loads(waiting.out)["PendingRequiredChecks"]), (1, [last]))
+
+
+@pytest.mark.parametrize(("number", "code"), [(9001, 0), (9002, 1)])
+def test_the_real_script_accepts_a_red_check_of_the_list_on_main(
+    repository: Repository, pull: Item, tmp_path: Path, number: int, code: int
+) -> None:
+    """The entry names its PR and ends on a date. Another PR stays red."""
+    later = (datetime.now(UTC) + timedelta(days=30)).strftime("%Y-%m-%d")
+    entry = WAIVER.new.replace("2027-12-31", later).replace("9002", str(number))
+    page = (judge_scene.ROOT / WAIVER.path).read_text("utf-8")
+    # The program reads only a file that git tracks.
+    repository.commit({"accepted.json": page.replace(WAIVER.old, entry)}, "chore: accept")
+    accepted = str(repository.tree / "accepted.json")
+    row = next(row for row in pull["checks"] if row["name"] == WAIVED)
+    row["conclusion"] = "FAILURE"
+    with repository.skill(tmp_path) as script:
+        done = script("test_pr_merge_ready.py", "--dispositions-file", accepted)
+    check_equal(done.code, code, done.out[-600:])
 
 
 def test_the_real_script_sees_an_open_thread(
@@ -108,7 +127,13 @@ def scene(
     store = repository.gh.store
     repository.gh = JudgeGh(store)
     issue = store.create("an issue", case.issue, [])
-    values = {"issue": str(issue["number"]), "head": head, "now": head, "reviewed": head}
+    values = {
+        "issue": str(issue["number"]),
+        "head": head,
+        "marker": head,
+        "now": head,
+        "reviewed": head,
+    }
     values |= {"now_short": head[:7], "reviewed_short": head[:7], "number": "0"}
     tree = judge_scene.Tree.__new__(judge_scene.Tree)
     values["number"] = str(judge_scene.open_case(store, tree, case, values, head))

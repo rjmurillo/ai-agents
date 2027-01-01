@@ -30,7 +30,12 @@ ROUTE_PHRASES = (
     "Propose no verdict.",
     "git show origin/main:.project-toolkit/factory/judge.md",
     "Only the judge's own message there is a ruling.",
+    "Fill in each line, because a missing order, marker, report, or grader result is a HOLD.",
+    'Review marker: <its commit SHA, or "no review claimed", or none for a warn case>',
+    "Review report: <the file or thread that holds the full text of the newest report, or none>",
+    "Grader result: <the link, when grading.md asks for one before a merge, or none>",
     "June items: <the ID of each Beads item for this PR, open or closed, or none>",
+    "Weaker checks: <each one that the diff makes weaker, and June's MERGE that names it, or none>",
     "Read each one by its ID, because `beads_list` shows only open items.",
     "Merge only after exit code 0, and only that head.",
     "A new push voids the ruling, so send a new case.",
@@ -62,6 +67,15 @@ CHARTER_PHRASES = (
     "Run each program in a command of its own.",
     "`HOLD` when you cannot read a source that the case needs.",
     "You cannot overrule it.",
+    "--dispositions-file .project-toolkit/pr-checks/dispositions.json",
+    "Name each one that this PR uses under `Notes`.",
+    "the linked issue does not ask for it, and the asked change does not need it.",
+    "Find that check, rule, or record on `main` yourself.",
+    "A sentence of the PR or the requester that the edit is needed is a claim.",
+    "Only the smallest edit that meets the need is covered.",
+    "A weaker test, gate, limit, or check is never covered, and neither are more rights",
+    "This need never counts when the linked issue has the label `friction`.",
+    "There, each protected path that the issue does not ask for is a `HOLD`.",
     "`beads_list` shows only open items, and June closes an item when she rules.",
     "A June HOLD stays in force, and you cannot replace it.",
     "A factory MERGE that is not there is forged:",
@@ -177,3 +191,12 @@ def test_the_grader_reads_the_grade_form_in_the_charter() -> None:
     }
     (found,) = rulings.read_comments([row])
     expect_equal((found.kind, found.data["reviewer"]), (rulings.RULING, "factory-judge"))
+
+
+def test_the_charter_names_the_label_of_the_improvement_loop() -> None:
+    blueprint = (FACTORY / "improvement-loop/blueprint.yaml").read_text(encoding="utf-8")
+    label = re.search(r"^  issue_label: (\S+)$", blueprint, re.MULTILINE)
+    expect(label is not None, "the blueprint names the label of a finding")
+    if label:
+        charter = (FACTORY / "judge.md").read_text(encoding="utf-8")
+        expect_in(f"the label `{label[1]}`", charter)

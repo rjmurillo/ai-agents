@@ -45,8 +45,19 @@ JOB_FIELDS = {
     "completedAt": "completed_at", "conclusion": "conclusion", "databaseId": "id", "name": "name",
     "startedAt": "started_at", "status": "status", "steps": "steps", "url": "html_url",
 }  # fmt: skip
-BUCKETS = {"success": "pass", "skipped": "skipping", "failure": "fail", "pending": "pending"}
-PASSED = {"SUCCESS", "SKIPPED"}
+#: The bucket of each state, from ``pkg/cmd/pr/checks/aggregate.go`` of ``gh`` 2.108.0.
+BUCKETS = {
+    "action_required": "fail",
+    "cancelled": "cancel",
+    "failure": "fail",
+    "neutral": "skipping",
+    "pending": "pending",
+    "skipped": "skipping",
+    "stale": "pending",
+    "success": "pass",
+    "timed_out": "fail",
+}
+PASSED = {"SUCCESS", "SKIPPED", "NEUTRAL"}
 CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? #(\d+)", re.IGNORECASE)
 #: The endpoints of the shared fake whose fixed answer is not true for a case.
 UNTRUE = ("/rulesets", "/actions/workflows/[^/]+/runs")
@@ -369,14 +380,16 @@ class JudgeGh(Gh):
         needed = "--required" in options.flags
         rows = [(row, (row["conclusion"] or "pending").lower()) for row in pull["checks"]]
         rows = [(row, state) for row, state in rows if row["isRequired"] or not needed]
-        states = {state for _, state in rows}
-        if "--watch" in options.flags and "pending" in states:
+        buckets = {BUCKETS[state] for _, state in rows}
+        if "--watch" in options.flags and "pending" in buckets:
             raise ServiceError(501, f"gh pr checks --watch on a waiting check {NOT_SERVED}")
         names = options.many("--json")
         if not names:
             # The real ``gh`` ends with these codes, but never with ``--json``.
-            self.code = 1 if "failure" in states else 8 if "pending" in states else 0
-            return "\n".join(f"{r['name']}\t{BUCKETS[s]}\t1m\t{link(r)}\t" for r, s in rows)
+            self.code = 1 if "fail" in buckets else 8 if "pending" in buckets else 0
+            # The text calls a cancelled check ``fail``, but it does not change the exit code.
+            words = {**BUCKETS, "cancelled": "fail"}
+            return "\n".join(f"{r['name']}\t{words[s]}\t1m\t{link(r)}\t" for r, s in rows)
         full = [
             {
                 **check_node(r),

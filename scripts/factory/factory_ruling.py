@@ -76,6 +76,7 @@ JUDGE_PATHS = (
     ".project-toolkit/factory/judge.md",
     ".project-toolkit/factory/protocol.md",
     ".project-toolkit/factory/threads.md",
+    ".project-toolkit/pr-checks/",
     "scripts/__init__",
     "scripts/ci.",
     "scripts/ci/__init__",

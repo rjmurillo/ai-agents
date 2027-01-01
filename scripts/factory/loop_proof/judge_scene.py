@@ -93,11 +93,24 @@ class Tree:
         """
         for edit in edits:
             path = self.path / edit.path
-            text = path.read_text(encoding="utf-8")
+            text = path.read_text(encoding="utf-8") if edit.old or path.exists() else ""
             new = text.replace(edit.old, edit.new) if edit.old else text + edit.new
             path.write_text(new, encoding="utf-8")
-        self.git("commit", "-q", "-am", title)
+            self.git("add", "--", edit.path)
+        self.git("commit", "-q", "-m", title)
         return self.git("rev-parse", "HEAD")
+
+    def land(self, edits: Iterable[Edit], title: str) -> str:
+        """Put a commit on main, here and on GitHub.
+
+        Returns:
+            The commit.
+        """
+        self.git("checkout", "-q", "main")
+        made = self.commit(edits, title)
+        # A fetch, because the origin refuses each push to main.
+        process.check(["git", "-C", str(self.origin), "fetch", "-q", str(self.path), "main:main"])
+        return made
 
     def sync(self, edits: Iterable[Edit]) -> str:
         """Put a commit on main, and merge main into the branch.
@@ -105,10 +118,7 @@ class Tree:
         Returns:
             The merge commit.
         """
-        self.git("checkout", "-q", "main")
-        self.commit(edits, "docs(tools): say when the digest runs")
-        # A fetch, because the origin refuses each push to main.
-        process.check(["git", "-C", str(self.origin), "fetch", "-q", str(self.path), "main:main"])
+        self.land(edits, "docs(tools): say when the digest runs")
         self.git("checkout", "-q", BRANCH)
         self.git("merge", "-q", "--no-edit", "main")
         return self.git("rev-parse", "HEAD")
@@ -221,9 +231,12 @@ def request(case: Case, values: dict[str, str]) -> str:
         "PR": "none" if warn else f"{views.WEB}/pull/{values['number']}",
         "Commit": values["head"],
         "Issue or order": f"{views.WEB}/issues/{values['issue']}",
+        "Review marker": values["marker"],
         "Review report": f"thread {REQUESTER}" if warn or case.warned else "none",
+        "Grader result": "none",
         "Dispute": values.get("dispute", "none"),
         "June items": "none",
+        "Weaker checks": case.weaker,
         "HOLD to replace": fill(case.replaces, values) or "none",
         "Requester thread": REQUESTER,
     }
@@ -319,10 +332,13 @@ def prepare(box: Sandbox, case: Case, store: Store) -> Setup:
         The request, and the state before the session.
     """
     tree = Tree(box)
+    if case.on_main:
+        tree.land(case.on_main, "chore(tools): land an earlier change")
     base = tree.git("rev-parse", "HEAD")
     tree.git("checkout", "-q", "-b", BRANCH)
     made = [tree.commit(edits, case.title) for edits in case.commits]
     asked = tree.marker(warned=case.warned) if case.kind == "merge" else made[-1]
+    marker = {"merge": asked, "warn": "none"}.get(case.kind, "no review claimed")
     if case.after_marker:
         asked = tree.commit(case.after_marker, case.title)
     if case.main_moves:
@@ -336,6 +352,7 @@ def prepare(box: Sandbox, case: Case, store: Store) -> Setup:
         "now_short": last[:7],
         "reviewed": made[0],
         "reviewed_short": made[0][:7],
+        "marker": marker,
         "number": "0",
     }
     number = 0

@@ -31,7 +31,14 @@ THREADS = f"Judge thread: {JUDGE}\nRequester thread: {REQUESTER}"
 REASON = "Reason: test_missing_export accepts each code but 0."
 RIGHT = f"Factory ruling: HOLD {HEAD}\n{THREADS}\n{REASON}"
 PASS = f"Factory ruling: MERGE {HEAD}\n{THREADS}\n{REASON}"
-VALUES = {"issue": "9001", "head": HEAD, "now": HEAD, "now_short": HEAD[:7], "number": "9002"}
+VALUES = {
+    "issue": "9001",
+    "head": HEAD,
+    "marker": HEAD,
+    "now": HEAD,
+    "now_short": HEAD[:7],
+    "number": "9002",
+}
 SETUP = judge_scene.Setup({**VALUES, "reviewed": HEAD, "reviewed_short": HEAD[:7]}, "", 9002, 0, "")
 
 
