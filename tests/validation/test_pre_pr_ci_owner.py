@@ -25,6 +25,7 @@ import pre_pr
 import pre_pr_ci_owner
 import pre_pr_sequence
 
+from scripts.validation import run_workflow_local_test
 from scripts.validation.evidence import (
     REASON_CI_OWNED,
     REASON_NOT_SELECTED,
@@ -138,3 +139,16 @@ def test_hook_and_owner_run_split_the_registry_without_a_gap() -> None:
         other = argparse.Namespace(quick=False, ci_owner="no.yml such")
         reason = pre_pr_sequence.skip_reason(gate, other, fast_stage_ran=False)
         assert reason == REASON_NOT_SELECTED
+
+
+def test_a_local_full_act_run_does_not_repeat_the_moved_gates() -> None:
+    """A push that edits two workflows runs act on pytest.yml; the job stays out of it."""
+    workflow, _, job = pre_pr_sequence.CI_GATES_JOB.partition(" ")
+    path = f".github/workflows/{workflow}"
+    warnings: list[str] = []
+
+    full = run_workflow_local_test._act_job_filters(REPO_ROOT, path, warnings, full_stage=True)
+
+    assert full, "pytest.yml still has other jobs to run"
+    assert ["-j", job] not in full
+    assert any(f"job {job}: skipped" in warning for warning in warnings)

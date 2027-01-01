@@ -1312,7 +1312,12 @@ def _skipped_dependents(bodies: dict[str, object], skipped: Iterable[str]) -> di
 # payload cannot produce. plugin-cli-smoke.yml's smoke-result job runs unless the
 # run is cancelled, so under act it reports the path filter's missing-SHA failure as its
 # own failure. Its script is unit tested, and the dry run still checks its wiring.
+# pytest.yml's pre-pr-gates job is here for its cost: a local run would pay again
+# for the gates that ADR-135 moved out of the push.
 _ACT_REPORTER_JOBS: dict[str, dict[str, str]] = {
+    ".github/workflows/pytest.yml": {
+        "pre-pr-gates": "it runs the whole-tree gates that ADR-135 moved from the push to CI.",
+    },
     ".github/workflows/plugin-cli-smoke.yml": {
         "smoke-result": (
             "it reports the results of jobs that act's synthetic pull_request "
@@ -1338,8 +1343,7 @@ def _act_job_filters(
     ``full_stage`` also skips a job that runs a partition of the whole test
     suite (#6794). The full ``pytest.yml`` ``test`` job runs every partition at
     once and measured 9m30s per leg on an idle machine, past the stage budget.
-    It also skips a reporter job whose inputs act's synthetic payload cannot
-    produce (``_ACT_REPORTER_JOBS``). Only the full act stage sets it: the dry
+    It also skips each job in ``_ACT_REPORTER_JOBS``. Only the full act stage sets it: the dry
     run starts no container, so it still checks the job's wiring. When
     ``full_stage`` is false the function also drops any job that a kept job
     needs, because act plans the needs of a selected job. It keeps every job when that leaves none.
@@ -1546,33 +1550,33 @@ _ACT_PATHS_FILTER_BASE_PATTERN = re.compile(
     r"to be set in the event payload"
 )
 
-# Canonical source: ``.github/workflows/pytest.yml`` (the drift test below checks each name):
+# Canonical source, ``.github/workflows/pytest.yml``, quoted verbatim:
 #
-#   workflow: name: Python Tests
-#   both jobs: BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
-#   both jobs: "Fetch the base ref" runs git fetch origin "$BASE_REF"
-#   job test-result: "Run Python Tests", "Require test, coverage, and repository ..."
+#   line 23:  name: Python Tests
+#   line 200: name: Check whole-tree count ratchets (blocking)
+#   line 223: BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
+#   line 243: - name: Fetch the base ref
+#   line 244: run: git fetch origin "$BASE_REF"
+#   job test-result: name: Run Python Tests
+#   job test-result: - name: Require test, coverage, and repository guard success
 #
 # act's synthetic push payload resolves ``BASE_REF`` to ``master``, which this
 # repository's remote does not have, so ``Fetch the base ref`` fails before any
-# ratchet or gate runs. GitHub populates the real default branch, so CI never fetches
-# ``master``. ``Run Python Tests`` lists both jobs (the label below) in ``needs`` and
+# ratchet runs. GitHub populates the real default branch, so CI never fetches
+# ``master``. ``Run Python Tests`` lists the count-ratchet job in ``needs`` and
 # runs on a failed dependency, so its ``Require ...`` step fails as a
 # consequence. A drift test, ``test_the_act_rule_names_match_pytest_yml``, reads
 # the workflow and fails when any quoted name changes.
 #
 # Pinned three ways so a real defect still blocks. The two act lines must carry
-# the label of one of these two jobs, the same label on both, and be adjacent: act prefixes a
+# this job's label, the same label on both, and be adjacent: act prefixes a
 # step's own output with ``| `` after the label, so output a step echoes cannot
 # take the place of the ``Failure`` line act writes itself. And every
 # ``Failure - Main`` line in the log must name one of the two steps above, so
 # another failing step or job keeps blocking. A contributor who edits this job
 # can still print the first line and fail the step; the unexplained ``::error::``
 # check and CI remain the backstop for that, as for every rule here.
-_ACT_BASE_REF_JOB_LABEL = (
-    r"\[Python Tests/(?:Check whole-tree count ratchets|Run whole-tree pre-PR gates)"
-    r" \(blocking\)\]"
-)
+_ACT_BASE_REF_JOB_LABEL = r"\[Python Tests/Check whole-tree count ratchets \(blocking\)\]"
 _ACT_BASE_REF_FETCH_PATTERN = re.compile(
     rf"^[ \t]*(?P<job>{_ACT_BASE_REF_JOB_LABEL})[ \t]+\| "
     r"fatal: couldn't find remote ref master[ \t]*\n"
@@ -1875,7 +1879,7 @@ _ACT_LIMITATION_RULES: tuple[tuple[str | None, Callable[[str], bool], str], ...]
         None,
         _is_act_base_ref_fetch_limitation,
         "act's synthetic event payload resolves the default branch to master, so "
-        "a whole-tree guard job cannot fetch its base ref. GitHub populates the "
+        "the count-ratchet job cannot fetch its base ref. GitHub populates the "
         "real default branch, so this fails only in local act, not in CI.",
     ),
     (
