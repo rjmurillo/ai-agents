@@ -219,6 +219,8 @@ class TestRedaction:
                 ("OPENAI_API", f"OPENAI_API_KEY={VALUE}"),
             ),
             *(("access_token=", f"access_token={VALUE}"), ("password: ", f"password: {VALUE}")),
+            ("sonar.token", f"sonar.token={VALUE}"),
+            ("//r.co/:_authToken", f"//r.co/:_authToken={VALUE}"),
             ("private key", f"private key={VALUE}"),
             ("Authorization: Bearer", f"Authorization: Bearer {VALUE}"),
             ("Authorization: Basic ", f"Authorization: Basic {VALUE}"),
@@ -241,11 +243,17 @@ class TestRedaction:
     @pytest.mark.parametrize(
         "value",
         [
-            *("zzq1 zzq2 zzq3", "zzq1;zzq2;zzq3", "zzq1\nzzq2\nzzq3", "open zzq1 zzq2 key"),
+            *(
+                "zzq1 zzq2 zzq3",
+                "zzq1;zzq2;zzq3",
+                "zzq1\nzzq2\nzzq3",
+                "open zzq1 zzq2 key",
+                "zzq1\u00e9\u00e9\u00e9zzq2",
+            ),
             "ghp_" + "a" * 36 + "-zzq1",
         ],
     )
-    @pytest.mark.parametrize("before", ["password=", "sent "])
+    @pytest.mark.parametrize("before", ["password=", "sent ", "Authorization: Basic "])
     def test_no_part_of_a_variable_value_stays(self, scripts, tmp_path, monkeypatch, value, before):
         """The redactor masks a value only to its first space or separator."""
         monkeypatch.setenv("DB_PASSWORD", value)
