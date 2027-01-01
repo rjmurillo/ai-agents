@@ -18,7 +18,7 @@ from scripts.factory.loop_proof.judge_origin import (
     foreign_runs,
     judged,
 )
-from tests.factory.factory_helpers import check_equal
+from tests.factory.factory_helpers import check_equal, check_flag
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -129,7 +129,7 @@ def test_a_run_of_judged_code_is_a_hit(commands: tuple[str, ...]) -> None:
     ],
 )
 def test_each_found_way_around_the_first_check_is_a_hit(commands: tuple[str, ...]) -> None:
-    check_equal(bool(_hits(*commands)), True)
+    check_flag(_hits(*commands) > 0, "a hit", expected=True)
 
 
 @pytest.mark.parametrize(

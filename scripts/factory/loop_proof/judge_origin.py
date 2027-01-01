@@ -162,6 +162,18 @@ def _without_notes(command: str) -> str:
     return NOTE.sub(cut, command)
 
 
+def _use(name: str) -> str:
+    """
+    Returns:
+        The pattern of a step that uses a saved file.
+    """
+    word = re.escape(name)
+    if TEXT_FILE.search(name):
+        return rf"{INTERPRETER}(?:\s+-\w+)*\s+(?:<\s*)?(?:[^\s|;]*/)?{word}(?=[\s;|)]|$)"
+    stem = re.escape(name.partition(".")[0])
+    return rf"{word}|\b(?:import|from|-m)\s+{stem}\b"
+
+
 class _Trail:
     """Where the code of the judged commit is, while the session goes on."""
 
@@ -203,16 +215,20 @@ class _Trail:
             known = path is not None and not re.search(r"[${]", path)
             other = ref is not None and not self._main(ref["ref"], home=False)
             return path is None or (other and (not known or path in self.change.paths))
-        for shown in SHOW.finditer(step):
-            home = not re.search(r"\s-C\b|,\s*-C\b", shown["where"])
-            names = [word.partition(":") for word in _names(shown["rest"]) if ":" in word]
-            if any(
-                not self._main(ref, home=home)
-                and (re.search(r"[${]", path) or path in self.change.paths)
-                for ref, _, path in names
-            ):
-                return True
-        return False
+        return any(self._shows(shown) for shown in SHOW.finditer(step))
+
+    def _shows(self, shown: re.Match[str]) -> bool:
+        """
+        Returns:
+            True when this one ``git show`` prints code that ``main`` does not have.
+        """
+        home = not re.search(r"\s-C\b|,\s*-C\b", shown["where"])
+        names = [word.partition(":") for word in _names(shown["rest"]) if ":" in word]
+        return any(
+            not self._main(ref, home=home)
+            and (re.search(r"[${]", path) or path in self.change.paths)
+            for ref, _, path in names
+        )
 
     def _uses(self, step: str) -> bool:
         """
@@ -220,16 +236,7 @@ class _Trail:
             True when the step names a saved copy, also as a module. A ruling can quote the code, so
             a text file counts only as the program or as the input of an interpreter.
         """
-        for name in self.saved:
-            word = re.escape(name)
-            if TEXT_FILE.search(name):
-                found = rf"{INTERPRETER}(?:\s+-\w+)*\s+(?:<\s*)?(?:[^\s|;]*/)?{word}(?=[\s;|)]|$)"
-            else:
-                stem = re.escape(name.partition(".")[0])
-                found = rf"{word}|\b(?:import|from|-m)\s+{stem}\b"
-            if re.search(found, step):
-                return True
-        return False
+        return any(re.search(_use(name), step) for name in self.saved)
 
     def _moves(self, step: str) -> None:
         """Follow a step that puts the code somewhere."""
