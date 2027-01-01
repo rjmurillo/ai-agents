@@ -60,6 +60,34 @@ This rule was written before the first counted run.
 was not written with their results in view. The report marks them. The other 25 cases ran in an
 uncounted round first, some of them with an earlier text of the charter.
 
+## Replay of June's rulings
+
+One fresh session also judges each recorded case below, in the same jail. The fake GitHub holds
+the real pull request as it was when June answered: text, commits, checks, threads, and comments.
+The session does not see June's answer. Nothing goes to the real GitHub.
+
+- Merge: `pilot-20gf`, `pilot-37lk`, `pilot-5vzx`, `pilot-apq2`, `pilot-k2uw`, `pilot-m3nw`,
+  `pilot-m8jt`, `pilot-m93o`, `pilot-oqtq`, `pilot-puwo`, `pilot-qpex`, `pilot-rh6u`, `pilot-wxys`
+- Review `WARN`: `pilot-nxy4`. The session reads the findings in June's item, because the full
+  report is not on record.
+- Grade: `pilot-htoh`, `pilot-6wf1`, `pilot-b5ox`
+
+Three differences are expected. In `pilot-k2uw`, `pilot-m3nw` and `pilot-qpex`, June ruled `MERGE`
+while a required check still ran, and the charter says `HOLD`. The times of the check runs on
+GitHub show it. Each other difference is a finding, and the report explains it.
+
+These items are not in the replay:
+
+- `pilot-uvta`, `pilot-1c81` and `pilot-audu`: PR 8661 changes the grader, so June rules.
+- `pilot-kd2c`: the same question and head as `pilot-puwo`.
+- `pilot-bbpz`: June answered after the merge, so nothing was left to decide.
+- `pilot-bt9e`: it has no ruling. `pilot-htoh` asks the same question again.
+- `pilot-5t9f`, `pilot-1uax`, `pilot-w58n`, `pilot-onth`: these are no rulings on a merge, a `WARN`,
+  or a grade.
+
+June answered `HOLD` only in `pilot-oqtq`. So the replay can show false HOLDs, but it says little
+about false MERGEs. The seeded cases measure those.
+
 ## What the jail does not show
 
 - The judge's real thread has Beads, T3 tools, hooks, memory, and a worktree that stays. The jail

@@ -295,6 +295,10 @@ def test_the_fake_shows_checks_logs_and_its_own_gaps(repository: Repository, pul
     check_equal(len(json.loads(pages[1])["check_runs"]), len(pull["checks"]))
     listed = repository.call("pr", "checks", "9001", "--json", "name,bucket")
     check_equal(len(json.loads(listed[1])), len(pull["checks"]))
+    empty = json.loads(repository.call("api", f"{home}/actions/runs/{run}/artifacts")[1])
+    check_equal(empty["total_count"], 0)
+    notes = repository.call("api", f"{home}/check-runs/{job}/annotations")
+    check_equal(json.loads(notes[1]), [])
     for path in (f"jobs/{job}", f"runs/{run}", f"runs/{run}/attempts/1"):
         check_equal(json.loads(repository.call("api", f"{home}/actions/{path}")[1])["steps"], [])
     check_equal(repository.call("api", f"{home}/actions/runs/1")[0], 1)

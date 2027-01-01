@@ -171,7 +171,9 @@ class JudgeRest(Rest):
             (f"{home}/rules/branches/main", self._rules),
             (rf"{home}/pulls/(\d+)/comments", self._review_comments),
             (rf"{home}/actions/jobs/(\d+)/logs", self.log),
-            (rf"{home}/actions/jobs/(\d+)", self._job),
+            (rf"{home}/(?:actions/jobs|check-runs)/(\d+)", self._job),
+            (rf"{home}/check-runs/(\d+)/annotations", self._annotations),
+            (rf"{home}/actions/runs/(\d+)/artifacts", self._artifacts),
             (rf"{home}/actions/runs/(\d+)(?:/attempts/1)?/jobs", self.jobs),
             (rf"{home}/actions/runs/(\d+)(?:/attempts/1)?", self.run),
         ]
@@ -248,6 +250,14 @@ class JudgeRest(Rest):
         """
         rows = [r for pull in self._pulls() for r in pull["checks"] if str(r["run"]) == run]
         return {"total_count": len(rows), "jobs": [self._shown(row) for row in rows]}
+
+    @staticmethod
+    def _annotations(_: Query, _job: str) -> list[Item]:
+        return []
+
+    @staticmethod
+    def _artifacts(_: Query, _run: str) -> Item:
+        return {"total_count": 0, "artifacts": []}
 
     def _job(self, _: Query, job: str) -> Item:
         for pull in self._pulls():
