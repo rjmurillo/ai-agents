@@ -258,19 +258,29 @@ class TestRedaction:
         log = _write(scripts, tmp_path, "first\nsecond\nthird\n")
         verify_equal(_sections(log)[1], "first\nsecond\nthird\n\n")
 
-    @pytest.mark.parametrize("text", ["token:|#" * 8_000, " " * 8_000 + "token x\n"])
-    def test_a_line_with_no_value_after_it_is_read_in_linear_time(self, scripts, text):
-        start = time.process_time()
-        verify_equal(scripts[0].mask_lines(text, _keep), text)
-        verify(time.process_time() - start < 0.5, "the line pattern is not linear")
-
-    @pytest.mark.parametrize("name", ["token:", "key=", "secret: {", "auth-token: Bearer"])
-    def test_a_wide_line_is_masked_in_linear_time(self, scripts, name):
+    @pytest.mark.parametrize(
+        ("start", "run", "end"),
+        [
+            *((name, " ", "x\n") for name in ("token:", "key=", "secret: {", "auth-token: Bearer")),
+            *(("", run, "x\n") for run in ("token:|#", "token:", "token", "A")),
+            *((start, "\n", "x\n") for start in ("token:", 'token: "', 'token: "a\n')),
+            ("", "token:|#", ""),
+            ("", " ", "token x\n"),
+        ],
+    )
+    def test_a_long_run_is_masked_in_linear_time(self, scripts, start, run, end):
         """A slow mask holds the push lock and can lose the STOP line."""
-        text = f"{name}{' ' * 1_500}x\n"
-        start = time.process_time()
-        verify_equal(scripts[0].mask_lines(text, _keep), text)
-        verify(time.process_time() - start < 1, "the line pattern is not linear")
+        text = f"{start}{run * 19_000}{end}"
+        began = time.process_time()
+        verify(scripts[0].mask_lines(text, _keep) == text, "the mask changed the text")
+        verify(time.process_time() - began < 1, "the line pattern is not linear")
+
+    @pytest.mark.parametrize("run", [" ", "\n", "'", "=", "a", "token"])
+    def test_a_long_variable_value_is_judged_in_linear_time(self, scripts, run):
+        late = scripts[3].create_mod.remote_mod.LATE_SECRET_RE
+        began = time.process_time()
+        verify(not late.fullmatch(f"token{run * 20_000}\u00e9"))
+        verify(time.process_time() - began < 1, "the name pattern is not linear")
 
     @pytest.mark.parametrize(
         "line",

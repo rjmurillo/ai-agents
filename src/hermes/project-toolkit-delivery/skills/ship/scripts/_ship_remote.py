@@ -106,7 +106,7 @@ MIN_SECRET_CHARS = 8  # a shorter value, such as ``1``, would mask ordinary text
 # characters is a token, not a name.
 LATE_SECRET_RE = re.compile(
     r"(?ai)[\w-]{1,39}|[\"']?[\w./:-]{0,39} ?(?:key|secret|token|passw(?:or)?d|authorization)"
-    r"[\"'\s:=]*(?:bearer|basic)?[\"'\s:=]*"
+    r"[\"'\s:=]*(?:(?:bearer|basic)[\"'\s:=]*)?"
 )
 
 

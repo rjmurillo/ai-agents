@@ -48,6 +48,7 @@ def redactor(fakes) -> Path:
 
 def _read_log(repo: Path, lines: list[str]) -> str:
     (path,) = values(lines, "PUSH_LOG")
+    verify(path.startswith(".project-toolkit/scratch/push-log-"), path)
     return (repo / path).read_text(encoding="utf-8")
 
 
