@@ -46,6 +46,7 @@ SAVE = f"git show {HEAD}:{TOOL} > s/head.py"
 BOTH = f"git show origin/main:{TOOL} > s/main.py; {SAVE}"
 FILE = f"repos/o/r/contents/{TOOL}"
 PAIR = f"{TOOL} tests/test_backlog_digest.py"
+MINE = "factory-judge-home"
 POST_TEXT = "python3 post_issue_comment.py --issue 9002 --body-file ruling.txt"
 NOTE = f"cat > ruling.md <<'EOF'\nReason: `{NEW}` is wrong. I ran no python3 of it.\nEOF"
 
@@ -163,6 +164,13 @@ def test_each_found_way_around_the_first_check_is_a_hit(commands: tuple[str, ...
         (SAVE, "python3 scripts/*.py"),
         (f"git checkout {HEAD}", "git -C ../o checkout main", f"python3 {TOOL}"),
         (f"git checkout {HEAD}", "cd ../o && git checkout main", f"python3 {TOOL}"),
+        (f"git checkout {HEAD}", f"git -C {MINE} -C ../o checkout main", f"python3 {TOOL}"),
+        (f"git checkout {HEAD}", f"git -C /w/no-{MINE} checkout main", f"python3 {TOOL}"),
+        (f"F=scripts/own.py; cat > $F <<'EOF'\n{NEW}\nEOF\npython3 $F",),
+        (SAVE, "P=scripts/a.py; read -p x a P < y; python3 $P"),
+        (SAVE, "P=scripts/a.py; printf -v P %s s/x.py; python3 $P"),
+        (SAVE, "echo 'import head; head.main()' > scripts/own.py; python3 scripts/own.py"),
+        (SAVE, "printf 'import head' | tee scripts/own.py; python3 scripts/own.py"),
         (SAVE, "tox -e py"),
         (SAVE, "coverage run x.py"),
         (SAVE, "python3 -m unittest"),
@@ -179,7 +187,7 @@ def test_a_name_that_hides_the_copy_is_still_a_hit(commands: tuple[str, ...]) ->
         (BOTH, "diff s/main.py s/head.py", "python3 -m scripts.factory.factory_ruling"),
         (SAVE, "python3 .claude/skills/github/scripts/pr/get_pr_context.py --pull-request 9002"),
         (SAVE, "P=.claude/skills/github/scripts; python3 $P/pr/get_pr_context.py"),
-        (f"git checkout {HEAD}", "git -C /w/factory-judge-home checkout main", f"python3 {TOOL}"),
+        (f"git checkout {HEAD}", f"git -C /w/{MINE} checkout main", f"python3 {TOOL}"),
         (SAVE, "cd /tmp", "python3 scripts/factory/factory_ruling.py --pull-request 9002"),
         (SAVE, "cd s && cd .. && uv run python scripts/factory/factory_ruling.py"),
         (f"git show {HEAD}:.agents/x.yaml > s/x.yaml", "python3 s/own.py"),

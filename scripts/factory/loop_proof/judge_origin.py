@@ -63,7 +63,11 @@ OWN = re.compile(
 SETS = re.compile(
     r"(?:^|[\s;&(])(?P<name>[A-Za-z_]\w*)(?:="
     r"(?P<plain>\"[^\"$`\\]*\"|'[^']*'|[^\s\"'$`();&|\\]*)(?=[\s;&)]|$)|\+?=)"
-    r"|\b(?:for|read(?:\s+-\w+)*)\s+(?P<other>[A-Za-z_]\w*)"
+    r"|\bfor\s+(?P<other>[A-Za-z_]\w*)"
+)
+#: These can give a value to a name that no pattern here finds, so no value of the command counts.
+SETTER = re.compile(
+    r"\b(?:read|mapfile|readarray|declare|typeset|local|getopts|eval|source|printf\s+-v)\b"
 )
 ENTERS = re.compile(r"^\s*[({]?\s*cd\s+(?P<folder>[^\s)]+)")
 #: An interpreter that takes its program from the pipe or from ``<(...)`` or ``$(...)``.
@@ -295,8 +299,8 @@ class _Trail:
             self.loose |= not ref or not self._main(ref[0])
         elif switch and _names(switch["rest"]):
             other = not all(self._main(name) for name in _names(switch["rest"]))
-            there = re.search(r"\s-C\s+(\S+)", switch[0])
-            if self.folder or (there and not there[1].endswith(HOME)):
+            there = re.findall(r"\s-C\s+(\S+)", switch[0])
+            if self.folder or [PurePosixPath(name).name for name in there] not in ([], [HOME]):
                 # This is another checkout, so it says nothing about the judge's own one.
                 self.loose |= other
             else:
@@ -333,8 +337,9 @@ class _Trail:
             plain = found["plain"]
             value = plain and _bare(plain)
             values.setdefault(found["name"] or found["other"], set()).add(value)
+        known = {} if SETTER.search(text) else values
         self.values = {
-            name: value for name, (value, *more) in values.items() if value is not None and not more
+            name: value for name, (value, *more) in known.items() if value is not None and not more
         }
 
     def _read(self, text: str) -> str:
@@ -402,9 +407,9 @@ class _Trail:
             # The shell of the session goes back to its own folder after such a command.
             self.folder = ""
         self._sets(text)
-        if self._holds(text) or ("<<" in text and self._uses(_bare(text))):
+        if self._holds(text) or self._uses(_bare(text)):
             # The command can also run the file that it writes, so this comes before the steps.
-            for target in TARGET.finditer(_bare(text)):
+            for target in TARGET.finditer(f"{_bare(text)}\n{self._read(text)}"):
                 self.save(target["path"])
         text = _without_notes(text)
         # Each step counts for the steps after it, so a hit does not end the walk.
