@@ -72,9 +72,9 @@ class ReviewResult:
 def read_scalar(raw: str) -> str:
     """Read the text of one YAML value without its quotes or trailing comment.
 
-    Text after a closing quote is ignored, so a malformed line cannot hide a
-    quoted verdict. In a plain value, a ``#`` starts a comment only at the start
-    or after a space: ``a#b`` stays whole.
+    Text after a closing quote is ignored, so it cannot hide the verdict. A quote
+    without an end stays in the value. In a plain value, a ``#`` starts a
+    comment only at the start or after a space: ``a#b`` stays whole.
 
     Returns:
         The value without the spaces around it or inside its quotes.

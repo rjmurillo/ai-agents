@@ -1,8 +1,8 @@
 """The design review gate reads a ``status`` in YAML quotes or with a comment.
 
 The gate kept the raw frontmatter value, so ``status: "NEEDS_CHANGES"`` matched
-no blocking verdict and the review passed. PyYAML is blocked in each case,
-because the workflow installs none.
+no blocking verdict and the review passed. An import of PyYAML in the gate itself
+fails in each case, because the workflow installs none.
 """
 
 from __future__ import annotations
@@ -48,6 +48,7 @@ def _run_gate(tmp_path: Path, status: str, body: str = "") -> int:
         pytest.param('"NEEDS_CHANGES"  # the author\'s note', id="double-quotes-and-comment"),
         pytest.param("'NEEDS_CHANGES' # note", id="single-quotes-and-comment"),
         pytest.param('"NEEDS_CHANGES"# note', id="comment-without-a-space-after-the-quote"),
+        pytest.param('"NEEDS_CHANGES" later', id="text-after-the-closing-quote"),
     ],
 )
 def test_blocking_verdict_blocks_in_each_yaml_form(
