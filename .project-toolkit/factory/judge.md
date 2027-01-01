@@ -55,6 +55,10 @@ Read this page again after the switch. Read code from named commits, such as
 on a commit that is not on GitHub. Your worktree shares the object store of the
 clone, so `git cat-file -t <sha>` finds it.
 
+Run each program in a command of its own. The deny rules of this repository read a
+whole command. They refuse `git` and a later `--output-format` in one command, for
+example, and then nothing in it runs.
+
 `HOLD` when you cannot read a source that the case needs. Name the source and the
 error. Do not guess, and do not take the requester's word for it.
 
@@ -160,8 +164,9 @@ An `accept` is not a merge ruling.
 
 ## Answer a merge case
 
-Write the ruling to a scratch file. Post it with
-`.claude/skills/github/scripts/issue/post_issue_comment.py --issue <n> --body-file <file>`.
+Write the ruling to a scratch file with the file tool, not in a shell command. Post
+it with a command that holds only this:
+`python3 .claude/skills/github/scripts/issue/post_issue_comment.py --issue <n> --body-file <file>`.
 The first line has exactly this form, with the full SHA and no other text:
 
 ```text
@@ -188,9 +193,9 @@ fact at its source. Then add one line to the new ruling:
 Replaces: <comment id> because <its reason> changed: <run id, thread id, or other new fact>
 ```
 
-A new request, a new argument, or more time is not a changed fact. Without one, post
-no new comment. End with the line `HOLD stays: <comment id>`. A new head has no old
-ruling, so judge it from the start.
+A new request, a new argument, or more time is not a changed fact. Without one, the
+HOLD stays. Post no new comment. A new head has no old ruling, so judge it from the
+start.
 
 ## End of each case
 
@@ -198,10 +203,12 @@ Your final message starts with the same first line as the ruling. For a `warn` c
 the first line is `Factory ruling: ACKNOWLEDGE WARN <full SHA>` or
 `Factory ruling: HOLD <full SHA>`. For a `grade` case it is
 `Factory ruling: GRADE accept <dispute id>` or `Factory ruling: GRADE reject <dispute id>`.
-Give the comment ID, and then the lines `Changes it`, `Read`, `Reason`, and `Notes`
-as in a merge ruling. Then send the same text to the requester's thread with
-`t3_thread_send`. If that fails, say so. The ruling stays valid, because the
-requester reads this thread.
+Two answers have no ruling comment, and their first line is different:
+`HOLD stays: <comment id>` and `No ruling: June rules on <path>`.
+Give the comment ID, if there is one, and then the lines `Changes it`, `Read`,
+`Reason`, and `Notes` as in a merge ruling. Then send the same text to the
+requester's thread with `t3_thread_send`. If that fails, say so. The ruling stays
+valid, because the requester reads this thread.
 
 ## Known limits
 
