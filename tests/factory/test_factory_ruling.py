@@ -54,8 +54,7 @@ class _GitHub:
     def gh(self, *args: str) -> str:
         path = next(arg for arg in args if arg.startswith("repos/"))
         part = path.partition("?")[0].rpartition("/")[2]
-        lists: dict[str, list[Json]] = {"comments": self.rows, "files": [*self.files]}
-        rows = lists[part] if part in lists else [self.pull]
+        rows: list[Json] = {"comments": self.rows, "files": self.files, "5": [self.pull]}[part]
         return "\n".join(json.dumps(row, ensure_ascii=False) for row in rows)
 
 
