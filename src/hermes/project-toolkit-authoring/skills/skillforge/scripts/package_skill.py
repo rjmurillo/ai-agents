@@ -78,6 +78,7 @@ except ImportError:
     from quick_validate import split_frontmatter, validate_skill
 
 
+# The note needs key names only. Raw text gives them with and without PyYAML.
 _TOP_LEVEL_KEY = re.compile(r"^([A-Za-z0-9_][A-Za-z0-9_.-]*)[ \t]*:", re.MULTILINE)
 
 

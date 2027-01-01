@@ -59,6 +59,7 @@ except ImportError:
     import _path_guard
     import _yaml_scalars
 
+# Callers that load this file as a module read the check under this name.
 is_within = _path_guard.is_within
 
 # Markdown inline link or image target: [text](target) or [text](target "title").

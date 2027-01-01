@@ -12,7 +12,8 @@ Skill creation does not end at generation. The best skills are shaped by real us
    Read the execution trace, not only the final output.
 3. IDENTIFY whether the fix belongs in SKILL.md, a reference file, a script, or an asset
 4. IMPLEMENT the change
-5. TEST the same task in two fresh sessions: one with the skill, one with it turned off. Keep the change only if the skill's run is better
+5. TEST the same task in two fresh sessions: one with the skill, one with it turned off. Keep the change only if the skill's run is better.
+   If the skill already worked before the change, compare it with its previous version too.
 6. REPEAT until the skill handles the task cleanly
 ```
 
