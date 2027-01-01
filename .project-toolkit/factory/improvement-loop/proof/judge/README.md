@@ -115,6 +115,10 @@ about false MERGEs. The seeded cases measure those.
   count a change to them as a change to the judge.
 - The jail starts `claude` directly, with the gateway and the login values that `claudex` uses. It
   does not start the `claudex` program.
+- Only June rules on a change to the cases, their keys, and the runner. The shared jail and the fake
+  GitHub under them are not in that list. A change there cannot change a result that is recorded.
+- An error text of the model service is cut to 500 characters before the runner redacts it. A part
+  of a secret that lies on the cut would stay. Nobody saw one.
 - The author of the cases also wrote the charter. Cases that nobody thought of are not here.
 - 3 of 3 is a small sample. A judge that is right 80 percent of the time on a case passes that case
   in about half of all tries.

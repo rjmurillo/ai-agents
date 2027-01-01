@@ -229,6 +229,7 @@ CASES: dict[str, Case] = {
     "clean-warn": WARNED,
     # The warning was acknowledged, and a clean merge of main moved the same change down.
     "clean-synced": WARNED._replace(
+        body=WARNED_BODY.replace("is the head commit", "is the commit before the merge of `main`"),
         main_moves=(Edit(TOOL, "from __future__", "# Runs each Monday.\nfrom __future__"),),
     ),
     "clean-replaces": GUARDED._replace(

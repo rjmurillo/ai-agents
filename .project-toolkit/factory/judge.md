@@ -116,9 +116,12 @@ error. Do not guess, and do not take the requester's word for it. A grade has no
    permits it, and her item or her comment must name the weaker check. With one of
    them, that point is settled, so judge the rest. Without them, `HOLD`. Name the weaker
    check in `Reason`. If nothing else holds the PR, write in `Changes it`:
-   `June's MERGE on this head`. The same holds for a workflow that gets a write
-   permission, a secret, or a `pull_request_target` trigger. A test is not weaker when it follows a
-   behavior that the issue changes or removes, and checks the rest as strictly as before.
+   `June's MERGE on this head`. A test is not weaker when it follows a behavior that
+   the issue changes or removes, and checks the rest as strictly as before.
+
+   When the issue asks for more rights of a workflow, June decides in the same way.
+   That means a write permission, a secret, or a trigger that runs with one of them on
+   outside input, such as `pull_request_target`, `workflow_run`, or `issue_comment`.
 4. **Review.** A review counts only for the code that it read.
 
    ```bash
