@@ -39,7 +39,7 @@ Each type has at least two merged PRs, read on 2026-12-30.
 |---|---|---|
 | `ruling-reversal` | #8519 (worker provider order), #8533 (second-family review) | `tests/factory/test_worker_model_routing.py` |
 | `superseded-route` | #8516 (release milestone), #8586 (five texts that no longer matched the code) | `tests/friction_judge/test_queue_health.py` |
-| `escalation-path` | #8383 (`blocked:human`), #8630 (merge rulings through Beads) | `tests/factory/test_blocked_human_standard.py`, `tests/factory/test_june_merge_route.py` |
+| `escalation-path` | #8383 (`blocked:human`), #8630 (merge rulings through Beads) | `tests/factory/test_blocked_human_standard.py`, `tests/factory/test_june_merge_route.py`, `tests/factory/test_judge_route.py` |
 | `failure-rule` | #8486 (retry budget), #8484 (self-review before a PR), #8279 (maintainer review) | `tests/factory/test_retry_budget.py`, `tests/factory/test_pre_pr_self_review.py` |
 | `gate-threshold` | #8483 and #8501 (harder cases), #8475 (more turns) | `tests/evals/` |
 | `schema-drift` | #8571 and #8577 (friction fields), #8624 (dispatcher config) | `tests/factory/test_friction_parity.py`, `tests/factory/test_dispatcher_config.py` |

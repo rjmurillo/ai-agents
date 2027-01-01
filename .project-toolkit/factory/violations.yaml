@@ -76,8 +76,8 @@ violations:
         refs:
           - https://github.com/rjmurillo/ai-agents/pull/8279
     structural_fix: >-
-      Route merge decisions to June and route enforced human approvals to her
-      for disposition. Keep exact-head and required-check gates on the merge.
+      Route merge decisions to the factory judge, with June as the fallback, and
+      route enforced human approvals to June for disposition. Keep exact-head and required-check gates on the merge.
     verification: >-
       Replay a green merge and a merge refused by an enforced human approval.
       Record the decision receipt and verify that neither path asks Richard or

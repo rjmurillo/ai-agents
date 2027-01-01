@@ -1,8 +1,8 @@
 # Grade ruling
 
 `Run Python Tests` is red when its job `Grade with the base tests (blocking)` is red. That job
-runs the base text of each touched test against the PR. When such a test fails, only June, or a
-reviewer that June names, can accept the test edit. The docstring of `scripts/grading/__main__.py`
+runs the base text of each touched test against the PR. When such a test fails, only the
+factory judge, or June as the fallback, can accept the test edit. The docstring of `scripts/grading/__main__.py`
 describes the job and its exit codes.
 
 Never write a `grade-ruling` comment, also not through a subagent. Never weaken, skip, or remove
@@ -34,8 +34,8 @@ possible, so the PR waits for the ruling. A log with no run record stays `undisp
     the change is wrong, repair the code. This is a normal fix round. Only when the fix needs a
     different test, take "Ask for the ruling" below.
 - `waiting`: post no second dispute. When no Beads item exists for this dispute, do step 3 of
-  "Ask for the ruling". When `ruling` is not null, its verdict is unknown: tell June in the
-  Beads item that it must be `accept` or `reject`. Then take "Wait" below.
+  "Ask for the ruling". When `ruling` is not null, its verdict is unknown: tell its
+  writer, in the judge's thread or in June's Beads item, that it must be `accept` or `reject`. Then take "Wait" below.
 - `accepted`: run the failed job again with the `github` skill (`rerun_failed_jobs.py
   --pull-request <number>`). Then go on in `ship.md` step 4.
 - `refused`: the test edit is not allowed. When the fix can work with the base test, restore the
@@ -53,7 +53,10 @@ possible, so the PR waits for the ruling. A log with no run record stays `undisp
    (`post_issue_comment.py --issue <PR number>`). Its first line stays first. Put your agent
    name in `worker` and one reason for each edit in `reason`. Never edit it: an edited
    dispute does not count.
-3. Ask June through Beads, as "Lights-out escalation" in `.project-toolkit/factory/protocol.md`
+3. Ask the factory judge for a `grade` ruling, as "Lights-out escalation" in
+   `.project-toolkit/factory/protocol.md` describes. Send one request for each dispute. When the
+   judge's thread already holds one that is less than one hour old, take step 4. When the send
+   fails, or an hour passes with no ruling, ask June through Beads, as the same section
    describes. Use the title `Grade ruling needed: <repo> PR <number>`. Give the PR URL, the head
    SHA, the link of the dispute, and the disputed files. Ask June to post the ruling comment
    that the job printed on the PR: the job reads no other answer. State facts, and propose no

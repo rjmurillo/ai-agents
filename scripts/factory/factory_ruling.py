@@ -1,0 +1,269 @@
+"""Say whether a ruling lets a pull request merge at one exact head.
+
+The factory judge answers in a pull request comment, and June answers in a Beads item. The
+forms are in ``.project-toolkit/factory/judge.md`` and ``protocol.md``. This check reads both
+and applies the rules that need no judgment: full SHA, head now, no edited MERGE, and a HOLD
+wins until a later MERGE names it. It does not read the merge state; that is the work of
+``test_pr_merge_ready.py``.
+
+All agents share one GitHub login, so a comment does not prove who wrote it. Find the same
+ruling in the judge's own thread before you act on it.
+
+Usage:
+    python3 -m scripts.factory.factory_ruling --pull-request 12 --head <full SHA> \
+        --beads-file items.json
+
+``items.json`` holds a list: the ``beads_show`` output, with comments, of each item that asks
+June about this pull request. Write ``[]`` after a search that found none.
+
+Exit codes (ADR-035):
+    0 - A ruling lets this head merge
+    1 - No ruling does, or June's answers were not read
+    2 - Wrong usage, or a file with the wrong shape
+    3 - GitHub gave no complete answer
+    4 - No GitHub login
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
+
+from scripts.grading.rulings import FIELDS, MEMBERS
+from scripts.recheck.tools import LoginError, OutsideError, gh
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
+
+    from scripts.grading.rulings import Row
+
+ROOT = Path(__file__).resolve().parents[2]
+MERGE, HOLD = "MERGE", "HOLD"
+START = "Factory ruling:"
+FORM = re.compile(r"Factory ruling: (MERGE|HOLD) ([0-9a-f]{40})")
+# June adds text after the SHA on the same line.
+JUNE_FORM = re.compile(r"June ruling: (MERGE|HOLD) ([0-9a-f]{40})\b")
+REPLACES = re.compile(r"^Replaces: (\d+) because \S", re.MULTILINE)
+THREADS = re.compile(r"^(Judge|Requester) thread: (\S+)\s*$", re.MULTILINE)
+SHA = re.compile(r"[0-9a-f]{40}")
+#: The judge, its rules, and the code that weighs its answers. Only June rules on a change here.
+JUDGE_PATHS = (
+    ".project-toolkit/factory/grading.md",
+    ".project-toolkit/factory/improvement-loop/prompts/grade-ruling.md",
+    ".project-toolkit/factory/judge.md",
+    ".project-toolkit/factory/protocol.md",
+    ".project-toolkit/factory/threads.md",
+    "scripts/factory/factory_ruling.py",
+    "scripts/grading/",
+    "tests/factory/test_factory_ruling.py",
+    "tests/factory/test_judge_route.py",
+    "tests/factory/test_june_merge_route.py",
+)
+
+
+class ShapeError(ValueError):
+    """The Beads file does not hold what this check needs."""
+
+
+class Ruling(NamedTuple):
+    """One factory ruling in a comment."""
+
+    number: int
+    verdict: str
+    sha: str
+    replaces: frozenset[int]
+
+
+class Comments(NamedTuple):
+    """The rulings that count, and the comments that look like one and do not count."""
+
+    rulings: list[Ruling]
+    ignored: list[int]
+
+
+class Pull(NamedTuple):
+    """The pull request as it is now."""
+
+    state: str
+    head: str
+    paths: list[str]
+
+
+def _two_threads(body: str) -> bool:
+    found = dict(THREADS.findall(body))
+    return len(found) == len(set(found.values())) == len(("Judge", "Requester"))
+
+
+def read_rulings(rows: Iterable[Row]) -> Comments:
+    """Read the factory rulings of a pull request. An edit cannot take a HOLD away.
+
+    Returns:
+        The rulings of project members, and the IDs of the comments that do not count.
+    """
+    found = Comments([], [])
+    for row in rows:
+        body = (row["body"] or "").replace("\r\n", "\n").strip()
+        if not body.startswith(START) or row["author_association"] not in MEMBERS:
+            continue
+        form = FORM.fullmatch(body.partition("\n")[0].rstrip())
+        whole = row["created_at"] == row["updated_at"] and _two_threads(body)
+        if form is None or (form[1] == MERGE and not whole):
+            found.ignored.append(row["id"])
+            continue
+        replaces = frozenset(int(number) for number in REPLACES.findall(body))
+        found.rulings.append(Ruling(row["id"], form[1], form[2], replaces))
+    return found
+
+
+def open_holds(rulings: Sequence[Ruling], head: str) -> list[int]:
+    """Find each HOLD on the head that no later MERGE on the same head replaces.
+
+    Returns:
+        The comment IDs.
+    """
+    here = [ruling for ruling in rulings if ruling.sha == head]
+    merges = [ruling for ruling in here if ruling.verdict == MERGE]
+    return [
+        hold.number
+        for hold in here
+        if hold.verdict == HOLD
+        and not any(m.number > hold.number and hold.number in m.replaces for m in merges)
+    ]
+
+
+def read_june(text: str, head: str) -> dict[str, list[str]]:
+    """Read June's answers about one head from saved ``beads_show`` output.
+
+    Returns:
+        The comment IDs of each verdict.
+
+    Raises:
+        ShapeError: The text is not a list of items with their comments.
+    """
+    try:
+        items = json.loads(text)
+    except json.JSONDecodeError as exc:
+        message = f"the Beads file is not JSON: {exc}"
+        raise ShapeError(message) from exc
+    if not isinstance(items, list):
+        message = "the Beads file must hold a list of items"
+        raise ShapeError(message)
+    found: dict[str, list[str]] = {MERGE: [], HOLD: []}
+    for item in items:
+        comments = item.get("comments") if isinstance(item, dict) else None
+        if not isinstance(comments, list):
+            message = "an item has no comments: call beads_show with include_comments: true"
+            raise ShapeError(message)
+        for comment in comments:
+            if not isinstance(comment, dict) or not isinstance(comment.get("text"), str):
+                message = "a Beads comment has no text"
+                raise ShapeError(message)
+            form = JUNE_FORM.match(comment["text"].strip())
+            if form and form[2] == head:
+                found[form[1]].append(str(comment.get("id")))
+    return found
+
+
+def decide(
+    pull: Pull, comments: Comments, june: dict[str, list[str]] | None, head: str
+) -> dict[str, object]:
+    """Weigh the rulings on one head.
+
+    Returns:
+        The answer, with every reason against a merge.
+    """
+    own = sorted(path for path in pull.paths if path.startswith(JUDGE_PATHS))
+    merges = [r.number for r in comments.rulings if r.sha == head and r.verdict == MERGE]
+    holds = open_holds(comments.rulings, head)
+    answers = june or {MERGE: [], HOLD: []}
+    against = {
+        f"the pull request is {pull.state}": pull.state != "open",
+        f"the head is now {pull.head}": pull.head != head,
+        f"factory HOLD in force: {holds}": bool(holds),
+        f"June HOLD in force: {answers[HOLD]}": bool(answers[HOLD]),
+        "June form: NOT CHECKED": june is None,
+        f"only June rules on a change to the judge: {own}": bool(own) and not answers[MERGE],
+        "no MERGE names this head": not merges and not answers[MERGE],
+    }
+    reasons = [reason for reason, applies in against.items() if applies]
+    return {
+        "merge": not reasons,
+        "head": head,
+        "reasons": reasons,
+        "factory_merge": merges,
+        "june_form": "NOT CHECKED" if june is None else answers,
+        "ignored_comments": comments.ignored,
+    }
+
+
+def fetch(number: int) -> tuple[Pull, Comments]:
+    """
+    Returns:
+        The pull request and its rulings. The head is read last.
+
+    Raises:
+        OutsideError: GitHub did not list every changed file.
+    """
+    project = os.environ.get("GITHUB_REPOSITORY") or "{owner}/{repo}"
+    base = f"repos/{project}"
+    rows = gh(
+        "api", "--paginate", f"{base}/issues/{number}/comments?per_page=100",
+        "--jq", f".[] | {FIELDS} | @json",
+    )  # fmt: skip
+    files = gh(
+        "api", "--paginate", f"{base}/pulls/{number}/files?per_page=100",
+        "--jq", ".[] | [.filename, .previous_filename] | @json",
+    )  # fmt: skip
+    shape = "{state, head: .head.sha, files: .changed_files} | @json"
+    now = json.loads(gh("api", f"{base}/pulls/{number}", "--jq", shape))
+    pairs = [json.loads(line) for line in files.splitlines() if line]
+    if len(pairs) != now["files"]:
+        message = f"GitHub listed {len(pairs)} of {now['files']} changed files"
+        raise OutsideError(message)
+    paths = [path for pair in pairs for path in pair if path]
+    comments = read_rulings(json.loads(line) for line in rows.splitlines() if line)
+    return Pull(now["state"], now["head"], paths), comments
+
+
+def _full_sha(text: str) -> str:
+    if not SHA.fullmatch(text):
+        message = "give the full SHA, 40 lower-case hex digits"
+        raise argparse.ArgumentTypeError(message)
+    return text
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """
+    Returns:
+        The exit code.
+    """
+    parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
+    parser.add_argument("--pull-request", type=int, required=True)
+    parser.add_argument("--head", type=_full_sha, required=True)
+    parser.add_argument("--beads-file", type=Path, help="June's items; without it, no pass")
+    args = parser.parse_args(argv)
+    try:
+        june = None
+        if args.beads_file:
+            june = read_june(args.beads_file.read_text(encoding="utf-8"), args.head)
+        answer = decide(*fetch(args.pull_request), june, args.head)
+    except (ShapeError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except LoginError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 4
+    except (OutsideError, json.JSONDecodeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 3
+    print(json.dumps(answer, indent=2))
+    return 0 if answer["merge"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

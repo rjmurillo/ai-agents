@@ -50,7 +50,7 @@ ledgers, and Python code. In a folder of eval inputs, such as
   setting, or an eval asset. A red grade is a reason to repair the code, not the test.
 - When the task needs a different test, open the pull request with the red grade.
   Post the dispute comment that the grader prints there. Give the reason for each
-  edit. Then route the ruling to June under the
+  edit. Then ask the factory judge for the ruling under the
   [factory protocol](protocol.md#lights-out-escalation).
 - An issue gets at most two disputes without an acceptance. The grader counts them on one
   pull request. For a new pull request for the same issue, the worker adds the
@@ -63,8 +63,9 @@ ledgers, and Python code. In a folder of eval inputs, such as
 
 ## Who rules
 
-June, or a reviewer that June names, writes the ruling comment. The worker and
-its subagents do not rule. The reviewer reads the diff of each disputed file and
+The [factory judge](judge.md) writes the ruling comment with the reviewer
+`factory-judge`. June is the fallback, and rules when a dispute is about the judge
+or the grader. The worker and its subagents do not rule. The reviewer reads the diff of each disputed file and
 accepts only an edit that the task needs. A label, a merge approval, or a
 settled thread is not a ruling. A new edit of the file voids the ruling.
 
