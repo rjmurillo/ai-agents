@@ -71,8 +71,8 @@ ancestry back to PR #5418 (`4e33c4baa`): the `FAST_STAGE_RAN_ENV` skip
 mechanism. `run_all_validations` in `scripts/validation/pre_pr_sequence.py` reads
 `fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"`.
 `lefthook.yml:684` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
-`tests/validation/test_pre_pr_sequence_registry.py:247-254` defines
-`FAST_STAGE_DUPLICATES`, three gate names (Count Ratchets moved to
+`tests/validation/test_pre_pr_sequence_registry.py:202-209` defines
+`FAST_STAGE_DUPLICATES`, four gate names (Count Ratchets moved to
 `CI_OWNED_GATES` on 2026-11-27, ADR-104; Planning Artifacts was deleted on
 2026-12-25). This is a first-hand production
 signal, not a cited claim: this cohort read the code and confirmed it.
