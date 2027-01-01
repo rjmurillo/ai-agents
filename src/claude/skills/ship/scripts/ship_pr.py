@@ -17,6 +17,7 @@ marker only for a new draft PR or an open PR the host reports as a draft. It nev
 never force-pushes: a rejected push is ``STOP: push-rejected`` for a human.
 It pushes the commit id on the ``HEAD:`` line, the one the review gate judged.
 A commit made later stays local, and a ``WARNING:`` line names it.
+A failed push saves its output, hooks included, and ``PUSH_LOG:`` names the file.
 ``--background`` gives the push up to an hour for slow pre-push hooks. Pass it
 only from a background command with a host time limit above 4140 seconds: the
 host ends a foreground call at 600 seconds.
@@ -258,10 +259,18 @@ def _push(ctx: Context, result: common.Result, limit: float) -> bool:
             result.stop("push-locked", common.EXIT_EXTERNAL, _LOCK_BUSY)
             return False
         result.add("PUSH_LOCK", lock)
-        return _push_now(ctx, result, limit)
+        capture = common.Capture()
+        pushed = _push_now(ctx, result, limit, capture)
+        if capture.kept and not pushed:
+            title = f"push {ctx.head} to {ctx.branch}"
+            path, cause = create_mod.write_push_log(ctx.root, title, capture)
+            result.add("PUSH_LOG", path)
+            if cause:
+                result.add("PUSH_LOG_CAUSE", cause)
+        return pushed
 
 
-def _push_now(ctx: Context, result: common.Result, limit: float) -> bool:
+def _push_now(ctx: Context, result: common.Result, limit: float, capture: common.Capture) -> bool:
     """Push ``ctx.head``, the commit the review gate judged, to the branch on origin.
 
     A branch name would send a commit made after the gate, and a bare id would send a
@@ -277,7 +286,8 @@ def _push_now(ctx: Context, result: common.Result, limit: float) -> bool:
     timeout = min(limit, common.remaining_seconds() - PR_RESERVE_SECONDS)
     push = ["push", "origin", f"{ctx.head}^{{commit}}:refs/heads/{ctx.branch}"]
     try:
-        done = common.git(push, cwd=ctx.root, timeout=timeout, group=not common.on_windows())
+        group = not common.on_windows()
+        done = common.git(push, cwd=ctx.root, timeout=timeout, group=group, capture=capture)
     except (KeyboardInterrupt, SystemExit) as exc:  # run killed it (process group off Windows)
         cause = signals_mod.cancel_cause(exc)
         result.stop("push-interrupted", common.EXIT_EXTERNAL, f"{cause}; {_UNSURE_PUSH_NOTE}")

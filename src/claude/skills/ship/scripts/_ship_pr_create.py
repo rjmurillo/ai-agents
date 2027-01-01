@@ -1,4 +1,4 @@
-"""The host create call for ``ship_pr.py publish`` (ADR-127).
+"""The host create call and the failed-push log for ``ship_pr.py publish`` (ADR-127).
 
 Owns the GitHub create (``new_pr.py``) and the Azure DevOps create
 (``az repos pr create``), the parse of what each prints, and the STOP each
@@ -7,31 +7,40 @@ timeout or a cancelling signal triggers group cleanup through ``kill_child``.
 A signal kill ends ``STOP: pr-create-failed``, exit 3, with
 the rerun note: the PR may already exist, and ``publish`` detects it.
 
+``write_push_log`` saves what a failed push printed, pre-push hook included, to a
+scratch file. Secrets are redacted by pattern before anything reaches the disk, and
+a log that cannot be written never changes the push result.
+
 Stdlib only, Python 3.10 floor.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import re
 import sys
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Callable
     from pathlib import Path
 
     import _ship_common as common
+    import _ship_remote as remote_mod
     import _ship_signals as signals_mod
     import ship_detect as detect_mod
     from ship_detect import Context, Halt
 else:
     common = sys.modules["_ship_common"]  # ship_pr.py loads it first
     detect_mod = common.load_sibling("ship_detect")
+    remote_mod = common.load_sibling("_ship_remote")
     signals_mod = common.load_sibling("_ship_signals")
     Halt = detect_mod.Halt
 
 PR_TIMEOUT_SECONDS = 180  # the PR create's own cap; off Windows a timeout kills its group
 _GH_AUTH_EXIT = 4  # gh's own exit code for an auth error
+_REDACTOR = "_ship_redact_secrets"  # the module name of the github skill's redactor
 _RERUN_NOTE = "rerun publish; it detects an existing PR"
 _GITHUB_PR_URL_RE = re.compile(r"https://[^\s/]+/[^\s/]+/[^\s/]+/pull/(\d+)")
 
@@ -157,3 +166,48 @@ def create_pr(
     if ctx.host == "github":
         return _create_github(ctx, args, body, result)
     return _create_ado(ctx, args, body, result)
+
+
+def _redactor() -> Callable[[str], str]:
+    """Load the github skill's redactor; hex stays readable, because commit ids are hex.
+
+    Returns:
+        A function that returns its text with secrets replaced.
+
+    Raises:
+        ImportError: When the redactor is not installed.
+    """
+    path = common.skill_script("github", "issue", "redact_secrets.py")
+    spec = importlib.util.spec_from_file_location(_REDACTOR, path)
+    if spec is None or spec.loader is None:
+        msg = f"cannot load {path}"
+        raise ImportError(msg)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[_REDACTOR] = module  # its dataclass looks itself up here
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        del sys.modules[_REDACTOR]
+    return lambda text: module.redact(remote_mod.strip_userinfo(text), include_hex=False).text
+
+
+def write_push_log(root: Path, title: str, capture: common.Capture) -> tuple[str, str]:
+    """Write ``capture`` to a new owner-only scratch file under ``root``.
+
+    Each stream is redacted alone: an unterminated private key is redacted to the
+    end of its text, which would otherwise take the other stream with it.
+
+    Returns:
+        The file's path relative to ``root`` and ``""``, or ``unavailable`` and the
+        cause: ``no-redactor`` or ``write-failed``.
+    """
+    try:
+        redact = _redactor()
+        out, err = redact(capture.stdout), redact(capture.stderr)
+    except Exception:  # any redactor fault: write no raw text, and keep the STOP
+        return "unavailable", "no-redactor"
+    text = f"{title}: {capture.outcome}\n== stdout ==\n{out}\n== stderr ==\n{err}\n"
+    path = common.write_private(root, "push-log", ".txt", text)
+    if path is None:
+        return "unavailable", "write-failed"
+    return path.relative_to(root.resolve()).as_posix(), ""

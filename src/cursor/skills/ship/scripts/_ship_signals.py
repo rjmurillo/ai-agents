@@ -26,6 +26,9 @@ propagating, ``__exit__`` keeps it and drops the recorded signal. Handlers, not
 a signal mask: a mask survives exec into the child, while a caught handler
 resets to default.
 
+``Capture`` and ``drain`` keep what a killed child had printed. That text stays out
+of ``Completed``, so it cannot change how a caller classifies the failure.
+
 Stdlib only, Python 3.10 floor. SIGHUP and SIGQUIT do not exist on Windows, so
 they are looked up by name, and ``run`` builds a ``Cancellation`` only for a
 grouped call, which is POSIX only.
@@ -35,11 +38,12 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import signal
+import subprocess
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    import subprocess
     from collections.abc import Callable
     from types import FrameType, TracebackType
     from typing import Self
@@ -207,3 +211,68 @@ def kill_child(child: subprocess.Popen[str], cancel: Cancellation | None) -> Non
             os.write(2, note.encode())
     if os.name == "nt":  # pragma: no cover - join the reader threads, as subprocess.run does
         child.communicate()
+
+
+# A killed group closes its pipes at once. Only a process that left the group
+# still holds one, so this bounds the wait for it.
+DRAIN_SECONDS = 2.0
+
+# Lines a helper prints after the real cause: they name the failure, not why.
+_FOOTER_RE = re.compile(
+    r"^(PR creation failed \(exit code|error: failed to push some refs|hint:|To \S)"
+)
+
+
+def cause_line(stderr: str, fallback: str) -> str:
+    """The last stderr line that states a cause, skipping helper footer lines."""
+    lines = [line.strip() for line in stderr.splitlines() if line.strip()]
+    causes = [line for line in lines if not _FOOTER_RE.match(line)]
+    return (causes or lines or [fallback])[-1]
+
+
+class Capture:
+    """The output and outcome of one child; ``kept`` stays False when no child ran."""
+
+    __slots__ = ("kept", "outcome", "stderr", "stdout")
+
+    def __init__(self) -> None:
+        self.kept = False
+        self.outcome = ""
+        self.stdout = ""
+        self.stderr = ""
+
+    def keep(self, outcome: str, stdout: str | bytes | None, stderr: str | bytes | None) -> None:
+        """Record what the child printed, replacing any earlier record."""
+        self.kept = True
+        self.outcome = outcome
+        self.stdout = _text(stdout)
+        self.stderr = _text(stderr)
+
+
+def _text(output: str | bytes | None) -> str:
+    """Normalize output: ``TimeoutExpired`` holds bytes or None even for a text-mode child.
+
+    Returns:
+        The output as text with ``\\n`` line ends.
+    """
+    if isinstance(output, bytes):
+        output = output.decode("utf-8", errors="replace")
+    return (output or "").replace("\r\n", "\n")
+
+
+def drain(child: subprocess.Popen[str], capture: Capture | None, outcome: str) -> None:
+    """Keep what the killed ``child`` printed. Never raises, so the caller's result stands.
+
+    A second ``communicate`` returns the output the first one had read. After a signal
+    this is best effort: a chunk read at that instant can be lost.
+    """
+    if capture is None:
+        return
+    try:
+        out, err = child.communicate(timeout=DRAIN_SECONDS)
+    except subprocess.TimeoutExpired as exc:
+        capture.keep(outcome, exc.stdout, exc.stderr)
+    except (OSError, ValueError, KeyboardInterrupt):
+        capture.keep(outcome, None, None)
+    else:
+        capture.keep(outcome, out, err)
