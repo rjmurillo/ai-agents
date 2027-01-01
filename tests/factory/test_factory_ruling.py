@@ -55,7 +55,7 @@ class _GitHub:
         path = next(arg for arg in args if arg.startswith("repos/"))
         part = path.partition("?")[0].rpartition("/")[2]
         lists: dict[str, list[Json]] = {"comments": self.rows, "files": [*self.files]}
-        rows = lists.get(part, [self.pull])
+        rows = lists[part] if part in lists else [self.pull]
         return "\n".join(json.dumps(row, ensure_ascii=False) for row in rows)
 
 
