@@ -49,6 +49,10 @@ reds when they drift.
 `comments-or-docstrings`, `command-execution`, `untrusted-input`,
 `artifact-or-rollback`.
 
+Declare `error-handling` also for a new guard (a check that rejects, stops, or
+filters), a new or changed fallback, a read with a missing filter, or a lost
+transaction. The `qa` axis owns those checks, and this effect selects it.
+
 An effect outside this list fails closed rather than being ignored, so a typo
 costs every canonical axis instead of silently selecting nothing.
 
