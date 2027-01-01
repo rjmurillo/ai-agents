@@ -164,14 +164,12 @@ def test_a_second_url_keeps_its_own_mask(names_on: bool) -> None:
         ),
     ],
 )
-def test_a_url_after_other_text_ends_with_its_string(
-    text: str, expected: str, names_on: bool
-) -> None:
+def test_a_url_in_other_text_ends_with_its_string(text: str, expected: str, names_on: bool) -> None:
     expect(_clean(text, names_on=names_on), expected)
 
 
 @pytest.mark.parametrize("names_on", [True, False])
-def test_a_url_after_other_text_ends_with_its_string_in_indented_json(names_on: bool) -> None:
+def test_a_url_in_other_text_ends_with_its_string_in_indented_json(names_on: bool) -> None:
     value = {"u": "x=https://host", "list": [[SECRET, "ok"]]}
     text = json.dumps(json.dumps(value, indent="\t", separators=(",", ":")))
 
@@ -205,6 +203,8 @@ def test_the_options_of_a_second_url_are_masked(names_on: bool) -> None:
         (f'https://host,password=Head="{VALUE}@tail', "https://******"),
         (f"https://user:443;HEADtoken={VALUE}!@host", "https://******"),
         (f'https://host,password="{OTHER}!@b {VALUE}"', 'https://******"'),
+        (f'https://"user:{VALUE}"@host', "https://******@host"),
+        (f"https://#{VALUE}:a@h https://'u':'{OTHER}'@h", "https://******@h https://******@h"),
     ],
 )
 def test_no_part_of_a_value_with_no_quotes_is_visible(

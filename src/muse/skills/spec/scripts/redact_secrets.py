@@ -199,9 +199,10 @@ _URL_STRING_END = re.compile(
     rf"(?i:{_ESCAPED_LINE_GAP}[,:]{_ESCAPED_LINE_GAP})[{{\[(]{{0,8}}(?P=quote)"
 )
 _URL_SCHEME = re.compile(r"(?i)(?:(?<!\\)(?P<quote>\\*[\"']))?(?<![a-z0-9+.-])[a-z0-9+.-]+://")
-_URL_PORT = r"(?::(?:\d+|\$\{\w+\})?)?"
+_URL_PORT_VALUE = r"(?:\d+|\$\{\w+\})?"
+_URL_PORT = rf"(?::{_URL_PORT_VALUE})?"
 # The user can be empty, as in `redis://:password@host`. `http://:8080` has a port and no login.
-_URL_USER = re.compile(rf"(?!{_URL_PORT}[/?#,;&|\"'\\])[^/\s:@]*:|[^/\s:@]+@")
+_URL_USER = re.compile(rf"(?!:{_URL_PORT_VALUE}[/?#,;&|\"'\\])[^/\s:@]*:|[^/\s:@]+@")
 _URL_LOGIN_END = re.compile(r"[@\s]")
 _LINE_END = re.compile(r"[\r\n]")
 # A host, then a path, or more text in the same string, such as a list of URLs or the options of a
