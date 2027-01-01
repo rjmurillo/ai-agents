@@ -11,16 +11,23 @@ after the wait for a heavy-stage slot (``pre_pr_headroom``). So it covers the
 caller's work for the workers, which can wait on the base-ref fetch, and not
 the slot wait.
 
-``POOL_SECONDS`` fits the two budgets of the ``pre-pr-validation`` job in
-``lefthook.yml``, and ``tests/validation/test_pre_pr_pool_lost.py`` checks both:
+When the limit runs out in a wait for a gate, it grows once for the host load
+(``pre_pr_headroom.load_allowance``). Startup does not grow it. The load is read
+then, not at the start, because load that arrives later slows the same gates. A
+gate that stalls alone on an idle host still fails at ``POOL_SECONDS``.
+
+The limit fits the two budgets of the ``pre-pr-validation`` job in
+``lefthook.yml``, and ``tests/validation/test_pre_pr_pool_lost.py`` checks them:
 
 - On a host, lefthook kills the job at ``pre_pr_headroom.LEFTHOOK_TIMEOUT_SECONDS``.
-  The slot wait takes at most ``SLOT_WAIT_SECONDS`` of that.
+  The slot wait takes at most ``SLOT_WAIT_SECONDS`` of that, and the rest holds
+  ``POOL_SECONDS`` times ``pre_pr_headroom.MAX_LOAD_FACTOR``.
 - In a container the slot wait is zero, and the job's declared run budget is
   ``PRE_PR_OUTER_CAP_SECONDS`` (``tests/ci/test_lefthook_container_bound.py``
-  reads it). That budget is the smaller one, and ``POOL_SECONDS`` comes from it.
+  reads it). That budget is the smaller one, and ``POOL_SECONDS`` comes from it,
+  so the limit does not grow there.
 
-The cost: a run with workers that needs more than ``POOL_SECONDS`` fails with a
+The cost: a run with workers that needs more than the limit fails with a
 timeout row, and a run without workers has no such limit. The measured times of
 both are in ``.project-toolkit/metrics/gate-latency-w8-proofs.md``.
 """
@@ -31,6 +38,8 @@ import contextlib
 import signal
 import time
 from typing import TYPE_CHECKING, TypeVar
+
+from scripts.validation import pre_pr_headroom
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -56,6 +65,7 @@ class PoolDeadline:
     def __init__(self) -> None:
         self._end = time.monotonic() + POOL_SECONDS
         self._expired = False
+        self._load_read = False
 
     @property
     def expired(self) -> bool:
@@ -110,8 +120,10 @@ class PoolDeadline:
                     signal.ITIMER_REAL, max(1e-6, remaining - (time.monotonic() - start))
                 )
 
-    def read(self, future: Future[_T], name: str) -> _T:
+    def read(self, future: Future[_T], name: str, *, grow: bool = True) -> _T:
         """Wait only for the remaining time, even when the runner catches failures.
+
+        ``grow`` is false for a wait that no gate needs: it never grows the limit.
 
         Returns:
             The completed result.
@@ -125,6 +137,10 @@ class PoolDeadline:
         try:
             return future.result(timeout=remaining)
         except TimeoutError as exc:
+            if grow and not (self._load_read or self._expired):
+                self._load_read = True
+                self._end += pre_pr_headroom.load_allowance(POOL_SECONDS, name)
+                return self.read(future, name)
             if self._expired:
                 message = f"interrupted {name} before its result was available"
             else:
