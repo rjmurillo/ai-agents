@@ -681,7 +681,7 @@ CI backstop scope and pre-existing ADR-101 limits (stated plainly):
   `zero-collection-guard`, `line-endings-guard`, `context-output-guard`,
   `count-ratchet-guard`, `mutation-harness-guard`) succeed.
 - `security` (`Python Security Checks`: `pip-audit` + ruff security rules,
-  `pytest.yml:1060-1064`) and `test-windows-pwsh` remain path-filtered via
+  `pytest.yml:1063-1067`) and `test-windows-pwsh` remain path-filtered via
   `check-paths` (`scripts/ci/path_policy.yml`) and sit outside `test-result`
   and `REQUIRED_CONTEXTS`.
 - Per ADR-101 (`:155,196-198`), local pre-push is P0 (actor-controlled, never a
