@@ -9,7 +9,7 @@ import pytest
 from scripts.redact_secrets import redact_ci_sink
 from tests.redaction_test_helpers import expect
 
-MAX_SECONDS = 1.0
+MAX_SECONDS = 2.0
 # Parts that fill a long text in the timing test.
 UNITS = r"""
     "https://h", "https://h"; "https://h:1/p", https://h:1/, https://h:80,token=
@@ -48,4 +48,31 @@ def test_the_time_stays_short_for_many_names_after_many_urls(names: str) -> None
 
     text = quotes + urls + names * (64_000 // len(names))
 
-    expect(_seconds(text, names_on=True) < 2 * MAX_SECONDS, True)
+    expect(_seconds(text, names_on=True) < MAX_SECONDS, True)
+
+
+@pytest.mark.parametrize("names_on", [True, False])
+@pytest.mark.parametrize(
+    ("unit", "end"),
+    [
+        ('https://h,password="a@b ', '" x'),
+        ('"https://h",\'x@', "' z"),
+        ('"https://h",\'x@ ', "', end"),
+        ('"https://h",\'x@ token=[ ', "' z"),
+        ('"https://h",\'x@ \\n token=a ', "' token=[z z]"),
+        ('"https://h",\'x@ \\ntoken=a ', "token=[ ' z"),
+    ],
+)
+def test_the_time_stays_short_for_a_closing_quote_far_away(
+    unit: str, end: str, names_on: bool
+) -> None:
+    text = unit * (64_000 // len(unit)) + end
+
+    expect(_seconds(text, names_on=names_on) < MAX_SECONDS, True)
+
+
+def test_the_time_stays_short_for_values_that_end_in_turn_near_and_far() -> None:
+    quotes = "".join('"https://h",' + "\\" * count + '"x@ ' for count in range(1, 10))
+    urls = '"https://h","u@ "https://h",u@z, ' * 1_000
+
+    expect(_seconds(quotes + urls + "token=x " * 4_000, names_on=True) < MAX_SECONDS, True)

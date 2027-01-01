@@ -45,6 +45,7 @@ _PRIVATE_KEY = re.compile(
 
 # Ordered: multi-line and specific token shapes first, broad shapes last, so a
 # specific match is not pre-empted by the generic hex rule.
+_BEARER_TOKEN = re.compile(r"\bBearer\s+[A-Za-z0-9._\-+/=~]{8,}", re.IGNORECASE)
 _RULES: list[tuple[str, re.Pattern[str]]] = [
     ("private-key", _PRIVATE_KEY),
     ("github-token", re.compile(r"\b(?:ghp|ghs|gho|ghu|ghr)_[A-Za-z0-9]{36,}\b")),
@@ -53,7 +54,7 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
     ("aws-access-key-id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
     ("slack-token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
     ("jwt", re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b")),
-    ("bearer-token", re.compile(r"\bBearer\s+[A-Za-z0-9._\-+/=~]{8,}", re.IGNORECASE)),
+    ("bearer-token", _BEARER_TOKEN),
     # Unicode-aware local part and single-label domains (e.g. Alice@corp) are
     # matched: the TLD suffix is optional. This over-redacts handle-like shapes
     # such as foo@bar, which is the safe failure mode for untrusted free-text.
@@ -198,7 +199,7 @@ _URL_STRING_END = re.compile(
 _URL_SCHEME = re.compile(
     r"(?i)(?:(?<!\\)(?P<quote>\\*[\"']))?(?<![a-z0-9+.-])(?P<name>[a-z0-9+.-]+)://"
 )
-_URL_PORT = r"(?::(?:\d+|\$\{\w+\})?)?"
+_URL_PORT = r"(?::(?:\d+|\$\{\w+\})?[)\]}>`.]{0,8})?"
 _URL_USER = re.compile(r"[^/\s:@]+[:@]")
 # A word starts in the scheme. In `x_https://` and `9https://` none does, so the scheme is not sure.
 _URL_SCHEME_WORD = re.compile(r"(?i)\b[a-z]")
@@ -244,8 +245,8 @@ _URL_CLOSED_VALUE = re.compile(
     r"|(?:\[[^\[\]{}()\"']*\]|\{[^\[\]{}()\"']*\}|\([^\[\]{}()\"']*\))"
 )
 # A scan for a closing bracket can read the whole text and find none. After this many, a value
-# in brackets stops at its line end with no scan, so the time stays linear. The scan for the closing
-# quote of a value after a URL has the same limit for each line.
+# in brackets stops at its line end with no scan, so the time stays linear. The scans for the
+# closing quote of a value after a URL can together read this many times the length of their line.
 _MAX_FAILED_SCANS = 8
 _YAML_BLOCK_HEADER = re.compile(r"[|>](?:(?:[+-][1-9]?)|(?:[1-9][+-]?))?\s*(?:#.*)?")
 
@@ -442,8 +443,9 @@ def _url_value_end(quote: str) -> re.Pattern[str]:
     A value can end with backslashes. Each is then written as twice the length of the quote. Such a
     quote can also be a part of the value, as in the ``repr`` of a JSON text. It closes the value
     for sure only at the end of a line, or before a separator and the same quote again. A quote with
-    no backslashes before it closes the value, but not before other text or the same quote: in CSV
-    and SQL, two quotes are one quote of the value. The group ``unsure`` holds all other quotes.
+    no backslashes before it closes the value, but not before other text or the same quote: two
+    quotes are one quote of a CSV or SQL value, and a shell joins strings with nothing between them.
+    The group ``unsure`` holds all other quotes.
     """
     end = re.escape(quote)
     after = (
@@ -451,9 +453,13 @@ def _url_value_end(quote: str) -> re.Pattern[str]:
         rf"|{_ESCAPED_LINE_GAP}[,:;]{_ESCAPED_LINE_GAP}[{{\[(]{{0,8}}{end})"
     )
     pairs = rf"(?:\\{{{2 * len(quote)}}})+"
-    other = rf"{end}|(?![\s,;:=(){{}}\[\]>]|\Z|(?i:{_ESCAPED_SPACE})|\\{{0,{len(quote) - 1}}}[\"'])"
+    # After the quotes and brackets that close the strings around it, a separator or an end.
+    closed = (
+        rf"(?!{end})(?:\\{{0,{len(quote) - 1}}}[\"']|[}}\])>]){{0,16}}"
+        rf"(?:[\s,;:=({{\[]|\Z|(?i:{_ESCAPED_SPACE}))"
+    )
     return re.compile(
-        rf"(?<!\\)(?:(?P<unsure>{end}(?:{other})|{pairs}{end}(?!{after}))|(?:{pairs})?{end})"
+        rf"(?<!\\)(?:(?P<unsure>{end}(?!{closed})|{pairs}{end}(?!{after}))|(?:{pairs})?{end})"
     )
 
 
@@ -548,23 +554,29 @@ def _url_open_names(text: str) -> list[tuple[int, int]]:
 
 
 def _url_end_before_name(
-    names: list[tuple[int, int]], at: int, end: int, known: tuple[int, int]
-) -> tuple[int, int]:
-    """Find the first name after ``at`` with a value that goes on after ``end``.
+    text: str, names: list[tuple[int, int]], at: int, end: int, *, can_scan: bool
+) -> int:
+    """Find where a mask must end, so that the rules for names still find a name after ``at``.
 
-    ``known`` is the last result. It is still right for the same ``end`` if it is not before ``at``.
-    Many values can go on to one line end, so this keeps the time linear.
+    Only a name with a value that goes on after ``end`` counts. Those rules find some names only
+    after a backslash, such as the one of an escaped line break. So with a backslash before the
+    name, the mask ends at the first backslash or name after ``at``. It also does without
+    ``can_scan``, because the walk over the names is then too long.
 
     Returns:
-        ``end``, then the start of the name, or ``end`` again without such a name.
+        ``end``, if there is no such name.
     """
-    if known[0] == end and known[1] >= at:
-        return known
-    for index in range(bisect_left(names, (at, 0)), len(names)):
-        name_at, name_end = names[index]
-        if name_at >= end or name_end > end:
-            return end, min(end, name_at)
-    return end, end
+    start = bisect_left(names, (at, 0))
+    first = name_at = names[start][0] if start < len(names) else end
+    if can_scan:
+        later = (names[index] for index in range(start, len(names)))
+        name_at = next((begin for begin, stop in later if begin >= end or stop > end), end)
+    if first >= end or name_at >= end:
+        return end
+    if can_scan and "\\" not in text[at:name_at]:
+        return name_at
+    escape = text.find("\\", at, first)
+    return first if escape < 0 else escape
 
 
 def _url_can_have_login(text: str, scheme: re.Match[str]) -> bool:
@@ -596,10 +608,9 @@ def _url_credentials(text: str, *, keep_names: bool) -> Iterator[tuple[int, int]
     Yields:
         The start and end of each login and value. They can overlap.
     """
-    at = line_end = seen_at = -1
+    at = line_start = line_end = -1
     names: list[tuple[int, int]] | None = None if keep_names else []
-    masked_to = failed_scans = 0
-    name_end = (-1, -1)
+    masked_to = value_masked_to = scanned = 0
     for scheme in _URL_SCHEME.finditer(text):
         start = scheme.end()
         if scheme.start() < masked_to or not _url_can_have_login(text, scheme):
@@ -617,23 +628,22 @@ def _url_credentials(text: str, *, keep_names: bool) -> Iterator[tuple[int, int]
             after = masked_to = url.end()
             if url["rest"]:
                 yield url.start("rest") + 1, url.end()
-        # One search finds the value, also when many URLs come before the same `@`.
-        if after is None or seen_at == at:
+        # One search finds the value, also when many URLs come before the same `@`, or when the
+        # value holds more than one.
+        if after is None or at < value_masked_to:
             continue
-        seen_at = at
         if line_end < at:
-            line_end, failed_scans = _next_match(_LINE_END, text, at, line_end), 0
-        can_scan = failed_scans < _MAX_FAILED_SCANS
+            line_start, line_end, scanned = at, _next_match(_LINE_END, text, at, line_end), 0
+        can_scan = scanned <= _MAX_FAILED_SCANS * (line_end - line_start)
         value_start, value_end = _url_next_value(
             text, after, at, line_end, named=url is None, can_scan=can_scan
         )
-        failed_scans += value_end == line_end
-        if value_start >= at:
-            continue
-        if names is None:
-            names = _url_open_names(text)
-        name_end = _url_end_before_name(names, at, value_end, name_end)
-        yield value_start, name_end[1]
+        scanned += value_end - at
+        value_masked_to = at + 1
+        if value_start < at:
+            names = _url_open_names(text) if names is None else names
+            value_masked_to = _url_end_before_name(text, names, at, value_end, can_scan=can_scan)
+            yield value_start, value_masked_to
 
 
 def _merge_spans(
@@ -680,14 +690,16 @@ def redact_ci_sink(
     out, authorization_count = _AUTHORIZATION_WRAPPER.subn(r"\1***", out)
     reasons.extend(["authorization-header"] * authorization_count)
     cursor, url_parts = 0, []
-    # A mask on the first line of a private key would hide the key from its own rule, so a key joins
-    # the mask that it overlaps. That rule still masks a key on its own.
-    private_keys = {key.span() for key in _PRIVATE_KEY.finditer(out)}
+    # A mask on the first part of a private key or of a bearer token would hide it from its own
+    # rule, so it joins the mask that it overlaps. That rule still masks it on its own.
+    tokens = {
+        token.span() for rule in (_PRIVATE_KEY, _BEARER_TOKEN) for token in rule.finditer(out)
+    }
     for start, end in _merge_spans(
-        [*_url_credentials(out, keep_names=redact_assignments), *private_keys],
+        [*_url_credentials(out, keep_names=redact_assignments), *tokens],
         lambda start, end: end > start,
     ):
-        if (start, end) in private_keys:
+        if (start, end) in tokens:
             continue
         url_parts += [out[cursor:start], "******"]
         reasons.append("url-credential")

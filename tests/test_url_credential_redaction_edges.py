@@ -24,9 +24,10 @@ def _clean(text: str, *, names_on: bool = True) -> str:
         (f"U='https://host';D='{SECRET};password=it'\\''{OTHER}'", "U='https://host';D='******'"),
         (f'"https://host","{OTHER}\\\\"",{SECRET}"', '"https://host","******"'),
         (f'"https://host","{SECRET} password=\'{OTHER} {VALUE}\'"', '"https://host","******"'),
+        (f'"https://host","ok",{SECRET}', '"https://host","ok",******'),
         (f'"https://host:1/","{SECRET}"', '"https://host:1/","******"'),
         (f'{{"url":"https://host"}}-{OTHER},{SECRET}', '{"url":"https://host"}******'),
-        (f'"https://host","ok"}}{OTHER}({SECRET}', '"https://host","ok"}******'),
+        (f'"https://host","ok"}}{OTHER}({SECRET}', '"https://host","******'),
     ],
 )
 def test_a_part_of_a_value_before_its_at_sign_is_masked(
@@ -82,3 +83,83 @@ def test_a_private_key_keeps_its_own_reason() -> None:
 
     expect(result.text, '"https://host","******" [redacted: private-key]')
     expect(result.reasons, ("url-credential", "private-key"))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"URL='https://host';PASS='{OTHER}'\"'\"'{SECRET}'",
+        f'URL="https://host";PASS="{OTHER}"\'"\'"{SECRET}"',
+        f"URL='https://host';PASS='{OTHER}'\\''{SECRET}'",
+        f'URL="https://host";PASS="{OTHER}"\'{SECRET}\'',
+        f'{{"run":"URL=\\"https://host\\";PASS=\\"{OTHER}\\"\'\\"\'\\"{SECRET}\\""}}',
+        f"sh -c \"URL='https://host';PASS='{OTHER}'\"'\"'{SECRET}'\"",
+    ],
+)
+@pytest.mark.parametrize("names_on", [True, False])
+def test_a_shell_value_of_joined_strings_is_masked(text: str, names_on: bool) -> None:
+    expect_masked(_clean(text, names_on=names_on))
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        f'password:\\n  \\"{OTHER} {VALUE}\\"',
+        f'DB_password:\\n[\\"{OTHER}\\", \\"{VALUE}\\"]',
+        f'token:\\n{{\\"a\\": \\"{OTHER} {VALUE}\\"}}',
+        f'password:\\t\\"{OTHER} {VALUE}\\"',
+    ],
+)
+def test_a_name_after_an_escaped_line_break_is_still_found(value: str) -> None:
+    """The rules for names need the backslash before the name."""
+    expect_masked(_clean(f'{{"url":"https://host","config":"user=ci@corp.io\\n{value}"}}'))
+
+
+@pytest.mark.parametrize("start", ["\\password='", "token='", "token='ok\\n"])
+@pytest.mark.parametrize("line_break", ["\n", "\\n"])
+def test_a_mask_stops_at_the_first_name_when_a_later_name_has_a_backslash(
+    start: str, line_break: str
+) -> None:
+    value = f"{start}{OTHER}{line_break}{VALUE}'"
+
+    expect_masked(_clean(f'"https://host","a@ {value}; password="{OTHER} {VALUE}"'))
+
+
+@pytest.mark.parametrize("names_on", [True, False])
+@pytest.mark.parametrize(
+    "start", ['"https://host",x@', "https://host;password=x@", '"https://host","x@']
+)
+@pytest.mark.parametrize("space", [" ", "\n"])
+def test_a_bearer_token_that_a_mask_overlaps_is_masked(
+    start: str, space: str, names_on: bool
+) -> None:
+    expect_masked(_clean(f"{start}Bearer{space}{OTHER}", names_on=names_on))
+
+
+@pytest.mark.parametrize("after", [")", ">.", "`", ".", "]"])
+def test_a_port_before_a_bracket_or_a_period_ends_the_url(after: str) -> None:
+    start = f'{{"msg":"see https://host:443{after}","password":"'
+
+    expect(_clean(f'{start}{SECRET}"}}'), f'{start}***"}}')
+
+
+def test_a_value_ends_at_its_quote_after_a_name_in_it() -> None:
+    text = f'"https://host","{OTHER}!@b https://two,token=\'d!@e","{OTHER}\' z"'
+
+    expect(_clean(text, names_on=False).startswith('"https://host","******"'), True)
+
+
+def test_open_strings_on_earlier_lines_do_not_change_a_later_line() -> None:
+    lines = f'"https://host","{SECRET}\n' * 90
+
+    cleaned = _clean(f'{lines}{{"url":"https://host","pwd":"{SECRET}","k":"ok"}}', names_on=False)
+
+    expect(cleaned.splitlines()[-1], '{"url":"https://host","pwd":"******","k":"ok"}')
+
+
+def test_many_urls_before_one_long_value_do_not_change_its_end() -> None:
+    urls = '"https://host",' * 40
+
+    cleaned = _clean(f'{urls}"{SECRET}{" x" * 100}","k":"ok"', names_on=False)
+
+    expect(cleaned, f'{urls}"******","k":"ok"')
