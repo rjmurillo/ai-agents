@@ -26,7 +26,6 @@ if TYPE_CHECKING:
 NONE = "- **Worker routes that may switch from high to medium.** None."
 WORKER = "- **Worker routes that may switch from high to medium.** `worker`."
 RATE = "the accepted rate drops too much"
-PRICE = "no merged PR to price at one level"
 
 
 def _runs(effort: str, usd: float, count: int = 30, **changes: Json) -> list[JsonObject]:
@@ -55,9 +54,9 @@ def test_a_route_that_meets_every_part_is_named(high: float, medium: float) -> N
         (_runs("high", 20), _runs("medium", 15, 29), "29 of 30 runs at medium"),
         (_runs("high", 20), _runs("medium", 15.01), "the saving is too small"),
         (_runs("high", 20), [*_runs("medium", 5), *_lost("medium")], RATE),
-        (_runs("high", 20), _lost("medium", 30), f"{RATE}; {PRICE}"),
-        (_lost("high", 30), _runs("medium", 5), PRICE),
-        (_runs("high", 20), [], f"0 of 30 runs at medium; {PRICE}"),
+        (_runs("high", 20), _lost("medium", 30), f"{RATE}; no merged PR at medium"),
+        (_lost("high", 30), _runs("medium", 5), "no merged PR at high"),
+        (_runs("high", 20), [], "0 of 30 runs at medium; no merged PR at medium"),
     ],
     ids=["runs at high", "runs at medium", "cost", "rate", "all lost", "no base", "no medium"],
 )
@@ -67,9 +66,9 @@ def test_one_missing_part_stops_the_switch(
     expect_equal(_answer(*high, *medium), (NONE, f"No: {reason}"))
 
 
-@pytest.mark.parametrize(("merged", "text"), [(49, WORKER), (48, NONE)])
-def test_a_drop_of_two_points_is_the_limit(merged: int, text: str) -> None:
-    rows = [*_runs("high", 20, 50), *_runs("medium", 5, merged), *_lost("medium", 50 - merged)]
+@pytest.mark.parametrize(("lost", "text"), [(20, WORKER), (21, NONE)])
+def test_a_drop_of_two_points_is_the_limit(lost: int, text: str) -> None:
+    rows = [*_runs("high", 20), *_runs("medium", 5, 1000 - lost), *_lost("medium", lost)]
     expect_equal(_answer(*rows)[0], text)
 
 
@@ -94,15 +93,16 @@ def test_an_uncertain_price_counts_against_the_switch(
 )
 def test_only_counted_worker_runs_of_the_current_window_count(field: str, value: str) -> None:
     good = [{**row, field: value} for row in [*_runs("high", 20), *_runs("medium", 5)]]
-    reason = f"No: 0 of 30 runs at high; 0 of 30 runs at medium; {PRICE}"
+    runs = "0 of 30 runs at high; 0 of 30 runs at medium"
+    reason = f"No: {runs}; no merged PR at high; no merged PR at medium"
     expect_equal(_answer(*good), (NONE, reason))
-    expect_equal(_answer(*good, *_runs("high", 20), *_lost("medium", 30))[0], NONE)
 
 
 @pytest.mark.parametrize(
     ("name", "effort", "reason"),
     [
         ("worker_harder", "high", "harder tasks stay at high"),
+        ("worker_takeover", "high", "harder tasks stay at high"),
         ("worker", "medium", "not at high now"),
     ],
 )
@@ -111,9 +111,20 @@ def test_a_route_outside_the_rule_is_never_named(name: str, effort: str, reason:
     expect_equal(_answer(*rows, name=name, effort=effort), (NONE, f"No: {reason}"))
 
 
+def test_a_route_with_another_outcome_is_never_named() -> None:
+    found = make_pairs(*_runs("high", 20), *_runs("medium", 5))
+    expect_equal(switch_verdict([make_route(outcome="x")], found), NONE)
+
+
+def test_the_verdict_names_every_route_that_passes() -> None:
+    found = make_pairs(*_runs("high", 20), *_runs("medium", 5))
+    text = switch_verdict([make_route(), make_route("worker_fallback")], found)
+    expect_in("`worker`, `worker_fallback`.", text)
+
+
 def test_the_table_shows_the_numbers_of_the_worker_routes_only() -> None:
     routes = [make_route("judge"), make_route("worker_fallback")]
-    found = make_pairs(*_runs("high", 20, 50), *_runs("medium", 5, 49), *_lost("medium"))
+    found = make_pairs(*_runs("high", 20, 50), *_runs("medium", 10, 49, merged=2), *_lost("medium"))
     row = ("`worker_fallback`, `claude-opus-5-6`", "50 and 50", "2.00", "20.00 and 5.00")
     expect_equal(table_cells(switch_table(routes, found)), [[*row, "75.00", "**Yes**"]])
 
@@ -131,6 +142,7 @@ def test_the_page_holds_the_rule_its_owner_and_its_limits() -> None:
         "**A run** is a counted delivery of the class `worker`.",
         "June has not confirmed the reading yet.",
         "Nobody assigned this work at random",
+        "Its section 9.5",
     ):
         expect_in(part, page)
 

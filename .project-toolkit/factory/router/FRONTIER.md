@@ -32,7 +32,8 @@ What this means:
   `worker` route: the same model at a lower thinking level. Its 3 merged PRs come from tasks of
   the class `other`, so the test starts from zero: 30 decided PRs and 10 deliveries of worker tasks,
   assigned without regard to size or repository. That is only the floor for a large sample. It does
-  not promise a firm position.
+  not promise a firm position. A switch needs more: see
+  [the rule](#the-rule-for-a-switch-to-medium).
 
 ![Two scatter panels of merge rate against list-price USD per merged PR, one per window. The table below has every number.](frontier/frontier.svg)
 
@@ -75,9 +76,9 @@ window. [deliveries.jsonl](frontier/deliveries.jsonl) holds the input.
 
 | Route and model | Worker runs at high and medium | Drop of the accepted rate, points | USD per merged PR at high and medium | Saving, % | Meets the rule |
 | --- | --- | --- | --- | --- | --- |
-| `worker`, `claude-opus-5-6` | 2 and 0 |  | 37.32 and none |  | No: 2 of 30 runs at high; 0 of 30 runs at medium; no merged PR to price at one level |
+| `worker`, `claude-opus-5-6` | 2 and 0 |  | 37.32 and none |  | No: 2 of 30 runs at high; 0 of 30 runs at medium; no merged PR at medium |
 | `worker_harder`, `claude-opus-5-6` |  |  |  |  | No: harder tasks stay at high |
-| `worker_fallback`, `gpt-6.2-sol` | 0 and 0 |  | none and none |  | No: 0 of 30 runs at high; 0 of 30 runs at medium; no merged PR to price at one level |
+| `worker_fallback`, `gpt-6.2-sol` | 0 and 0 |  | none and none |  | No: 0 of 30 runs at high; 0 of 30 runs at medium; no merged PR at high; no merged PR at medium |
 
 ### Current window by repository
 
@@ -208,14 +209,19 @@ to medium only when all of these hold on paired data:
 Harder tasks stay at high: P0 and P1 issues, repeat attempts, and takeover or modernize pickups.
 So `worker_harder` never qualifies. The report names a route. It does not change `router.yaml`.
 
-This page reads the rule in the strict way below. June has not confirmed the reading yet.
+The factory spec is still a proposal. [Its section 9.5](../../specs/software-factory/spec.md) asks for
+more before a route changes: no loss at all, and a canary with assigned tasks. June's rule does not
+say which one decides.
+
+This page reads the rule as follows. June has not confirmed the reading yet.
 
 - **Paired data** is both thinking levels of one model in the current window.
 - **A run** is a counted delivery of the class `worker`. It has a merged or closed PR. The Coverage
   table gives the reasons why a delivery is not counted. The `Runs` column of the first table
   counts T3 turns of all classes, and a turn has no result to accept.
 - **A run is accepted** when at least one of its PRs merged. Threads with no PR are not runs here,
-  because the log does not say what their result was. So lost work can be missing from the rate.
+  because the log does not say what their result was. So lost work and its cost can be missing,
+  which helps a switch.
 - **The cost** is the spend of those runs per merged PR, as in the first table. The saving compares
   the high price at medium with the low price at high.
 

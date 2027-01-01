@@ -6,19 +6,19 @@ from fractions import Fraction
 from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.factory.model_frontier_report import span, table
+from scripts.factory.model_frontier_routes import MERGE_OUTCOME, Route
 from scripts.factory.model_frontier_rows import WINDOWS, Delivery, spend
 
 if TYPE_CHECKING:
     from scripts.factory.model_frontier_pairs import Pair
-    from scripts.factory.model_frontier_routes import Route
 
 # June, owner of the router policy, set these on 2027-01-01. All three must hold.
 MIN_RUNS = 30
 MAX_RATE_DROP = Fraction(2, 100)
 MIN_COST_DROP = 0.25
 WORKER = "worker"
-#: P0 and P1 issues, repeat attempts and takeovers. June's rule keeps them at high.
-KEEPS_HIGH = "worker_harder"
+#: June's rule keeps harder tasks at high, so a new worker route stays out until someone adds it.
+MAY_SWITCH = ("worker", "worker_fallback")
 
 
 class Level(NamedTuple):
@@ -74,9 +74,8 @@ class Switch(NamedTuple):
         ]
         if self.rate_drop is not None and self.rate_drop > MAX_RATE_DROP:
             found.append("the accepted rate drops too much")
-        if self.saving is None:
-            found.append("no merged PR to price at one level")
-        elif self.saving < MIN_COST_DROP:
+        found += [f"no merged PR at {level.name}" for level in self if not level.merged]
+        if self.saving is not None and self.saving < MIN_COST_DROP:
             found.append("the saving is too small")
         return found
 
@@ -96,8 +95,12 @@ def read_switch(route: Route, found: list[Pair]) -> Switch:
     return Switch(_read_level("high", route, found), _read_level("medium", route, found))
 
 
-def _can_switch(route: Route) -> bool:
-    return route.effort == "high" and route.name != KEEPS_HIGH
+def _blocked(route: Route) -> str:
+    if route.name not in MAY_SWITCH:
+        return "harder tasks stay at high"
+    if route.effort != "high":
+        return "not at high now"
+    return "" if route.outcome == MERGE_OUTCOME else "its outcome is not a merged PR"
 
 
 def _workers(routes: list[Route]) -> list[Route]:
@@ -112,8 +115,7 @@ def _percent(part: Fraction | float | None) -> str:
 
 def _row(route: Route, found: list[Pair]) -> tuple[str, ...]:
     name = f"`{route.name}`, `{route.model}`"
-    if not _can_switch(route):
-        reason = "harder tasks stay at high" if route.effort == "high" else "not at high now"
+    if reason := _blocked(route):
         return (name, "", "", "", "", f"No: {reason}")
     switch = read_switch(route, found)
     return (
@@ -148,6 +150,6 @@ def switch_verdict(routes: list[Route], found: list[Pair]) -> str:
     ready = [
         f"`{route.name}`"
         for route in _workers(routes)
-        if _can_switch(route) and not read_switch(route, found).missing
+        if not _blocked(route) and not read_switch(route, found).missing
     ]
     return f"- **Worker routes that may switch from high to medium.** {', '.join(ready) or 'None'}."
