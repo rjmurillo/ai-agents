@@ -360,6 +360,7 @@ def test_an_untrusted_issue_gets_no_label_and_no_comment(
         {"error": ""},
         {"error": " "},
         {"key": "hub:error:500:*:*"},
+        {"key": "hub:error:500:*:?*"},
         {"key": "*"},
         {"key": "hub:error:*"},
         {"key": "hub:failover:codex"},

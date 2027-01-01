@@ -97,7 +97,7 @@ OUTSIDE_CAUSE_SCHEMA: JsonObject = {
     "properties": {
         "key": {
             "type": "string",
-            "pattern": r"^(hub:error:\d{3}:[^:]+:[^:*][^:]*|transcripts:tool-failure:[0-9a-f]+)$",
+            "pattern": r"^(hub:error:\d{3}:[^:]+:[a-z#][^:]*|transcripts:tool-failure:[0-9a-f]+)$",
         },
         "upstream_status": _TEXT,
         "never_sent": {"enum": ["all", "none"]},
