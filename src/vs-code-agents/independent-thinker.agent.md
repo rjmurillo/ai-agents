@@ -7,7 +7,6 @@ tools:
   - edit
   - search
   - web
-  - cognitionai/deepwiki/*
   - perplexity/*
   - serena/*
   - memory

@@ -80,8 +80,8 @@ def mcp_call(
     """Call an MCP tool via mcporter.
 
     Args:
-        server: MCP server name. `.mcp.json` configures "serena" and
-            "deepwiki"; mcporter resolves the name against that file.
+        server: MCP server name. `.mcp.json` configures "serena";
+            mcporter resolves the name against that file.
         tool: Tool name on that server (e.g. "list_memories", "read_memory").
         timeout: Subprocess timeout in seconds.
         cwd: Working directory for mcporter (affects server config discovery).
