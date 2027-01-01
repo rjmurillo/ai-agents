@@ -116,14 +116,14 @@ def marked(comments: Sequence[Comment], marker: str) -> list[Comment]:
 
 
 def is_claim(comment: Comment) -> bool:
-    """Say whether the first line of text after the marker is the claim, not a result.
+    """Say whether the first paragraph after the marker is the claim, not a result.
 
     Returns:
         True for a claim that no result replaced.
     """
-    lines = str(comment["body"]).removeprefix(RERUN_MARKER).split("\n")
-    first = next((line for line in lines if line.strip()), "")
-    return CLAIM_TEXT in first
+    text = str(comment["body"]).removeprefix(RERUN_MARKER).strip()
+    first = re.split(r"\n\s*\n", text, maxsplit=1)[0]
+    return CLAIM_TEXT in " ".join(first.split())
 
 
 def describe(issue: LabeledIssue, model: str, comments: Sequence[Comment]) -> QueueItem:

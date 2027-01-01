@@ -107,10 +107,16 @@ python3 .claude/lib/ptk_run.py skills/github/scripts/issue/edit_issue_comment.py
 
 ## 5. Claim, then start
 
-Write `.project-toolkit/scratch/model-watch/<id>/claim.md`: the line
-`<!-- model-watch-live-rerun -->`, a blank line, and the line "The scheduled live re-run is in
-progress. It started at `<UTC time>`. This comment becomes the result." Keep that text on one
-line. Post it, and read the queue again:
+Write `.project-toolkit/scratch/model-watch/<id>/claim.md` with exactly this text and the
+current UTC time:
+
+```text
+<!-- model-watch-live-rerun -->
+
+The scheduled live re-run is in progress. It started at <UTC time>. This comment becomes the result.
+```
+
+Post it, and read the queue again:
 
 ```bash
 python3 .claude/lib/ptk_run.py skills/github/scripts/issue/post_issue_comment.py --issue <n> --body-file .project-toolkit/scratch/model-watch/<id>/claim.md --output-format json

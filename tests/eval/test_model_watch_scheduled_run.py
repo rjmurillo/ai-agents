@@ -128,10 +128,11 @@ def test_the_session_reads_issues_only_through_the_queue_script() -> None:
 def test_the_job_writes_the_markers_and_the_claim_text_that_the_queue_reads() -> None:
     text = JOB.read_text(encoding="utf-8")
     expect_in(f"`{mwq.PRECHECK_MARKER}`", text)
-    expect_equal(text.count(f"`{mwq.RERUN_MARKER}`"), 2)
-    claim = re.search(r'the line "(The scheduled live re-run[^"]+)"', text)
-    line = " ".join(claim.group(1).split()) if claim else ""
-    expect(mwq.is_claim({"body": f"{mwq.RERUN_MARKER}\n\n{line}"}), line)
+    expect_equal(text.count(f"`{mwq.RERUN_MARKER}`"), 1)
+    claims = re.findall(r"^```text\n(.*?)^```", text, flags=re.DOTALL | re.MULTILINE)
+    expect_equal(len(claims), 1)
+    expect(claims[0].startswith(f"{mwq.RERUN_MARKER}\n\n"), claims[0])
+    expect(mwq.is_claim({"body": claims[0]}), claims[0])
     rows = re.findall(r"^\| .*\| (The scheduled live re-run .*) \|$", text, re.MULTILINE)
     expect_equal(len(rows), 4)
     for row in rows:
