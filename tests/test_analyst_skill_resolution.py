@@ -60,14 +60,11 @@ CLAUDE_ALLOWED_TOOLS = frozenset(
         "mcp__context7__*",
         "mcp__plugin_context7_context7__*",
         "mcp__claude_ai_Context7__*",
-        "mcp__deepwiki__read_wiki_contents",
-        "mcp__deepwiki__read_wiki_structure",
         *(f"mcp__serena__{operation}" for operation in READ_ONLY_SERENA_OPERATIONS),
     }
 )
 PLATFORM_ALLOWED_TOOLS = frozenset(
     {
-        "cognitionai/deepwiki/*",
         "context7/*",
         "github/issue_read",
         "github/pull_request_read",
