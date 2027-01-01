@@ -127,7 +127,7 @@ def test_description_routes_our_own_effect_here(skill_dir: Path) -> None:
     """A full session cuts each description to 70 characters, so the words come first."""
     start = _read(skill_dir / "SKILL.md").split('\ndescription: "', 1)[1][:70]
 
-    expect_in("our own cost, speed, or quality claims", start)
+    expect_in("our cost, speed, quality claims", start)
 
 
 def test_verification_checklist_names_the_protocol() -> None:
