@@ -223,7 +223,8 @@ def verdict(control: Arm, treatment: Arm, test: EffortTest) -> str:
         return (
             f"STOP: {treatment.effort} merged {treatment.merged} of {treatment.decided} decided "
             f"PRs, under the {test.min_success_rate:.0%} floor. `assign` gives new workers the "
-            "default pick. Set `status: stopped` in worker-effort-test.yaml."
+            f"default pick. This is not proof. Compare {treatment.effort} with {control.effort} "
+            "before you set `status: stopped` in worker-effort-test.yaml."
         )
     if control.large and treatment.large:
         return "READY: both arms have a large sample. Compare them and ask Richard for a ruling."

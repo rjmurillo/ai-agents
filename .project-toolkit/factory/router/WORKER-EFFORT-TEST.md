@@ -90,7 +90,7 @@ launcher puts a `STOP` or `READY` line in its report:
 | Line | Meaning | Action |
 | --- | --- | --- |
 | `COLLECTING` | An arm has fewer than 30 decided PRs or 10 deliveries | Go on |
-| `STOP` | `medium` has 10 or more decided PRs and merged under 80% of them | Set `status: stopped` in a PR |
+| `STOP` | `medium` has 10 or more decided PRs and merged under 80% of them | Compare it with `high`. If it is worse, set `status: stopped` in a PR |
 | `READY` | Both arms have a large sample | Give Richard the report and ask for a ruling |
 | `STOPPED` | The definition says `status: stopped` | Nothing |
 
@@ -110,7 +110,9 @@ stays at `COLLECTING`. Compare `Lanes` with `Deliveries` of both arms in each re
 **`READY` is a floor, not proof.** At 30 decided PRs per arm, a small difference can still be chance.
 The cost is less certain than the merge rate: with 28 deliveries, the 95% interval of `high` on the
 frontier page is 45 to 90 USD per merged PR. With 10 deliveries it is wider.
-The test sets no merge-rate margin and no smallest saving. Richard decides both at the ruling.
+June set the switch rule on 2027-01-01. With 30 or more completed runs per arm, the rate of accepted
+outcomes may drop by 2 percentage points at most. The cost per accepted outcome must also drop by
+25% or more. This report does not apply that rule yet.
 
 No result changes the `worker` route by itself. To end the test, set `status: stopped`. Each new
 worker then takes its class pick. The report still works, also after the `worker` route changes.

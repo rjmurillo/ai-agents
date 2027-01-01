@@ -210,6 +210,11 @@ def test_the_stop_rule(merged: int, closed: int, first: str) -> None:
     expect_equal(_verdict([], lanes).split(":")[0], first)
 
 
+def test_the_stop_line_asks_for_a_comparison_first() -> None:
+    line = _verdict([], [lane_in("medium", *["closed"] * 10)])
+    expect_in("Compare medium with high before you set `status: stopped`", line)
+
+
 def test_a_poor_control_does_not_stop_the_test() -> None:
     expect_in("COLLECTING", _verdict([lane_in("high", *["closed"] * 10)], []))
 
