@@ -28,12 +28,13 @@ What this means:
   private repository, and Opus 5.6 / high did 73 of its 76 PRs in this one. PRs of both thinking
   levels cost less in the private repositories, but those samples are small, so that too is
   provisional.
+- **Switch of a worker route to medium.** It needs more than a large sample. See
+  [the rule](#the-rule-for-a-switch-to-medium).
 - **Next candidate to test.** Opus 5.6 / medium for worker tasks. It is the smallest change to the
   `worker` route: the same model at a lower thinking level. Its 3 merged PRs come from tasks of
   the class `other`, so the test starts from zero: 30 decided PRs and 10 deliveries of worker tasks,
   assigned without regard to size or repository. That is only the floor for a large sample. It does
-  not promise a firm position. A switch needs more: see
-  [the rule](#the-rule-for-a-switch-to-medium).
+  not promise a firm position.
 
 ![Two scatter panels of merge rate against list-price USD per merged PR, one per window. The table below has every number.](frontier/frontier.svg)
 
