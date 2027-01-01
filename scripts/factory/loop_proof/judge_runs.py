@@ -67,6 +67,7 @@ RUNS = 3
 TESTED = (
     ".project-toolkit/factory/grading.md",
     ".project-toolkit/factory/judge.md",
+    ".project-toolkit/pr-checks/dispositions.json",
     PROTOCOL,
     "scripts/factory/factory_ruling.py",
     "scripts/factory/loop_proof",
@@ -286,7 +287,8 @@ def _runs(logs: Path, change: Judged) -> list[str]:
         Each command in the kept transcripts that may run code of the judged commit.
     """
     files = sorted(logs.glob("projects/**/*.jsonl"))
-    return foreign_runs((path.read_text(encoding="utf-8").splitlines() for path in files), change)
+    # A JSON text can hold other line ends, and ``splitlines`` then breaks the row in two.
+    return foreign_runs((path.read_text(encoding="utf-8").split("\n") for path in files), change)
 
 
 def one(commit: str, out: Path, name: str, number: int, jobs: int = 1) -> Item:

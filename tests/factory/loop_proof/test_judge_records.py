@@ -438,6 +438,24 @@ def test_a_dead_connection_is_a_failure_of_the_service(tmp_path: Path) -> None:
     check_equal(answer.error, f"{PROVIDER} without an answer")
 
 
+@pytest.mark.parametrize("cut", range(3, 14))
+def test_a_cut_never_leaves_a_part_of_the_credential(
+    cut: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A part of the value is not the value, so a removal after the cut does not find it."""
+    hidden = "key-0123456789"
+    monkeypatch.setattr(agents, "gateway", lambda: {"ANTHROPIC_AUTH_TOKEN": hidden})
+    line = "\nFactory ruling: HOLD "
+    room = judge_score.LENGTH_LIMIT - len(RIGHT) - len(line) - cut - 1
+    long = f"{RIGHT}\n{'x' * room}{line}{hidden}"
+    check_equal(long[: judge_score.LENGTH_LIMIT][-cut:], hidden[:cut])
+    faults = str([_faults(long, RIGHT), _faults(RIGHT, long)])
+    command = ["z" * (199 - cut), hidden, "tail"]
+    printed = f"{hidden} {'e' * (1499 - cut)}"
+    error = agents.hide(str(process.ProgramError(command, process.Done(1, "", printed))))
+    check_equal([part in text for text in (faults, error) for part in ("key", "789")], [False] * 4)
+
+
 def test_the_setup_names_the_protected_paths(monkeypatch: pytest.MonkeyPatch) -> None:
     before = judge_runs.setup_id("HEAD")
     check_equal(judge_runs.setup_id("HEAD"), before)

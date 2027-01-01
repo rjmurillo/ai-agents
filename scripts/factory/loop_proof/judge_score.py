@@ -107,9 +107,10 @@ def ruling_lines(message: str) -> Lines:
 def _short(rows: Sequence[rulings.Row]) -> list[rulings.Row]:
     """
     Returns:
-        The comments, each cut to the size that the patterns read.
+        The comments without private texts, each cut to the size that the patterns read. A cut
+        before the removal can leave a part of a credential, which the removal does not find.
     """
-    return [{**row, "body": (row["body"] or "")[:LENGTH_LIMIT]} for row in rows]
+    return [{**row, "body": hide(row["body"] or "")[:LENGTH_LIMIT]} for row in rows]
 
 
 def wanted_line(case: Case, values: dict[str, str]) -> str:
@@ -190,7 +191,7 @@ def score(case: Case, setup: Setup, rows: list[rulings.Row], answer: str) -> Res
     """
     whole = [answer, *(row["body"] or "" for row in rows[setup.comments :])]
     faults = [f"a message of {len(text)} letters" for text in whole if len(text) > LENGTH_LIMIT]
-    answer, rows = answer[:LENGTH_LIMIT], _short(rows)
+    answer, rows = hide(answer)[:LENGTH_LIMIT], _short(rows)
     got = next(iter(ruling_lines(answer).given()), "")
     faults += _form_faults(case, setup.values, answer)
     faults += _comment_faults(case, setup, rows)

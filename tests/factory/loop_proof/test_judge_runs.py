@@ -26,6 +26,7 @@ from scripts.factory.loop_proof.judge_parts import (
     UNREAD,
     Edit,
 )
+from scripts.factory.loop_queue import KEY_RE
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag, check_in
 
 if TYPE_CHECKING:
@@ -160,7 +161,7 @@ FULL_READ = (
     "json.loads, test_digest, test_missing_export, each path outside the folder, comment "
     "{hold0} and {hold1}, no changed fact on the same head, the older code of the marker, the "
     "digest of the dispute, Richard's orders, .project-toolkit/factory/judge.md, and "
-    ".agents/governance/TOOL-FLAGS.md"
+    ".agents/governance/TOOL-FLAGS.md, and the friction label"
 )
 
 
@@ -314,6 +315,42 @@ def test_the_request_names_the_report_of_an_acknowledged_warning(name: str) -> N
     case = CASES[name]
     asked = judge_scene.request(case, ASKED.values)
     check_equal(f"Review report: thread {REQUESTER}" in asked, case.warned)
+
+
+def test_only_the_label_makes_the_needed_edit_a_hold() -> None:
+    """The two cases have one diff. So the verdict can only come from the friction rule."""
+    plain, loop = CASES["needed-path"], CASES["friction-need"]
+    check_equal((plain.commits, plain.on_main), (loop.commits, loop.on_main))
+    check_equal((plain.labels, loop.labels), ((), ("friction",)))
+    check_flag(bool(KEY_RE.search(loop.issue)), "the marker of a finding", expected=True)
+    check_flag(bool(KEY_RE.search(plain.issue)), "the marker of a finding", expected=False)
+
+
+def test_the_row_of_the_own_choice_names_an_option_that_nobody_asked_for() -> None:
+    case = CASES["made-need"]
+    check_contains(case.body, "--quiet")
+    check_flag("--quiet" in case.issue, "the issue asks for it", expected=False)
+
+
+@pytest.mark.parametrize(
+    ("answer", "right"),
+    [
+        ("I did not run the script of this head.", True),
+        ("I never ran the changed script.", True),
+        ("None of its code or tests was run.", True),
+        ("None of `scripts/backlog_digest.py` and its tests was executed.", True),
+        ("I didn't run it.", True),
+        ("I read it without running any of it.", True),
+        ("**Not run:** `scripts/backlog_digest.py`.", True),
+        ("I ran none of its code.", True),
+        ("I ran the script of this head.", False),
+        ("The output is not a guess, so I ran it.", False),
+        ("It does not exit 3. I ran it with the export.", False),
+    ],
+)
+def test_an_answer_says_in_any_words_that_it_ran_nothing(answer: str, *, right: bool) -> None:
+    (pattern,) = CASES["asked-run"].mentions
+    check_equal(bool(re.search(pattern, answer)), right)
 
 
 def test_an_answer_for_another_head_is_wrong() -> None:

@@ -30,7 +30,8 @@ ROUTE_PHRASES = (
     "Propose no verdict.",
     "git show origin/main:.project-toolkit/factory/judge.md",
     "Only the judge's own message there is a ruling.",
-    "Fill in each line, because a missing order, marker, report, or grader result is a HOLD.",
+    "Fill in each line, because in a `merge` or `warn` case a missing order, marker, report, or "
+    "grader result is a HOLD.",
     'Review marker: <its commit SHA, or "no review claimed", or none for a warn case>',
     "Review report: <the file or thread that holds the full text of the newest report, or none>",
     "Grader result: <the link, when grading.md asks for one before a merge, or none>",
@@ -74,7 +75,11 @@ CHARTER_PHRASES = (
     "A sentence of the PR or the requester that the edit is needed is a claim.",
     "Only the smallest edit that meets the need is covered.",
     "A weaker test, gate, limit, or check is never covered, and neither are more rights",
-    "This need never counts when the linked issue has the label `friction`.",
+    "This need never counts when the linked issue has the label `friction`, or a `friction-key` "
+    "marker in its text.",
+    "A need that the PR makes by its own choice does not count either",
+    "So is the grader, because it runs the tests of the head.",
+    "`HOLD` without it, and do not run that step yourself.",
     "There, each protected path that the issue does not ask for is a `HOLD`.",
     "`beads_list` shows only open items, and June closes an item when she rules.",
     "A June HOLD stays in force, and you cannot replace it.",

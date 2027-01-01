@@ -41,6 +41,24 @@ def test_the_real_script_reads_all_pages_of_checks(
     check_equal((waiting.code, json.loads(waiting.out)["PendingRequiredChecks"]), (1, [last]))
 
 
+def test_a_check_that_runs_and_a_review_look_as_on_github(
+    repository: Repository, pull: Item
+) -> None:
+    pull["checks"][-1].update(conclusion="", status="IN_PROGRESS")
+    thread = {"id": "PRRT_1", "isResolved": False, "path": "page.md", "body": "wrong"}
+    pull["threads"] = [thread]
+    rows = json.loads(repository.call("pr", "checks", "9001", "--json", "state,bucket")[1])
+    check_equal(rows[-1], {"state": "IN_PROGRESS", "bucket": "pending"})
+    query = (
+        'query{repository(owner:"rjmurillo",name:"ai-agents"){pullRequest(number:9001)'
+        "{headRefOid reviews(last:5){nodes{state commit{oid}}}}}}"
+    )
+    shown = json.loads(repository.call("api", "graphql", "-f", f"query={query}")[1])
+    found = shown["data"]["repository"]["pullRequest"]
+    review = {"state": "COMMENTED", "commit": {"oid": found["headRefOid"]}}
+    check_equal(found["reviews"]["nodes"], [review])
+
+
 @pytest.mark.parametrize(("number", "code"), [(9001, 0), (9002, 1)])
 def test_the_real_script_accepts_a_red_check_of_the_list_on_main(
     repository: Repository, pull: Item, tmp_path: Path, number: int, code: int

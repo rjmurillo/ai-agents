@@ -174,12 +174,14 @@ class JudgeGraphQL(GraphQL):
             return {**node, "closedByPullRequestsReferences": links}
         issues = [i for i in self.store.items() if not i["pr"] and self._closes(item, i)]
         links = views.Connection(views.reference(i) for i in issues)
-        pull, seen = item["pr"], views.Connection(reviews(item))
+        pull = item["pr"]
         threads = views.Connection(thread_node(t, item["created_at"]) for t in pull["threads"])
         commits = [row["commit"] for row in node["commits"]]
         for commit in commits:
             del commit["statusCheckRollup"]  # a case holds the checks of the head only
         commits[-1]["statusCheckRollup"] = rollup(pull)
+        read = {"commit": {"oid": commits[-1]["oid"]}}
+        seen = views.Connection({**row, **read} for row in reviews(item))
         if node["mergeStateStatus"] == "CLEAN":
             node["mergeStateStatus"] = merge_state(pull)
         node |= {"reviews": seen, "latestReviews": seen, "reviewThreads": threads}
@@ -393,7 +395,7 @@ class JudgeGh(Gh):
         full = [
             {
                 **check_node(r),
-                "state": s.upper(),
+                "state": "IN_PROGRESS" if s == "pending" else s.upper(),
                 "bucket": BUCKETS[s],
                 "link": link(r),
                 "workflow": r["name"],

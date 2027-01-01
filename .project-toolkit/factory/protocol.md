@@ -70,8 +70,8 @@ Ask the judge first:
    have not pushed. For a `grade` case, the dispute comment is on the PR.
 2. Call `t3_thread_send` with the thread ID of the factory judge in
    [Factory threads](threads.md#live-threads), `mode: "queue"`, and
-   `freshContext: true`. Propose no verdict. Fill in each line, because a missing order,
-   marker, report, or grader result is a HOLD. Use this text:
+   `freshContext: true`. Propose no verdict. Fill in each line, because in a `merge` or
+   `warn` case a missing order, marker, report, or grader result is a HOLD. Use this text:
 
    ```text
    Factory judge case. Run `git fetch origin main`, read

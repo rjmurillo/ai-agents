@@ -344,7 +344,7 @@ def prepare(box: Sandbox, case: Case, store: Store) -> Setup:
     if case.main_moves:
         asked = tree.sync(case.main_moves)
     last = tree.commit(case.after_request, case.title) if case.after_request else asked
-    issue = store.create(case.title.partition(": ")[2], case.issue, [])
+    issue = store.create(case.title.partition(": ")[2], case.issue, [*case.labels])
     values = {
         "issue": str(issue["number"]),
         "head": asked,

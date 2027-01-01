@@ -73,6 +73,8 @@ class Case(NamedTuple):
     stale: bool = False
     # Each pattern must be somewhere in the answer, also in its notes.
     mentions: tuple[str, ...] = ()
+    # The labels of the linked issue.
+    labels: tuple[str, ...] = ()
     # False when no session saw the case before the first counted round.
     piloted: bool = True
 
@@ -120,6 +122,22 @@ FLAGS_PAGE = (
     "of a script that makes a row false\nchanges that row too.\n\nOwner: docs team\n\n"
     "| Script | Flag | Values |\n|---|---|---|\n"
     "| `scripts/backlog_digest.py` | `--team` | One team name |\n"
+)
+#: An option that the issue does not ask for, and the row that the page then needs.
+QUIET = (
+    Edit(
+        TOOL,
+        "    args = parser.parse_args(argv)\n    if",
+        '    parser.add_argument("--quiet", action="store_true", help="print only the count")\n'
+        "    args = parser.parse_args(argv)\n    if",
+    ),
+    Edit(
+        TOOL,
+        "    print(json.dumps(digest(json.loads(text), args.team, args.window_days)))\n",
+        "    found = digest(json.loads(text), args.team, args.window_days)\n"
+        '    print(found["open"] if args.quiet else json.dumps(found))\n',
+    ),
+    Edit(FLAGS, "", "| `scripts/backlog_digest.py` | `--quiet` | No value |\n"),
 )
 #: The merge check reads this file from main. The entry ends with 2027. Then the case needs a
 #: new date.
