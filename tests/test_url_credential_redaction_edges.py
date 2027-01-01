@@ -108,6 +108,7 @@ def test_a_shell_value_of_joined_strings_is_masked(text: str, names_on: bool) ->
         f'DB_password:\\n[\\"{OTHER}\\", \\"{VALUE}\\"]',
         f'token:\\n{{\\"a\\": \\"{OTHER} {VALUE}\\"}}',
         f'password:\\t\\"{OTHER} {VALUE}\\"',
+        f'pin=x\\\\{OTHER}\\npassword:\\n\\"{OTHER} {VALUE}\\"',
     ],
 )
 def test_a_name_after_an_escaped_line_break_is_still_found(value: str) -> None:

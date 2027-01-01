@@ -560,8 +560,8 @@ def _url_end_before_name(
 
     Only a name with a value that goes on after ``end`` counts. Those rules find some names only
     after a backslash, such as the one of an escaped line break. So with a backslash before the
-    name, the mask ends at the first backslash or name after ``at``. It also does without
-    ``can_scan``, because the walk over the names is then too long.
+    name, the mask ends at the first name after ``at``, or at the last backslashes before it. It
+    also does without ``can_scan``, because the walk over the names is then too long.
 
     Returns:
         ``end``, if there is no such name.
@@ -575,8 +575,9 @@ def _url_end_before_name(
         return end
     if can_scan and "\\" not in text[at:name_at]:
         return name_at
-    escape = text.find("\\", at, first)
-    return first if escape < 0 else escape
+    before = text[at:first]
+    escape = before.rfind("\\")
+    return first if escape < 0 else at + len(before[: escape + 1].rstrip("\\"))
 
 
 def _url_can_have_login(text: str, scheme: re.Match[str]) -> bool:
@@ -642,8 +643,9 @@ def _url_credentials(text: str, *, keep_names: bool) -> Iterator[tuple[int, int]
         value_masked_to = at + 1
         if value_start < at:
             names = _url_open_names(text) if names is None else names
-            value_masked_to = _url_end_before_name(text, names, at, value_end, can_scan=can_scan)
-            yield value_start, value_masked_to
+            value_end = _url_end_before_name(text, names, at, value_end, can_scan=can_scan)
+            value_masked_to = max(value_masked_to, value_end)
+            yield value_start, value_end
 
 
 def _merge_spans(

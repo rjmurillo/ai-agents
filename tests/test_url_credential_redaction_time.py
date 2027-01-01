@@ -59,6 +59,7 @@ def test_the_time_stays_short_for_many_names_after_many_urls(names: str) -> None
         ('"https://h",\'x@', "' z"),
         ('"https://h",\'x@ ', "', end"),
         ('"https://h",\'x@ token=[ ', "' z"),
+        ('"https://h",', "x@a=b"),
         ('"https://h",\'x@ \\n token=a ', "' token=[z z]"),
         ('"https://h",\'x@ \\ntoken=a ', "token=[ ' z"),
     ],
