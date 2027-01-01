@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -13,7 +15,7 @@ from scripts.factory import heavy_turn
 from tests.lib.expectations import expect, expect_equal, expect_in
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 fcntl = pytest.importorskip("fcntl", reason="the turn needs POSIX file locks")
 
@@ -64,6 +66,13 @@ def _is_free(lock: Path) -> bool:
         except BlockingIOError:
             return False
     return True
+
+
+def _until(ready: Callable[[], bool]) -> None:
+    end = time.monotonic() + 30
+    while not ready():
+        expect(time.monotonic() < end, "the state did not come in 30 s")
+        time.sleep(0.02)
 
 
 def test_a_calm_host_starts_at_once() -> None:
@@ -134,6 +143,7 @@ def test_a_loaded_host_still_runs_the_command(tmp_path: Path) -> None:
 def test_the_exit_code_is_the_one_of_the_command(tmp_path: Path, script: str, code: int) -> None:
     done = _turn(tmp_path / "turn.lock", *NO_WAIT, "--", "sh", "-c", script)
     expect_equal(done.returncode, code)
+    expect_in(f"end, exit {code}\n", done.stderr)
 
 
 def test_an_option_after_the_separator_goes_to_the_command(tmp_path: Path) -> None:
@@ -142,16 +152,53 @@ def test_an_option_after_the_separator_goes_to_the_command(tmp_path: Path) -> No
 
 
 @pytest.mark.parametrize(
-    "arguments",
+    ("arguments", "reason"),
     [
-        (),
-        ("--load-wait", "-1", "--", "true"),
-        ("--max-load", "nan", "--", "true"),
-        ("--", "no-such-command-x"),
+        ((), "the following arguments are required: command"),
+        (("--load-wait", "-1", "--", "true"), "'-1' is not a number of zero or more"),
+        (("--max-load", "nan", "--", "true"), "'nan' is not a number of zero or more"),
+        (("--", "no-such-command-x"), "No such file or directory: 'no-such-command-x'"),
+        (("--", "/"), "Permission denied: '/'"),
+        (("--lock", "/dev/null/x", "--", "true"), "cannot start: "),
     ],
 )
-def test_a_wrong_call_exits_with_two(tmp_path: Path, arguments: tuple[str, ...]) -> None:
-    expect_equal(_turn(tmp_path / "turn.lock", *NO_WAIT, *arguments).returncode, 2)
+def test_a_wrong_call_exits_with_two_and_says_why(
+    tmp_path: Path, arguments: tuple[str, ...], reason: str
+) -> None:
+    done = _turn(tmp_path / "turn.lock", *NO_WAIT, *arguments)
+    expect_equal(done.returncode, 2)
+    expect_in(reason, done.stderr)
+    expect("Traceback" not in done.stderr, done.stderr)
+
+
+def test_windows_gets_a_clear_refusal(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys, "platform", "win32")
+    expect_equal(heavy_turn.main(["--", "true"]), 2)
+    expect_in("needs a POSIX host", capsys.readouterr().err)
+
+
+def test_the_command_keeps_every_lock_when_a_signal_kills_the_turn(tmp_path: Path) -> None:
+    # A loop job gives its command a second lock, and reads that lock to see if it still runs.
+    turn, job, begun, go = (tmp_path / name for name in ("turn", "job", "begun", "go"))
+    code = (
+        "import pathlib, sys, time\n"
+        "begun, go = map(pathlib.Path, sys.argv[1:])\n"
+        "begun.touch()\n"
+        "while go.parent.exists() and not go.exists(): time.sleep(0.02)"
+    )
+    command = [sys.executable, str(SCRIPT), "--lock", str(turn), *NO_WAIT, "--"]
+    command += [sys.executable, "-c", code, str(begun), str(go)]
+    with job.open("a", encoding="utf-8") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        started = subprocess.Popen(command, pass_fds=(held.fileno(),))
+    _until(begun.exists)
+    started.send_signal(signal.SIGKILL)
+    expect_equal(started.wait(timeout=30), -signal.SIGKILL)
+    expect_equal((_is_free(turn), _is_free(job)), (False, False))
+    go.touch()
+    _until(lambda: _is_free(turn) and _is_free(job))
 
 
 def test_a_job_that_only_waits_in_the_queue_does_not_delay_the_start(tmp_path: Path) -> None:

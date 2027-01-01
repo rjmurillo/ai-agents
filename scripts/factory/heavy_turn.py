@@ -14,12 +14,17 @@ behind it wait too. Put a time limit for the command itself inside the turn, aft
 
     python3 scripts/factory/heavy_turn.py -- timeout 3600 uv run pytest tests/factory
 
-The command gets the lock file too, as with ``flock``. If a signal stops this program, the
-lock stays taken until the command ends.
+This program takes the lock itself. Do not put ``flock`` on the same file around it: the
+two then wait for each other with no end.
+
+The command gets the lock file too, as with ``flock``, and each open file that this program
+got from its caller, such as the second lock of a loop job. If a signal stops this program,
+those locks stay taken until the command ends.
 
 EXIT CODES (ADR-035):
     The exit code of the command, or 128 plus the signal that stopped it.
-    2: wrong arguments, no such command, or a host without POSIX file locks.
+    2: wrong arguments, a command or a lock file that cannot be used, or a host without
+       POSIX file locks.
 """
 
 from __future__ import annotations
@@ -95,9 +100,11 @@ def run_turn(command: Sequence[str], lock: Path, max_load: float, load_wait: flo
         load = wait_for_calm(max_load, load_wait)
         state = "calm" if load < max_load else f"still loaded after {load_wait:g} s"
         _say(f"start, load {load:.1f} ({state})")
-        code = subprocess.run(command, check=False, pass_fds=(held.fileno(),)).returncode
+        os.set_inheritable(held.fileno(), True)
+        code = subprocess.run(command, check=False, close_fds=False).returncode
+        code = code if code >= 0 else SIGNAL_BASE - code
         _say(f"end, exit {code}")
-    return code if code >= 0 else SIGNAL_BASE - code
+    return code
 
 
 def _seconds(text: str) -> float:
@@ -132,8 +139,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_CONFIG
     try:
         return run_turn(args.command, args.lock, args.max_load, args.load_wait)
-    except FileNotFoundError as error:
-        _say(f"no such command: {error.filename}")
+    except OSError as error:
+        _say(f"cannot start: {error}")
         return EXIT_CONFIG
 
 
