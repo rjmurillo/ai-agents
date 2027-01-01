@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING, cast
 import yaml
 
 from scripts.factory.effort_test_config import EffortTest, Route, lane_key, read_test
-from scripts.factory.effort_test_lanes import HARDER, QUOTA, STOPPED, read_lanes
+from scripts.factory.effort_test_lanes import HARDER, PREFIX, QUOTA, STOPPED, read_lanes
 from scripts.factory.effort_test_report import (
     arm,
     must_stop,
@@ -55,7 +55,9 @@ EXCLUSIONS = (HARDER, QUOTA)
 
 
 def assign(test: EffortTest, key: str, excluded: Collection[str] = ()) -> JsonObject:
-    """Choose the launch route of one worker lane. ``excluded`` can also hold ``stopped``.
+    """Choose the launch route of one worker lane.
+
+    The caller adds ``stopped`` to ``excluded`` when the stop rule holds.
 
     Returns:
         ``model_selection`` for the T3 launch, and ``brief_line`` for the launch brief. The
@@ -79,7 +81,7 @@ def assign(test: EffortTest, key: str, excluded: Collection[str] = ()) -> JsonOb
         "arm": picked,
         "excluded": listed or None,
         "model_selection": None if QUOTA in reasons else selection,
-        "brief_line": f"Worker effort test: id={test.id} {part} key={key}",
+        "brief_line": f"{PREFIX} id={test.id} {part} key={key}",
     }
 
 
@@ -151,7 +153,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         print(cast("str", args.run(args, read_test(ROUTER_FOLDER))))
-    except (KeyError, OSError, TypeError, ValueError, sqlite3.Error, yaml.YAMLError) as error:
+    except (
+        AttributeError,
+        KeyError,
+        OSError,
+        TypeError,
+        ValueError,
+        sqlite3.Error,
+        yaml.YAMLError,
+    ) as error:
         print(f"effort_test: {type(error).__name__}: {error}", file=sys.stderr)
         return EXIT_CONFIG
     return EXIT_OK

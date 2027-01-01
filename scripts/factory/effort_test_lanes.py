@@ -25,8 +25,11 @@ if TYPE_CHECKING:
 #: Why a worker lane has no arm. The report prints these names, so a brief can add no other one.
 HARDER, QUOTA, STOPPED = "harder", "quota", "stopped"
 REASON = f"(?:{HARDER}|{QUOTA}|{STOPPED})"
+#: Each test line in a brief starts with this. ``NO_RECORD`` stands for a failed assignment.
+PREFIX = "Worker effort test:"
+NO_RECORD = f"{PREFIX} none"
 MARK = re.compile(
-    r"Worker effort test: id=(?P<id>\S+) "
+    rf"{PREFIX} id=(?P<id>\S+) "
     rf"(?:arm=(?P<arm>\S+)|excluded=(?P<excluded>{REASON}(?:,{REASON})*)) key=(?P<key>\S+)"
 )
 
@@ -80,7 +83,12 @@ class Lane(NamedTuple):
     sessions: tuple[str, ...]
     states: tuple[str, ...]
     prs: frozenset[int]
+    failed: bool = False
     misplaced: bool = False
+
+
+def _last_line(brief: str | None) -> str:
+    return (brief or "").rstrip().rpartition("\n")[2]
 
 
 def find_mark(brief: str | None) -> Mark | None:
@@ -92,7 +100,7 @@ def find_mark(brief: str | None) -> Mark | None:
     Returns:
         The line in parts, or None when the brief does not end with one.
     """
-    found = MARK.fullmatch((brief or "").rstrip().rpartition("\n")[2])
+    found = MARK.fullmatch(_last_line(brief))
     return Mark(found["id"], found["arm"], found["excluded"], found["key"]) if found else None
 
 
@@ -196,7 +204,8 @@ def read_lanes(database: Path, project: str) -> list[Lane]:
             sessions.get(row["thread_id"], ()),
             tuple(states.get(row["thread_id"], ())),
             frozenset(claims[row["thread_id"]]),
-            marks[row["thread_id"]] is None and "Worker effort test: id=" in (row["brief"] or ""),
+            _last_line(row["brief"]) == NO_RECORD,
+            marks[row["thread_id"]] is None and f"{PREFIX} id=" in (row["brief"] or ""),
         )
         for row in threads
         if row["launched"]

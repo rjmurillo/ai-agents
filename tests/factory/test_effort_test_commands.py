@@ -97,6 +97,15 @@ def test_a_bad_usage_file_exits_with_two(
     expect_in("effort_test: ", capsys.readouterr().err)
 
 
+def test_a_damaged_pr_link_exits_with_two(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    damaged = {**link(1, "created", "2027-01-02T01:00:00Z"), "snapshot": "text"}
+    path = str(database(tmp_path / "db", [{"links": [damaged]}]))
+    expect_equal(effort_test.main(["report", "--database", path, "--project", "p"]), 2)
+    expect_in("effort_test: AttributeError", capsys.readouterr().err)
+
+
 def test_a_wrong_database_path_makes_no_file(tmp_path: Path) -> None:
     path = tmp_path / "typo.sqlite"
     expect_equal(effort_test.main(["report", "--database", str(path), "--project", "p"]), 2)
@@ -136,7 +145,7 @@ def test_the_launch_rule_and_the_ruling_name_the_test() -> None:
         "starts with `STOP:` or `READY:`, put that line in your report",
     ):
         expect_in(phrase, rule)
-    for reader in ("threads.md", "dispatcher/dispatcher.md"):
+    for reader in ("threads.md", "director.md", "dispatcher/dispatcher.md"):
         text = (FACTORY / reader).read_text(encoding="utf-8")
         expect_in("router/WORKER-EFFORT-TEST.md#launch-a-worker", text)
 

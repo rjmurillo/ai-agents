@@ -43,6 +43,7 @@ class Sorted(NamedTuple):
     excluded: dict[str, int]
     invalid: int
     unmarked: int
+    failed: int
     misplaced: int
 
 
@@ -84,17 +85,20 @@ def sort_lanes(lanes: Iterable[Lane], test: EffortTest) -> Sorted:
     """Put each lane since the first marked one into an arm or a reason to leave it out.
 
     Returns:
-        The sorted lanes. ``invalid`` counts a line whose arm is not the one of its key, and
-        ``misplaced`` a brief that holds a line, but not as its whole last line.
+        The sorted lanes. ``invalid`` counts a line whose arm is not the one of its key,
+        ``failed`` a brief that says that the assignment failed, and ``misplaced`` a brief that
+        holds a line, but not as its whole last line.
     """
     arms: dict[str, list[Lane]] = {effort: [] for effort in test.arms}
     excluded: Counter[str] = Counter()
-    invalid = unmarked = misplaced = 0
+    invalid = unmarked = failed = misplaced = 0
     started = False
     for lane in lanes:
         mark = lane.mark if lane.mark and lane.mark.test == test.id else None
         started = started or mark is not None
-        if lane.misplaced:
+        if lane.failed:
+            failed += 1
+        elif lane.misplaced:
             misplaced += 1
         elif mark is None:
             unmarked += started
@@ -104,7 +108,7 @@ def sort_lanes(lanes: Iterable[Lane], test: EffortTest) -> Sorted:
             invalid += 1
         else:
             arms[mark.arm].append(lane)
-    return Sorted(arms, excluded, invalid, unmarked, misplaced)
+    return Sorted(arms, excluded, invalid, unmarked, failed, misplaced)
 
 
 def usage_call(found: Sorted) -> JsonObject | None:
@@ -263,6 +267,8 @@ def render(found: Sorted, test: EffortTest, usage: dict[str, tuple[float, float]
         f"Left out: {reasons or 'none excluded'}; {found.unmarked} other agent threads without "
         "a test line, reviewers too; "
         f"{found.invalid} with a line that does not match its key; "
-        f"{found.misplaced} with a line that is not the whole last line of the brief."
+        f"{found.misplaced} with a line that is not the whole last line of the brief; "
+        f"{found.failed} where the assignment failed. The spend leaves out each takeover, so an "
+        "arm with more failures looks too cheap."
     )
     return "\n\n".join([verdict(control, treatment, test), table(head, rows), left_out])

@@ -26,7 +26,7 @@ its definition.
   lanes of different arms can then share a PR, and both stay in the test.
 - **A takeover is not a merge of the arm.** When a harder lane links the PR before it merges, the
   merge counts as `Rescued`. It is a decided PR that the arm did not merge. The spend of the
-  takeover is in no arm.
+  takeover is in no arm, so an arm with more failures looks too cheap. Read it with `Rescued`.
 - **A delivery** is a group of lanes of one arm that share PRs, as on the frontier page.
 - **The arm sets the lead thread only.** Its child agents keep their own levels. Their spend counts
   when they share the session of the lane.
@@ -37,9 +37,10 @@ Each new default worker gets one of two thinking levels: `high`, which is the de
 `medium`. Harder tasks and the OpenAI fallback keep their picks. The rule holds for each launcher of
 a worker lane: the dispatcher, a supervisor thread, and a person's agent.
 
-1. Before the launch, run this from a current checkout on the computer that runs T3. `<id>` is the T3
-   project ID of the launch call. Each computer has its own; `t3_project_list` shows it. `<key>` is
-   `issue-<number>` for a lane with an issue, else the branch name that you choose for the lane:
+1. Before the launch, run this on the computer that runs T3, from a current checkout. A dispatcher
+   cycle uses the checkout of its pinned commit. `<id>` is the T3 project ID of the launch call. Each
+   computer has its own; `t3_project_list` shows it. `<key>` is `issue-<number>` for a lane with an
+   issue, else the branch name that you choose for the lane:
 
    ```sh
    uv run --frozen python -m scripts.factory.effort_test assign --project <id> --key <key>
@@ -99,7 +100,8 @@ were open then merge and lift the rate to 80%.
 
 **`STOP` is a safety limit, not proof.** The rule looks again after each decided PR, so a good arm
 can hit it by chance. By 30 decided PRs, that chance is 3% at a true merge rate of 95%, 20% at 90%
-and 46% at 85%, if each PR is independent. PRs of one delivery are not, so the real chance is higher.
+and 46% at 85%, if each PR is independent. PRs of one delivery are not. When each delivery has three
+PRs with one shared result, the chances are 20%, 40% and 56%.
 Compare `medium` with `high` before you set `status: stopped`.
 
 **`STOP` does not see a lane without a PR.** When `medium` lanes stall before they open one, the test
@@ -122,12 +124,13 @@ git grep -ilE 'worker.effort.test|factory.effort_test'
 
 - The report reads one T3 project in one database. An unknown project is an error. Lanes on another
   computer need a report there, and the stop rule there sees only those lanes.
+- A launcher without a shell on that computer cannot run `assign`. Its lanes end with
+  `Worker effort test: none` and stay out of the test. The report counts them as failed.
 - Only PRs of `rjmurillo/ai-agents` count. A lane that delivers elsewhere shows no delivery.
 - PR states come from T3. They can be some minutes old.
 - Spend leaves out advisor calls and Codex child runs, because the hub log does not tie them to the
-  session of a lane. Nobody measured if this gap is equal
-  in both arms. The low and the high price are the two cache-write
-  lifetimes. A lane on the OpenAI fallback uses the base GPT prices, also for a prompt above 272,000
+  session of a lane. Nobody measured if this gap is equal in both arms. The low and the high price
+  are the two cache-write lifetimes. A lane on the OpenAI fallback uses the base GPT prices, also for a prompt above 272,000
   tokens. Haiku 5.5 uses its base prices too, also for a prompt above 100,000 tokens.
 - A model without a list price stops the report, and the error names it. Add its price to the
   definition.

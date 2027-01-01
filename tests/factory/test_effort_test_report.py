@@ -156,11 +156,12 @@ def test_the_last_line_of_a_brief_wins() -> None:
 
 def test_a_line_that_is_not_the_whole_last_line_is_counted(tmp_path: Path) -> None:
     line = str(effort_test.assign(TEST, key_of("medium"))["brief_line"])
-    briefs = [line, f"{line}\nGood luck.", f"`{line}`", "Worker effort test: none", "Review it."]
+    briefs = ["Worker effort test: none", line, f"{line}\nGood luck.", f"`{line}`", "Review it."]
     lanes = read_lanes(database(tmp_path / "db", [{"messages": [text]} for text in briefs]), "p")
     found = sort_lanes(lanes, TEST)
-    expect_equal((found.misplaced, found.unmarked, found.invalid), (2, 2, 0))
-    expect_in("2 with a line that is not the whole last line", render(found, TEST, {}))
+    expect_equal((found.misplaced, found.failed, found.unmarked, found.invalid), (2, 1, 1, 0))
+    wanted = "2 with a line that is not the whole last line of the brief; 1 where the assignment"
+    expect_in(wanted, render(found, TEST, {}))
 
 
 # The report
@@ -291,10 +292,9 @@ def test_the_query_counts_each_live_request_once(part: str) -> None:
 def test_the_query_names_each_session_once() -> None:
     lanes = [
         lane_in("medium", sessions=("b", "a")),
-        lane_in("high", sessions=("b",)),
-        lane_in("high"),
+        lane_in("high", sessions=("b",))._replace(created_at="2027-01-01T00:00:00.000Z"),
     ]
     call = usage_call(sort_lanes(lanes, TEST)) or {}
-    wanted = {"sessions": ["a", "b"], "since": "2027-01-02 00:00:00.000"}
+    wanted = {"sessions": ["a", "b"], "since": "2027-01-01 00:00:00.000"}
     expect(call["params"] == wanted, f"the query has other parameters: {call['params']}")
     expect_equal(usage_call(sort_lanes([lane_in("high")], TEST)), None)
