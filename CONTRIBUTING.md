@@ -849,10 +849,13 @@ def main() -> int:
   process. Put the full message in the audit record. A gate that cannot keep stderr clean prints
   `json.dumps({"decision": "block", "reason": reason})` as its only stdout and returns 0, to deny
   and on its own error, here and in steps 6 and 9. Capture the stdout of each child process too. In
-  a dispatch group, use that form on `Stop` and `SubagentStop` only (ADR-035).
+  a dispatch group, use that form on `Stop` and `SubagentStop` only (ADR-035). A gate that Copilot
+  CLI also runs must use it on those two events, because exit 2 only warns there. On
+  `UserPromptSubmit`, neither form blocks on Copilot CLI.
 - **Show each bypass.** Stderr at exit 0 goes only to the debug log. The `systemMessage` shows the
-  user a warning, but some events discard it, so write the step 4 audit record for a bypass too.
-  The bypass returns before the stdin read, so leave `session_id` and `tool_use_id` empty there.
+  user a warning, but some events discard it and a dispatch group can hide it. So write the
+  step 4 audit record for a bypass too. The bypass returns before the stdin read, so leave
+  `session_id` and `tool_use_id` empty there.
   An audit write that fails must not change the decision: catch it and print its type,
   without the message, to stderr.
 - **Give two ways out.** The `SKIP_<GATE>_GATE` variable is the first. A gate that cannot start does

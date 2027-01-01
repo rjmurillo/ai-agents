@@ -307,7 +307,7 @@ hook.
 
 ### Design Principles
 
-- **Fail mode follows hook class (amended 2026-06-11 per ADR-066, clarified 2026-12-31)**: a policy gate fails closed with exit 2 and actionable stderr. An advisory hook exits 0 and writes the error to stderr (ADR-066 D4). Neither may fail silently.
+- **Fail mode follows hook class (amended 2026-06-11 per ADR-066, clarified 2026-12-31)**: a policy gate fails closed with exit 2 and actionable stderr (ADR-066 D2 names one exception). An advisory hook exits 0 and writes the error to stderr (ADR-066 D4). Neither may fail silently.
 - **Typed memory lanes**: Each hook writes to its own state (per hilyfux feedback on #1703)
 - **Idempotent**: Stop retro skips if one already exists for today. Retired with the Stop hook in #3349; kept here as part of the accepted decision.
 - **Bypass-friendly**: Environment variables for all gates. The two named at acceptance, `SKIP_COMPLETION_GATE` and `SKIP_AUTO_RETRO`, went with their hooks in #3184 and #3349 and are no longer read anywhere.

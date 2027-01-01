@@ -27,6 +27,16 @@ Source: <https://code.claude.com/docs/en/hooks>, fetched 2026-12-31. Section nam
 | H13 | Top-level `decision` is deprecated for PreToolUse; `"block"` maps to deny | quote | Note in PreToolUse decision control: "The top-level `decision` and `reason` fields are deprecated for PreToolUse". Its table pairs `decision: "block"` with `permissionDecision: "deny"` and lists only `approve` and `block` | VERIFIED |
 | H14 | PreCompact and SessionEnd discard `systemMessage` | quote | "Claude Code discards a PreCompact hook's `systemMessage` and `continue` fields" | VERIFIED for PreCompact by quote; SessionEnd read in its own section |
 
+## Against the Copilot CLI hooks reference
+
+Source: <https://docs.github.com/en/copilot/reference/hooks-reference>, read 2027-01-01 (UTC).
+
+| # | Claim | Kind | Command | Result |
+|---|---|---|---|---|
+| C1 | Exit 2 warns by default and denies on `preToolUse` and `permissionRequest` | quote | "Exit codes for command hooks": "Treated as a warning by default. `stderr` is surfaced to the user but the run continues" | VERIFIED |
+| C2 | `decision: "block"` with a `reason` forces another turn on `agentStop` and `subagentStop` | quote | Decision control table: "`"block"` forces another agent turn using `reason` as the prompt" | VERIFIED |
+| C3 | No documented output or exit code of a config-file `userPromptSubmitted` command hook blocks the prompt | behavior | Note: "Command and HTTP config-file `userPromptSubmitted` hooks have their output dropped"; exit 2 falls under C1 | VERIFIED |
+
 ## Against this repository
 
 | # | Claim | Kind | Command | Result |
