@@ -176,5 +176,5 @@ def test_every_program_and_the_definition_are_in_the_config_version() -> None:
         *root.glob("scripts/factory/router_capture.py"),
     ]
     wanted = {path.relative_to(root).as_posix() for path in files}
-    expect_equal(len(wanted), 7)
+    expect_equal(len(wanted), 8)
     expect_equal(wanted - set(CONFIG_PATHS), set())

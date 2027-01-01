@@ -10,12 +10,15 @@ import json
 from collections import Counter
 from typing import TYPE_CHECKING, NamedTuple, cast
 
+from scripts.factory.effort_test_arms import arm
 from scripts.factory.model_frontier_pairs import MIN_DECIDED, MIN_DELIVERIES
 from scripts.factory.model_frontier_report import table
+from scripts.factory.model_frontier_switch import Switch, percent
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from scripts.factory.effort_test_arms import Arm, Spend
     from scripts.factory.effort_test_config import EffortTest
     from scripts.factory.effort_test_lanes import Lane
     from scripts.factory.loop_core import JsonObject
@@ -45,40 +48,6 @@ class Sorted(NamedTuple):
     unmarked: int
     failed: int
     misplaced: int
-
-
-class Spend(NamedTuple):
-    """The list-price spend of an arm. ``missing`` counts the sessions that the hub log lacks."""
-
-    low: float
-    high: float
-    missing: int
-
-
-class Arm(NamedTuple):
-    """The numbers of one arm."""
-
-    effort: str
-    lanes: int
-    off_route: int
-    changed: int
-    runs: int
-    delivered: int
-    merged: int
-    rescued: int
-    closed: int
-    open: int
-    spend: Spend
-
-    @property
-    def decided(self) -> int:
-        """Count the PRs that ended. A rescued one is not a merge of the arm."""
-        return self.merged + self.rescued + self.closed
-
-    @property
-    def large(self) -> bool:
-        """Tell whether the sample reaches both floors of FRONTIER.md."""
-        return self.decided >= MIN_DECIDED and self.delivered >= MIN_DELIVERIES
 
 
 def sort_lanes(lanes: Iterable[Lane], test: EffortTest) -> Sorted:
@@ -138,7 +107,7 @@ def read_usage(text: str, test: EffortTest) -> dict[str, tuple[float, float]]:
     answer = json.loads(text)
     if isinstance(answer, dict) and isinstance(answer.get("result"), str):
         answer = json.loads(answer["result"])
-    if not isinstance(answer, dict):
+    if not (isinstance(answer, dict) and "columns" in answer):
         message = "the usage file does not hold the answer of the hub query"
         raise TypeError(message)
     columns = cast("list[str]", answer["columns"])
@@ -152,53 +121,6 @@ def read_usage(text: str, test: EffortTest) -> dict[str, tuple[float, float]]:
         extra = test.price(row["model"], {name: float(row[name]) for name in TOKENS})
         spend[row["session_id"]] = (low + extra[0], high + extra[1])
     return spend
-
-
-def _spend(lanes: list[Lane], usage: dict[str, tuple[float, float]]) -> Spend:
-    sessions = {session for lane in lanes for session in lane.sessions}
-    known = [usage[session] for session in sessions if session in usage]
-    return Spend(
-        sum(low for low, _ in known), sum(high for _, high in known), len(sessions) - len(known)
-    )
-
-
-def _deliveries(lanes: list[Lane]) -> int:
-    """Count the groups of lanes that share a PR and have a decided one.
-
-    A lane can join two others through links alone, so every lane counts for the groups.
-
-    Returns:
-        The number of groups.
-    """
-    groups: list[tuple[frozenset[int], bool]] = []
-    for lane in lanes:
-        joined = [group for group in groups if group[0] & lane.prs]
-        groups = [group for group in groups if not group[0] & lane.prs]
-        decided = any(state != "open" for state in lane.states) or any(done for _, done in joined)
-        groups.append((lane.prs.union(*(prs for prs, _ in joined)), decided))
-    return sum(decided for _, decided in groups)
-
-
-def arm(effort: str, lanes: list[Lane], model: str, usage: dict[str, tuple[float, float]]) -> Arm:
-    """Count one arm.
-
-    Returns:
-        The numbers of the arm.
-    """
-    states = [state for lane in lanes for state in lane.states]
-    return Arm(
-        effort=effort,
-        lanes=len(lanes),
-        off_route=sum(lane.routes[:1] != ((model, effort),) for lane in lanes if lane.routes),
-        changed=sum(len(set(lane.routes)) > 1 for lane in lanes),
-        runs=sum(len(lane.routes) for lane in lanes),
-        delivered=_deliveries(lanes),
-        merged=states.count("merged"),
-        rescued=states.count("rescued"),
-        closed=states.count("closed"),
-        open=states.count("open"),
-        spend=_spend(lanes, usage),
-    )
 
 
 def must_stop(treatment: Arm, test: EffortTest) -> bool:
@@ -222,9 +144,10 @@ def verdict(control: Arm, treatment: Arm, test: EffortTest) -> str:
     if must_stop(treatment, test):
         return (
             f"STOP: {treatment.effort} merged {treatment.merged} of {treatment.decided} decided "
-            f"PRs, under the {test.min_success_rate:.0%} floor. `assign` gives new workers the "
-            f"default pick. This is not proof. Compare {treatment.effort} with {control.effort} "
-            "before you set `status: stopped` in worker-effort-test.yaml."
+            f"PRs, under the {test.min_success_rate:.0%} floor. {control.effort} merged "
+            f"{control.merged} of {control.decided}. `assign` gives new workers the default pick. "
+            f"This is not proof. Compare {treatment.effort} with {control.effort} before you set "
+            "`status: stopped` in worker-effort-test.yaml. WORKER-EFFORT-TEST.md has the next step."
         )
     if control.large and treatment.large:
         return "READY: both arms have a large sample. Compare them and ask Richard for a ruling."
@@ -235,6 +158,26 @@ def verdict(control: Arm, treatment: Arm, test: EffortTest) -> str:
         if not a.large
     ]
     return f"COLLECTING: {'; '.join(needs)}."
+
+
+def switch_line(control: Arm, treatment: Arm) -> str:
+    """Apply June's rule for a switch to medium. FRONTIER.md says how this code reads the rule.
+
+    Returns:
+        One Markdown paragraph. ``assign`` does not print it, because it has no spend.
+    """
+    switch = Switch(control.level, treatment.level)
+    numbers = [
+        f"{label} {percent(part)}{unit}"
+        for label, part, unit in (
+            ("the accepted rate drops by", switch.rate_drop, " points"),
+            ("the saving is at least", switch.saving, "%"),
+        )
+        if part is not None
+    ]
+    answer = f"is not shown to hold: {'; '.join(switch.missing)}" if switch.missing else "holds"
+    measured = f" Measured: {', '.join(numbers)}." if numbers else ""
+    return f"**June's switch rule** {answer}.{measured} This report changes no route."
 
 
 def _usd(spend: Spend, merged: int = 1) -> str:
@@ -259,7 +202,7 @@ def render(found: Sorted, test: EffortTest, usage: dict[str, tuple[float, float]
         for a in (control, treatment)
     ]  # fmt: skip
     head = (
-        "Arm | Lanes | Started off route | Route changed | Runs | Deliveries | "
+        "Arm | Lanes | Started off route | Route changed | T3 runs | Deliveries | "
         "Merged of decided PRs | Rescued | Open | Spend, USD | Sessions without spend | "
         "USD per merged PR"
     )
@@ -272,4 +215,5 @@ def render(found: Sorted, test: EffortTest, usage: dict[str, tuple[float, float]
         f"{found.failed} where the assignment failed. The spend leaves out each takeover, so an "
         "arm with more failures looks too cheap."
     )
-    return "\n\n".join([verdict(control, treatment, test), table(head, rows), left_out])
+    parts = [verdict(control, treatment, test), switch_line(control, treatment)]
+    return "\n\n".join([*parts, table(head, rows), left_out])

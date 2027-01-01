@@ -11,6 +11,7 @@ from scripts.factory import effort_test
 from scripts.factory.effort_test_lanes import Mark, find_mark
 from tests.factory.effort_test_helpers import (
     FACTORY,
+    LIVE,
     TEST,
     answer,
     database,
@@ -153,5 +154,5 @@ def test_the_launch_rule_and_the_ruling_name_the_test() -> None:
 def test_the_page_states_the_numbers_of_the_definition() -> None:
     page = (FACTORY / "router/WORKER-EFFORT-TEST.md").read_text(encoding="utf-8")
     expect_in(f"`{TEST.arms[0]}` (control, the current route) and `{TEST.arms[1]}`", page)
-    expect_in(f"has {TEST.stop_after} or more decided PRs", page)
+    expect_in(f"has {LIVE.stop_after} or more decided PRs", page)
     expect_in(f"merged under {TEST.min_success_rate:.0%}", page)

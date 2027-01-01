@@ -10,7 +10,8 @@ model: claude-opus-5-6
 # The control must equal the `worker` row of router.yaml.
 arms: {control: high, treatment: medium}
 # Stop the treatment when it has this many decided PRs and a merge rate under the
-# `proposed_min_success_rate` of the `worker` row.
+# `proposed_min_success_rate` of the `worker` row. June can raise this number to go on after a
+# STOP. WORKER-EFFORT-TEST.md, section "After a STOP", says when and by how much.
 stop_after_decided_prs: 10
 # List prices in USD per 1 million tokens, from FRONTIER.md. A cache write costs 1.25 times the
 # input price for 5 minutes and 2 times for 1 hour. `hub.requests_meta` has one total of cache

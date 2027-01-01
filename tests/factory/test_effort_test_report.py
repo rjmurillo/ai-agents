@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.factory import effort_test
+from scripts.factory.effort_test_arms import arm as count_arm
 from scripts.factory.effort_test_lanes import Lane, Mark, find_mark, read_lanes
 from scripts.factory.effort_test_report import (
     QUERY_LIMIT,
@@ -18,7 +19,6 @@ from scripts.factory.effort_test_report import (
     usage_call,
     verdict,
 )
-from scripts.factory.effort_test_report import arm as count_arm
 from tests.factory.effort_test_helpers import (
     HIGH,
     MEDIUM,
@@ -215,6 +215,21 @@ def test_the_stop_line_asks_for_a_comparison_first() -> None:
     expect_in("Compare medium with high before you set `status: stopped`", line)
 
 
+def test_the_stop_line_shows_both_arms() -> None:
+    poor = lane_in("medium", *["merged"] * 7, *["closed"] * 3)
+    line = _verdict([lane_in("high", *["merged"] * 6, *["closed"] * 4)], [poor])
+    expect_in("medium merged 7 of 10 decided PRs, under the 80% floor. high merged 6 of 10.", line)
+
+
+@pytest.mark.parametrize(("closed", "first"), [(9, "COLLECTING"), (10, "STOP")])
+def test_a_raised_limit_restarts_the_test_and_then_holds_again(closed: int, first: str) -> None:
+    medium = count_arm(
+        "medium", [lane_in("medium", *["merged"] * 10, *["closed"] * closed)], TEST.model, {}
+    )
+    high = count_arm("high", [], TEST.model, {})
+    expect_equal(verdict(high, medium, TEST._replace(stop_after=20)).split(":")[0], first)
+
+
 def test_a_poor_control_does_not_stop_the_test() -> None:
     expect_in("COLLECTING", _verdict([lane_in("high", *["closed"] * 10)], []))
 
@@ -264,6 +279,79 @@ def test_the_report_shows_spend_per_merged_pr_and_no_private_id() -> None:
     expect_not_in(key_of("medium"), text)
 
 
+def _rule(high: list[Lane], medium: list[Lane], usage: dict[str, tuple[float, float]]) -> str:
+    return render(sort_lanes([*high, *medium], TEST), TEST, usage).split("\n\n")[1]
+
+
+def _lanes(effort: str, count: int = 30, state: str = "merged", start: int = 0) -> list[Lane]:
+    return [
+        lane_in(effort, state, sessions=(f"{effort}-{n}",), pr=n)
+        for n in range(start, start + count)
+    ]
+
+
+def _prices(high: float, medium: float) -> dict[str, tuple[float, float]]:
+    each = {"high": high, "medium": medium}
+    return {f"{effort}-{n}": (usd, usd) for effort, usd in each.items() for n in range(31)}
+
+
+def test_the_switch_rule_holds_with_enough_runs_and_saving() -> None:
+    expect_equal(
+        _rule(_lanes("high"), _lanes("medium"), _prices(20, 15)),
+        "**June's switch rule** holds. Measured: the accepted rate drops by 0.00 points, "
+        "the saving is at least 25.00%. This report changes no route.",
+    )
+
+
+@pytest.mark.parametrize(
+    ("medium", "prices", "reason"),
+    [
+        (_lanes("medium", 29), (20, 15), "29 of 30 runs at medium. "),
+        (_lanes("medium"), (20, 15.01), "the saving is too small. "),
+        (
+            [*_lanes("medium"), *_lanes("medium", 1, "closed", 30)],
+            (20, 5),
+            "the accepted rate drops too much. ",
+        ),
+        (
+            [*_lanes("medium"), *_lanes("medium", 1, "rescued", 30)],
+            (20, 5),
+            "the accepted rate drops too much. ",
+        ),
+        ([lane_in("medium", *["merged"] * 30, sessions=("medium-0",), pr=1)], (20, 5), "1 of 30"),
+    ],
+    ids=["runs", "cost", "rate", "rescued", "prs are not runs"],
+)
+def test_one_missing_part_keeps_the_switch_rule_open(
+    medium: list[Lane], prices: tuple[float, float], reason: str
+) -> None:
+    expect_in(f"not shown to hold: {reason}", _rule(_lanes("high"), medium, _prices(*prices)))
+
+
+@pytest.mark.parametrize("effort", ["high", "medium"])
+def test_an_unknown_spend_never_meets_the_switch_rule(effort: str) -> None:
+    prices = _prices(20, 5)
+    del prices[f"{effort}-7"]
+    text = _rule(_lanes("high"), _lanes("medium"), prices)
+    expect_in("not shown to hold: the spend of 1 runs is unknown. ", text)
+    expect_not_in("saving", text)
+
+
+def test_a_run_without_a_session_has_an_unknown_spend() -> None:
+    plain = [lane_in("medium", "merged", pr=n) for n in range(30)]
+    expect_in("the spend of 30 runs is unknown", _rule(_lanes("high"), plain, _prices(20, 5)))
+
+
+def test_lanes_that_share_a_pr_are_one_run_with_the_spend_of_both() -> None:
+    pair = [
+        lane_in("medium", "merged", sessions=("medium-0",), pr=1),
+        lane_in("medium", "rescued", sessions=("medium-1",), first=1, second=2),
+    ]
+    (run,) = count_arm("medium", pair, TEST.model, _prices(20, 5)).level.runs
+    expect_equal((run.merged, run.closed), (1, 1))
+    expect_equal((run.spend_low_usd, run.spend_high_usd), (10, 10))
+
+
 def test_an_unknown_model_or_a_cut_answer_is_refused() -> None:
     with pytest.raises(ValueError, match="no list price for new-model"):
         read_usage(answer(["s", "new-model", 1, 1, 1, 1, 1]), TEST)
@@ -272,7 +360,7 @@ def test_an_unknown_model_or_a_cut_answer_is_refused() -> None:
         read_usage(answer(*[row] * 5000), TEST)
 
 
-@pytest.mark.parametrize("text", ["[]", "null", '{"result": "[]"}'])
+@pytest.mark.parametrize("text", ["[]", "null", '{"result": "[]"}', '{"error": "x"}'])
 def test_a_usage_file_without_an_answer_is_refused(text: str) -> None:
     with pytest.raises(TypeError, match="does not hold the answer"):
         read_usage(text, TEST)

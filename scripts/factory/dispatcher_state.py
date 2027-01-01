@@ -71,6 +71,7 @@ CONFIG_PATHS = (
     "scripts/factory/dispatch_rules.py",
     "scripts/factory/dispatch_state.py",
     "scripts/factory/effort_test.py",
+    "scripts/factory/effort_test_arms.py",
     "scripts/factory/effort_test_config.py",
     "scripts/factory/effort_test_lanes.py",
     "scripts/factory/effort_test_report.py",

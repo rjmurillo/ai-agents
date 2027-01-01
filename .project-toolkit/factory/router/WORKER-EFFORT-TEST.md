@@ -90,7 +90,7 @@ launcher puts a `STOP` or `READY` line in its report:
 | Line | Meaning | Action |
 | --- | --- | --- |
 | `COLLECTING` | An arm has fewer than 30 decided PRs or 10 deliveries | Go on |
-| `STOP` | `medium` has 10 or more decided PRs and merged under 80% of them | Compare it with `high`. If it is worse, set `status: stopped` in a PR |
+| `STOP` | `medium` has 10 or more decided PRs and merged under 80% of them | Do the steps of [After a STOP](#after-a-stop) |
 | `READY` | Both arms have a large sample | Give Richard the report and ask for a ruling |
 | `STOPPED` | The definition says `status: stopped` | Nothing |
 
@@ -110,9 +110,12 @@ stays at `COLLECTING`. Compare `Lanes` with `Deliveries` of both arms in each re
 **`READY` is a floor, not proof.** At 30 decided PRs per arm, a small difference can still be chance.
 The cost is less certain than the merge rate: with 28 deliveries, the 95% interval of `high` on the
 frontier page is 45 to 90 USD per merged PR. With 10 deliveries it is wider.
-June set the switch rule on 2027-01-01. With 30 or more completed runs per arm, the rate of accepted
-outcomes may drop by 2 percentage points at most. The cost per accepted outcome must also drop by
-25% or more. This report does not apply that rule yet.
+
+**The second paragraph of the report applies [June's switch rule](FRONTIER.md#the-rule-for-a-switch-to-medium).**
+That page says how the code reads the rule. Here, a run is one delivery of an arm, and a rescued PR is
+not an accepted result. The rule needs 30 deliveries per arm, so `READY` can come before it holds. It
+does not hold while the spend of a run is unknown, so give the report the `--usage` file. Lanes
+without a decided PR are not runs.
 
 No result changes the `worker` route by itself. To end the test, set `status: stopped`. Each new
 worker then takes its class pick. The report still works, also after the `worker` route changes.
@@ -121,6 +124,23 @@ After the ruling, remove the test in one PR. This command lists each file that h
 ```sh
 git grep -ilE 'worker.effort.test|factory.effort_test'
 ```
+
+### After a STOP
+
+`assign` keeps new workers out of both arms now, so the sample grows only when open PRs end.
+
+1. Print the report with `--usage`.
+2. Compare the merged PRs of the decided PRs in both arms. Also compare `Lanes` with `Deliveries`.
+3. Give June, the owner of [router.yaml](router.yaml), the report. June picks one of these:
+
+   - **`medium` is worse than `high`.** Set `status: stopped` in a PR.
+   - **`medium` is not worse, or `high` has too few decided PRs to compare.** The test can go on. In a
+     PR, set `stop_after_decided_prs` to the decided PRs of `medium` plus 10. Change the number in
+     the `STOP` row above too. New workers get an arm again after the merge.
+
+4. Write in the PR who decided, the date, and the merged and decided PRs of both arms.
+
+The 80% limit stays. It applies again when `medium` has the new number of decided PRs.
 
 ## Limits
 

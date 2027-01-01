@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import json
+from fractions import Fraction
+from math import comb
 from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.factory.model_frontier import ROUTER, main
-from scripts.factory.model_frontier_switch import switch_table, switch_verdict
+from scripts.factory.model_frontier_switch import (
+    MAX_RATE_DROP,
+    MIN_RUNS,
+    switch_table,
+    switch_verdict,
+)
 from tests.factory.model_frontier_helpers import (
     make_pairs,
     make_route,
@@ -70,6 +77,22 @@ def test_one_missing_part_stops_the_switch(
 def test_a_drop_of_two_points_is_the_limit(lost: int, text: str) -> None:
     rows = [*_runs("high", 20), *_runs("medium", 5, 1000 - lost), *_lost("medium", lost)]
     expect_equal(_answer(*rows)[0], text)
+
+
+def test_the_page_states_how_often_30_runs_mislead() -> None:
+    def chances(rate: float) -> list[float]:
+        return [
+            comb(MIN_RUNS, k) * rate**k * (1 - rate) ** (MIN_RUNS - k) for k in range(MIN_RUNS + 1)
+        ]
+
+    def holds(medium: float) -> float:
+        high, low = chances(0.9), chances(medium)
+        pairs = ((k, m) for k in range(MIN_RUNS + 1) for m in range(MIN_RUNS + 1))
+        return sum(high[k] * low[m] for k, m in pairs if Fraction(k - m, MIN_RUNS) <= MAX_RATE_DROP)
+
+    page = " ".join((ROUTER / "FRONTIER.md").read_text(encoding="utf-8").split())
+    expect_in(f"part 2 still fails {1 - holds(0.9):.0%}".replace("%", " times in 100"), page)
+    expect_in(f"part 2 still holds {holds(0.8):.0%}".replace("%", " times in 100"), page)
 
 
 def test_the_rate_counts_runs_and_not_prs() -> None:
