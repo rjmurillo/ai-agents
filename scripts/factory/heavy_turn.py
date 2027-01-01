@@ -148,6 +148,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("command", nargs="+", help="the command, after --")
     args = parser.parse_args(argv)
+    if not args.command[0]:
+        parser.error("the command is empty")
     if sys.platform == "win32":
         _say("needs a POSIX host")
         return EXIT_CONFIG

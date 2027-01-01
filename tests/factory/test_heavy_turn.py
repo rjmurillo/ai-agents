@@ -201,6 +201,7 @@ def test_an_option_after_the_separator_goes_to_the_command(tmp_path: Path) -> No
     ("arguments", "reason"),
     [
         ((), "the following arguments are required: command"),
+        (("--", "", "x"), "the command is empty"),
         (("--load-wait", "-1", "--", "true"), "'-1' is not a number of zero or more"),
         (("--load-wait", "inf", "--", "true"), "'inf' is not a number of zero or more"),
         (("--max-load", "nan", "--", "true"), "'nan' is not a number of zero or more"),
@@ -217,6 +218,11 @@ def test_a_wrong_call_exits_with_two_and_says_why(
     expect_equal(done.returncode, 2)
     expect_in(reason, done.stderr)
     expect("Traceback" not in done.stderr, done.stderr)
+
+
+def test_an_empty_command_does_not_wait_for_the_turn(tmp_path: Path) -> None:
+    done = _turn(tmp_path / "turn.lock", *NO_WAIT, "--", "")
+    expect("waiting for the turn" not in done.stderr, done.stderr)
 
 
 @pytest.mark.parametrize("sent", [signal.SIGKILL, signal.SIGTERM, signal.SIGINT])
@@ -256,11 +262,12 @@ def test_a_caller_that_ignores_its_children_still_gets_the_exit_code(tmp_path: P
     expect_in("end, exit 7\n", done.stderr)
 
 
-def test_the_command_starts_with_the_usual_signals(tmp_path: Path) -> None:
+@pytest.mark.parametrize("usual", [signal.SIGPIPE, signal.SIGXFSZ])
+def test_the_command_starts_with_the_usual_signals(tmp_path: Path, usual: signal.Signals) -> None:
     # Python ignores SIGPIPE. With that, `yes` reports a broken pipe, and a gate can fail on it.
-    script = "trap - PIPE; kill -PIPE $$; echo ignored"
+    script = f"kill -{usual} $$; echo ignored"
     done = _turn(tmp_path / "turn.lock", *NO_WAIT, "--", "sh", "-c", script)
-    expect_equal((done.returncode, done.stdout), (128 + signal.SIGPIPE, ""))
+    expect_equal((done.returncode, done.stdout), (128 + usual, ""))
 
 
 def test_a_job_that_only_waits_in_the_queue_does_not_delay_the_start(tmp_path: Path) -> None:
