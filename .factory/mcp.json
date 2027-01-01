@@ -15,10 +15,6 @@
         "--port",
         "24282"
       ]
-    },
-    "deepwiki": {
-      "type": "http",
-      "url": "https://mcp.deepwiki.com/mcp"
     }
   }
 }

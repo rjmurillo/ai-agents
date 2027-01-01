@@ -131,7 +131,7 @@ pin values, then `uv run python -c "import yaml; print(yaml.__version__)"` and
 
 ### Phase 4: MCP Layer
 
-`.mcp.json` at repo root defines two servers. Copy `.env.example` to `.env`
+`.mcp.json` at repo root defines one server. Copy `.env.example` to `.env`
 and fill keys (`env_probe.py envfile` lists the key names in `.env.example`). Never commit
 `.env` (universal.md MUST 6: no secrets).
 
@@ -140,7 +140,6 @@ and fill keys (`env_probe.py envfile` lists the key names in `.env.example`). Ne
 | Server | Transport | Role | When absent |
 |--------|-----------|------|-------------|
 | serena | stdio, `uvx --from git+https://github.com/oraios/serena` (port 24282, context claude-code) | Canonical memory (ADR-106) plus LSP symbol navigation | Memories stay readable as plain files under `.serena/memories/` (`env_probe.py pins` reports the entry count). The LSP read gate that could misfire on code files was retired |
-| deepwiki | http, `https://mcp.deepwiki.com/mcp` | External GitHub repo documentation | No local impact; fall back to web search |
 
 Proxy and TLS note (generic, not environment-specific): the stdio server is
 fetched by `uvx` on first launch, so a corporate proxy must allow uv's
@@ -241,7 +240,7 @@ checks for the paths and strings this skill relies on. Check drift with:
 | `build/Generate-Agents.ps1` removed in 7b8347daa | git history | `reverify.json` `absent` check |
 | Stale pwsh commands (historical, fixed by commit b320f4ac1) | CONTRIBUTING.md, before b320f4ac1 | `git show b320f4ac1 -- CONTRIBUTING.md` |
 | Git hook jobs, filters, and validators | `lefthook.yml` | `uv run --frozen lefthook validate` |
-| MCP servers serena/deepwiki | `.mcp.json` | `cat .mcp.json` |
+| MCP server serena | `.mcp.json` | `cat .mcp.json` |
 | .env key names | `.env.example` | `env_probe.py envfile` |
 | LF enforcement rationale | `.gitattributes` | `grep -n "eol=lf" .gitattributes` |
 | uv TLS var rename | uv 0.11.26 runtime warning | `uv run python -c pass` under `UV_NATIVE_TLS` |

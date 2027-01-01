@@ -63,9 +63,7 @@ def test_the_forgetful_detector_catches_every_spelling_it_guards() -> None:
     assert _names_forgetful("- `mcp__forgetful__execute_forgetful_tool`")
 
     assert not _names_forgetful("- `mcp__serena__read_memory`, `mcp__serena__list_memories`")
-    assert not _names_forgetful(
-        "Where `<tier>` is one of: `serena`, `context7`, `deepwiki`, `web`."
-    )
+    assert not _names_forgetful("Where `<tier>` is one of: `serena`, `context7`, `web`.")
     assert not _names_forgetful("")
 
 

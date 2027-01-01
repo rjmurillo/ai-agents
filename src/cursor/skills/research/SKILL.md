@@ -1,7 +1,7 @@
 ---
 name: research
 version: 1.0.0
-description: "Use for `research this topic` (analysis, issue); `gather context` before planning (memory, Context7, DeepWiki, web); `set up context hub` (Serena, Context7 MCP prerequisites)."
+description: "Use for `research this topic` (analysis, issue); `gather context` before planning (memory, Context7, web); `set up context hub` (Serena, Context7 MCP prerequisites)."
 license: Apache-2.0
 metadata:
   capability:
@@ -52,9 +52,8 @@ Security note: the two Bash entries are scoped to script directories. The
 github skill's scripts let this skill reach GitHub discourse without raw
 shell, and file an issue only when the user asked for one. The `ai-agents-external-claims` scripts run
 the claim gate's ledger validator, which reads local files only. The
-Context7 and DeepWiki entries name each read tool the gather procedure uses,
-not a server wildcard. DeepWiki servers name the question tool
-`ask_question` or `ask_wiki_question`, so both are listed. Wildcards are Claude Code tool patterns, not shell globs; the
+Context7 entries name each read tool the gather procedure uses,
+not a server wildcard. Wildcards are Claude Code tool patterns, not shell globs; the
 Bash tool executor must sanitize arguments to prevent command injection
 (CWE-78).
 
@@ -74,7 +73,7 @@ step of Phase 1 of that workflow.
 
 | Request | Reference |
 |---|---|
-| `gather context before planning`, `what do we know about X`: collect memory, Context7, DeepWiki, and web context into a summary | [context-gather.md](references/context-gather.md), with the source strategy in [context-retrieval.md](references/context-retrieval.md) |
+| `gather context before planning`, `what do we know about X`: collect memory, Context7, and web context into a summary | [context-gather.md](references/context-gather.md), with the source strategy in [context-retrieval.md](references/context-retrieval.md) |
 | `set up context hub`, `check my plugin prerequisites`: check Serena and Context7, list missing parts with install commands | [context-hub-setup.md](references/context-hub-setup.md) |
 
 ## Arguments
