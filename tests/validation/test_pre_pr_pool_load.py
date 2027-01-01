@@ -75,7 +75,7 @@ class _Gate(Future[str]):
 def host(monkeypatch: pytest.MonkeyPatch) -> _Host:
     """The pre-push hook on a host with 8 CPUs."""
     fake = _Host()
-    monkeypatch.setattr(pre_pr_pool_deadline.time, "monotonic", fake.monotonic)
+    monkeypatch.setattr(pre_pr_pool_deadline, "time", fake)
     monkeypatch.setattr(host_headroom, "load_average", fake.load_average)
     monkeypatch.setattr(os, "cpu_count", lambda: _CPUS)
     monkeypatch.setenv(pre_pr_headroom.FAST_STAGE_RAN_ENV, "1")

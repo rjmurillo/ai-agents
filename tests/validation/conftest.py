@@ -31,6 +31,8 @@ _GATE_ENV_VARS = (
     "CLAUDECODE",
     "CODESPACES",
     "CI",
+    # The pre-push hook sets it, and with it the worker pool's limit follows the host load.
+    "AI_AGENTS_PRE_PR_FAST_STAGE_RAN",
     # A test that reaches a summary writer must never append to a real Actions job summary.
     "GITHUB_STEP_SUMMARY",
 )
