@@ -208,8 +208,8 @@ pool. One run on 2027-01-01 at a load of 32 did: 32 gates passed and 7 reported
 
 | Component | Dependency | Update | Risk |
 |---|---|---|---|
-| `tests/validation/test_pre_pr_sequence_registry.py` | Pins the owned gates | Exact list of 42 names | Low |
-| `tests/validation/test_pre_pr_ci_owned_gates.py` | Checks each owner job | Covers `pre-pr-gates` | Low |
+| `tests/validation/test_pre_pr_sequence_registry.py` | Checks the order and the skips in the hook | Reads the owned gates from the registry | Low |
+| `tests/validation/test_pre_pr_ci_owned_gates.py` | Pins the owned gates and checks each owner job | Exact list of 42 names; covers `pre-pr-gates` | Low |
 | `tests/ci/test_worktree_gc_wiring.py` | Pinned the GC job | Now checks that no hook runs the report | Low |
 | `.agents/governance/promotion-applicability.json` | Lists typed CI results | One new entry | Low |
 | `.project-toolkit/devops/SHIFT-LEFT.md` | Lists jobs and counts | Updated | Low |
@@ -227,8 +227,9 @@ pool. One run on 2027-01-01 at a load of 32 did: 32 gates passed and 7 reported
 ## Revert Path
 
 Revert the squash-merge commit of the pull request that added this record. To
-move one gate back, remove its `ci_owned_by` value and its name from the
-registry test: the hook then runs it, and the CI job stops.
+move one gate back, change its row from `_CI_Gate` to `_Gate` and remove its
+name from `test_pre_pr_ci_owned_gates.py`: the hook then runs the gate, and the
+CI job does not.
 
 ## Related Decisions
 

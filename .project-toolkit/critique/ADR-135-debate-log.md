@@ -79,3 +79,7 @@ Declined:
 - **Second-system effect**: pass. The change uses the existing `ci_owned_by` field and the existing runner.
 
 **Verdict**: APPROVED, with the merge condition above.
+
+## Correction after the debate (2027-01-01)
+
+A later refactor gave the 39 rows of `pre-pr-gates` a short form, `_CI_Gate`, and moved the pinned names to `test_pre_pr_ci_owned_gates.py`. The code review found that two parts of the record then named the wrong file: the table of dependent components and the revert path. Both now name the right one. The decision, its gates and its consequences did not change, so no new round was needed.
