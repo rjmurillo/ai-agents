@@ -182,7 +182,9 @@ def write_push_log(root: Path, title: str, printed: list[str]) -> tuple[str, str
             for secret in secrets:  # before the URL cut, which can split a value that holds ``@``
                 text = text.replace(secret, "***")
             text = remote_mod.strip_userinfo(text)
-            log += f"\n== {name} ==\n" + common.mask_lines(text, lambda line: redact(line).text)
+            text = common.mask_lines(text, lambda line: redact(line).text)
+            # The second pass covers a token that is split over two lines.
+            log += f"\n== {name} ==\n{redact(text, redact_assignments=False).text}"
     except Exception:  # any redactor fault: write no raw text, and keep the STOP
         return "unavailable", "no-redactor"
     path = common.write_private(root, "push-log", ".txt", f"{log}\n")

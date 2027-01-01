@@ -240,6 +240,16 @@ class TestRedaction:
             "private_key =\n-----BEGIN "
             + "PRIVATE KEY-----\n{0}\n{1}\n-----END "
             + "PRIVATE KEY-----\n",
+            "key: |\n  -----BEGIN "
+            + "PRIVATE KEY-----\n{0}\n{1}\n-----END "
+            + "PRIVATE KEY-----\n",
+            "secret:\n  a: 1\n  b: -----BEGIN "
+            + "PRIVATE KEY-----\n{0}\n-----END "
+            + "PRIVATE KEY-----\n",
+            'password: "{0}\n  {1}",\n',
+            "token = '{0}\n{1}'\n",
+            '"Authorization": "Bearer\n  {0}"\n',
+            "sent Bearer\n{0}\n",
             '{{"h": "Authorization: Bearer {0}\\\\nnext"}}\n',
             "highs_x_client_secret={0}\n",
         ],

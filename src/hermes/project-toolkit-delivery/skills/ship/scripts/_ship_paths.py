@@ -19,14 +19,18 @@ from pathlib import Path
 
 SCRATCH_REL = Path(".project-toolkit") / "scratch"
 MAX_LOG_LINES = 20_000  # per stream, from the end, where a hook runner names the failure
-_CHUNK_RE = re.compile(  # a private key; or a credential name with its value on later lines; or a line
+_CHUNK_RE = re.compile(
+    # A private key, to its end or to the end of the text.
     r"[^\n]*-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?s:.*?)"
     r"(?:-----END [A-Z0-9 ]*PRIVATE KEY-----[^\n]*\n?|\Z)"
-    r"|(?=[^\n]*\n)(?=[^\n]*(?i:key|secret|token|passw|authorization|\\u00))(?=([ \t]*))"
-    r"[^\n]*[:=][ \t]*"
-    r"(?:[|>][-+\d]*[ \t]*(?:#[^\n]*)?|[\"'(\[{\\]+[ \t]*|(?i:bearer|basic|token)[ \t]*)?\n"
-    r"(?:(?:[ \t]*\n)*(?![^\n]*-----BEGIN )[^\n]+(?:\n|\Z)(?:\1[ \t]+[^\n]+(?:\n|\Z)|[ \t]*\n)*)?"
-    r"|[^\n]*\n?"
+    # A credential name whose value goes on after the line: an open quote that closes after
+    # lines with no space in them, or a value that starts on the next line with deeper lines.
+    r"|(?=[^\n]*\n)(?=[^\n]*(?i:key|secret|token|passw|authorization|\\u00))(?=([ \t]*))[^\n]*[:=][ \t]*"
+    r"(?:([\"'])[^\"'\n]*\n(?:[ \t]*[^\s\"']*\n){0,99}[ \t]*[^\s\"']*\2[^\n]*\n?"
+    r"|(?:[|>][-+\d]*[ \t]*(?:#[^\n]*)?|[\"'(\[{\\]*[ \t]*(?i:bearer|basic|token)?[ \t]*)\n"
+    r"(?:(?:[ \t]*\n)*(?![^\n]*-----BEGIN )[^\n]+(?:\n|\Z)"
+    r"(?:(?![^\n]*-----BEGIN )\1[ \t]+[^\n]+(?:\n|\Z)|[ \t]*\n)*)?)"
+    r"|[^\n]*\n?"  # any other line
 )
 
 
