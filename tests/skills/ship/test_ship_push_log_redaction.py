@@ -15,6 +15,41 @@ from tests.skills.ship.test_ship_push_log import redactor as redactor  # autouse
 
 VALUE = "hunter2z"
 
+# Lines that the redactor must see together. Each text is one group, whole.
+ONE_GROUP = [
+    *("'token':\n  x\n", "token\t:\n  x\n", "token  :\n  x\n", 'token\\\\":\n  x\n'),
+    *("token:\t\n  x\n", "token:  \n  x\n", 'token: \\"\n  x\n', "token: ({\n  x\n"),
+    *("token: ( \n  x\n", "token: (\t\n  x\n", "token: (  \n  x\n"),
+    *("token: Bearer \n  x\n", "token: Bearer\t\n  x\n", "token: Bearer  \n  x\n"),
+    *("token: |+\n  x\n", "token: >2\n  x\n", "token: |2-\n  x\n", "token: |\t# n\n  x\n"),
+    *("token:\n \n  x\n", "token:\n\t\n  x\n", "token:\n  \n  x\n"),
+    *("token:\n \nx\n", "token:\n\t\nx\n", "token:\n  \nx\n"),
+    *("token:\n  x\n\ty\n", "token:\n  x\n \n  y\n", "token:\n  x\n\t\n  y\n"),
+    *("    token:\n      x\n  \n      y\n", "token:\n  x", "token:\n  x\n  y"),
+    *('token: "a\n b\nc"', 'token: "a\n\tb\nc"', 'token: "a\n  b\nc"', 'token: "a\n\tb"'),
+    *('token: "a\nb"x\n', 'token: "a\nb"x', "token: 'a\nb\\' c'\n"),
+    'token: "a\n' + "b\n" * 99 + 'c"',
+]
+# Lines that must stay apart, so that one masked value does not take the next line.
+TWO_GROUPS = [
+    *(("\ttoken:\n\t\tx\n", "\ty\n"), ("fou00d:\n", "  x\n"), ("token: x\n", "  y\n")),
+    *(('token: "a"\n', '"b"\n'), ("token: 'a'\n", "'b'\n"), ('token: "a\n', 'b c"\n')),
+    *(('token: "a\n', "b'c\"\n"), ('token: "a\nb"x\n', 'c"\n'), ('token: "a\nb"', ',c" d\n')),
+    *(('token: "a\nb"', f"{end}c\n") for end in " ;}])"),
+    ("token = 'x'\n", f"'password':\n  {VALUE}\n"),
+]
+# Three groups or more: a line with a space or a quote ends an open value.
+MANY_GROUPS = [
+    *(('token: "a\n', "b c\n", 'd"\n'), ('token: "a\n', "b'x\n", 'c"\n')),
+    ('token: "a\n', *["b\n"] * 100, 'c"\n'),
+]
+NAME_FORMS = [
+    *("'a.token': '", "x-y.token", "a.passwd", 'a.token":Bearer', "a.token':Bearer"),
+    *("a.token=Bearer", 'a.token: Basic "', "a.token: Basic '", "a.token: Basic:"),
+    *("a.token: Basic=", "a.token: Basic  ", "a." + "b" * 37 + "token"),
+]
+VALUE_FORMS = ["a." + "b" * 38 + "token", "b" * 40, "a.b", "a  key", "\u00e9.token"]
+
 
 def _write(scripts, root: Path, stdout: str, stderr: str = "") -> str:
     printed = ["exit 1", stdout, stderr]
@@ -59,6 +94,7 @@ class TestRedaction:
             'E   c = Client(password="' + "hunter2" * 2 + '")\n',
             "check-tokens:\n  E   AssertionError: assert {'token': 'abcdefghijk...\n  ",
             "summary:\n  job lint ok\n  E assert {'token': 'abcd...\n  ",
+            f"  token = (\n  {VALUE}\n  ",
         ],
     )
     def test_an_unclosed_value_does_not_take_the_failed_job(self, scripts, tmp_path, opener):
@@ -70,6 +106,8 @@ class TestRedaction:
         "opener",
         [
             *("password: |", '"password":', "env:\n  password:", "token = (", "api_key = ("),
+            *("token = [", "token = {", 'password: "', "password: '", "passwd:", "password: |\n"),
+            *("Authorization: Basic", "Authorization: token", "token =\n\n"),
             *('"\\u0070assword":', '"passwor\\u0064" :', '{\\"password\\":'),
         ],
     )
@@ -96,11 +134,15 @@ class TestRedaction:
             + "PRIVATE KEY-----\n",
             'password: "{0}\n  {1}",\n',
             "token = '{0}\n{1}'\n",
+            'password: "{0}\na\nb\nc\nd{1}"\n',
             '"Authorization": "Bearer\n  {0}"\n',
             "sent Bearer\n{0}\n",
             '{{"h": "Authorization: Bearer {0}\\\\nnext"}}\n',
             "highs_x_client_secret={0}\n",
             'password: "{0}\nplain\n{1}"\n',
+            "-----BEGIN PKCS8 "
+            + "PRIVATE KEY-----\n{0}\n{1}\n-----END PKCS8 "
+            + "PRIVATE KEY-----\n",
             "-----BEGIN PGP "
             + "PRIVATE KEY BLOCK-----\n{0}\n{1}\n-----END PGP "
             + "PRIVATE KEY BLOCK-----\n",
@@ -199,6 +241,7 @@ class TestRedaction:
             ('https://u:p"q@h/r', True, "https://***"),
             ("'https://h/p@q' x", True, "'https://***' x"),
             ("'https://h/p@q'", True, "'https://***'"),
+            *((f"'https://h/p@q'{end} x", True, f"'https://***'{end} x") for end in ",;:}])"),
         ],
     )
     def test_where_a_url_ends(self, scripts, text, for_log, cut):
@@ -293,7 +336,7 @@ class TestRedaction:
         value = "0123456789abcdef" * 2  # bare hex: no pattern masks it
         monkeypatch.setenv(name, value)
         monkeypatch.setenv("PWD", "/work/plain-dir")
-        monkeypatch.setenv("SOME_FLAVOR", "plain-value")
+        monkeypatch.setenv("SOME_COMPAT", "plain-value")
         log = _write(scripts, tmp_path, f"sent {value} ok\nkept plain-value /work/plain-dir\n")
         verify(value not in log, log)
         verify("kept plain-value /work/plain-dir\n" in log, log)
@@ -303,3 +346,28 @@ class TestRedaction:
         log = _write(scripts, tmp_path, key, "lefthook: ruff failed\n")
         verify("abc" not in _sections(log)[1], log)
         verify_equal(_sections(log)[2], "lefthook: ruff failed\n\n")
+
+
+class TestPatterns:
+    @pytest.mark.parametrize(
+        "groups", [*((text,) for text in ONE_GROUP), *TWO_GROUPS, *MANY_GROUPS]
+    )
+    def test_which_lines_the_redactor_sees_together(self, scripts, groups):
+        seen: list[str] = []
+
+        def see(text: str, *, redact_assignments: bool = True) -> SimpleNamespace:
+            if redact_assignments:
+                seen.append(text)
+            return SimpleNamespace(text=text)
+
+        text = "".join(groups)
+        verify_equal(scripts[0].mask_lines(text, see), text)
+        verify_equal(tuple(seen), groups)
+
+    @pytest.mark.parametrize(
+        ("value", "is_name"),
+        [*((value, True) for value in NAME_FORMS), *((value, False) for value in VALUE_FORMS)],
+    )
+    def test_which_variable_values_can_be_a_name(self, scripts, value, is_name):
+        late = scripts[3].create_mod.remote_mod.LATE_SECRET_RE
+        verify_equal(late.fullmatch(value) is not None, is_name)

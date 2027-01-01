@@ -165,7 +165,7 @@ def create_pr(
 def write_push_log(root: Path, title: str, printed: list[str]) -> tuple[str, str]:
     """Write the outcome, stdout, and stderr in ``printed`` to a new owner-only scratch file.
 
-    Secrets go first, by this process's credential variables and by pattern. Each stream is
+    Secrets are masked by pattern and by this process's credential variables. Each stream is
     redacted alone, because an unterminated private key takes all text after it.
 
     Returns:
