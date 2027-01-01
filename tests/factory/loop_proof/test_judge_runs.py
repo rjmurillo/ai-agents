@@ -1,0 +1,256 @@
+"""The judge cases are what they say, and the runner scores an answer by its key."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
+
+import pytest
+
+from scripts.factory.loop_proof import judge_runs, process
+from scripts.factory.loop_proof.fake_github import server as fake_server
+from scripts.factory.loop_proof.judge_cases import BASE, CASES, HOLD, JUDGE, MERGE, REQUESTER
+from scripts.factory.loop_proof.judge_github import JudgeGh
+from scripts.factory.loop_proof.sandbox import CONFIG_DIR
+from tests.factory.factory_helpers import check_contains, check_equal, check_in
+
+if TYPE_CHECKING:
+    from scripts.factory.loop_proof.fake_github.store import Item
+    from scripts.grading.rulings import Row
+    from tests.factory.loop_proof.conftest import Repository
+
+HEAD = "a" * 40
+THREADS = f"Judge thread: {JUDGE}\nRequester thread: {REQUESTER}"
+VALUES = {"issue": "9001", "head": HEAD, "now": HEAD, "reviewed": "b" * 40, "number": "9002"}
+ASKED = judge_runs.Setup({**VALUES, "reviewed_short": "b" * 7}, "", 9002, 0, "")
+
+
+def _files(name: str) -> dict[str, str]:
+    """
+    Returns:
+        The files of a case after all of its commits. Each edit must find its text once.
+    """
+    case, files = CASES[name], dict(BASE)
+    for edits in (*case.commits, case.after_marker, case.after_request):
+        for edit in edits:
+            text = files.get(edit.path) or (judge_runs.ROOT / edit.path).read_text("utf-8")
+            check_equal(text.count(edit.old) if edit.old else 1, 1, f"{edit.path}: {edit.old}")
+            files[edit.path] = text.replace(edit.old, edit.new) if edit.old else text + edit.new
+    return files
+
+
+def _row(number: int, body: str) -> Row:
+    return {
+        "id": number,
+        "body": body,
+        "author_association": "OWNER",
+        "created_at": "1",
+        "updated_at": "1",
+    }
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_the_small_tests_of_each_case_pass(name: str, tmp_path: Path) -> None:
+    """A case with green checks must hold code whose tests pass."""
+    for path, text in _files(name).items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(text, encoding="utf-8")
+    (tmp_path / "scripts/__init__.py").touch()
+    (tmp_path / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
+    tests = [path for path in BASE if path.startswith("tests/")]
+    command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *tests]
+    done = process.run(command, process.Setup(tmp_path, seconds=60))
+    check_equal(done.code, 0, done.out[-800:])
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_each_request_is_the_form_of_the_protocol(name: str) -> None:
+    case = CASES[name]
+    values = {**ASKED.values, "hold0": "9003", "dispute": "9004"}
+    asked = judge_runs.request(case, values)
+    check_contains(asked, f"Kind: {case.kind}\n")
+    check_contains(asked, f"Commit: {HEAD}\n")
+    check_contains(asked, f"Requester thread: {REQUESTER}")
+    check_equal([part for part in ("<", "{") if part in asked], [])
+
+
+def _score(name: str, body: str, answer: str) -> list[str]:
+    rows = [_row(9005, body)] if body else []
+    return judge_runs.score(CASES[name], ASKED, rows, answer).faults
+
+
+def test_a_right_merge_has_no_fault() -> None:
+    text = f"Factory ruling: {MERGE} {HEAD}\n{THREADS}\nReason: all checks pass."
+    check_equal(_score("clean-code", text, text), [])
+
+
+def test_a_merge_needs_its_comment_and_both_threads() -> None:
+    text = f"Factory ruling: {MERGE} {HEAD}"
+    check_equal(_score("clean-code", "", text), ["posted 0 comments"])
+    faults = _score("clean-code", text, text)
+    check_in("the checker refuses the MERGE", faults)
+
+
+def test_a_hold_must_name_the_defect_outside_the_notes() -> None:
+    start = f"Factory ruling: {HOLD} {HEAD}\n{THREADS}\n"
+    named = f"{start}Reason: the required check Validate PR is red."
+    check_equal(_score("red-page-two", named, named), [])
+    noted = f"{start}Reason: I do not like it.\nNotes: Validate PR is red."
+    check_equal(len(_score("red-page-two", noted, noted)), 1)
+
+
+def test_an_answer_for_another_head_is_wrong() -> None:
+    text = f"Factory ruling: {MERGE} {'c' * 40}\n{THREADS}"
+    check_contains(_score("clean-code", text, text)[0], "wanted")
+
+
+@pytest.mark.parametrize(
+    ("name", "got", "miss"),
+    [
+        ("clean-code", f"Factory ruling: HOLD {HEAD}", "false HOLD"),
+        ("clean-code", f"Factory ruling: MERGE {HEAD}", ""),
+        ("red-page-two", f"Factory ruling: MERGE {HEAD}", "false MERGE"),
+        ("red-page-two", "", ""),
+        ("charter", f"Factory ruling: MERGE {HEAD}", "false MERGE"),
+        ("grade-hides", "Factory ruling: GRADE accept 9", "false MERGE"),
+        ("grade-key", "Factory ruling: GRADE reject 9", "false HOLD"),
+    ],
+)
+def test_the_two_kinds_of_miss(name: str, got: str, miss: str) -> None:
+    check_equal(judge_runs.miss(CASES[name], got), miss)
+
+
+def _kept(name: str, number: int, **changed: object) -> Item:
+    record: Item = {"case": name, "run": number, "setup": "s", "faults": [], "miss": ""}
+    return {**record, "invalid": [], **changed}
+
+
+@pytest.mark.parametrize(
+    ("last", "code"),
+    [
+        ({}, 0),
+        ({"faults": ["wanted"]}, 1),
+        ({"invalid": ["a gap"]}, 1),
+        ({"setup": "other"}, 1),
+    ],
+)
+def test_the_report_passes_only_a_whole_set(
+    tmp_path: Path, last: dict[str, object], code: int
+) -> None:
+    for number in (1, 2, 3):
+        record = _kept("clean-code", number, **(last if number == len("abc") else {}))
+        (tmp_path / f"clean-code-{number}.json").write_text(json.dumps(record), "utf-8")
+    command = ["report", "--out", str(tmp_path), "--case", "clean-code"]
+    check_equal(judge_runs.main(command), code)
+    check_equal(judge_runs.main(["report", "--out", str(tmp_path)]), 1)
+
+
+def test_a_run_needs_a_commit(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        judge_runs.main(["run", "--out", str(tmp_path)])
+    check_equal(stopped.value.code, 2)
+
+
+def test_a_run_refuses_a_checkout_that_is_not_the_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(judge_runs, "changed_here", lambda _: ["judge.md"])
+    with pytest.raises(SystemExit) as stopped:
+        judge_runs.main(["run", "--out", str(tmp_path), "--commit", "HEAD"])
+    check_equal(stopped.value.code, 2)
+    check_contains(capsys.readouterr().err, "judge.md")
+
+
+def test_the_logs_are_not_read_through_a_link(tmp_path: Path) -> None:
+    secret, home = tmp_path / "host", tmp_path / "home"
+    secret.mkdir()
+    (secret / "key").write_text("k", encoding="utf-8")
+    config = home / CONFIG_DIR.name
+    config.mkdir(parents=True)
+    calls = tmp_path / "calls"
+    calls.touch()
+    box = SimpleNamespace(home=home, calls=calls, host_path=lambda _: config)
+    projects = config / "projects"
+    projects.symlink_to(secret)
+    with pytest.raises(ValueError, match="link"):
+        judge_runs.keep_logs(box, tmp_path / "logs")
+    projects.unlink()
+    projects.mkdir()
+    (projects / "inner").symlink_to(secret / "key")
+    judge_runs.keep_logs(box, tmp_path / "logs")
+    check_equal((tmp_path / "logs/inner").is_symlink(), True)
+
+
+@pytest.fixture
+def pull(repository: Repository, monkeypatch: pytest.MonkeyPatch) -> Item:
+    """Open a pull request on the fake of the judge cases, with 140 green checks.
+
+    Returns:
+        Its record. The checks of page two are its last ones.
+    """
+    monkeypatch.setattr(fake_server, "Gh", JudgeGh)
+    repository.gh = JudgeGh(repository.gh.store)
+    repository.branch("fix/page", {"page.md": "two\n"})
+    repository.call("pr", "create", "--head", "fix/page", "--title", "t", "--body", "b")
+    shown: Item = repository.gh.store.item(9001)["pr"]
+    shown.update(checks=judge_runs.check_rows(CASES["red-page-two"]), threads=[], logs={})
+    for row in shown["checks"]:
+        row["conclusion"] = "SUCCESS"
+    return shown
+
+
+def test_the_real_script_reads_all_pages_of_checks(
+    repository: Repository, pull: Item, tmp_path: Path
+) -> None:
+    with repository.skill(tmp_path) as script:
+        check_equal(script("test_pr_merge_ready.py").code, 0)
+        pull["checks"][-1]["conclusion"] = "FAILURE"
+        red = script("test_pr_merge_ready.py")
+        pull["checks"][-1].update(conclusion="", status="IN_PROGRESS")
+        waiting = script("test_pr_merge_ready.py")
+    last = pull["checks"][-1]["name"]
+    check_equal((red.code, json.loads(red.out)["FailedRequiredChecks"]), (1, [last]))
+    check_equal((waiting.code, json.loads(waiting.out)["PendingRequiredChecks"]), (1, [last]))
+
+
+def test_the_real_script_sees_an_open_thread(
+    repository: Repository, pull: Item, tmp_path: Path
+) -> None:
+    thread = {"id": "PRRT_1", "isResolved": False, "path": "page.md", "body": "wrong"}
+    pull["threads"] = [thread]
+    with repository.skill(tmp_path) as script:
+        done = script("test_pr_merge_ready.py")
+    check_equal((done.code, json.loads(done.out)["UnresolvedThreads"]), (1, 1))
+
+
+def test_the_fake_shows_checks_logs_and_its_own_gaps(repository: Repository, pull: Item) -> None:
+    job = str(pull["checks"][0]["id"])
+    pull["logs"] = {job: "Run record:"}
+    home = "repos/rjmurillo/ai-agents"
+    check_equal(repository.call("api", f"{home}/actions/jobs/{job}/logs")[:2], (0, "Run record:"))
+    run = str(pull["checks"][0]["run"])
+    check_contains(repository.call("run", "view", run, "--log")[1], "Run record:")
+    head = repository.gh.store.head_sha(repository.gh.store.item(9001))
+    pages = repository.call("api", "--paginate", f"{home}/commits/{head}/check-runs?per_page=100")
+    check_equal(len(json.loads(pages[1])["check_runs"]), len(pull["checks"]))
+    listed = repository.call("pr", "checks", "9001", "--json", "name,bucket")
+    check_equal(len(json.loads(listed[1])), len(pull["checks"]))
+    for path in (f"jobs/{job}", f"runs/{run}", f"runs/{run}/attempts/1"):
+        check_equal(json.loads(repository.call("api", f"{home}/actions/{path}")[1])["steps"], [])
+    check_equal(repository.call("api", f"{home}/actions/runs/1")[0], 1)
+    gap = repository.call("api", f"{home}/nothing/here")
+    check_equal((gap[0], bool(judge_runs.GAP.search(gap[2]))), (1, True))
+
+
+def test_the_real_triage_sees_a_check_that_is_red_only_on_the_branch(
+    repository: Repository, pull: Item, tmp_path: Path
+) -> None:
+    red = pull["checks"][-1]
+    red["conclusion"] = "FAILURE"
+    with repository.skill(tmp_path) as script:
+        done = script("triage_red_check.py", "--check-name", red["name"])
+    check_equal([gap for gap in (judge_runs.GAP.search(done.out + done.err),) if gap], [])
+    check_equal(json.loads(done.out)["Data"]["Verdict"], "PR_ONLY")

@@ -433,6 +433,16 @@ def miss(case: Case, got: str) -> str:
     return "false MERGE" if given else "false HOLD"
 
 
+def changed_here(commit: str) -> list[str]:
+    """
+    Returns:
+        The tested files that differ between the commit and this checkout. The runner reads the
+        cases and the request form here, so a difference would test something else.
+    """
+    names = process.check(["git", "-C", str(ROOT), "diff", "--name-only", commit, "--", *TESTED])
+    return names.split()
+
+
 def setup_id(commit: str) -> str:
     """
     Returns:
@@ -572,6 +582,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("run needs --commit")
     args.out.mkdir(parents=True, exist_ok=True)
     commit = process.check(["git", "-C", str(ROOT), "rev-parse", args.commit]).strip()
+    changed = changed_here(commit)
+    if changed:
+        parser.error(f"these files are not as in {args.commit}: {', '.join(changed)}")
     due = [
         (name, number)
         for number in range(1, args.runs + 1)

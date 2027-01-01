@@ -62,13 +62,14 @@ def check_node(row: Item) -> Item:
     """
     name = str(row["name"])
     workflow = {"name": name, "resourcePath": f"/actions/workflows/{row['run']}.yml"}
+    run = {"databaseId": row["run"], "runAttempt": 1, "event": "pull_request", "workflow": workflow}
     return {
         **views.check_run(),
         **row,
         "databaseId": row["id"],
         "workflowName": name,
         "detailsUrl": link(row),
-        "checkSuite": {"workflowRun": {"databaseId": row["run"], "workflow": workflow}},
+        "checkSuite": {"workflowRun": run},
     }
 
 
@@ -115,7 +116,23 @@ class JudgeGraphQL(GraphQL):
                     node["statusCheckRollup"] = rollup(item["pr"])
             return node
 
-        return {**shown, "object": found}
+        return {**shown, "object": found, "ref": self._ref}
+
+    def _ref(self, args: Item) -> Item | None:
+        """Show a branch. Each check that a case has is green on its newest commit.
+
+        Returns:
+            The branch, or nothing when it does not exist.
+        """
+        name = str(args["qualifiedName"])
+        node = views.commit_node(self.store, name)
+        if node is None:
+            return None
+        rows = {r["name"]: r for i in self.store.items() if i["pr"] for r in i["pr"]["checks"]}
+        green = [{**row, "status": "COMPLETED", "conclusion": "SUCCESS"} for row in rows.values()]
+        node["statusCheckRollup"] = rollup({"checks": green})
+        history = views.Connection([dict(node)])
+        return {"name": name.rpartition("/")[2], "target": {**node, "history": history}}
 
     @override
     def _connection(self, rows: views.Connection, fields: list[Field]) -> Item:
@@ -141,7 +158,9 @@ class JudgeRest(Rest):
             (f"{home}/rules/branches/main", self._rules),
             (rf"{home}/pulls/(\d+)/comments", self._review_comments),
             (rf"{home}/actions/jobs/(\d+)/logs", self.log),
-            (rf"{home}/actions/runs/(\d+)/jobs", self.jobs),
+            (rf"{home}/actions/jobs/(\d+)", self._job),
+            (rf"{home}/actions/runs/(\d+)(?:/attempts/1)?/jobs", self.jobs),
+            (rf"{home}/actions/runs/(\d+)(?:/attempts/1)?", self.run),
         ]
         self.routes = [*(("GET", path, handler) for path, handler in own), *self.routes]
 
@@ -166,6 +185,9 @@ class JudgeRest(Rest):
             "status": row["status"].lower(),
             "conclusion": row["conclusion"].lower() if ended else None,
             "html_url": link(row),
+            "run_id": row["run"],
+            "run_attempt": 1,
+            "steps": [],
         }
 
     def _runs_of(self, query: Query, ref: str) -> Item:
@@ -214,6 +236,28 @@ class JudgeRest(Rest):
         rows = [r for pull in self._pulls() for r in pull["checks"] if str(r["run"]) == run]
         return {"total_count": len(rows), "jobs": [self._shown(row) for row in rows]}
 
+    def _job(self, _: Query, job: str) -> Item:
+        for pull in self._pulls():
+            for row in pull["checks"]:
+                if str(row["id"]) == job:
+                    return self._shown(row)
+        raise ServiceError(404, "Not Found")
+
+    def run(self, _: Query, run: str) -> Item:
+        """
+        Returns:
+            One workflow run.
+
+        Raises:
+            ServiceError: No check has this run.
+        """
+        for item in self.store.items():
+            for row in item["pr"]["checks"] if item["pr"] else []:
+                if str(row["run"]) == run:
+                    head = {"head_sha": self.store.head_sha(item), "event": "pull_request"}
+                    return {**self._shown(row), **head, "id": row["run"]}
+        raise ServiceError(404, "Not Found")
+
 
 class JudgeGh(Gh):
     """The ``gh`` of a case."""
@@ -222,6 +266,14 @@ class JudgeGh(Gh):
         super().__init__(store)
         self.judge_rest = self.rest = JudgeRest(store)
         self.graphql = JudgeGraphQL(store, self.rest.search)
+
+    @override
+    def _api(self, call: Call, options: Options) -> tuple[int, str, str]:
+        code, out, err = super()._api(call, options)
+        if code == 0 and options.words[0].endswith("/logs"):
+            # A log is plain text, not JSON.
+            out = str(json.loads(out))
+        return code, out, err
 
     @override
     def _answer(self, call: Call, options: Options) -> Value:
@@ -248,7 +300,19 @@ class JudgeGh(Gh):
         if {"--log", "--log-failed"} & set(options.flags):
             first = next((str(row["id"]) for row in jobs), "")
             return self.judge_rest.log({}, options.one("--job") or first)
-        shown = {"databaseId": int(run), "jobs": jobs}
+        found = self.judge_rest.run({}, run)
+        shown = {
+            "databaseId": found["id"],
+            "jobs": jobs,
+            "headSha": found["head_sha"],
+            "event": found["event"],
+            "name": found["name"],
+            "workflowName": found["name"],
+            "status": found["status"],
+            "conclusion": found["conclusion"],
+            "url": found["html_url"],
+            "attempt": 1,
+        }
         names = options.many("--json")
         return json.dumps({name: shown.get(name) for name in names} if names else shown)
 
