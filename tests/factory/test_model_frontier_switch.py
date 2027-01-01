@@ -2,16 +2,25 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.factory.model_frontier import ROUTER
+from scripts.factory.model_frontier import ROUTER, main
 from scripts.factory.model_frontier_switch import switch_table, switch_verdict
-from tests.factory.model_frontier_helpers import make_pairs, make_route, make_row, table_cells
+from tests.factory.model_frontier_helpers import (
+    make_pairs,
+    make_route,
+    make_row,
+    router_root,
+    table_cells,
+)
 from tests.lib.expectations import expect_equal, expect_in
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from scripts.factory.loop_core import Json, JsonObject
 
 NONE = "- **Worker routes that may switch from high to medium.** None."
@@ -79,8 +88,11 @@ def test_an_uncertain_price_counts_against_the_switch(
     expect_equal(_answer(*rows)[1], "No: the saving is too small")
 
 
-@pytest.mark.parametrize(("field", "value"), [("window", "earlier"), ("task_class", "other")])
-def test_only_worker_runs_of_the_current_window_count(field: str, value: str) -> None:
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("window", "earlier"), ("task_class", "other"), ("status", "took_over_pr")],
+)
+def test_only_counted_worker_runs_of_the_current_window_count(field: str, value: str) -> None:
     good = [{**row, field: value} for row in [*_runs("high", 20), *_runs("medium", 5)]]
     reason = f"No: 0 of 30 runs at high; 0 of 30 runs at medium; {PRICE}"
     expect_equal(_answer(*good), (NONE, reason))
@@ -116,7 +128,17 @@ def test_the_page_holds_the_rule_its_owner_and_its_limits() -> None:
         "drops by 2 percentage points or less.",
         "drops by 25% or more.",
         "So `worker_harder` never qualifies.",
+        "**A run** is a counted delivery of the class `worker`.",
         "June has not confirmed the reading yet.",
         "Nobody assigned this work at random",
     ):
         expect_in(part, page)
+
+
+def test_a_route_that_may_switch_keeps_its_saved_pick(tmp_path: Path) -> None:
+    rows = [*_runs("high", 20), *_runs("medium", 5)]
+    root = router_root(tmp_path, "\n".join(json.dumps(row) for row in rows))
+    before = (root / "router.yaml").read_bytes()
+    expect_equal(main(["--root", str(root)]), 0)
+    expect_in(WORKER, (root / "FRONTIER.md").read_text(encoding="utf-8"))
+    expect_equal((root / "router.yaml").read_bytes(), before)

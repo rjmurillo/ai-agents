@@ -211,16 +211,18 @@ So `worker_harder` never qualifies. The report names a route. It does not change
 This page reads the rule in the strict way below. June has not confirmed the reading yet.
 
 - **Paired data** is both thinking levels of one model in the current window.
-- **A run** is a delivery of the class `worker` with a merged or closed PR. The `Runs` column of the
-  first table counts T3 turns of all classes, and a turn has no result to accept.
+- **A run** is a counted delivery of the class `worker`. It has a merged or closed PR. The Coverage
+  table gives the reasons why a delivery is not counted. The `Runs` column of the first table
+  counts T3 turns of all classes, and a turn has no result to accept.
 - **A run is accepted** when at least one of its PRs merged. Threads with no PR are not runs here,
-  because the log does not say what their result was.
+  because the log does not say what their result was. So lost work can be missing from the rate.
 - **The cost** is the spend of those runs per merged PR, as in the first table. The saving compares
   the high price at medium with the low price at high.
 
 The rule cannot show two things:
 
-- **Easier tasks at medium.** Nobody assigned this work at random, so they can cause a pass.
+- **Easier tasks at medium.** Nobody assigned this work at random, so they can cause a pass. The
+  class `worker` also includes the harder tasks, and those run at high.
 - **Harder tasks in `worker_fallback`.** It takes them too when the Anthropic provider fails. If the
   report names it, keep those tasks at high.
 
@@ -280,8 +282,8 @@ current window and at most 17 USD in the earlier one.
 - **Coverage, earlier window.** Most merged PRs are not in a counted delivery. The Coverage table
   gives the numbers and the reasons.
 - **Task class.** The class comes from the role marker or the scheduled task name of a T3 run, and
-  `other` includes tasks with no class. A session outside T3 has the class `unknown`. No comparison
-  here holds the class constant.
+  `other` includes tasks with no class. A session outside T3 has the class `unknown`. Only the
+  table for the switch to medium holds the class constant.
 - **Proposed cap.** `router.yaml` does not say which prices its cap uses, so the table shows the cap
   but does not judge a cost by it.
 - **Not the exact-head rule.** [ANALYSIS.md](ANALYSIS.md) credits a merge to one run only with a
