@@ -310,7 +310,7 @@ To create the task on a host:
 
 ```text
 Run the model watch job for rjmurillo/ai-agents (issue #8325).
-Work in the detached worktree <worktree>. If it is absent, create it from the main clone
+Work in the detached worktree <worktree> (an absolute path). If it is absent, create it from the main clone
 with `git worktree add --detach <worktree> origin/main` after `git fetch origin main`.
 Never change the main clone or the worktree of another thread.
 Run `git fetch origin main`, then read the job body with

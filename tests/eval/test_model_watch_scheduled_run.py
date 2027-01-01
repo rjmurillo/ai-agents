@@ -31,6 +31,7 @@ def commands(text: str) -> list[list[str]]:
     """
     blocks = re.findall(r"^ *```bash\n(.*?)^ *```", text, flags=re.DOTALL | re.MULTILINE)
     filled = "\n".join(blocks).replace("<id>", MODEL).replace("<n>", "7").replace("HEAVY ", "")
+    filled = filled.replace("<worktree>", "/w")
     return [shlex.split(line) for line in filled.splitlines() if line.strip()]
 
 
@@ -77,8 +78,23 @@ def test_the_claim_comes_after_the_smoke_check_and_before_the_full_run() -> None
         position("get_issue_comments.py"),
         position("--smoke"),
         position("post_issue_comment.py", "claim.md"),
-        position("job-start"),
+        position("job-start", f"--name model-watch-{MODEL} "),
         position("post_issue_comment.py", "result.md"),
+    ]
+    expect_equal(order, sorted(order))
+
+
+def test_each_model_run_is_a_job_because_the_queue_can_outlast_a_command() -> None:
+    for argv in CHECKS:
+        expect("job-start" in argv, f"a harness time limit can stop this: {argv}")
+
+
+def test_the_checkout_is_checked_before_it_moves() -> None:
+    order = [
+        position("git rev-parse --show-toplevel"),
+        position("git symbolic-ref"),
+        position("git status"),
+        position("git switch"),
     ]
     expect_equal(order, sorted(order))
 
@@ -106,12 +122,13 @@ def test_every_script_the_job_names_exists() -> None:
 
 
 def test_the_job_commands_parse_with_the_real_parser() -> None:
+    full, smoke = f"model-watch-{MODEL}", f"model-watch-smoke-{MODEL}"
     names = []
     for argv in COMMANDS:
         if "scripts/factory/improvement_loop.py" in argv:
             start = argv.index("scripts/factory/improvement_loop.py") + 1
             names.append(improvement_loop.build_parser().parse_args(argv[start:]).name)
-    expect_equal(names, [f"model-watch-{MODEL}"] * 3)
+    expect_equal(names, [full, smoke, smoke, full, full])
 
 
 @pytest.mark.parametrize("marker", ["--live", "--smoke", "model_watch.py"])
