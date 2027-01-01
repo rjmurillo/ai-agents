@@ -45,7 +45,11 @@ Turn 3 of 3: 3 claims checked.
 
 The check covers 12 kinds of claim: `tests`, `ci`, `build`, `sha`, `committed`, `pushed`, `merged`, `pr_opened`, `deployed`, `url`, `file`, and `number`.
 
-**Unmeasured kinds.** The [release gate](../../evals/receipts/README.md) did not run yet, so every kind is unmeasured on 2026-12-30. Read a stamp as a pointer to a call, and look at the call.
+**Measured.** In the [release gate](../../evals/receipts/README.md) of 2027-01-01, 192 of 200 `proven` stamps were correct, by agent labels (Claude Haiku 5.5). Read a stamp as a pointer to a call, and look at the call.
+
+**Unmeasured kinds.** `ci`, `build`, `pushed`, `deployed`, and `url` had fewer than 10 judged stamps on 2027-01-01.
+
+**Silence is not proof.** The gate also drew 100 Claude Code replies that had a completion word and a tool call, but no `proven` or `contradicted` stamp. An agent labeled 60 of them: 20 had a claim without support, and the sheet did not settle 12 (2027-01-01). That is over the limit of 21 in 100, so the gate for missed claims is not met.
 
 ## Advanced use
 
