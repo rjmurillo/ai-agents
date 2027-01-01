@@ -258,7 +258,7 @@ _BARE_ATTRIBUTE_LINE = re.compile(r"\[[A-Za-z_][\w.]*\]|@[A-Za-z_][\w.]*")
 # Repo-root-anchored prefixes of build outputs (ADR-109, ADR-119). Under
 # ADR-119, src/claude/skills/<name>/ scripts and the top-level src/claude/lib
 # modules are hand-maintained source, so only the rendered parts of src/claude
-# are listed. build/scripts/lib_mirror.py renders the three lib packages,
+# are listed. build/scripts/lib_mirror.py renders the lib packages,
 # bootstrap.py, and the review skill's validator sidecar from scripts/.
 # Every outputDir in templates/platforms/*.yaml and every lib_mirror.py
 # destination falls under one of these prefixes; test_assess.py pins that.
