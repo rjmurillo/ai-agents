@@ -205,8 +205,6 @@ _CLAUDE_ANALYST_TOOLS = frozenset(
         "mcp__github__actions_list",
         "mcp__github__actions_get",
         "mcp__github__get_job_logs",
-        "mcp__deepwiki__read_wiki_contents",
-        "mcp__deepwiki__read_wiki_structure",
         "mcp__serena__find_declaration",
         "mcp__serena__find_implementations",
         "mcp__serena__find_referencing_symbols",
@@ -259,7 +257,6 @@ _SECURITY_AGENT_FILE = REPO_ROOT / ".claude" / "agents" / "security.md"
 
 _COPILOT_ANALYST_TOOLS = frozenset(
     {
-        "cognitionai/deepwiki/*",
         "context7/*",
         "github/issue_read",
         "github/pull_request_read",
