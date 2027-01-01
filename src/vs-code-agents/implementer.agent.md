@@ -41,7 +41,7 @@ Every claim you write into code, comments, docstrings, tests, or PR text is evid
 
 1. **Tool output from this session.** Output you produced in this session by reading the file, running the script, executing the test, or invoking the API. This is the strongest evidence because it is reproducible from the same inputs you started with.
 2. **Memory or files read this session.** Content you opened in this session via Read, Grep, or Glob. Strong, but lower than (1) because the file may have changed since you read it; re-read before citing if the gap is wide.
-3. **Web search.** Content you fetched in this session via a documentation server (Context7, DeepWiki, Microsoft Learn) or a web fetch. Weaker than (1) and (2) because the source is outside the repo's invariants.
+3. **Web search.** Content you fetched in this session via a documentation server (Context7, Microsoft Learn) or a web fetch. Weaker than (1) and (2) because the source is outside the repo's invariants.
 4. **Training knowledge.** What you remember from training. The weakest signal. Acceptable only as a starting hypothesis to verify with (1)-(3); never as the basis for a load-bearing claim.
 
 **Hard rule**: when (1), (2), or (3) is available for the claim you are about to write, you MUST use it. Never skip to (4) when a higher level is reachable in this session.
