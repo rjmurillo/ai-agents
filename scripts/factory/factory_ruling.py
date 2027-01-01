@@ -104,6 +104,8 @@ JUDGE_PATHS = (
     "tests/factory/test_judge_route.py",
     "tests/factory/test_june_merge_route.py",
 )
+#: Each other file of the judge, such as its tests. The judge must not rule on its own exam.
+JUDGE_FILES = re.compile(r"(?:scripts|tests|\.project-toolkit)/factory/(?:.+/)?(?:test_)?judge")
 #: The folders where the judge's programs look for a module, before the standard library.
 SEARCHED = (
     "",
@@ -164,7 +166,8 @@ def judges_itself(path: str) -> bool:
     """
     inside = [path.removeprefix(folder) for folder in SEARCHED if path.startswith(folder)]
     names = {name.partition("/")[0].partition(".")[0] for name in inside}
-    return path.startswith(JUDGE_PATHS) or not names.isdisjoint(LOADED)
+    own = path.startswith(JUDGE_PATHS) or JUDGE_FILES.match(path) is not None
+    return own or not names.isdisjoint(LOADED)
 
 
 def _two_threads(body: str) -> bool:

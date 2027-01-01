@@ -79,7 +79,7 @@ Ask the judge first:
    PR: <URL, or none>
    Commit: <full SHA>
    Issue or order: <link, or thread and message ID>
-   Review report: <for warn, the file or thread that holds it>
+   Review report: <for warn, or after an acknowledged WARN, the file or thread that holds it>
    Dispute: <for grade, the comment ID>
    June items: <the ID of each Beads item for this PR, open or closed, or none>
    HOLD to replace: <comment ID and the fact that changed since then, or none>
@@ -101,7 +101,8 @@ Ask the judge first:
 
 June is the fallback. Ask June when the judge answers `No ruling: June rules`, when the
 send fails, when the judge's run ends without a ruling, or when one hour passes without
-one. Also ask June when a HOLD says that June's MERGE lifts it. After her MERGE, send the
+one. Also ask June when a HOLD says that June's MERGE lifts it. Link the HOLD in that
+item, and name the weaker check. After her MERGE, send the
 judge a new case, and name her comment as the fact that changed. Each other HOLD is an
 answer, so never take it to June for a second opinion. June also rules on each change to
 the judge. The judge rules on no PR in another repository, so ask June there too.

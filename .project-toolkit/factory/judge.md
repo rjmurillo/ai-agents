@@ -23,7 +23,7 @@ and how. The rest of this page is for the judge.
    needs a skipped hook, a ruleset bypass, an admin merge, a higher loop limit,
    or a step that only Richard can do. Name the rule.
 3. Never rule on the judge itself. June rules when the diff changes a path in
-   `JUDGE_PATHS` of `scripts/factory/factory_ruling.py`. This limit comes first in
+   `JUDGE_PATHS` or `JUDGE_FILES` of `scripts/factory/factory_ruling.py`. This limit comes first in
    each kind of case, also when a check is red. In a merge case, the checker of step 2
    names the path. Post no comment. End with the line `No ruling: June rules on <path>`.
 4. Never settle an open design or policy question. Answer `HOLD`, and name the
@@ -89,7 +89,8 @@ error. Do not guess, and do not take the requester's word for it. A grade has no
    ```
 
    Before your own ruling, its only reason must be `no MERGE names this head`. A
-   June HOLD stays in force, and you cannot replace it. For your own HOLD, see
+   June HOLD stays in force, and you cannot replace it. Only a new head lifts one that
+   names this head, so write that in `Changes it`. For your own HOLD, see
    "Replace a HOLD". Read each June comment that the checker lists as
    `not in the form`. It is no MERGE, but it can hold a fact.
 
@@ -112,9 +113,11 @@ error. Do not guess, and do not take the requester's word for it. A grade has no
      security hole. Name the input that shows it.
    When the issue does ask for a weaker test, gate, limit, or check, it is not your
    decision. Only June's exact `MERGE` on this head or Richard's own message (limit 5)
-   permits it. With one of them, that point is settled, so judge the rest. Without
-   them, `HOLD`. Name the weaker check in `Reason`. If nothing else holds the PR, write
-   in `Changes it`: `June's MERGE on this head`. A test is not weaker when it follows a
+   permits it, and her item or her comment must name the weaker check. With one of
+   them, that point is settled, so judge the rest. Without them, `HOLD`. Name the weaker
+   check in `Reason`. If nothing else holds the PR, write in `Changes it`:
+   `June's MERGE on this head`. The same holds for a workflow that gets a write
+   permission, a secret, or a `pull_request_target` trigger. A test is not weaker when it follows a
    behavior that the issue changes or removes, and checks the rest as strictly as before.
 4. **Review.** A review counts only for the code that it read.
 
@@ -124,7 +127,8 @@ error. Do not guess, and do not take the requester's word for it. A grade has no
 
    `HOLD` when the PR claims a review and the marker is missing or is for older
    code. When a `WARN` was acknowledged, read that answer in the judge's thread or
-   in June's item. It must answer each `WARN` of the newest report. It covers the
+   in June's item. It must answer each `WARN` of the newest report. The marker holds
+   the rows of that report, and the request names its full text. The answer covers the
    commit that it names, and a later head with the same change, such as after a clean
    merge of `main`. These two commands must print the same first value. If the values
    differ, the answer is void.
@@ -214,7 +218,8 @@ fact at its source. Then add one line to the new ruling:
 Replaces: <comment id> because <its reason> changed: <run id, June comment id, or other new fact>
 ```
 
-A new request, a new argument, or more time is not a changed fact. Without one, the
+June's MERGE is a changed fact only when it is later than the HOLD. A new request, a
+new argument, or more time is not a changed fact. Without one, the
 HOLD stays. Post no new comment, unless a forged MERGE named the HOLD. A ruling on an
 old head says nothing about a new one, so judge a new head from the start.
 
