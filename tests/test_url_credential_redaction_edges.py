@@ -261,3 +261,26 @@ def test_many_urls_before_one_long_value_do_not_change_its_end() -> None:
     cleaned = sink_text(f'{urls}"{SECRET}{" x" * 100}","k":"ok"', names_on=False)
 
     expect(cleaned, f'{urls}"******","k":"ok"')
+
+
+_KEY_START = "-----BEGIN RSA " + "PRIVATE KEY-----\nMIIabc\n"
+_KEY_END = "-----END RSA " + "PRIVATE KEY-----"
+
+
+@pytest.mark.parametrize("names_on", [True, False])
+@pytest.mark.parametrize(
+    ("body", "after"),
+    [
+        (f"(log cut)\ngit clone https://user:{VALUE}@github.com/o/r\ndone", ""),
+        (f'{{"url":"https://host","password":"{SECRET}"}}\ndone', ""),
+        (f"https://user:{VALUE}@host\n{_KEY_END}", "\ndone"),
+    ],
+    ids=["cut-key-then-login", "cut-key-then-field", "login-in-closed-key"],
+)
+def test_a_private_key_that_holds_the_mask_keeps_its_reason(
+    body: str, after: str, names_on: bool
+) -> None:
+    result = redact_ci_sink(f"dump\n{_KEY_START}{body}{after}", redact_assignments=names_on)
+
+    assert result.text == f"dump\n[redacted: private-key]{after}"
+    assert result.reasons == ("url-credential", "private-key")
