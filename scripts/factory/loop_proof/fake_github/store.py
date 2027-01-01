@@ -28,6 +28,10 @@ ENVIRONMENT = {"PATH": "/usr/bin:/bin", "HOME": "/", "LANG": "C.UTF-8"}
 IDENTITY = ("-c", f"user.name={OWNER}", "-c", f"user.email={OWNER}@example.invalid")
 
 
+#: Marks an answer that the real service has and this fake does not.
+NOT_SERVED = "is not served by this host"
+
+
 class ServiceError(RuntimeError):
     """An answer that the real service gives with an HTTP error status."""
 

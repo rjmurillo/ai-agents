@@ -33,6 +33,7 @@ def test_an_issue_keeps_its_labels_comments_and_events(repository: Repository) -
     ("args", "text"),
     [
         (("issue", "view", "9"), "Not Found"),
+        (("pr", "checks", "9"), "Not Found"),
         (("issue", "edit", "9001", "--add-label", "new"), "not found"),
         (("api", "repos/rjmurillo/ai-agents/issues/9"), "HTTP 404"),
         (("release", "list"), "not served"),

@@ -1,0 +1,413 @@
+{
+ "gh": {
+  "issue list": "assignees author blockedBy blocking body closed closedAt closedByPullRequestsReferences comments createdAt id isPinned issueType labels milestone number parent projectCards projectItems reactionGroups state stateReason subIssues subIssuesSummary title updatedAt url",
+  "issue view": "assignees author blockedBy blocking body closed closedAt closedByPullRequestsReferences comments createdAt id isPinned issueType labels milestone number parent projectCards projectItems reactionGroups state stateReason subIssues subIssuesSummary title updatedAt url",
+  "pr checks": "bucket completedAt description event link name startedAt state workflow",
+  "pr list": "additions assignees author autoMergeRequest baseRefName baseRefOid body changedFiles closed closedAt closingIssuesReferences comments commits createdAt deletions files fullDatabaseId headRefName headRefOid headRepository headRepositoryOwner id isCrossRepository isDraft labels latestReviews maintainerCanModify mergeCommit mergeStateStatus mergeable mergedAt mergedBy milestone number potentialMergeCommit projectCards projectItems reactionGroups reviewDecision reviewRequests reviews state statusCheckRollup title updatedAt url",
+  "pr view": "additions assignees author autoMergeRequest baseRefName baseRefOid body changedFiles closed closedAt closingIssuesReferences comments commits createdAt deletions files fullDatabaseId headRefName headRefOid headRepository headRepositoryOwner id isCrossRepository isDraft labels latestReviews maintainerCanModify mergeCommit mergeStateStatus mergeable mergedAt mergedBy milestone number potentialMergeCommit projectCards projectItems reactionGroups reviewDecision reviewRequests reviews state statusCheckRollup title updatedAt url",
+  "run list": "attempt conclusion createdAt databaseId displayTitle event headBranch headSha name number startedAt status updatedAt url workflowDatabaseId workflowName",
+  "run view": "attempt conclusion createdAt databaseId displayTitle event headBranch headSha jobs name number startedAt status updatedAt url workflowDatabaseId workflowName"
+ },
+ "graphql": {
+  "CheckRun": {
+   "links": {
+    "checkSuite": "CheckSuite",
+    "repository": "Repository"
+   },
+   "plain": "annotations completedAt conclusion databaseId deployment detailsUrl externalId id isRequired name pendingDeploymentRequest permalink resourcePath startedAt status steps summary text title url"
+  },
+  "CheckRunConnection": {
+   "links": {
+    "edges": "CheckRunEdge",
+    "nodes": "CheckRun",
+    "pageInfo": "PageInfo"
+   },
+   "plain": "totalCount"
+  },
+  "CheckRunEdge": {
+   "links": {
+    "node": "CheckRun"
+   },
+   "plain": "cursor"
+  },
+  "CheckSuite": {
+   "links": {
+    "branch": "Ref",
+    "checkRuns": "CheckRunConnection",
+    "commit": "Commit",
+    "matchingPullRequests": "PullRequestConnection",
+    "repository": "Repository",
+    "workflowRun": "WorkflowRun"
+   },
+   "plain": "app conclusion createdAt creator databaseId id push resourcePath status updatedAt url"
+  },
+  "CheckSuiteConnection": {
+   "links": {
+    "edges": "CheckSuiteEdge",
+    "nodes": "CheckSuite",
+    "pageInfo": "PageInfo"
+   },
+   "plain": "totalCount"
+  },
+  "CheckSuiteEdge": {
+   "links": {
+    "node": "CheckSuite"
+   },
+   "plain": "cursor"
+  },
+  "Commit": {
+   "links": {
+    "associatedPullRequests": "PullRequestConnection",
+    "checkSuites": "CheckSuiteConnection",
+    "history": "CommitHistoryConnection",
+    "parents": "CommitConnection",
+    "repository": "Repository",
+    "statusCheckRollup": "StatusCheckRollup"
+   },
+   "plain": "abbreviatedOid additions author authoredByCommitter authoredDate authors blame changedFiles changedFilesIfAvailable comments commitResourcePath commitUrl committedDate committedViaWeb committer deletions deployments file id message messageBody messageBodyHTML messageHeadline messageHeadlineHTML oid onBehalfOf pushedDate resourcePath signature status submodules tarballUrl tree treeResourcePath treeUrl url viewerCanSubscribe viewerSubscription zipballUrl"
+  },
+  "CommitConnection": {
+   "links": {
+    "edges": "CommitEdge",
+    "nodes": "Commit",
+    "pageInfo": "PageInfo"
+   },
+   "plain": "totalCount"
+  },
+  "CommitEdge": {
+   "links": {
+    "node": "Commit"
+   },
+   "plain": "cursor"
+  },
+  "CommitHistoryConnection": {
+   "links": {
+    "edges": "CommitEdge",
+    "nodes": "Commit",
+    "pageInfo": "PageInfo"
+   },
+   "plain": "totalCount"
+  },
+  "Issue": {
+   "links": {
+    "blockedBy": "IssueConnection",
+    "blocking": "IssueConnection",
+    "closedByPullRequestsReferences": "PullRequestConnection",
+    "comments": "IssueCommentConnection",
+    "duplicateOf": "Issue",
+    "labels": "LabelConnection",
+    "milestone": "Milestone",
+    "parent": "Issue",
+    "relatesTo": "IssueConnection",
+    "repository": "Repository",
+    "subIssues": "IssueConnection",
+    "trackedInIssues": "IssueConnection",
+    "trackedIssues": "IssueConnection"
+   },
+   "plain": "activeLockReason assignedActors assignees author authorAssociation body bodyHTML bodyResourcePath bodyText bodyUrl closed closedAt createdAt createdViaEmail databaseId editor fullDatabaseId hovercard id includesCreatedEdit isPinned isReadByViewer issueDependenciesSummary issueFieldValues issueType lastEditedAt linkedBranches locked number participants pendingSuggestions pinnedIssueComment projectCards projectItems projectV2 projectsV2 publishedAt reactionGroups reactions resourcePath state stateReason status subIssuesSummary suggestedActors timeline timelineItems title titleHTML trackedIssuesCount updatedAt url userContentEdits viewerCanAssign viewerCanClose viewerCanDelete viewerCanLabel viewerCanReact viewerCanReopen viewerCanSetFields viewerCanSetMilestone viewerCanSetStatus viewerCanSubscribe viewerCanType viewerCanUpdate viewerCanUpdateMetadata viewerCannotUpdateReasons viewerDidAuthor viewerSubscription viewerThreadSubscriptionFormAction viewerThreadSubscriptionStatus"
+  },
+  "IssueComment": {
+   "links": {
+    "issue": "Issue",
+    "pullRequest": "PullRequest",
+    "repository": "Repository"
+   },
+   "plain": "author authorAssociation body bodyHTML bodyText createdAt createdViaEmail databaseId editor fullDatabaseId id includesCreatedEdit isMinimized isPinned lastEditedAt minimizedReason pinnedAt pinnedBy publishedAt reactionGroups reactions resourcePath updatedAt url userContentEdits viewerCanDelete viewerCanMinimize viewerCanPin viewerCanReact viewerCanUnminimize viewerCanUnpin viewerCanUpdate viewerCannotUpdateReasons viewerDidAuthor"
+  },
+  "IssueCommentConnection": {
+   "links": {
+    "edges": "IssueCommentEdge",
+    "nodes": "IssueComment",
+    "pageInfo": "PageInfo"
+   },
+   "plain": "totalCount"
+  },
+  "IssueCommentEdge": {
+   "links": {
+    "node": "IssueComment"
+   },
+   "plain": "cursor"
+  },
+  "IssueConnection": {
+   "links": {
+    "edges": "IssueEdge",
+    "nodes": "Issue",
+    "pageInfo": "PageInfo"
+   },
+   "plain": "totalCount"
+  },
+  "IssueEdge": {
+   "links": {
+    "node": "Issue"
+   },
+   "plain": "cursor"
+  },
+  "Label": {
+   "links": {
+    "issues": "IssueConnection",
+    "pullRequests": "PullRequestConnection",
+    "repository": "Repository"
+   },
+   "plain": "color createdAt description id isDefault name resourcePath updatedAt url"
+  },
+  "LabelConnection": {
+   "links": {
+    "edges": "LabelEdge",
+    "nodes": "Label",
+    "pageInfo": "PageInfo"
+   },
+   "plain": "totalCount"
+  },
+  "LabelEdge": {
+   "links": {
+    "node": "Label"
+   },
+   "plain": "cursor"
+  },
+  "Milestone": {
+   "links": {
+    "issues": "IssueConnection",
+    "pullRequests": "PullRequestConnection",
+    "repository": "Repository"
+   },
+   "plain": "closed closedAt closedIssueCount createdAt creator description descriptionHTML dueOn id number openIssueCount progressPercentage resourcePath state title updatedAt url viewerCanClose viewerCanReopen"
+  },
+  "MilestoneConnection": {
+   "links": {
+    "edges": "MilestoneEdge",
+    "nodes": "Milestone",
+    "pageInfo": "PageInfo"
+   },
+   "plain": "totalCount"
+  },
+  "MilestoneEdge": {
+   "links": {
+    "node": "Milestone"
+   },
+   "plain": "cursor"
+  },
+  "PageInfo": {
+   "links": {},
+   "plain": "endCursor hasNextPage hasPreviousPage startCursor"
+  },
+  "PullRequest": {
+   "links": {
+    "baseRef": "Ref",
+    "baseRepository": "Repository",
+    "closingIssuesReferences": "IssueConnection",
+    "comments": "IssueCommentConnection",
+    "commits": "PullRequestCommitConnection",
+    "headRef": "Ref",
+    "headRepository": "Repository",
+    "labels": "LabelConnection",
+    "latestOpinionatedReviews": "PullRequestReviewConnection",
+    "latestReviews": "PullRequestReviewConnection",
+    "mergeCommit": "Commit",
+    "milestone": "Milestone",
+    "potentialMergeCommit": "Commit",
+    "repository": "Repository",
+    "reviewThreads": "PullRequestReviewThreadConnection",
+    "reviews": "PullRequestReviewConnection",
+    "statusCheckRollup": "StatusCheckRollup",
+    "viewerLatestReview": "PullRequestReview"
+   },
+   "plain": "activeLockReason additions agentMerge assignedActors assignees author authorAssociation autoMergeRequest baseRefName baseRefOid body bodyHTML bodyText canBeRebased changedFiles checksResourcePath checksUrl closed closedAt createdAt createdViaEmail databaseId deletions editor files fullDatabaseId headRefName headRefOid headRepositoryOwner hovercard id includesCreatedEdit isArchived isCrossRepository isDraft isInMergeQueue isMergeQueueEnabled isReadByViewer lastEditedAt locked maintainerCanModify mergeQueue mergeQueueEntry mergeStateStatus mergeable merged mergedAt mergedBy number participants permalink planningStatus projectCards projectItems projectV2 projectsV2 publishedAt reactionGroups reactions resourcePath revertResourcePath revertUrl reviewDecision reviewRequests stack stackEntry state suggestedActors suggestedReviewerActors suggestedReviewers timeline timelineItems title titleHTML totalCommentsCount updatedAt url userContentEdits viewerCanApplySuggestion viewerCanAssign viewerCanClose viewerCanDeleteHeadRef viewerCanDisableAgentMerge viewerCanDisableAutoMerge viewerCanEditFiles viewerCanEnableAgentMerge viewerCanEnableAutoMerge viewerCanLabel viewerCanMergeAsAdmin viewerCanReact viewerCanReopen viewerCanSeeAgentMerge viewerCanSetPlanningStatus viewerCanSubscribe viewerCanUpdate viewerCanUpdateBranch viewerCannotUpdateReasons viewerDidAuthor viewerLatestReviewRequest viewerMergeBodyText viewerMergeHeadlineText viewerSubscription"
+  },
+  "PullRequestCommit": {
+   "links": {
+    "commit": "Commit",
+    "pullRequest": "PullRequest"
+   },
+   "plain": "id resourcePath url"
+  },
+  "PullRequestCommitConnection": {
+   "links": {
+    "edges": "PullRequestCommitEdge",
+    "nodes": "PullRequestCommit",
+    "pageInfo": "PageInfo"
+   },
+   "plain": "totalCount"
+  },
+  "PullRequestCommitEdge": {
+   "links": {
+    "node": "PullRequestCommit"
+   },
+   "plain": "cursor"
+  },
+  "PullRequestConnection": {
+   "links": {
+    "edges": "PullRequestEdge",
+    "nodes": "PullRequest",
+    "pageInfo": "PageInfo"
+   },
+   "plain": "totalCount"
+  },
+  "PullRequestEdge": {
+   "links": {
+    "node": "PullRequest"
+   },
+   "plain": "cursor"
+  },
+  "PullRequestReview": {
+   "links": {
+    "comments": "PullRequestReviewCommentConnection",
+    "commit": "Commit",
+    "pullRequest": "PullRequest",
+    "repository": "Repository"
+   },
+   "plain": "author authorAssociation authorCanPushToRepository body bodyHTML bodyText copilotCodeReviewEffort createdAt createdViaEmail databaseId editor fullDatabaseId id includesCreatedEdit isCopilotCodeReview isMinimized lastEditedAt minimizedReason onBehalfOf publishedAt reactionGroups reactions resourcePath state submittedAt updatedAt url userContentEdits viewerCanDelete viewerCanMinimize viewerCanReact viewerCanUnminimize viewerCanUpdate viewerCannotUpdateReasons viewerDidAuthor"
+  },
+  "PullRequestReviewComment": {
+   "links": {
+    "commit": "Commit",
+    "originalCommit": "Commit",
+    "pullRequest": "PullRequest",
+    "pullRequestReview": "PullRequestReview",
+    "replyTo": "PullRequestReviewComment",
+    "repository": "Repository"
+   },
+   "plain": "author authorAssociation body bodyHTML bodyText copilotCodeReviewSeverity copilotCodeReviewSources createdAt createdViaEmail databaseId diffHunk draftedAt editor fullDatabaseId id includesCreatedEdit isCopilotCodeReview isMinimized lastEditedAt line minimizedReason originalLine originalPosition originalStartLine outdated path position publishedAt reactionGroups reactions resourcePath startLine state subjectType updatedAt url userContentEdits viewerCanDelete viewerCanMinimize viewerCanReact viewerCanUnminimize viewerCanUpdate viewerCannotUpdateReasons viewerDidAuthor"
+  },
+  "PullRequestReviewCommentConnection": {
+   "links": {
+    "edges": "PullRequestReviewCommentEdge",
+    "nodes": "PullRequestReviewComment",
+    "pageInfo": "PageInfo"
+   },
+   "plain": "totalCount"
+  },
+  "PullRequestReviewCommentEdge": {
+   "links": {
+    "node": "PullRequestReviewComment"
+   },
+   "plain": "cursor"
+  },
+  "PullRequestReviewConnection": {
+   "links": {
+    "edges": "PullRequestReviewEdge",
+    "nodes": "PullRequestReview",
+    "pageInfo": "PageInfo"
+   },
+   "plain": "totalCount"
+  },
+  "PullRequestReviewEdge": {
+   "links": {
+    "node": "PullRequestReview"
+   },
+   "plain": "cursor"
+  },
+  "PullRequestReviewThread": {
+   "links": {
+    "comments": "PullRequestReviewCommentConnection",
+    "pullRequest": "PullRequest",
+    "repository": "Repository"
+   },
+   "plain": "diffSide id isCollapsed isOutdated isResolved line originalLine originalStartLine path resolutionReason resolvedBy startDiffSide startLine subjectType viewerCanReply viewerCanResolve viewerCanUnresolve"
+  },
+  "PullRequestReviewThreadConnection": {
+   "links": {
+    "edges": "PullRequestReviewThreadEdge",
+    "nodes": "PullRequestReviewThread",
+    "pageInfo": "PageInfo"
+   },
+   "plain": "totalCount"
+  },
+  "PullRequestReviewThreadEdge": {
+   "links": {
+    "node": "PullRequestReviewThread"
+   },
+   "plain": "cursor"
+  },
+  "Query": {
+   "links": {
+    "relay": "Query",
+    "repository": "Repository"
+   },
+   "plain": "_entities codeOfConduct codesOfConduct enterprise enterpriseAdministratorInvitation enterpriseAdministratorInvitationByToken enterpriseMemberInvitation enterpriseMemberInvitationByToken id license licenses marketplaceCategories marketplaceCategory marketplaceListing marketplaceListings meta node nodes organization rateLimit repositoryOwner resource search securityAdvisories securityAdvisory securityVulnerabilities sponsorables topic user viewer"
+  },
+  "Ref": {
+   "links": {
+    "associatedPullRequests": "PullRequestConnection",
+    "repository": "Repository"
+   },
+   "plain": "branchProtectionRule compare id name prefix refUpdateRule rules target"
+  },
+  "RefConnection": {
+   "links": {
+    "edges": "RefEdge",
+    "nodes": "Ref",
+    "pageInfo": "PageInfo"
+   },
+   "plain": "totalCount"
+  },
+  "RefEdge": {
+   "links": {
+    "node": "Ref"
+   },
+   "plain": "cursor"
+  },
+  "Repository": {
+   "links": {
+    "defaultBranchRef": "Ref",
+    "forks": "RepositoryConnection",
+    "issue": "Issue",
+    "issues": "IssueConnection",
+    "label": "Label",
+    "labels": "LabelConnection",
+    "milestone": "Milestone",
+    "milestones": "MilestoneConnection",
+    "parent": "Repository",
+    "pullRequest": "PullRequest",
+    "pullRequests": "PullRequestConnection",
+    "ref": "Ref",
+    "refs": "RefConnection",
+    "templateRepository": "Repository"
+   },
+   "plain": "allowUpdateBranch archivedAt assignableUsers autoMergeAllowed branchProtectionRules codeOfConduct codeowners collaborators commitComments contactLinks contributingGuidelines createdAt databaseId deleteBranchOnMerge dependencyGraphManifests deployKeys deployments description descriptionHTML discussion discussionCategories discussionCategory discussions diskUsage environment environments forkCount forkingAllowed fullDatabaseId fundingLinks hasDiscussionsEnabled hasIssuesEnabled hasProjectsEnabled hasPullRequestsEnabled hasSponsorshipsEnabled hasVulnerabilityAlertsEnabled hasWikiEnabled homepageUrl id interactionAbility isArchived isBlankIssuesEnabled isDisabled isEmpty isFork isInOrganization isLocked isMirror isPrivate isSecurityPolicyEnabled isTemplate isUserConfigurationRepository issueCreationPolicy issueFields issueOrPullRequest issueTemplates issueType issueTypes languages latestRelease licenseInfo lockReason mentionableUsers mergeCommitAllowed mergeCommitMessage mergeCommitTitle mergeQueue mirrorUrl name nameWithOwner object openGraphImageUrl owner packages pinnedDiscussions pinnedEnvironments pinnedIssueFields pinnedIssues planFeatures planningStatuses primaryLanguage project projectV2 projects projectsResourcePath projectsUrl projectsV2 pullRequestCreationCapConfig pullRequestCreationPolicy pullRequestTemplates pushedAt rebaseMergeAllowed recentProjects release releases repositoryCopilotCodeReviewSettings repositoryCustomPropertyValue repositoryCustomPropertyValues repositoryTopics resourcePath ruleset rulesets securityPolicyUrl shortDescriptionHTML squashMergeAllowed squashMergeCommitMessage squashMergeCommitTitle squashPrTitleUsedAsDefault sshUrl stargazerCount stargazers submodules suggestedActors tempCloneToken updatedAt url usesCustomOpenGraphImage viewerCanAdminister viewerCanCreateIssues viewerCanCreateProjects viewerCanSeeIssueFields viewerCanSubscribe viewerCanUpdateTopics viewerContentWarning viewerDefaultCommitEmail viewerDefaultMergeMethod viewerHasStarred viewerPermission viewerPossibleCommitEmails viewerSubscription visibility vulnerabilityAlert vulnerabilityAlerts watchers webCommitSignoffRequired"
+  },
+  "RepositoryConnection": {
+   "links": {
+    "edges": "RepositoryEdge",
+    "nodes": "Repository",
+    "pageInfo": "PageInfo"
+   },
+   "plain": "totalCount totalDiskUsage"
+  },
+  "RepositoryEdge": {
+   "links": {
+    "node": "Repository"
+   },
+   "plain": "cursor"
+  },
+  "StatusCheckRollup": {
+   "links": {
+    "commit": "Commit",
+    "contexts": "StatusCheckRollupContextConnection"
+   },
+   "plain": "id state"
+  },
+  "StatusCheckRollupContextConnection": {
+   "links": {
+    "edges": "StatusCheckRollupContextEdge",
+    "pageInfo": "PageInfo"
+   },
+   "plain": "checkRunCount checkRunCountsByState nodes statusContextCount statusContextCountsByState totalCount"
+  },
+  "StatusCheckRollupContextEdge": {
+   "links": {},
+   "plain": "cursor node"
+  },
+  "StatusContext": {
+   "links": {
+    "commit": "Commit"
+   },
+   "plain": "avatarUrl context createdAt creator description id isRequired state targetUrl updatedAt"
+  },
+  "WorkflowRun": {
+   "links": {
+    "checkSuite": "CheckSuite"
+   },
+   "plain": "createdAt databaseId deploymentReviews displayTitle event file id pendingDeploymentRequests resourcePath runAttempt runNumber updatedAt url workflow"
+  }
+ }
+}

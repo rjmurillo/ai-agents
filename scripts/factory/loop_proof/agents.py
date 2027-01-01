@@ -69,6 +69,8 @@ def ask(box: Sandbox, agent: Agent, task: tuple[str, Path], extra: dict[str, str
         shown = json.loads(done.out)
     except json.JSONDecodeError:
         return Answer("", "", f"exit {done.code}: {(done.err or done.out).strip()[-500:]}", {})
-    status = shown.get("api_error_status")
+    # A dead connection has no status.
+    dead = "without an answer" if shown.get("terminal_reason") == "api_error" else ""
+    status = shown.get("api_error_status") or dead
     error = (f"{PROVIDER} {status}" if status else shown["subtype"]) if shown["is_error"] else ""
     return Answer(shown["session_id"], shown.get("result") or "", error, shown["modelUsage"])

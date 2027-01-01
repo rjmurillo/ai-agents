@@ -7,9 +7,17 @@ from collections import defaultdict
 from typing import NamedTuple
 
 from scripts.factory.loop_proof.fake_github import views
+from scripts.factory.loop_proof.fake_github.fields import pick
 from scripts.factory.loop_proof.fake_github.graphql import GraphQL
 from scripts.factory.loop_proof.fake_github.rest import Rest
-from scripts.factory.loop_proof.fake_github.store import SLUG, Item, ServiceError, Store, Value
+from scripts.factory.loop_proof.fake_github.store import (
+    NOT_SERVED,
+    SLUG,
+    Item,
+    ServiceError,
+    Store,
+    Value,
+)
 
 VERSION = "gh version 2.60.0 (2024-11-06)\nhttps://github.com/cli/cli/releases/tag/v2.60.0\n"
 _ALIASES = {
@@ -20,7 +28,8 @@ _ALIASES = {
 _SWITCHES = {
     "--paginate", "--slurp", "--squash", "--merge", "--rebase", "--draft", "--name-only",
     "--silent", "--comments", "--web", "--delete-branch", "--include", "-i", "-d", "--undo",
-    "--required", "--patch", "--remove-milestone", "--yes",
+    "--required", "--patch", "--remove-milestone", "--yes", "--log", "--log-failed",
+    "--exit-status", "--verbose", "-v", "--allow-escape-sequences",
 }  # fmt: skip
 
 
@@ -72,6 +81,8 @@ class Gh:
         self.store = store
         self.rest = Rest(store)
         self.graphql = GraphQL(store, self.rest.search)
+        #: No workflow runs here. The proof report names this gap.
+        self.workflow_runs: list[Item] = []
 
     def run(self, call: Call) -> tuple[int, str, str]:
         """Run one call.
@@ -88,7 +99,7 @@ class Gh:
             return self._api(call, Options(call.args[1:], api=True))
         command = getattr(self, "_" + "_".join(call.args[:2]).replace("-", "_"), None)
         if command is None:
-            return 1, "", f"gh {words}: this command is not served by this host\n"
+            return 1, "", f"gh {words}: this command {NOT_SERVED}\n"
         try:
             out = command(Options(call.args[2:], api=False), call)
         except ServiceError as exc:
@@ -166,7 +177,7 @@ class Gh:
         node = self._node(item)
         names = options.many("--json")
         if names:
-            return _printed(_plain(node, names))
+            return _printed(_plain(node, names, f"{'pr' if item['pr'] else 'issue'} view"))
         labels = ", ".join(item["labels"])
         lines = [f"title:\t{item['title']}", f"state:\t{node['state']}", f"labels:\t{labels}"]
         comments = [
@@ -177,6 +188,7 @@ class Gh:
 
     def _listed(self, options: Options, *, pull: bool) -> str:
         state = (options.one("--state") or "open").lower()
+        command = "pr list" if pull else "issue list"
         text = f"is:{'pr' if pull else 'issue'} {options.one('--search') or ''}"
         found = []
         for item in reversed(self.rest.search(text)):
@@ -193,7 +205,7 @@ class Gh:
         found = found[: int(options.one("--limit") or 30)]
         names = options.many("--json")
         if names:
-            rows = [_plain(self._node(item), names) for item in found]
+            rows = [_plain(self._node(item), names, command) for item in found]
             return _printed(rows)
         return "\n".join(f"{i['number']}\t{i['state'].upper()}\t{i['title']}" for i in found)
 
@@ -311,30 +323,23 @@ class Gh:
             "isPrivate": False,
         }
         names = options.many("--json")
-        return _printed(_plain(node, names)) if names else SLUG
+        return _printed(_plain(node, names, "repo view")) if names else SLUG
 
     def _label_list(self, options: Options, _: Call) -> str:
         rows = self.rest.labels()
         return _printed(rows) if options.many("--json") else "\n".join(row["name"] for row in rows)
 
-    @staticmethod
-    def _run_list(options: Options, _: Call) -> str:
-        return "[]" if options.many("--json") else ""
+    def _run_list(self, options: Options, _: Call) -> str:
+        return _printed(self.workflow_runs) if options.many("--json") else ""
 
 
-def _plain(node: Item, names: list[str]) -> Item:
+def _plain(node: Item, names: list[str], command: str) -> Item:
     """Pick the fields that ``gh --json`` names, in the form that it prints.
 
     Returns:
         The picked fields.
-
-    Raises:
-        ServiceError: A node has no such field.
     """
-    unknown = [name for name in names if name not in node]
-    if unknown:
-        raise ServiceError(422, f"Unknown JSON field: {unknown[0]!r}")
-    shown = {name: node[name] for name in names}
+    shown = pick(node, names, command)
     if "commits" in shown:
         shown["commits"] = [row["commit"] for row in shown["commits"]]
     if "statusCheckRollup" in shown:

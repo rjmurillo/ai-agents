@@ -10,7 +10,9 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, NamedTuple
 
+from scripts.factory.loop_proof.fake_github.fields import TYPES
 from scripts.factory.loop_proof.fake_github.store import (
+    NOT_SERVED,
     OWNER,
     SLUG,
     Item,
@@ -49,6 +51,7 @@ class _Parser:
         self.at = 0
         self.variables = variables
         self.fragments: dict[str, list[Field]] = {}
+        self.kinds: dict[str, str] = {}
 
     def take(self) -> str:
         self.at += 1
@@ -67,6 +70,9 @@ class _Parser:
             word = self.take() if self.peek() != "{" else "query"
             if word == "fragment":
                 name = self.take()
+                self.skip_to("on")
+                self.take()
+                self.kinds[name] = self.take()
                 self.skip_to("{")
                 self.fragments[name] = self.selection()
             else:
@@ -146,20 +152,40 @@ class GraphQL:
         self.store = store
         self.search = search
         self.fragments: dict[str, list[Field]] = {}
+        self.kinds: dict[str, str] = {}
 
     def run(self, text: str, variables: Item) -> Item:
         parser = _Parser(text, variables)
         kind, fields = parser.document()
-        self.fragments = parser.fragments
+        self.fragments, self.kinds = parser.fragments, parser.kinds
         if kind == "mutation":
             return {field.alias: self.mutate(field) for field in fields}
         roots = {"viewer": self._viewer, "repository": self._repository, "search": self._search}
+        self.check(fields, "Query")
         answer: Item = {}
         for field in fields:
             if field.name not in roots:
-                raise ServiceError(200, f"Field {field.name!r} is not served by this host")
+                raise ServiceError(200, f"Field {field.name!r} {NOT_SERVED}")
             answer[field.alias] = self.shape(roots[field.name](field.args), field.children)
         return answer
+
+    def check(self, fields: list[Field], kind: str) -> None:
+        """Refuse a field that the real type does not have, before any field is read.
+
+        Raises:
+            ServiceError: The real GitHub refuses this field too.
+        """
+        if kind not in TYPES:
+            return
+        for name, children in ((field.name, field.children) for field in fields):
+            if name.startswith("...#"):
+                self.check(self.fragments[name[4:]], self.kinds[name[4:]])
+            elif name.startswith("..."):
+                self.check(children, name[3:])
+            elif name in TYPES[kind]["links"]:
+                self.check(children, TYPES[kind]["links"][name])
+            elif name not in {"__typename", *TYPES[kind]["plain"]}:
+                raise ServiceError(200, f"Field {name!r} doesn't exist on type {kind!r}")
 
     def node(self, item: Item) -> Item:
         return pull_node(self.store, item) if item["pr"] else issue_node(self.store, item)
@@ -218,7 +244,7 @@ class GraphQL:
                 "clientMutationId": given.get("clientMutationId"),
             }
             return self.shape(answer, field.children)
-        raise ServiceError(200, f"Mutation {field.name!r} is not served by this host")
+        raise ServiceError(200, f"Mutation {field.name!r} {NOT_SERVED}")
 
     def shape(self, value: Value, fields: list[Field]) -> Value:
         """Cut a value down to the selected fields.
@@ -244,7 +270,7 @@ class GraphQL:
                 if value.get("__typename", field.name[3:]) == field.name[3:]:
                     answer.update(self._cut(value, field.children))
             elif field.name not in value:
-                raise ServiceError(200, f"Field {field.name!r} does not exist here")
+                raise ServiceError(200, f"Field {field.name!r} {NOT_SERVED}")
             else:
                 found = value[field.name]
                 found = found(field.args) if callable(found) else found
