@@ -12,8 +12,8 @@ it loaded for 23 of 32 close questions, up from 6.
 | 40 questions | Sonnet 5.6 | 49 of 120 | 78 of 120 |
 | 21 unseen | Opus 5.6 | 34 of 63 | 49 of 63 |
 | 21 unseen | Sonnet 5.6 | 24 of 63 | 43 of 63 |
-| 134 older questions | Opus 5.6 | 360 of 402 | 363 of 402 |
-| 134 older questions | Sonnet 5.6 | 325 of 402 | 327 of 402 |
+| 134 older questions | Opus 5.6 | 360 of 402 | 362 of 402 |
+| 134 older questions | Sonnet 5.6 | 325 of 402 | 326 of 402 |
 | Real chat, 32 close questions | Opus 5.6 | 6 of 32 | 23 of 32 |
 
 Questions that fell: `r17` 6 to 5, `w05` 3 to 2, `w11` 4 to 3. None of these 61 fell by 2 or more runs of 6, so no pair was taken back. One older question
@@ -76,6 +76,10 @@ got 3 runs, and the majority answer per question went to `score.py`.
 - One question was lost: on Sonnet, `ai-agents-failure-archaeology:paraphrase` fell from 3
   of 3 to 0 of 3. `memory-search` loads there now. The close questions for that pair, `w03`
   and `h-w03`, both rose from 3 to 6 of 6.
+- The last edit narrowed the `context-optimizer` exclusion to "skill edits". The 9 older
+  questions for `context-optimizer`, `skillforge`, and `prompt-engineer` ran 3 times again.
+  The edit is past the 70 character cut, so the shortened listing did not change and the
+  close questions did not run again.
 - On Sonnet, `pr:maintainer-close` fell from 3 to 1 of 3, and `github` loads in its place.
 - After the first repair, one full Sonnet run scored 110 of 134. The old text scored 110,
   108, and 107.
@@ -91,7 +95,7 @@ off. The session ran in plan mode with at most 6 turns, without shell, edit, or 
 The owner did not load for `w01`, `w17`, `r17`, `h-w01`, `h-w08`, `h-w18`, `h-w19`, `h-r05`, `h-r17`. No other skill loaded for these. The model read
 files or answered directly.
 
-The last edits touched `security-review`, `github`, `pr`, and `code-qualities-assessment`.
+The last edits that change the shortened listing touched `security-review`, `github`, `pr`, and `code-qualities-assessment`.
 So `w08`, `r13`, `r03`, `r06`, and their paraphrases ran again on the final text. The table
 uses the newest chat for those eight.
 

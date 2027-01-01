@@ -1786,7 +1786,7 @@
 {"set": "old", "arm": "after", "run": 1, "model": "claude-opus-5-6", "id": "pr:findings-paraphrase", "skill": "pr", "first": "pr"}
 {"set": "old", "arm": "after", "run": 1, "model": "claude-opus-5-6", "id": "security-review:paraphrase", "skill": "security-review", "first": "security-review"}
 {"set": "old", "arm": "after", "run": 1, "model": "claude-opus-5-6", "id": "skillforge:verbatim", "skill": "skillforge", "first": "skillforge"}
-{"set": "old", "arm": "after", "run": 1, "model": "claude-opus-5-6", "id": "skillforge:paraphrase", "skill": "skillforge", "first": "skillforge"}
+{"set": "old", "arm": "after", "run": 1, "model": "claude-opus-5-6", "id": "skillforge:paraphrase", "skill": "skillforge", "first": null}
 {"set": "old", "arm": "after", "run": 1, "model": "claude-opus-5-6", "id": "skillforge:close", "skill": "skillforge", "first": "skillforge"}
 {"set": "old", "arm": "after", "run": 1, "model": "claude-opus-5-6", "id": "skillopt:verbatim", "skill": "skillopt", "first": "skillopt"}
 {"set": "old", "arm": "after", "run": 1, "model": "claude-opus-5-6", "id": "skillopt:close", "skill": "skillopt", "first": "skillopt"}
@@ -2175,7 +2175,7 @@
 {"set": "old", "arm": "after", "run": 3, "model": "claude-sonnet-5-6", "id": "programming-advisor:paraphrase", "skill": "programming-advisor", "first": "programming-advisor"}
 {"set": "old", "arm": "after", "run": 3, "model": "claude-sonnet-5-6", "id": "prompt-engineer:verbatim", "skill": "prompt-engineer", "first": "prompt-engineer"}
 {"set": "old", "arm": "after", "run": 3, "model": "claude-sonnet-5-6", "id": "prompt-engineer:paraphrase", "skill": "prompt-engineer", "first": "prompt-engineer"}
-{"set": "old", "arm": "after", "run": 3, "model": "claude-sonnet-5-6", "id": "prompt-engineer:close", "skill": "prompt-engineer", "first": "prompt-engineer"}
+{"set": "old", "arm": "after", "run": 3, "model": "claude-sonnet-5-6", "id": "prompt-engineer:close", "skill": "prompt-engineer", "first": null}
 {"set": "old", "arm": "after", "run": 3, "model": "claude-sonnet-5-6", "id": "technical-writing:prose-self-check-close", "skill": "technical-writing", "first": null}
 {"set": "old", "arm": "after", "run": 3, "model": "claude-sonnet-5-6", "id": "technical-writing:prose-self-check-verbatim", "skill": "technical-writing", "first": "technical-writing"}
 {"set": "old", "arm": "after", "run": 3, "model": "claude-sonnet-5-6", "id": "quality-grades:verbatim", "skill": "quality-grades", "first": "quality-grades"}
