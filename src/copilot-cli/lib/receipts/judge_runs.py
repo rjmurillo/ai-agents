@@ -462,13 +462,15 @@ def _judge_check_count(claim: Claim, ledger: Ledger, listing: Evidence, states: 
 
 # A build claim against the exit status of the last build. A success line can come before a failure.
 def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
-    item = next((item for item in ledger.newest() if item.build_segments), None)
+    item = next((i for i in ledger.newest() if any(i.builds)), None)
     if item is None:
         return no_receipt(claim, "no build ran in this turn")
-    if not scope.covers_build(claim, item.build_segments):
+    if item.builds.unclear:
+        return no_receipt(claim, "the last command with a build word is not clearly a build")
+    if not scope.covers_build(claim, item.builds.clear):
         return no_receipt(claim, "the last build does not name the target in this sentence")
     if not item.call.success:
-        if exits.failed(item, item.build_segments[-1]):
+        if exits.failed(item, item.builds.clear[-1]):
             return ledger.against(claim, item, "the last build failed")
         return no_receipt(claim, "the last build shows no success")
     doubt = _build_doubt(ledger, item)
@@ -477,12 +479,12 @@ def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
 
 # Why a build without an error does not settle the claim, or an empty string.
 def _build_doubt(ledger: Ledger, item: Evidence) -> str:
-    if not exits.all_certain(item, item.build_segments):
+    if not exits.all_certain(item, item.builds.clear):
         return "the last build shows no result"
-    if any(ledger.edited_after(item, build) for build in item.build_segments):
+    if any(ledger.edited_after(item, build) for build in item.builds.clear):
         return "files changed after the build"
-    builds = [(other, other.build_segments) for other in ledger.newest(whole_session=True)]
-    return "" if exits.every_folder_succeeded(builds) else "the last build in another folder failed"
+    ended = exits.every_build_succeeded(ledger.newest(whole_session=True))
+    return "" if ended else "the last build in another folder failed"
 
 
 # A deploy claim against the exit status and the success line of the last deploy command.

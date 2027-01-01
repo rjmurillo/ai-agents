@@ -84,8 +84,9 @@ citations, and docs-silent classifications.
 | Dimension | Contract | Grade | Evidence |
 |-----------|----------|-------|----------|
 | stdin | One JSON object per invocation; PascalCase tool events use snake_case payload fields such as `tool_name` and `tool_input` | OFFICIAL | <https://code.claude.com/docs/en/hooks>; pinned summary in `references/official-hook-contracts.md` |
-| Exit 0 | Allow. Plain stdout can become context on context-bearing events; `systemMessage` is an advisory shown to the user | OFFICIAL | <https://code.claude.com/docs/en/hooks> |
-| Exit 2 | Block supported actions and surface stderr according to the event contract | OFFICIAL | <https://code.claude.com/docs/en/hooks> |
+| Exit 0 | Allow, unless JSON on stdout blocks. Plain stdout reaches Claude on 4 events only; stderr never does | OFFICIAL | <https://code.claude.com/docs/en/hooks> |
+| Exit 2 | Blocks 17 of 35 events, not PermissionRequest | OFFICIAL | Same page; table in `references/official-hook-contracts.md` |
+| Other codes | Non-blocking error, unless valid stdout JSON decides or `onFailure: "block"` is set | OFFICIAL | Same |
 | JSON decision payload | PreToolUse uses nested `hookSpecificOutput.permissionDecision`; Stop uses top-level `decision: "block"` | OFFICIAL + CODE | <https://code.claude.com/docs/en/hooks>; strict classification in `.claude/lib/claude_hook_protocol.py` |
 | Exit codes vs ADR-035 | Claude hooks are exempt from ADR-035 exit-code taxonomy; each event follows the harness contract | CODE | Surviving hook contract in `.claude/hooks/SessionStart/invoke_context_loader.py` (the `invoke_observation_sync.py` citation was retired with that hook by ADR-097) |
 | `CLAUDE_PLUGIN_ROOT` | Set by Claude Code to the plugin install dir; cwd is the USER working dir, not the plugin root | EMPIRICAL (Claude Code 2.1.159, session 1873) | ADR-071 "Verified Runtime Contract" section |
@@ -124,16 +125,16 @@ that hangs is a gate that passes the call through.
 
 ### Shipped registrations
 
-Re-verified 2026-09-01 against the tree, not carried forward from a prior count:
+Re-verified 2026-12-31 against the tree, not carried forward from a prior count:
 
-- Vendored Claude plugin source, `.claude/hooks/hooks.json`: zero registrations
-  (ADR-097 retired all four).
+- Vendored Claude plugin source, `.claude/hooks/hooks.json`: two registrations,
+  Stop (reflect nudge) and UserPromptSubmit (memory recall).
 - Generated Copilot plugin, `src/copilot-cli/hooks/hooks.json`: zero
   registrations (ADR-097 retired the dispatcher itself; no `_dispatch.py`
   ships).
-- Local repository settings, `.claude/settings.json`: seven registrations across
-  four events, SessionStart (4), UserPromptSubmit (1), SessionEnd (1), and
-  PreCompact (1). The fourth SessionStart entry is the plugin hook drift check
+- Local repository settings, `.claude/settings.json`: eight registrations across
+  five events, SessionStart (4), UserPromptSubmit (1), Stop (1), SessionEnd (1),
+  and PreCompact (1). The fourth SessionStart entry is the plugin hook drift check
   added later. ADR-097 retired the two repo-local per-call registrations
   this file used to carry (PostToolUse `observation_sync`, PostToolUseFailure
   `memory_capture`).
@@ -294,14 +295,14 @@ Claude Code is a separate contract:
 | Dimension | Claude Code | Copilot CLI |
 |---|---|---|
 | PreToolUse deny JSON | `hookSpecificOutput.permissionDecision: "deny"` | top-level `permissionDecision: "deny"` |
-| Exit 2 | Blocks and sends stderr to Claude | Denies PreToolUse and PermissionRequest; other events continue |
+| Exit 2 | Blocks 17 of 35 events, not PermissionRequest | Denies PreToolUse and PermissionRequest; other events continue |
 | Matcher | Event-specific exact or regular-expression semantics | Native full-value regex; PascalCase tool aliases use Claude-compatible semantics |
 | Per-turn stop | `Stop` | `agentStop` or PascalCase `Stop` |
 | Session end | `SessionEnd` | `sessionEnd` or PascalCase `SessionEnd` |
-| Event count | 30 documented events | 14 native events |
+| Event count | 35 documented events | 14 native events |
 | Cloud reach | Claude Code local or remote runtime contract | Only default-branch `.github/hooks/*.json` reaches cloud agent |
 
-Claude's current 30-event set and nested PreToolUse output are pinned in the
+Claude's current 35-event set and nested PreToolUse output are pinned in the
 official sidecar. Never translate fields by name similarity alone.
 
 ## Verification

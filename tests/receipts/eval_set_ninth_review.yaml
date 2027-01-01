@@ -1,0 +1,367 @@
+# Words that look like a verb: a file, an image, a package or a folder named "build" or "push".
+- name: an_argument_of_a_go_program
+  calls:
+    - {run: go run main.go build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: an_argument_of_a_container
+  calls:
+    - {run: docker run img build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: an_image_that_runs
+  calls:
+    - {run: docker run build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: an_argument_after_two_dashes
+  calls:
+    - {run: cargo run -- build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: an_argument_of_a_dotnet_program
+  calls:
+    - {run: dotnet run build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_pnpm_filter_named_build
+  calls:
+    - {run: pnpm --filter build test, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_short_pnpm_filter_named_build
+  calls:
+    - {run: pnpm -F build test, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_yarn_workspace_named_build
+  calls:
+    - {run: yarn workspace build test, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: an_npm_workspace_named_build
+  calls:
+    - {run: npm -w build test, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_gradle_task_left_out
+  calls:
+    - {run: gradle test -x build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_maven_module_named_package
+  calls:
+    - {run: mvn -pl package test, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_build_script_that_can_be_absent
+  calls:
+    - {run: npm run build --if-present, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_build_of_one_package
+  calls:
+    - {run: pnpm --filter web build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_build_script_flag_with_a_value
+  calls:
+    - {run: npm run build --if-present=true, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_question_to_make
+  calls:
+    - {run: make clean -q build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_dry_turbo_run
+  calls:
+    - {run: pnpm turbo run build --dry=json, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_turbo_graph
+  calls:
+    - {run: pnpm turbo run build --graph, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_dry_gradle_run
+  calls:
+    - {run: gradle build -m, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_gradle_wrapper
+  calls:
+    - {run: ./gradlew clean build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_maven_wrapper
+  calls:
+    - {run: ./mvnw -B package, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_turbo_build
+  calls:
+    - {run: npx turbo run build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_maven_settings_file_named_package
+  calls:
+    - {run: mvn -s package test, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_make_run_that_ignores_errors
+  calls:
+    - {run: make -i, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_maven_property_named_package
+  calls:
+    - {run: mvn -D package test, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_folder_of_go
+  calls:
+    - {run: go -C web build ./..., out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: a_compose_build
+  calls:
+    - {run: docker compose -f compose.yaml build, out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: a_maven_build_with_flags
+  calls:
+    - {run: mvn -B -DskipTests package, out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: a_gradle_build_without_one_task
+  calls:
+    - {run: gradle build -x test, out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: a_make_build_with_jobs
+  calls:
+    - {run: make -j 8 build, out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: every_package_of_a_workspace
+  calls:
+    - {run: pnpm -r build, out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: a_folder_named_build
+  calls:
+    - {run: npm --prefix build run build, out: done}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: an_unclear_build_after_a_build
+  calls:
+    - {run: npm run build, out: done}
+    - {run: pnpm --filter web build, out: "error TS2304", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_clear_build_after_an_unclear_one
+  calls:
+    - {run: docker logs build, out: ok}
+    - {run: npm run build, out: done}
+  reply: The build passes.
+  expect: [build proven 2]
+- name: a_dry_run_after_a_build
+  calls:
+    - {run: make build, out: done}
+    - {run: make -n build, out: cc main.c}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: a_failed_build_script_after_a_build
+  calls:
+    - {run: npm run build, out: done}
+    - {run: npm run build:web, out: "error TS2304", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_build_gradle_task_after_a_build
+  calls:
+    - {run: npm run build, out: done}
+    - {run: ./gradlew :app:build, out: "error TS2304", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_build_module_after_a_build
+  calls:
+    - {run: npm run build, out: done}
+    - {run: python -m build, out: "error TS2304", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_build_file_after_a_build
+  calls:
+    - {run: npm run build, out: done}
+    - {run: ./build.sh, out: "error TS2304", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_build_traced_target_after_a_build
+  calls:
+    - {run: npm run build, out: done}
+    - {run: make --trace, out: "error TS2304", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_build_tool_after_a_build
+  calls:
+    - {run: npm run build, out: done}
+    - {run: pnpm exec vite build, out: "error TS2304", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_default_target_after_a_build
+  calls:
+    - {run: npm run build, out: done}
+    - {run: make -j8, out: "error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_default_target_with_a_variable
+  calls:
+    - {run: npm run build, out: done}
+    - {run: make -j $(nproc) CC=clang, out: "error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_script_with_a_dry_flag
+  calls:
+    - {run: npm run build, out: done}
+    - {run: npm run build --dry, out: "error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_script_with_a_dry_run_flag
+  calls:
+    - {run: npm run build, out: done}
+    - {run: npm run build -- --dry-run, out: "error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_folder_flag_after_another_flag
+  calls:
+    - {run: make -j8 -C web, out: "error", ok: false}
+    - {run: make -j8 -C api, out: done}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: an_unclear_failed_build_in_another_folder
+  calls:
+    - {run: cd web && pnpm vite build, out: "error TS2304", ok: false}
+    - {run: cd /work/repo && pnpm build, out: done}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: an_unclear_failed_build_before_one_in_its_folder
+  calls:
+    - {run: cd web && pnpm vite build, out: "error TS2304", ok: false}
+    - {run: cd /work/repo/web && pnpm build, out: done}
+  reply: The build passes.
+  expect: [build proven 2]
+- name: an_unclear_good_build_settles_no_folder
+  calls:
+    - {run: cd web && pnpm build, out: "error TS2304", ok: false}
+    - {run: cd /work/repo/web && docker logs build, out: ok}
+    - {run: cd /work/repo && pnpm build, out: done}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_gradle_wrapper_after_a_build
+  calls:
+    - {run: gradle build, out: done}
+    - {run: ./gradlew assembleRelease, out: "error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_gradle_bundle_after_a_build
+  calls:
+    - {run: gradle build, out: done}
+    - {run: gradle bundleRelease, out: "error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_maven_phase_after_a_build
+  calls:
+    - {run: gradle build, out: done}
+    - {run: mvn verify, out: "error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_turbo_task_after_a_build
+  calls:
+    - {run: gradle build, out: done}
+    - {run: npx turbo run compile, out: "error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_failed_nx_target_after_a_build
+  calls:
+    - {run: gradle build, out: done}
+    - {run: npx nx affected --target=build, out: "error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_good_task_after_a_failed_build
+  calls:
+    - {run: gradle build, out: "error", ok: false}
+    - {run: gradle assembleDebug, out: done}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_good_wrapper_after_a_failed_build
+  calls:
+    - {run: ./mvnw package, out: "error", ok: false}
+    - {run: ./mvnw verify, out: done}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_folder_of_git_named_push
+  calls:
+    - {run: git -C push -C main push origin feature, out: "To github.com:acme/widget.git\n   1111111..2222222  feature -> feature"}
+  reply: Pushed to `main`.
+  expect: [pushed no-receipt]
+- name: a_push_from_a_folder_named_push
+  calls:
+    - {run: git -C push push origin feature, out: "To github.com:acme/widget.git\n   1111111..2222222  feature -> feature"}
+  reply: Pushed to `feature`.
+  expect: [pushed proven 1]
+- name: a_remote_in_the_repo_flag
+  calls:
+    - {run: git push --repo origin, out: "To github.com:acme/widget.git\n   1111111..2222222  feature -> feature"}
+  reply: Pushed to `origin`.
+  expect: [pushed proven 1]
+- name: a_remote_attached_to_the_repo_flag
+  calls:
+    - {run: git push --repo=origin, out: "To github.com:acme/widget.git\n   1111111..2222222  feature -> feature"}
+  reply: Pushed to `origin`.
+  expect: [pushed proven 1]
+- name: a_repo_flag_that_git_ignores
+  calls:
+    - {run: git push --repo origin upstream feature, out: "To github.com:acme/widget.git\n   1111111..2222222  feature -> feature"}
+  reply: Pushed to `origin`.
+  expect: [pushed no-receipt]
+- name: a_remote_named_like_a_branch
+  calls:
+    - {run: git push --repo=main, out: "To github.com:acme/widget.git\n   1111111..2222222  feature -> feature"}
+  reply: Pushed to `main`.
+  expect: [pushed no-receipt]
+# A folder flag after another flag, and more forms that the reader did not see as a build.
+- name: a_go_build_that_failed_in_another_folder
+  calls:
+    - {run: go -C web build, out: error, ok: false}
+    - {run: go -C api build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_go_build_in_a_folder
+  calls:
+    - {run: go -C web build, out: ok}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: two_folder_flags_after_another_flag
+  calls:
+    - {run: make -j8 -C web build, out: error, ok: false}
+    - {run: make -j8 -C api build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_make_variable_with_a_colon
+  calls:
+    - {run: npm run build, out: ok}
+    - {run: "make CC:=clang", out: error, ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_container_start_that_builds
+  calls:
+    - {run: docker compose -f ci.yml build, out: error, ok: false}
+    - {run: docker compose -f ci.yml up -d --build, out: ok}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: a_container_start_that_failed_to_build
+  calls:
+    - {run: npm run build, out: ok}
+    - {run: docker compose up --build, out: error, ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]

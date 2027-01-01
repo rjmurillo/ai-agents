@@ -90,9 +90,8 @@ Test execution results (Pester and pytest) are provided as additional context wh
 
 **When test results are NOT provided (skipped or unavailable):**
 
-- Perform static analysis of test files only
+- Read the test files. Run no code except a guard break
 - Note in your verdict that empirical test results were not available
-- Do NOT claim you cannot run tests; focus on what evidence you have
 
 ## Analysis Focus Areas
 
@@ -133,6 +132,21 @@ Pair malformed optional data with a valid primary record. Verify what survives
 and which diagnostic the user sees. Include a control where the primary
 record is invalid or a read fails. The recovery must not hide that failure.
 
+**Break each new guard**, in every review, standard or deep. A guard is an
+added check that rejects, stops, or filters. Unless you know the user wrote the
+code and the guard stops no delete, write, send, or command, the shell must have
+no credentials, network, or writes outside the copy.
+
+1. Copy the files, without `.git`, to a new temporary folder. Never edit the
+   reviewed tree. See the guard's test pass.
+2. Make one change that should trip that test. It must match one place: zero
+   or two matches are not evidence.
+3. The test must now fail. Restore the file and see it pass.
+
+If the test still passes, record a HIGH `test-coverage` finding. If it cannot
+run as required, or hangs, list it under `Not run` with the reason. Never
+predict its result.
+
 ### 2. Code Quality (For CODE PRs)
 
 | Metric | Threshold | FAIL if |
@@ -147,6 +161,9 @@ record is invalid or a read fails. The recovery must not hide that failure.
 **FAIL if ANY of these are true**:
 
 - [ ] Errors are silently swallowed (empty catch blocks)
+- [ ] A read lacks the soft-delete filter its siblings use, so deleted rows resurface
+- [ ] A default or fallback masks a changed upstream contract (a renamed, missing, or retyped field). An optional field's documented default is fine
+- [ ] A path with several writes lost its transaction
 - [ ] Generic exceptions hide specific failures
 - [ ] User-facing error messages expose internals
 - [ ] Resources not cleaned up on error (missing try/finally or using)
@@ -226,12 +243,13 @@ Use `CRITICAL_FAIL` if ANY of these are true:
 | Condition | Rationale |
 |-----------|-----------|
 | Zero tests for new executable code (>10 lines) | Untested code is broken code |
-| Empty catch blocks swallowing exceptions | Hides failures in production |
+| Empty catch blocks, or a masked contract change | Hides failures in production |
 | Untested error handling for I/O, network, or file operations | These WILL fail in production |
 | New code with user input but no validation tests | Injection/crash vectors |
 | Tests without assertions (call function, check nothing) | False confidence |
 | Breaking changes without migration path or tests | Production outage risk |
-| Data mutation without rollback capability | Data loss scenario |
+| Data mutation without rollback, or a lost transaction | Data loss scenario |
+| Deleted rows resurface | Data exposure |
 | Functions over 100 lines with no tests | Untestable complexity |
 
 #### For DOCS-only PRs
@@ -286,6 +304,8 @@ EVIDENCE:
 - Test execution: [PASS/FAIL/SKIPPED with counts from pre-executed results] (or "N/A")
 - Edge cases: [list categories covered/missing] (or "N/A")
 - Error handling: [tested/untested] for [list operations] (or "N/A")
+- Guard breaks: [guard: change made, test that failed or survived] (or "N/A")
+- Not run: [check: reason] (or "none")
 - Blocking issues: [count] (list if any)
 ```
 

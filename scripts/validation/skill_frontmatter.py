@@ -120,10 +120,13 @@ SEMVER_PATTERN: re.Pattern[str] = re.compile(
 VALID_TOOLS: frozenset[str] = frozenset(
     {
         # Claude Code canonical tools (PascalCase)
+        "Agent",
         "Bash",
         "Edit",
         "Glob",
         "Grep",
+        "Monitor",
+        "PowerShell",
         "Read",
         "Write",
         "Task",

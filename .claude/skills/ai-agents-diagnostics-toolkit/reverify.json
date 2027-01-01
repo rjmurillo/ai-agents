@@ -253,13 +253,13 @@
   {
    "kind": "contains",
    "path": ".claude/skills/ai-agents-diagnostics-toolkit/references/instrument-guides.md",
-   "text": "_constants.py:74",
+   "text": "`DESCRIPTION_MAX_LENGTH` in",
    "id": "R46"
   },
   {
    "kind": "contains",
-   "path": ".claude/skills/ai-agents-diagnostics-toolkit/references/instrument-guides.md",
-   "text": "validate-skill.py:286-287",
+   "path": "src/claude/skills/skillforge/scripts/_constants.py",
+   "text": "DESCRIPTION_MAX_LENGTH = 1024",
    "id": "R47"
   },
   {

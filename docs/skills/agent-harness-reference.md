@@ -37,7 +37,7 @@ Two facts the skill repeats because people guess them wrong:
 | Topic | Claude Code | Copilot CLI |
 | --- | --- | --- |
 | PreToolUse deny JSON | `hookSpecificOutput.permissionDecision: "deny"` | top-level `permissionDecision: "deny"` |
-| Exit 2 | Blocks and sends stderr to Claude | Denies PreToolUse and PermissionRequest only; other events continue |
+| Exit 2 | Blocks on events that can block, PreCompact included and PermissionRequest excluded | Denies PreToolUse and PermissionRequest only; other events continue |
 
 On Copilot CLI, a timeout fails open on every event, including a policy PreToolUse gate.
 

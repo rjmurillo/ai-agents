@@ -52,7 +52,7 @@ Every SKILL.md MUST include valid YAML frontmatter:
 name: skill-name
 version: 1.0.0
 description: >-
-  One-paragraph description of what the skill does.
+  What the skill does, then when to use it. Key use case first.
   Starts with a verb. Under 200 characters.
 license: Apache-2.0
 ---
@@ -134,7 +134,7 @@ Memory changes (`.serena/memories/`) belong in a **separate PR** from skill impl
 SKILL.md delegates to the script:
 
 ```markdown
-When this skill activates, IMMEDIATELY invoke the script. The script IS the workflow.
+Run the script first. It does the whole workflow.
 ```
 
 ### Skill with References
