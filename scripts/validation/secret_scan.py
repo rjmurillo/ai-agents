@@ -100,7 +100,10 @@ def scan(root: Path, base: str | None, head: str) -> int:
     if None in commits:
         print(f"ERROR: cannot resolve the range {base}..{head}", file=sys.stderr)
         return EXIT_CONFIG
-    return _scan(root, binary, ["--log-opts", f"{commits[0]}..{commits[1]}"], RANGE_REMEDY)
+    # git prints no patch for a merge commit by default, so a secret typed into a conflict
+    # resolution would pass. `remerge` prints what the merge commit itself changed.
+    log_options = f"--diff-merges=remerge {commits[0]}..{commits[1]}"
+    return _scan(root, binary, ["--log-opts", log_options], RANGE_REMEDY)
 
 
 def main(argv: list[str] | None = None) -> int:

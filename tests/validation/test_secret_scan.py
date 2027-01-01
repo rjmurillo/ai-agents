@@ -90,7 +90,7 @@ def test_the_range_scan_passes_commit_ids_and_not_the_given_names(repo, stub) ->
     expect_equal(_scan(repo, "--base", "HEAD^", "--head", "work"), 0)
 
     argv = json.loads(stub.read_text(encoding="utf-8"))
-    expect_equal(argv[1:3], ["--log-opts", f"{base}..{head}"])
+    expect_equal(argv[1:3], ["--log-opts", f"--diff-merges=remerge {base}..{head}"])
 
 
 @pytest.mark.parametrize(
@@ -167,6 +167,26 @@ def test_real_gitleaks_finds_a_secret_that_a_later_commit_removed(repo, capfd) -
     expect_equal(_scan(repo, "--base", "HEAD~2"), 1)
     expect_in("Fingerprint", "".join(capfd.readouterr()))
     expect_equal(_scan(repo, "--base", "HEAD"), 0)
+
+
+@needs_gitleaks
+@pytest.mark.parametrize("conflict", [True, False])
+def test_real_gitleaks_finds_a_secret_that_only_the_merge_commit_adds(
+    repo, capfd, conflict: bool
+) -> None:
+    base = _commit(repo, "start = 1\n")
+    _git(repo, "checkout", "-q", "-b", "side")
+    _commit(repo, "side = 1\n")
+    _git(repo, "checkout", "-q", "work")
+    if conflict:
+        _commit(repo, "main = 1\n")
+    subprocess.run(["git", "merge", "--no-commit", "--no-ff", "side"], cwd=repo, check=False)
+    _commit(repo, f'TOKEN = "{_secret()}"\n')
+    expect_equal(len(_git(repo, "rev-list", "--parents", "-1", "HEAD").split()), 3)
+
+    expect_equal(_scan(repo, "--base", base), secret_scan.EXIT_FOUND)
+
+    expect_not_in(_secret(), capfd.readouterr().out)
 
 
 @needs_gitleaks
