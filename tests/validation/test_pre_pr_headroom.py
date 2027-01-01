@@ -168,12 +168,12 @@ def test_expired_wait_reports_remaining_cap(
 
 
 def test_main_runs_the_gates_inside_the_wait(monkeypatch: pytest.MonkeyPatch) -> None:
-    # pre_pr imports the module by bare name; patch that instance.
-    bare = sys.modules["pre_pr_headroom"]
+    # pre_pr imports the stage by package name, so mypy sees one module, not two.
+    assert pre_pr.headroom_stage is pre_pr_headroom.headroom_stage
     events: list[Any] = []
-    monkeypatch.setattr(bare, "_heavy_stage_slot", _recording_slot(events))
-    monkeypatch.setattr(bare, "_in_container", lambda: False)
-    monkeypatch.setenv(bare.FAST_STAGE_RAN_ENV, "1")
+    monkeypatch.setattr(pre_pr_headroom, "_heavy_stage_slot", _recording_slot(events))
+    monkeypatch.setattr(pre_pr_headroom, "_in_container", lambda: False)
+    monkeypatch.setenv(pre_pr_headroom.FAST_STAGE_RAN_ENV, "1")
     monkeypatch.delenv("CI", raising=False)
 
     def fake_main(argv: list[str] | None) -> int:

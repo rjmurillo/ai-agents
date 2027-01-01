@@ -160,7 +160,6 @@ from checks_tooling import (
 from citation_reverse_pass import validate_citation_reverse_pass
 from pre_pr_ci_owner import add_ci_owner_argument, owner_policy
 from pre_pr_console import enable_line_buffering
-from pre_pr_headroom import headroom_stage
 from pre_pr_held_output import HeldOutput
 from pre_pr_jobs import PoolUse, reading_started, recording_pool_timeout, started_gates
 from pre_pr_reexports import *  # noqa: F403  (identity re-exports, see module docstring)
@@ -205,6 +204,7 @@ from scripts.validation.evidence import (
     exit_code_for,
     pre_pr_policy,
 )
+from scripts.validation.pre_pr_headroom import headroom_stage
 from scripts.validation.pre_pr_pool_deadline import PoolTimeoutError
 from scripts.validation.pre_pr_pooled_gate import TimesItself
 
