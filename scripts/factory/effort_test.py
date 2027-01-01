@@ -28,6 +28,9 @@ from typing import TYPE_CHECKING, cast
 
 import yaml
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 from scripts.factory.effort_test_config import EffortTest, Route, lane_key, read_test
 from scripts.factory.effort_test_lanes import HARDER, PREFIX, QUOTA, STOPPED, read_lanes
 from scripts.factory.effort_test_report import (
