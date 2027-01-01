@@ -265,6 +265,7 @@ class TestRedaction:
             *(("", run, "x\n") for run in ("token:|#", "token:", "token", "A")),
             *((start, "\n", "x\n") for start in ("token:", 'token: "', 'token: "a\n')),
             ("", "token:|#", ""),
+            ("token:", "\n", ""),
             ("", " ", "token x\n"),
         ],
     )
@@ -281,6 +282,12 @@ class TestRedaction:
         began = time.process_time()
         verify(not late.fullmatch(f"token{run * 20_000}\u00e9"))
         verify(time.process_time() - began < 1, "the name pattern is not linear")
+
+    def test_a_long_dash_run_after_a_key_header_is_read_in_linear_time(self, scripts):
+        began = time.process_time()
+        text = _BEGIN.format("", "") + "-" * 20_000
+        verify_equal(scripts[3].create_mod.remote_mod.PRIVATE_KEY_RE.sub("", text), "")
+        verify(time.process_time() - began < 1, "the key pattern is not linear")
 
     @pytest.mark.parametrize(
         "line",
