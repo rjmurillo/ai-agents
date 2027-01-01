@@ -56,7 +56,7 @@ config:
       upstream_status: "0"
       never_sent: all
       error: "Your weekly usage quota has been exhausted."
-      cause: "The hub's Devin account used up its weekly quota. No factory work uses it."
+      cause: "The hub's Devin account used up its weekly quota. A program outside this repository sent the requests."
       proof: [8698]
     - key: "transcripts:tool-failure:9f757e0c5725"
       error: "ctx_execute|internal error. fix: run ctx_doctor."
