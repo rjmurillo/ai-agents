@@ -38,8 +38,8 @@ Each new default worker gets one of two thinking levels: `high`, which is the de
 a worker lane: the dispatcher, a supervisor thread, and a person's agent.
 
 1. Before the launch, run this from a current checkout on the computer that runs T3. `<id>` is the T3
-   project ID. `<key>` is `issue-<number>` for a lane with an issue, else the branch name that you
-   choose for the lane:
+   project ID of the launch call. Each computer has its own; `t3_project_list` shows it. `<key>` is
+   `issue-<number>` for a lane with an issue, else the branch name that you choose for the lane:
 
    ```sh
    uv run --frozen python -m scripts.factory.effort_test assign --project <id> --key <key>
