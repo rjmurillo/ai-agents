@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.factory import heavy_turn
+from scripts.factory.loop_proof import sandbox
 from tests.lib.expectations import expect, expect_equal, expect_in
 
 if TYPE_CHECKING:
@@ -144,15 +145,45 @@ def test_the_load_wait_starts_after_the_lock(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     lock = tmp_path / "turn.lock"
-    free: list[bool] = []
+    seen: list[tuple[float, float, bool]] = []
 
-    def load() -> float:
-        free.append(_is_free(lock))
+    def wait(max_load: float, limit: float) -> float:
+        seen.append((max_load, limit, _is_free(lock)))
         return 0.0
 
-    monkeypatch.setattr(heavy_turn, "wait_for_calm", lambda *_: load())
+    monkeypatch.setattr(heavy_turn, "wait_for_calm", wait)
     expect_equal(heavy_turn.run_turn(["true"], lock, 14, 300), 0)
-    expect_equal(free, [False])
+    expect_equal(seen, [(14, 300, False)])
+
+
+def test_the_short_call_uses_the_lock_of_the_sandboxes(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[object, ...]] = []
+
+    def turn(*call: object) -> int:
+        calls.append(call)
+        return 0
+
+    monkeypatch.setattr(heavy_turn, "run_turn", turn)
+    expect_equal(heavy_turn.main(["--", "true"]), 0)
+    expect_equal(calls, [(["true"], Path.home() / sandbox.TURN_LOCK, 14.0, 300.0)])
+
+
+def test_the_load_is_the_one_of_the_last_minute(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("os.getloadavg", lambda: (1.0, 2.0, 3.0))
+    expect_equal(heavy_turn.one_minute_load(), 1.0)
+
+
+def test_a_full_log_does_not_change_the_result(tmp_path: Path) -> None:
+    command = [sys.executable, str(SCRIPT), "--lock", str(tmp_path / "turn.lock"), *NO_WAIT]
+    with Path("/dev/full").open("w", encoding="utf-8") as full:
+        done = subprocess.run(
+            [*command, "--", "sh", "-c", "echo ran; exit 7"],
+            stdout=subprocess.PIPE,
+            stderr=full,
+            timeout=60,
+            check=False,
+        )
+    expect_equal((done.returncode, done.stdout), (7, b"ran\n"))
 
 
 def test_a_loaded_host_still_runs_the_command(tmp_path: Path) -> None:
@@ -179,6 +210,7 @@ def test_an_option_after_the_separator_goes_to_the_command(tmp_path: Path) -> No
         ((), "the following arguments are required: command"),
         (("--load-wait", "-1", "--", "true"), "'-1' is not a number of zero or more"),
         (("--max-load", "nan", "--", "true"), "'nan' is not a number of zero or more"),
+        (("--max-load", "abc", "--", "true"), "'abc' is not a number of zero or more"),
         (("--", "no-such-command-x"), "No such file or directory: 'no-such-command-x'"),
         (("--", "/"), "Permission denied: '/'"),
         (("--lock", "/dev/null/x", "--", "true"), "cannot start: "),

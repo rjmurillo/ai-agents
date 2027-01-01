@@ -34,6 +34,7 @@ import os
 import subprocess
 import sys
 import time
+from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -44,6 +45,8 @@ if sys.platform != "win32":
     import fcntl
 
 LOCK = Path.home() / ".cache/ai-agents/factory-heavy-turn.lock"
+# Lanes of this factory hold a push until the load is under this value. It is a limit for one
+# turn on the whole host, so it is higher than the limit per CPU of ``host_headroom``.
 MAX_LOAD = 14.0
 LOAD_WAIT_SECONDS = 300.0
 POLL_SECONDS = 5.0
@@ -52,7 +55,12 @@ SIGNAL_BASE = 128
 
 
 def _say(text: str) -> None:
-    print(f"heavy_turn: {time.strftime('%H:%M:%S')} {text}", file=sys.stderr, flush=True)
+    line = f"heavy_turn: {time.strftime('%H:%M:%S')} {text}"
+    try:
+        print(line, file=sys.stderr, flush=True)
+    except OSError:
+        # A log that takes no more text must not stop the command or change its exit code.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 2)
 
 
 def one_minute_load() -> float:
@@ -108,12 +116,12 @@ def run_turn(command: Sequence[str], lock: Path, max_load: float, load_wait: flo
     return code
 
 
-def _seconds(text: str) -> float:
-    value = float(text)
-    if not 0 <= value < float("inf"):
-        message = f"{text!r} is not a number of zero or more"
-        raise argparse.ArgumentTypeError(message)
-    return value
+def _number(text: str) -> float:
+    with suppress(ValueError):
+        if 0 <= (value := float(text)) < float("inf"):
+            return value
+    message = f"{text!r} is not a number of zero or more"
+    raise argparse.ArgumentTypeError(message)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -125,11 +133,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run one heavy command at a time on this host.")
     parser.add_argument("--lock", type=Path, default=LOCK, help="the lock file that lanes share")
     parser.add_argument(
-        "--max-load", type=_seconds, default=MAX_LOAD, help="start under this one-minute load"
+        "--max-load", type=_number, default=MAX_LOAD, help="start under this one-minute load"
     )
     parser.add_argument(
         "--load-wait",
-        type=_seconds,
+        type=_number,
         default=LOAD_WAIT_SECONDS,
         help="seconds to wait for that load, after the lock",
     )
