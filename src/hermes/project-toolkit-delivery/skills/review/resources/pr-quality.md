@@ -127,7 +127,7 @@ UNKNOWN a question mark.
 - **CRITICAL_FAIL**: Fix the blocking issues before pushing.
 
 End every run, with one axis or six, with the **Not run** section.
-`resources/finding-severity.md` in this skill defines it and the kind label. The
+`finding-severity.md`, next to this file, defines it and the kind label. The
 tool limits above rule out tests and guard breaks, so list each new guard there.
 
 ## Verification

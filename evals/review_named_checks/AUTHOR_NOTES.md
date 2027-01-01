@@ -49,4 +49,5 @@ All three bases and heads passed unmutated.
 - c4 regexes cannot tell a real mutation from a claimed one. Check the tool transcript.
 - c5 label cases need the same phrase twice from a fixed synonym set. A report that groups two
   files under one label, or coins a label outside the set, fails falsely.
-- `conftest.py` here keeps pytest from collecting the fixture tests.
+- The suffix `.fixture` keeps pytest and the source scans away from the fixture files. The runner
+  removes it.

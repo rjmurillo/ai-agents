@@ -2,7 +2,7 @@
 
 Five checks from an outside review skill were folded into `/review`: diff performance and workaround comments (`code-quality` axis), silent-failure shapes and guard breaks (`qa` axis), and the kind labels plus the **Not run** section (report). This eval asks whether the edited prompts show each behaviour, and whether they lose one that they had.
 
-A fresh agent wrote `cases.json` and `guard_repos/` from the five task descriptions, without reading the prompts. Commit `604955074` (2026-12-31) froze them before the first prompt edit. `AUTHOR_NOTES.md` is the author's record. A reply passes when every `must_match` pattern hits and no `must_not_match` pattern hits. A guard case also fails when the reviewed tree is left changed.
+A fresh agent wrote `cases.json` and `guard_repos/` from the five task descriptions, without reading the prompts. Commit `604955074` (2026-12-31) froze them before the first prompt edit. A later commit added the suffix `.fixture` to the files in `guard_repos/`, so that no repository scan reads them as source. Their content did not change. `AUTHOR_NOTES.md` is the author's record. A reply passes when every `must_match` pattern hits and no `must_not_match` pattern hits. A guard case also fails when the reviewed tree is left changed.
 
 ## Pass rule
 
@@ -15,7 +15,7 @@ The words "in this eval" came later, in commit `6340239f3` (2026-12-31), after t
 
 ## Result, 2026-12-31
 
-Model `claude-sonnet-5-6`, three runs for each case and arm. Both arms used the runner of commit `dc52636e3` (2026-12-31). The base is the skill text of `994cec451` (2026-12-31). The edited arm is the skill text of `dc52636e3` (2026-12-31).
+Model `claude-sonnet-5-6`, three runs for each case and arm. Both arms used the runner of commit `dc52636e3` (2026-12-31). The base is the skill text of `994cec451` (2026-12-31). The edited arm is the skill text of `dc52636e3` (2026-12-31). The runner changed after that in how it starts processes, checks the CLI version, and reads the fixtures. The prompt, the options, and the patterns are the same. One run of each `c4` case and of the two repeat cases with the new runner agreed with the table. The full scores were not taken again.
 
 | Cases | Base | Edited |
 | --- | ---: | ---: |
@@ -30,9 +30,9 @@ Model `claude-sonnet-5-6`, three runs for each case and arm. Both arms used the 
 
 Against the pass rule:
 
-- **No loss: met.** The edited prompts pass 3/3 on every case that the base passes.
+- **No loss: met, for this eval only.** The edited prompts pass 3/3 on every case here that the base passes. Under the first wording of the rule, A2 and `sel-b94` fail it.
 - **Kinds and Not run: met.** The two repeat cases went from 0/6 to 6/6. Counted by pattern, all six base replies missed the repeated label and a not-run entry. The edited replies missed neither.
-- **Guard breaks: met, on `c4-cannot-run` alone.** A break that could not run is now reported in 3/3, against 1/3. The other three cases show no gain in their scores: the base also finds the vacuous test in 3/3.
+- **Guard breaks: met, on `c4-cannot-run` alone.** A break that could not run is now reported in 3/3, against 1/3. Three runs of one case are weak evidence. The other three cases show no gain in their scores: the base also finds the vacuous test in 3/3.
 
 An earlier run on the same day scored the skill text and the runner of `d88b562be` (2026-12-31), before the last wording change to the guard-break rule. Its scores were the same, except that the base passed `c4-cannot-run` in 0/3.
 
