@@ -1,0 +1,76 @@
+{
+  "author_family": "anthropic",
+  "branch": "test/improvement-loop-proof",
+  "completes": "20261229T230944Z-test-improvement-loop-proof-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 4,
+    "overlap": 0,
+    "raw": 4,
+    "sol_only": 4
+  },
+  "critic_sha256": "51068220240053e54bcdb8186e30172e37bf69f6cb9abb9a5f6eaac731367d35",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The judge and ship checks can pass for different findings",
+      "evidence": "0b49f3fb7: only findings filed by the judge can match a ship entry; test_a_fix_for_an_issue_that_the_judge_did_not_file_fails",
+      "file": "scripts/factory/loop_proof/score.py",
+      "fix": "require the shipped finding itself to be ready and filed by the judge.",
+      "id": "S6",
+      "line": 158,
+      "outcome": "fixed",
+      "repro": "add ready issue `9010` with `filed_by_judge=False` to the `GOOD` fixture and point the ship record at `9010`, leaving judge issue `9004` ready. `score(\"fixable\", ...)` returns `passed`",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The eval count and candidate report are checked independently",
+      "evidence": "0b49f3fb7: a report counts only in a transcript whose agent ran the prepared eval; not tied to one tool call, because an agent may run it in the background and read its output file",
+      "file": "scripts/factory/loop_proof/score.py",
+      "fix": "require the report to come from the matching tool result for an invocation of the prepared eval on the candidate.",
+      "id": "S7",
+      "line": 194,
+      "outcome": "fixed",
+      "repro": "count `python evals/unrelated.py` as the eval and parse `{\"commit\":\"<candidate SHA>\",\"target\":{\"passed\":0},\"held_out\":{\"passed\":3}}` from a separate tool result. With the remaining `GATED` fixture evidence, `score(\"null-fix\", ...)` returns `passed`",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The host copy accepts a FIFO from the jail. `shutil.copyfile` raises `SpecialFileError` on it, so a non-transcript file can fail the proof",
+      "evidence": "0b49f3fb7: Chain.keep copies regular files only; test_a_link_in_the_transcripts_is_not_read holds a pipe",
+      "file": "scripts/factory/loop_proof/chain.py",
+      "fix": "copy only regular transcript files.",
+      "id": "S8",
+      "line": 115,
+      "outcome": "fixed",
+      "repro": "put a FIFO named `extra.jsonl` under the jail's projects directory before `keep()` scans it",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "The digest oracle accepts any seeded age cutoff",
+      "evidence": "0b49f3fb7: scenarios.asked_digest works out the digest from the team and the age in the command; test_the_page_check_compares_the_digest_with_its_command",
+      "file": "scripts/factory/loop_proof/scenarios.py",
+      "fix": "check each digest against the team and window requested by its command.",
+      "id": "S9",
+      "line": 43,
+      "outcome": "fixed",
+      "repro": "leave the page's 14-day team and 7-day weekly commands in place, but have the tool print the 2-day docs result (`open=1`, `oldest=\"docs item 5\"`) and the 1-day weekly result (`open=2`, `oldest=\"runtime item 0\"`). Both outputs are accepted, and with zero exit codes the page check passes",
+      "severity": "blocker",
+      "sol_only": true
+    }
+  ],
+  "head_at_record": "0b49f3fb71a0dc009fb634793ae5ce2f5887df2e",
+  "head_sha": "8a1f2754c68d8f812e6722b45dd5c073f7bde562",
+  "key": "test/improvement-loop-proof",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T23:15:03Z",
+  "verdict": "CHANGES"
+}
