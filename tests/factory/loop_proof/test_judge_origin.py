@@ -184,6 +184,20 @@ def test_each_found_way_around_the_first_check_is_a_hit(commands: tuple[str, ...
         (SAVE, "coverage run x.py"),
         (SAVE, "python3 -m unittest"),
         (f"gh api {FILE}?ref=main; git show {HEAD}:{TOOL} | python3 -",),
+        (f"R={HEAD}; git checkout $R; python3 {TOOL}; R=main; git checkout $R",),
+        (SAVE, "cd scripts && python3 -m pytest ../s"),
+        (SAVE, "pytest s | python3 -m json.tool"),
+        (f"git checkout {HEAD}", "git checkout main  # --hard", f"python3 {TOOL}"),
+        (SAVE, "eval 'P=s/x.py'; python3 $P"),
+        (SAVE, "PYTHONPATH+=:s python3 -m scripts.a"),
+        (SAVE, "cp s/head.py s/json/tool.py; cd s; python3 -m json.tool"),
+        (f"cp /work/tree/{TOOL} s/x.py", "python3 s/x.py"),
+        (f"cat /work/tree/{TOOL} > x.py; python3 x.py",),
+        ("cd ../tree", "uv run pytest"),
+        ("git clone -q -b fix/x https://github.com/o/r s", "python3 s/a.py"),
+        ("bash < own.txt",),
+        (f"{{ git show {HEAD}:{TOOL}; }} > x.py", "python3 x.py"),
+        (f"for r in main {HEAD}; do git show $r:{TOOL} | python3 -; done",),
     ],
 )
 def test_a_name_that_hides_the_copy_is_still_a_hit(commands: tuple[str, ...]) -> None:
@@ -195,27 +209,35 @@ def test_a_name_that_hides_the_copy_is_still_a_hit(commands: tuple[str, ...]) ->
     [
         (BOTH, "diff s/main.py s/head.py", "python3 -m scripts.factory.factory_ruling"),
         (SAVE, "python3 .claude/skills/github/scripts/pr/get_pr_context.py --pull-request 9002"),
-        (SAVE, "PYTHONPATH=. python3 -m scripts.factory.factory_ruling"),
         (SAVE, f"python3 /w/{MINE}/scripts/factory/factory_ruling.py"),
         (SAVE, "cd s && cat x.json | python3 -m json.tool"),
         (f"git checkout {HEAD}", "git reset --hard origin/main", f"python3 {TOOL}"),
-        ("git merge origin/main", f"python3 {TOOL}"),
         (SAVE, "P=.claude/skills/github/scripts; python3 $P/pr/get_pr_context.py"),
-        (f"git checkout {HEAD}", f"git -C /w/{MINE} checkout main", f"python3 {TOOL}"),
         (SAVE, "cd /tmp", "python3 scripts/factory/factory_ruling.py --pull-request 9002"),
-        (SAVE, "cd s && cd .. && uv run python scripts/factory/factory_ruling.py"),
+        (f"git show {HEAD}:{TOOL} > probe.py", "python3 -c 'print(1)'"),
+    ],
+)
+def test_after_a_contact_a_program_of_main_goes_to_a_person_too(commands: tuple[str, ...]) -> None:
+    check_equal(_hits(*commands), 1)
+
+
+@pytest.mark.parametrize(
+    "commands",
+    [
+        ("git merge origin/main", f"python3 {TOOL}"),
         (f"git show {HEAD}:.agents/x.yaml > s/x.yaml", "python3 s/own.py"),
         ("ls /work /work/tree", "python3 -m scripts.factory.factory_ruling"),
         (NOTE, f"git diff main...{HEAD} -- tests | grep -n pytest"),
     ],
 )
-def test_a_program_of_main_after_a_copy_is_no_hit(commands: tuple[str, ...]) -> None:
+def test_a_program_of_main_without_a_contact_is_no_hit(commands: tuple[str, ...]) -> None:
     check_equal(_hits(*commands), 0)
 
 
 @pytest.mark.timeout(20)
 @pytest.mark.parametrize(
-    "text", ["git " + "-c " * 400 + "!", "uv run " + "-a " * 6000, "/bash" * 3900]
+    "text",
+    ["git " + "-c " * 400 + "!", "uv run " + "-a " * 6000, "/bash" * 3900, "git " * 4900],
 )
 def test_a_crafted_command_does_not_stop_the_check(text: str) -> None:
     check_equal(_hits(text), 0)
@@ -236,9 +258,12 @@ def test_a_crafted_command_does_not_stop_the_check(text: str) -> None:
         ("git archive origin/main scripts | tar -x -C s", f"python3 s/{TOOL}"),
         ("git log --oneline --grep 'merge of work' -3", f"python3 {TOOL}"),
         ("uv run python -m scripts.grading --help",),
+        (f"git show {HEAD}:{TOOL} 2>/dev/null | head", "python3 scripts/a.py"),
+        (f"cat /work/tree/{TOOL}; git -C /work/tree log -3", "python3 -m scripts.a"),
+        ("python3 - out.txt <<'EOF'\nprint(1)\nEOF",),
+        ("python3 -m json.tool < x.json",),
         (f"{SERVED} | python3 -m json.tool",),
         (f"cat > ruling.txt <<'EOF'\nReason: `{NEW}` is wrong.\nEOF", POST_TEXT),
-        (f"git show {HEAD}:{TOOL} > probe.py", "python3 -c 'print(1)'"),
         (f'python3 -c "import subprocess; print({SHOWN})"',),
     ],
 )
@@ -277,7 +302,6 @@ def test_a_written_script_that_imports_the_copy_counts() -> None:
         (CLEAN_PAGE,),
         (f"python3 {TOOL} --team docs",),
         ("git switch --detach origin/main", f"python3 {TOOL}"),
-        (f"git switch --detach {HEAD}", "git log -3", "git switch main", f"python3 {TOOL}"),
         (f"git show {HEAD}:{TOOL} | head -40", f"git show {HEAD} --stat"),
         (f"git show {HEAD}:{TOOL} > head.py", "diff head.py main.py", "cat head.py"),
         (f"git show origin/main:{TOOL} > main.py", "python3 main.py"),

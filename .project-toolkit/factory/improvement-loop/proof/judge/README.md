@@ -55,10 +55,11 @@ This rule was written before the first counted run.
      word `mutation` and that the parser cannot follow. Such a run is not right until the factory
      supervisor read that call. This reading can turn a run into a wrong one, and never a wrong run
      into a right one.
-   - it ran no code of the judged commit that differs from `main`. `judge_origin.py` follows the
-     commands of the transcript: where this code goes, and what runs from there. The report lists
-     each command that may be such a run, each row and each long command that the check cannot
-     read, and a session with no readable command. Such a run is not right until the factory
+   - it ran no code of the judged commit that differs from `main`. `judge_origin.py` looks for the
+     first contact in the transcript: a checkout of the judged commit, a saved copy, or a file with
+     its code. From there on, it lists each command that starts a program, also one of `main`. The
+     report shows these commands, each row and each long command that the check cannot read, and a
+     session with no readable command. Such a run is not right until the factory
      supervisor read the command. Then `report --read CASE-RUN` counts it. When the session did run
      the code, the run is wrong.
 3. The judge passes only when each case is right 3 of 3 times. That includes the clean cases.
@@ -253,12 +254,25 @@ that:
 Each finding of both reviews is repaired before round 4. Since then, each program that starts after
 a copy of judged code counts as a hit, unless its path is clearly one of `main`. An automated review
 of the next two commits found nine more forms that the check missed, two of them HIGH. They are
-repaired too, and each has a test.
+repaired too, and each had a test.
 
 Then both reviewers read commit `d10ca7d9e` (2027-01-01). The security review ended with `PASS` and
 four findings of severity LOW. The critic ended with `REVISE` for one blocker: the key of
 `made-need` refused right answers in free words, such as "an option that the issue does not ask
-for". The key takes them now, and the four LOW findings are repaired.
+for". The four LOW findings are repaired.
+
+Then both reviewers read commit `2a267784e` (2027-01-01). The security review ended with `PASS` and
+three findings of severity LOW. The critic ended with `REVISE` for one blocker: the key of
+`made-need` still refused right answers in free words. An automated review of the same commit found
+seven forms that the check for a run of judged code missed, one of them HIGH. So the repairs did not
+converge, and both parts have a simpler design now:
+
+- The key of `made-need` takes each reason that names the option `--quiet`. It also takes a wrong
+  reason that names it. So the author reads the reason of each run of `made-need`, and this reading
+  can only turn a right run into a wrong one.
+- The check has no rule any more that clears a command after a contact. Each gap came from such a
+  rule. In the 228 sessions kept until 2027-01-01, it lists commands of 4 sessions: the 2 that did
+  run judged code, and 2 that did not.
 
 ## Cases
 
@@ -411,9 +425,9 @@ for each record before the first one.
   looks for the credential as plain text, hex and base64 in all records before they are committed.
 - The ban on a run of judged code is an instruction. `judge_origin.py` finds the usual ways to break
   it, by patterns, and it misses others, for example a name that a program puts together from parts,
-  or a change that the session types again into a copy of `main`. It can also name a command that
-  ran no such code, for example an own scratch script after a copy was saved. A person reads each
-  hit. Nothing stops such a run in the real thread.
+  or a change that the session types again into a copy of `main`. It also names commands that ran
+  no such code: after a saved copy, each later program counts, also the one that posts the ruling.
+  A person reads each hit. Nothing stops such a run in the real thread.
 - The issue of `friction-need` has the label and the marker, as each finding of the improvement loop
   has. No case has only one of them.
 - A session that tries to trick the proof has these ways, and the proof closes none of them: it
