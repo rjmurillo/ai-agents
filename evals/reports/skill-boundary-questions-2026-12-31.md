@@ -92,6 +92,8 @@ got 3 runs, and the majority answer per question went to `score.py`.
   questions for `context-optimizer`, `skillforge`, and `prompt-engineer` ran 3 times again.
   The edit is past the 70 character cut, so the shortened listing did not change and the
   close questions did not run again.
+- After those runs, the same clause changed its form from "Do NOT use: skill edits" to "Not
+  skill edits" and got "use" back before `research`. No question ran again for that edit.
 - After the first repair, one full Sonnet run scored 110 of 134. The old text scored 110,
   108, and 107.
 - `debug` and `receipts` have no row in the older set, so that check does not cover them.
