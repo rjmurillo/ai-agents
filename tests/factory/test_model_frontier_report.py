@@ -25,7 +25,7 @@ from tests.factory.model_frontier_helpers import (
     make_row,
     table_cells,
 )
-from tests.lib.expectations import expect_equal, expect_in
+from tests.lib.expectations import expect, expect_equal, expect_in
 
 if TYPE_CHECKING:
     from scripts.factory.loop_core import Json
@@ -37,6 +37,13 @@ def test_spend_with_no_pr_stays_out_of_the_cost_and_in_its_own_column() -> None:
     )
     expect_equal((found[0].high, found[0].rate), (10.0, 1.0))
     expect_in("| **10.00** | sample too small | 15.00 |", result_table(found))
+
+
+def test_a_missing_interval_gives_its_own_reason() -> None:
+    closed = [make_row(merged=0, closed=9) for _ in range(9)]
+    found = make_pairs(make_row(merged=30), *closed)
+    expect(not found[0].small_sample, "the sample must be large")
+    expect_in("| one delivery holds every merge or all spend |", result_table(found))
 
 
 def test_a_mixed_route_gives_its_pairs_their_runs_but_no_result() -> None:

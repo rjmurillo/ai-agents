@@ -7,6 +7,7 @@ import io
 from typing import TYPE_CHECKING
 
 from scripts.factory.model_frontier_pairs import (
+    MIN_FOR_INTERVAL,
     Pair,
     cost_interval,
     dominators,
@@ -163,6 +164,14 @@ def table(head: str, rows: Sequence[Sequence[str | int]]) -> str:
     return "\n".join("| " + " | ".join(str(cell) for cell in line) + " |" for line in lines)
 
 
+def _interval(p: Pair) -> str:
+    if ends := cost_interval(p):
+        return f"{ends[0]:.0f} to {ends[1]:.0f}"
+    if len(p.counted) < MIN_FOR_INTERVAL:
+        return "sample too small"
+    return "one delivery holds every merge or all spend"
+
+
 def result_table(found: list[Pair]) -> str:
     """Print the raw numbers behind each point.
 
@@ -172,7 +181,6 @@ def result_table(found: list[Pair]) -> str:
     rows = []
     for p in (p for p in found if p.merged):
         low, high = p.rate_ends
-        ends = cost_interval(p)
         rows.append(
             (
                 p.window.title(),
@@ -183,7 +191,7 @@ def result_table(found: list[Pair]) -> str:
                 f"{p.rate:.0%} ({low:.0%} to {high:.0%})",
                 span(spend(p.counted, high=False), spend(p.counted)),
                 f"**{span(p.low, p.high)}**",
-                f"{ends[0]:.0f} to {ends[1]:.0f}" if ends else "sample too small",
+                _interval(p),
                 money(p.high_with_no_pr),
                 place(p, found),
             )

@@ -8,7 +8,10 @@ samples cost less.
 - **Large samples.** Opus 5.6 / high (76 of 76 decided PRs merged, 63.52 USD each; provisional: only small samples dominate it).
 - **Frontier, current window.** GPT-6.2-sol / medium (1 of 1 decided PRs merged, 18.09 USD each; provisional: small sample).
 - **Frontier, earlier window.** GPT-6.2-sol / medium (2 of 2 decided PRs merged, 2.13 USD each; provisional: small sample).
-- **Dominated current routes.** `worker`, Opus 5.6 / high, current window, by GPT-6.2-sol / medium and Opus 5.6 / medium (provisional: only small samples dominate it); `worker_harder`, Opus 5.6 / high, current window, by GPT-6.2-sol / medium and Opus 5.6 / medium (provisional: only small samples dominate it); `worker_fallback`, GPT-6.2-sol / high, earlier window, by GPT-6.2-sol / medium (provisional: small sample).
+- **Dominated current routes.**
+  - `worker`, Opus 5.6 / high, current window, by GPT-6.2-sol / medium and Opus 5.6 / medium (provisional: only small samples dominate it).
+  - `worker_harder`, Opus 5.6 / high, current window, by GPT-6.2-sol / medium and Opus 5.6 / medium (provisional: only small samples dominate it).
+  - `worker_fallback`, GPT-6.2-sol / high, earlier window, by GPT-6.2-sol / medium (provisional: small sample).
 - **Routes not measured.** `judge`; `loop`; `orchestrator`; `verify`; `other`.
 
 <!-- verdict:end -->
@@ -20,7 +23,7 @@ What this means:
   Opus 5.6 / high came from 2 deliveries and cost 37.32 USD each. That is less than the 41.23 USD of
   Opus 5.6 / medium over all its tasks, so the position of `worker` can change within its class.
 - **The current window ranks cost only.** Every decided PR in it merged, so it cannot rank quality.
-- **The work was not assigned at random.** Opus 5.6 / medium did 1 of its 3 PRs in a
+- **Nobody assigned the work at random.** Opus 5.6 / medium did 1 of its 3 PRs in a
   private repository, and Opus 5.6 / high did 73 of its 76 PRs in this one. PRs of both thinking
   levels cost less in the private repositories, but those samples are small, so that too is
   provisional.

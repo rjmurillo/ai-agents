@@ -120,5 +120,7 @@ def verdict(routes: list[Route], found: list[Pair]) -> str:
         elif pair.merged and (better := dominators(pair, found)):
             by = f"by {' and '.join(o.name for o in better)} ({_firmness(pair, found)})"
             dominated.append(f"`{route.name}`, {pair.name}, {pair.window} window, {by}")
-    items += [("Dominated current routes", dominated), ("Routes not measured", absent)]
-    return "\n".join(f"- **{title}.** {'; '.join(names) or 'None'}." for title, names in items)
+    lines = [f"- **{title}.** {'; '.join(names) or 'None'}." for title, names in items]
+    nested = "".join(f"\n  - {entry}." for entry in dominated) or " None."
+    lines.append(f"- **Dominated current routes.**{nested}")
+    return "\n".join([*lines, f"- **Routes not measured.** {'; '.join(absent) or 'None'}."])

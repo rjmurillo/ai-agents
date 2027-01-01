@@ -20,7 +20,7 @@ from tests.factory.model_frontier_helpers import (
     make_route,
     make_row,
 )
-from tests.lib.expectations import expect_equal, expect_in, expect_not_in
+from tests.lib.expectations import expect_equal, expect_in
 
 
 def test_a_route_row_gives_the_position_the_class_and_the_better_pairs() -> None:
@@ -38,8 +38,11 @@ def test_a_route_row_gives_the_position_the_class_and_the_better_pairs() -> None
             f"{MEDIUM} (1 merged)",
         ),
     )
-    text = verdict([make_route(), make_route("judge", outcome="x")], found)
-    expect_in(f"by {MEDIUM} (provisional: only small samples dominate it).", text)
+    text = verdict(
+        [make_route(), make_route("worker_harder"), make_route("judge", outcome="x")], found
+    )
+    dominated = f"current window, by {MEDIUM} (provisional: only small samples dominate it)."
+    expect_in(f"routes.**\n  - `worker`, Opus 5.6 / high, {dominated}\n  - `worker_harder`, ", text)
     expect_in("- **Frontier, earlier window.** None.", text)
     expect_in("- **Routes not measured.** `judge`.", text)
 
@@ -59,7 +62,7 @@ def test_a_route_row_says_what_is_missing(route: Route, position: str, cost: str
     )
     row = route_row(route, found)
     expect_equal((row[2], row[5]), (position, cost))
-    expect_not_in("**Dominated current routes.** `", verdict([route], found))
+    expect_in("- **Dominated current routes.** None.", verdict([route], found))
 
 
 def test_every_current_route_gets_one_row() -> None:

@@ -27,7 +27,7 @@ STATUSES = {
 }
 SCOPES = ("public", "private", "mixed", "none")
 CLASSES = ("worker", "loop", "orchestrator", "judge", "verify", "other", "unknown", "mixed")
-EFFORTS = ("low", "medium", "high", "xhigh", "max", "unknown", "mixed")
+EFFORTS = ("low", "medium", "high", "xhigh", "max", "unknown")
 # A closed list, because a pattern would also accept a private name that starts with a vendor.
 MODELS = (
     "claude-fable-5-2",
@@ -116,7 +116,7 @@ def _leads(value: Json) -> bool:
 FIELDS: dict[str, tuple[Callable[[Json], bool], str]] = {
     "window": _one_of(WINDOWS),
     "model": _one_of((*MODELS, "mixed")),
-    "effort": _one_of(EFFORTS),
+    "effort": _one_of((*EFFORTS, "mixed")),
     "status": _one_of(STATUSES),
     "scope": _one_of(SCOPES),
     "task_class": _one_of(CLASSES),
@@ -151,6 +151,10 @@ def _conflicts(row: Delivery, listed: int) -> list[str]:
         (
             row.status != "no_pr" or (bool(prices) and not prs),
             "a no_pr row needs a spend and no PR",
+        ),
+        (
+            row.status != "open_pr" or row.open == prs > 0,
+            "an open_pr row needs an open PR and no merged or closed PR",
         ),
         ((row.scope == "none") == (not prs), "the scope is none only for a row with no PR"),
         (
