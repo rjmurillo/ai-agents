@@ -39,8 +39,8 @@ runtime contract this repository ships.
   | 0 | Success | Every success path, including an idempotent no-op |
   | 1 | Logic error | A failed check, a validation finding, a broken invariant |
   | 2 | Usage or configuration error | A bad flag, a missing argument or input file, a missing dependency |
-  | 3 | External error | A failed API call, network error, timeout, or subprocess |
-  | 4 | Authentication or authorization error | An expired token, a denied permission, a rate limit |
+  | 3 | External error | A failed API call, network error, timeout, rate limit, or subprocess |
+  | 4 | Authentication or authorization error | An expired token, a denied permission |
   | 5-99 | Reserved | Never use |
   | 100+ | Script-specific | Only when a caller must tell outcomes apart, such as "already merged" |
 

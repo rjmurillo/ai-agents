@@ -55,11 +55,10 @@ constants = _load("skillforge_constants_spec", "_constants.py")
 
 @pytest.fixture(autouse=True)
 def _script_dir_on_path():
-    """Let lazy `from _constants import` resolve to this tree, then clean up.
+    """Let a test import `_constants` and its siblings from this tree, then clean up.
 
-    The validators import `_constants` inside functions. Without the script dir
-    on sys.path they fall back to inline copies, which would leave the shared
-    constants untested. Helper modules added here are dropped afterward.
+    The validators bind `_constants` when they load, so they do not need this path.
+    Helper modules added here are dropped afterward.
     """
     saved_path = list(sys.path)
     saved_modules = set(sys.modules)
@@ -72,7 +71,7 @@ def _script_dir_on_path():
 
 
 def test_shared_constants_are_used() -> None:
-    """Guard against silently testing only the inline fallback copies."""
+    """The name `_constants` resolves to this tree and holds the documented limits."""
     import _constants
 
     assert Path(_constants.__file__).resolve().parent == _SCRIPT_DIR.resolve()

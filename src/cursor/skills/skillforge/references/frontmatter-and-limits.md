@@ -16,7 +16,8 @@ candidate that adds a MUST failure.
 This skill's `_conformance_parse.py` reads frontmatter without PyYAML, so a verdict never
 depends on what a consumer installed. It reads block mappings, block lists of plain
 scalars, quoted and plain scalars, block scalars, and short flow lists of plain scalars.
-It refuses everything else. A refused frontmatter makes conformance report every MUST
+It also reads the top-level `hooks` field in the shape Claude Code documents, with
+mappings inside block lists. It refuses everything else. A refused frontmatter makes conformance report every MUST
 rule `NOT_EVALUATED`.
 
 PyYAML accepts the refused shapes, so a PyYAML-based check passes them. Do not trust one.
@@ -25,8 +26,9 @@ PyYAML accepts the refused shapes, so a PyYAML-based check passes them. Do not t
 |---|---|
 | `capability: {kind: orchestrator, status: active}` | a block mapping, one key per line |
 | `inputs: [{artifact: spec}]` (flow list of mappings) | a mapping keyed by name |
-| `- artifact: spec` (mapping inside a block list) | a mapping keyed by name |
+| `- artifact: spec` (mapping inside a block list, outside `hooks`) | a mapping keyed by name |
 | `"quoted-key": value` | a plain key |
+| `args: ["a", "b"]` (quoted items in a flow list) | `args: [a, b]`, or a block list when an item needs quotes |
 
 Key a list of records by name. The name becomes the key, the options become a nested
 mapping, and an entry with no options has nothing after the colon:

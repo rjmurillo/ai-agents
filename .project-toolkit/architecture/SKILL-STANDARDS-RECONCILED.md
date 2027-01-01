@@ -38,9 +38,11 @@ This document reconciles all skill knowledge from official standards (agentskill
 | `license` | SPDX identifier or reference | Legal compliance | agentskills.io |
 | `compatibility` | Max 500 chars | Environment requirements (product, system packages, network) | agentskills.io |
 | `metadata` | Arbitrary key-value mapping | Extensibility for domain-specific fields | agentskills.io |
-| `allowed-tools` | Space-delimited list | Tool permissions (experimental, Claude Code only) | agentskills.io, claude.com |
-| `disable-model-invocation` | Boolean | Prevents auto-invocation via Skill tool | claude.com |
-| `mode` | String | Categorizes as "mode command" that modifies behavior | claude.com |
+| `allowed-tools` | Space- or comma-separated string, or a YAML list (see Conflict 4) | Pre-approves tools; blocks nothing (experimental) | agentskills.io, code.claude.com |
+| `disallowed-tools` | Space- or comma-separated string, or a YAML list | Denies tools while the skill is active | code.claude.com |
+| `disable-model-invocation` | Boolean | `true` lets only the user start the skill | code.claude.com |
+| `user-invocable` | Boolean | `false` hides background knowledge from the slash menu | code.claude.com |
+| `paths` | String or list of globs | Files that activate the skill | code.claude.com |
 
 **Formatting Requirements**:
 
@@ -70,9 +72,9 @@ This document reconciles all skill knowledge from official standards (agentskill
 | `type` | String | Skill type (orchestrator, initialization, analysis, etc.) |
 | `inputs` | Array | Expected input types |
 | `outputs` | Array | Produced output types |
-| `file_triggers.patterns` | Array | File patterns that trigger skill |
+| `file_triggers.patterns` | Array | File patterns, for repository tooling. Claude Code ignores `metadata`; its own field is top-level `paths` |
 | `file_triggers.events` | Array | File events (create, update, delete) |
-| `file_triggers.auto_invoke` | Boolean | Auto-invoke on file trigger |
+| `file_triggers.auto_invoke` | Boolean | Intent only; Claude Code does not act on it |
 | `complexity` | String | Complexity level (simple, standard, advanced) |
 
 **Additional Directories**:
@@ -97,10 +99,14 @@ This document reconciles all skill knowledge from official standards (agentskill
 
 **Rationale**:
 
-- SkillForge validator (official ai-agents validation tool) requires top-level
+- `scripts/validation/skill_frontmatter.py` requires it at the top level (GP-003)
 - Semantic versioning is fundamental metadata, not domain-specific
 - Top-level placement makes version immediately visible
-- Does not conflict with agentskills.io (which allows arbitrary top-level fields)
+- Claude Code loads a skill that carries it and ignores the value
+
+**Cost**: claude.ai uploads, the Skills API, and the strict packaging script reject any
+top-level field outside the agentskills.io specification, `version` included. Remove it
+from the copy you upload ([source](https://code.claude.com/docs/en/skills)).
 
 **Migration**: Projects using `metadata.version` should move to top-level.
 
@@ -119,7 +125,8 @@ This document reconciles all skill knowledge from official standards (agentskill
 - The `model` field is a Claude Code-specific feature for optimizing skill execution
 - Official standard is platform-agnostic (supports multiple AI platforms)
 - ai-agents project exclusively uses Claude Code, so extension is justified
-- Field does not conflict with standard (arbitrary top-level fields allowed)
+- Claude Code documents `model` as a skill field. The agentskills.io specification does not,
+  so the upload limit under Conflict 1 applies to it too
 
 **Guidance** (rewritten 2026-08-14; [ADR-080](./ADR-080-model-pin-justification-policy.md) supersedes the ADR-040-era rule that made `model` required and allowed dated ids):
 
@@ -170,28 +177,26 @@ This document reconciles all skill knowledge from official standards (agentskill
 **Sources**:
 
 - **agentskills.io**: Space-delimited list (`allowed-tools: Read Write Bash`)
-- **claude.com**: Space-delimited list (matches agentskills.io)
+- **[code.claude.com](https://code.claude.com/docs/en/skills)** (read 2026-12-31): "Accepts a space- or comma-separated string, or a YAML list"
+- **[GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)** (read 2026-12-31): Comma-separated list or YAML array
 - **ADR-040 example**: Comma-separated list (`allowed-tools: Read, Write, Bash`)
 
-**Resolution**: **SPACE-DELIMITED (official standard)**
+**Resolution**: **ANY FORM THAT CLAUDE CODE DOCUMENTS** (changed 2026-12-31; it was space-delimited only)
 
 **Rationale**:
 
-- ADR-040 comma format was an error in example code
-- Official specification from both agentskills.io and claude.com is authoritative
-- YAML list syntax would be `[Read, Write, Bash]` if comma-separated was intended
-- Space-delimited aligns with YAML string list convention
-
-**Correction Required**:
-
-- ADR-040 Section 6 example must be updated:
+- Claude Code reads all three forms, so an existing skill in any of them needs no change
+- No form is in all three documents. Spaces are the agentskills.io form. Commas and the YAML
+  list are the forms that both Claude Code and Copilot CLI document. Use one of those two
+  for a new skill that ships to both hosts
+- Write a YAML list in block style, not inline (ADR-040, YAML Array Format)
 
 ```yaml
-# WRONG (ADR-040 example)
-allowed-tools: Read, Grep, Glob
-
-# CORRECT (official standard)
+# agentskills.io, Claude Code
 allowed-tools: Read Grep Glob
+
+# Claude Code, Copilot CLI
+allowed-tools: Read, Grep, Glob
 ```
 
 ### Conflict 5: metadata.subagent_model vs Top-Level model
@@ -274,11 +279,10 @@ model-rationale: cost. ...           # Required whenever model is set
 
 # OPTIONAL (Official Standard)
 compatibility: Requires network      # Max 500 chars, env requirements
-allowed-tools: Read Grep Glob        # Space-delimited tool list
+allowed-tools: Read Grep Glob        # Pre-approved tools; blocks nothing
 
 # OPTIONAL (Claude Code)
-disable-model-invocation: false      # Prevent auto-invoke
-mode: context                        # Mode command category
+disable-model-invocation: true       # Only for a workflow the user must start
 
 # OPTIONAL (ai-agents Extensions)
 metadata:
@@ -383,10 +387,12 @@ metadata:
 
 #### allowed-tools (OPTIONAL, EXPERIMENTAL)
 
-- **Type**: String (space-delimited list)
-- **Format**: `Read Grep Glob` (space-separated, NOT comma-separated)
-- **Purpose**: Tool permission restrictions (least privilege)
-- **Supported**: Claude Code only (experimental feature)
+- **Type**: String or YAML list
+- **Format**: `Read Grep Glob`, `Read, Grep, Glob`, or a block-style list. Conflict 4
+  names the host that documents each form
+- **Purpose**: Tools Claude may use without asking while the skill is active. It
+  blocks nothing; use `disallowed-tools` or a deny rule to block a tool
+- **Source**: agentskills.io (experimental) and code.claude.com
 - **Example**:
 
 ```yaml
@@ -396,24 +402,16 @@ allowed-tools: Read Grep Glob
 # GitHub operations
 allowed-tools: Bash(gh:*) Bash(pwsh:*) Read Write
 
-# Unrestricted (document justification)
-# Omit allowed-tools field entirely
+# Omit the field: each tool follows the user's permission settings
 ```
 
 #### disable-model-invocation (OPTIONAL)
 
 - **Type**: Boolean
-- **Purpose**: Prevents Claude from auto-invoking skill via Skill tool
+- **Purpose**: `true` stops Claude from starting the skill, so only the user can
 - **Default**: false
-- **Use Case**: Mode commands, context modifiers
-- **Source**: claude.com specification
-
-#### mode (OPTIONAL)
-
-- **Type**: String
-- **Purpose**: Categorizes skill as "mode command" that modifies behavior/context
-- **Example**: `context`, `behavior`, `workflow`
-- **Source**: claude.com specification
+- **Use Case**: Workflows with side effects, or whose timing the user must control
+- **Source**: <https://code.claude.com/docs/en/skills>
 
 #### metadata (OPTIONAL)
 
@@ -501,7 +499,7 @@ Checklist for all skills:
 - [ ] `model-rationale` (ai-agents): present whenever `model` is set
 - [ ] `version` (ai-agents): semantic versioning format `^\d+\.\d+\.\d+$`
 - [ ] `license` (ai-agents): valid SPDX identifier
-- [ ] `allowed-tools` (if present): space-delimited (not comma-separated)
+- [ ] `allowed-tools` (if present): a space- or comma-separated string, or a block-style YAML list
 
 ### 6.2 Validation Tools
 
@@ -603,23 +601,10 @@ security-critical skills is superseded: the former `security-detection` skill
 shipped `model: haiku` with a cost rationale, `.claude/skills/reflect/SKILL.md`
 carries no `model:` line at all, and a versioned pin on either would fail the gate.
 
-### 7.3 Comma-Separated to Space-Delimited (allowed-tools)
+### 7.3 Separator Style (allowed-tools)
 
-**Before** (incorrect):
-
-```yaml
----
-allowed-tools: Read, Grep, Glob
----
-```
-
-**After** (correct):
-
-```yaml
----
-allowed-tools: Read Grep Glob
----
-```
+No migration. The earlier text called the comma form incorrect, but Claude Code documents it
+(Conflict 4).
 
 ---
 
@@ -701,7 +686,7 @@ When conflicts arise, use this priority order:
 | 4 | Actual skill implementations | Pattern validation |
 | 5 | Memory systems (Serena/Forgetful) | Historical context |
 
-**Example Decision**: If official spec says space-delimited but ADR example shows comma-separated, official spec wins (Priority 1 > Priority 2).
+**Example Decision**: If the official spec accepts three `allowed-tools` forms and an ADR checklist names only one, the official spec wins (Priority 1 > Priority 2).
 
 ---
 
@@ -716,7 +701,7 @@ When conflicts arise, use this priority order:
 1. version field placement: TOP-LEVEL for ai-agents
 2. model field existence: PROJECT-SPECIFIC EXTENSION
 3. Required fields count: TWO-TIER SYSTEM (2 official, 5 ai-agents)
-4. allowed-tools format: SPACE-DELIMITED (official standard)
+4. allowed-tools format: SPACE-DELIMITED (changed 2026-12-31, see Conflict 4)
 5. metadata.subagent_model vs top-level model: BOTH (different purposes)
 
 **Sources Reconciled**:
@@ -898,9 +883,8 @@ See [references/debate-protocol.md](references/debate-protocol.md) for full prot
 | `model` | ⚪ Optional | Top-level | Bare cost alias (`haiku`) or absent; no versioned id | - | ADR-080 |
 | `model-rationale` | ⚪ Optional | Top-level | Free text; required when `model` is set | - | ADR-080 |
 | `compatibility` | ⚪ Optional | Top-level | Free text | 500 chars | agentskills.io |
-| `allowed-tools` | ⚪ Optional | Top-level | Space-delimited | - | agentskills.io |
-| `disable-model-invocation` | ⚪ Optional | Top-level | Boolean | - | claude.com |
-| `mode` | ⚪ Optional | Top-level | String | - | claude.com |
+| `allowed-tools` | ⚪ Optional | Top-level | Space- or comma-separated, or a YAML list (see Conflict 4) | - | agentskills.io, code.claude.com |
+| `disable-model-invocation` | ⚪ Optional | Top-level | Boolean | - | code.claude.com |
 | `metadata.*` | ⚪ Optional | In metadata | Arbitrary KV | - | agentskills.io |
 
 ---

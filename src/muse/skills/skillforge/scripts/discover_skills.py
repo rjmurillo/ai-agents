@@ -62,16 +62,6 @@ if str(_LIB_DIR) not in sys.path:
 
 from hook_utilities.frontmatter_block import load_frontmatter, split_frontmatter  # noqa: E402
 
-# Import shared constants (optional - used for validation if available)
-try:
-    from _constants import VALID_AGENT_TYPES
-
-    HAS_CONSTANTS = True
-except ImportError:
-    HAS_CONSTANTS = False
-    VALID_AGENT_TYPES = {"Explore", "Plan", "general-purpose"}
-
-
 # ===========================================================================
 # RESULT TYPES
 # ===========================================================================

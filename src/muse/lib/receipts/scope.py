@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from . import outputs
 from .calls import basename
 from .claims import SHA, code_tokens, pull_links
-from .commands import git_verb
+from .commands import git_verb, git_words
 from .ledger import Ledger, no_receipt, same_sha
 from .model import plain_text
 from .shell import git_folder
@@ -267,16 +267,20 @@ def _shows_base(claim: Claim, name: str, item: Evidence) -> bool:
     return bases == {_local_name(name)}
 
 
+# The remote and the refs that a push names. Git uses ``--repo`` only when no plain word names a
+# remote. A remote with another name than "origin" can look like a branch.
+def _push_words(argv: list[str]) -> list[str]:
+    pairs = list(pairwise(argv))
+    plain = [w for before, w in pairs if w[:1] != "-" and not _PUSH_VALUE.fullmatch(before)]
+    named = ("--repo", "origin") in pairs or "--repo=origin" in argv
+    return plain or ["origin"] * named
+
+
 # The places that a push went to. Only the right side of ``main:staging`` and
 # ``main -> staging`` says where. When the push moved more refs, a SHA belongs to its own row.
 def _pushed_to(claim: Claim, item: Evidence) -> str:
-    pushes = [s.argv[s.argv.index("push") :] for s in item.segments if git_verb(s) == "push"]
-    words = [
-        _REFSPEC.sub(r"\1", word)
-        for argv in pushes
-        for before, word in pairwise(argv)
-        if word[:1] != "-" and not _PUSH_VALUE.fullmatch(before)
-    ]
+    pushes = [git_words(s) for s in item.segments if git_verb(s) == "push"]
+    words = [_REFSPEC.sub(r"\1", word) for argv in pushes for word in _push_words(argv)]
     rows = [row for row in item.rows if "->" in row or row.startswith(("To ", "branch "))]
     if claim.values.shas and sum("->" in row for row in rows) > 1:
         words = [word for word in words if word == "origin"]

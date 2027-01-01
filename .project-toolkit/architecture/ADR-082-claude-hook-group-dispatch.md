@@ -1,7 +1,7 @@
 ---
 id: ADR-082
 status: accepted
-date: 2026-07-16
+date: 2026-12-31
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -88,7 +88,14 @@ neutral in this ADR; only the publishing repo takes prunes.
    objects. Context payloads merge into one
    `hookSpecificOutput.additionalContext` for PreToolUse/PostToolUse and
    into joined plain text for UserPromptSubmit, SessionStart, Stop,
-   SubagentStop, and PreCompact (where the host injects plain stdout).
+   SubagentStop, and PreCompact. When the merged text is not itself one JSON
+   object, the host adds it to Claude's context, and only on UserPromptSubmit
+   and SessionStart. On PreCompact it becomes
+   instructions for the compaction summary. On Stop and SubagentStop Claude
+   never sees it (ADR-035), so an advisory Stop group prints one
+   `systemMessage` document instead, which the user sees. **Amended
+   2026-12-31:** this item said that the host injects plain stdout on all five
+   events. The dispatcher's output did not change.
    A JSON object with no recognized protocol keys is context, not a terminal
    decision. The dispatcher warns and continues so an advisory or debug object
    cannot skip a later gate.
@@ -193,10 +200,13 @@ Negative, accepted:
   is forwarded verbatim and the block ends the group. Other nonzero exits are
   Claude hook errors, so later gates still run. The first such error propagates
   only when no later exit-2 or validated blocking document supersedes it.
-- When that nonblocking error survives, Claude ignores the group's merged
-  stdout. Context from successful later siblings is therefore not delivered,
-  unlike direct registrations. The error still reaches stderr and remains
-  visible as a hook failure.
+- When that nonblocking error survives, the event decides what happens to the
+  merged stdout. UserPromptSubmit, Stop, and SubagentStop groups print plain
+  text, which Claude ignores at that exit code, so context from successful
+  siblings is lost. A PreToolUse group prints one JSON document, so Claude
+  ignores the exit code and delivers the context (ADR-035). The error still
+  reaches stderr. **Amended 2026-12-31:** this bullet said that Claude ignores
+  the merged stdout on every event.
 - A standalone `{"systemMessage": ...}` document (the LSP guards' warn
   path) merges as context and never terminates a gate group; a
   `suppressOutput` flag riding on a context-only document is dropped

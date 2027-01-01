@@ -23,23 +23,55 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# Hook types where exit code 2 = block
+# Source for both sets: the "Exit code 2 behavior per event" table in
+# https://code.claude.com/docs/en/hooks, read 2026-12-31 (ADR-035).
+
+# Hook types where exit code 2 stops the action. WorktreeCreate and
+# WorktreeRemove fail on any non-zero exit code.
 BLOCKING_HOOK_TYPES = frozenset(
-    {"PreToolUse", "PermissionRequest", "Stop", "SubagentStop", "UserPromptSubmit"}
+    {
+        "ConfigChange",
+        "Elicitation",
+        "ElicitationResult",
+        "PostToolBatch",
+        "PreCompact",
+        "PreModelSwitch",
+        "PreSkillShellCommand",
+        "PreToolUse",
+        "Stop",
+        "SubagentStop",
+        "TaskCompleted",
+        "TaskCreated",
+        "TeammateIdle",
+        "UserPromptExpansion",
+        "UserPromptSubmit",
+        "WorktreeCreate",
+        "WorktreeRemove",
+    }
 )
 
-# Hook types where exit code is always 0 (non-blocking)
+# Hook types where exit code 2 stops nothing. PermissionRequest denies through
+# its JSON ``decision`` object, never through an exit code.
 NON_BLOCKING_HOOK_TYPES = frozenset(
     {
-        "SessionStart",
-        "SessionEnd",
+        "CwdChanged",
+        "DirectoryAdded",
+        "FileChanged",
+        "InstructionsLoaded",
+        "Interrupt",
+        "MessageDisplay",
+        "Notification",
+        "PermissionDenied",
+        "PermissionRequest",
+        "PostCompact",
+        "PostModelSwitch",
         "PostToolUse",
         "PostToolUseFailure",
-        "Notification",
+        "SessionEnd",
+        "SessionStart",
+        "Setup",
+        "StopFailure",
         "SubagentStart",
-        "PreCompact",
-        "TeammateIdle",
-        "TaskCompleted",
     }
 )
 

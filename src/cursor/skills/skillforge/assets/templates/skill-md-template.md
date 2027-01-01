@@ -7,7 +7,8 @@ description: >
   {{DESCRIPTION}}
 license: MIT
 user-invocable: true
-# Uncomment to restrict available tools:
+# Uncomment to let Claude use these tools without asking. This blocks no other tool;
+# to block one, use disallowed-tools.
 # allowed-tools:
 #   - Read
 #   - Glob

@@ -1,19 +1,21 @@
 """Tests for the SkillForge SemVer pattern.
 
 The pattern follows SemVer 2.0.0. Before this, it accepted ``01.0.0`` and
-rejected the valid ``1.0.0-rc-hotfix``. ``validate-skill.py`` keeps a fallback
-copy for when ``_constants`` cannot be imported, so these tests also pin the
-copy to the same text.
+rejected the valid ``1.0.0-rc-hotfix``. ``validate-skill.py`` imports the
+pattern, so one test runs the validator on both versions.
 """
 
 from __future__ import annotations
 
-import ast
 import re
 import sys
 from pathlib import Path
 
 import pytest
+
+from tests.lib.expectations import expect
+from tests.lib.python_process import output
+from tests.skills.skillforge.validator_support import expect_accepted, validate_demo
 
 _SCRIPT_DIR = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "skillforge" / "scripts"
 _SAVED_SYS_PATH = list(sys.path)
@@ -21,9 +23,6 @@ sys.path.insert(0, str(_SCRIPT_DIR))
 from _constants import SEMVER_REGEX
 
 sys.path[:] = _SAVED_SYS_PATH
-
-_FALLBACK_FILES = ("validate-skill.py",)
-_ASSIGNMENT = re.compile(r'SEMVER_REGEX = (r"[^"\n]+")')
 
 
 @pytest.mark.parametrize(
@@ -68,9 +67,9 @@ def test_invalid_semver_is_rejected(version: str) -> None:
     assert not re.match(SEMVER_REGEX, version)
 
 
-@pytest.mark.parametrize("filename", _FALLBACK_FILES)
-def test_fallback_copy_matches_constants(filename: str) -> None:
-    source = (_SCRIPT_DIR / filename).read_text(encoding="utf-8")
-    found = _ASSIGNMENT.findall(source)
-    assert len(found) == 1, f"{filename}: expected one SEMVER_REGEX fallback, found {len(found)}"
-    assert ast.literal_eval(found[0]) == SEMVER_REGEX
+@pytest.mark.parametrize(("version", "warns"), [("1.0.0-rc-hotfix", False), ("01.0.0", True)])
+def test_validator_applies_the_pattern(tmp_path: Path, version: str, *, warns: bool) -> None:
+    result = validate_demo(tmp_path, "validate-skill.py", f"version: {version}\n")
+
+    expect_accepted(result)
+    expect(("Version should be semver format" in output(result)) == warns, output(result))

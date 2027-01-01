@@ -1,7 +1,7 @@
 ---
 id: ADR-040
 status: accepted
-date: 2026-08-14
+date: 2026-12-31
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -112,11 +112,11 @@ Adopt consistent structure per SkillForge validation standards:
 ```yaml
 ---
 name: skill-identifier       # Required (Official): matches directory name
-version: X.Y.Z              # Required (SkillForge): semantic versioning
+version: X.Y.Z              # Required (ai-agents): semantic versioning
 description: ...            # Required (Official): trigger mechanism with keywords
-license: MIT                # Required (SkillForge): SPDX identifier
+license: MIT                # Required (ai-agents): SPDX identifier
 # model:                    # Optional (ADR-080): omit to inherit; bare cost alias only, never a versioned id
-allowed-tools: Read, Grep   # Optional (Official): tool restrictions
+allowed-tools: Read, Grep   # Optional (Official): pre-approved tools; blocks nothing
 metadata:                   # Optional (SkillForge): domain-specific fields
   domains: [...]
   type: ...
@@ -135,6 +135,7 @@ metadata:                   # Optional (SkillForge): domain-specific fields
 | `model` | Optional (ADR-080) | Top-level | Omit to inherit; bare cost alias only |
 | `model-rationale` | Optional (ADR-080) | Top-level | Required whenever `model` is set |
 | `allowed-tools` | Optional | Top-level | Official Anthropic spec |
+| `disallowed-tools` | Optional | Top-level | Claude Code; uploads reject it |
 | `metadata` | Optional | Top-level | SkillForge convention |
 | `metadata.*` | Optional | In metadata | Domain-specific fields |
 
@@ -218,9 +219,9 @@ description: Execute Pester tests with coverage analysis. Use when asked to "run
 - Reference files must have clear, descriptive names
 - Link from SKILL.md rather than embedding large content
 
-### 6. Security: Tool Restrictions (allowed-tools)
+### 6. Security: Pre-Approved Tools (allowed-tools)
 
-Apply principle of least privilege:
+`allowed-tools` lets Claude use the listed tools without a permission prompt while the skill is active. It blocks nothing: Claude can still call an unlisted tool under the user's permission settings. List only the tools the skill needs, because each entry removes a prompt:
 
 ```yaml
 # Read-only analysis skills
@@ -229,14 +230,14 @@ allowed-tools: Read, Grep, Glob
 # GitHub operations
 allowed-tools: Bash(gh:*), Bash(pwsh:*), Read, Write
 
-# Unrestricted (security risk - document justification)
-# No allowed-tools field = full tool access
+# No allowed-tools field: each tool follows the user's permission settings
 ```
 
 **Security Guidelines**:
-- Skills without `allowed-tools` have unrestricted access (document why)
-- Avoid `Bash` without path restrictions for untrusted input
-- Security-sensitive skills MUST have explicit tool restrictions
+- A bare `Bash` entry pre-approves every shell command. Scope it, for example `Bash(gh:*)`
+- To block a tool, use `disallowed-tools` or a deny rule in the permission settings. Without `context: fork`, `disallowed-tools` lasts only for the rest of the turn that starts the skill. A deny rule lasts
+- A security-sensitive skill MUST have explicit tool restrictions. `allowed-tools` does not meet this rule; the two controls above do. Reviewers check it, no script does
+- Claude Code applies a project skill's `allowed-tools` even in a `-p` run in a folder you never trusted. Review each entry as a permission grant
 - Review tool combinations for privilege escalation paths
 
 ## Consequences
@@ -324,7 +325,7 @@ Frontmatter validation checklist:
 - [ ] `name`: lowercase, alphanumeric + hyphens, < 64 chars
 - [ ] `description`: includes trigger keywords, < 1024 chars
 - [ ] `model`: absent (inherit), or the bare cost alias `haiku` with a `model-rationale` line. Never a versioned id (ADR-080 rule 1)
-- [ ] `allowed-tools`: comma-separated valid tools if present
+- [ ] `allowed-tools`, if present: valid tools in a space- or comma-separated string, or a block-style YAML list
 - [ ] `tools`: uses block-style array format (hyphen-bulleted), not inline
 - [ ] YAML uses spaces (not tabs) for indentation
 
@@ -488,3 +489,11 @@ To detect behavioral regression from model alias updates:
 **ADR review**: Architect agent ACCEPT, zero blocking findings. Amendment is a version-string update, not a governance or structural change.
 
 **Reversibility**: Revert the validator commit and bulk-replace 4-6 back to 4-5.
+
+### 2026-12-31: `allowed-tools` Grants, It Does Not Restrict
+
+**Trigger and changes**: Section 6 read `allowed-tools` as a restriction, and a skill without it as "full tool access". The [skills page](https://code.claude.com/docs/en/skills) (read 2026-12-31) says the field "lets Claude use the listed tools without prompting you for approval", and "Claude can still call tools that aren't listed, under your permission settings". So a skill that omits the field grants less than a skill that sets it. Section 6 and the Section 2 example now describe pre-approval. No skill's `allowed-tools` value changed, so a revert of the commit restores the old text.
+
+**New decision**: Only a control that blocks meets the MUST for security-sensitive skills: `disallowed-tools` or a deny rule. No skill sets `disallowed-tools` on 2026-12-31, so the rule binds a new or changed skill.
+
+**Correction and cost**: `scripts/validation/skill_frontmatter.py` requires `version`; SkillForge does not, so the 2026-04-30 note in Phase 1 names the wrong script. claude.ai uploads, the Skills API, and strict packaging accept only `name`, `description`, `license`, `compatibility`, `metadata`, and `allowed-tools`. Top-level `version` and `disallowed-tools` fail there. This repository ships through the plugin, so `version` stays required; remove it from a copy that you upload. Evidence: [debate log](../critique/ADR-040-amendment-2026-12-31-debate-log.md).

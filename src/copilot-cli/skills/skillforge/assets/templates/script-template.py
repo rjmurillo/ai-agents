@@ -22,8 +22,8 @@ Exit Codes (shared contract; one code per failure type):
     0  - Success, including an idempotent no-op
     1  - The run failed a check (validation or fast-fail)
     2  - Usage or configuration error: invalid arguments, missing input file
-    3  - An external tool or service failed
-    4  - Authentication or permission failure, including a rate limit
+    3  - An external tool or service failed, including a rate limit
+    4  - Authentication or permission failure
     5-99 are reserved. A script-specific code starts at 100 and is listed here.
 """
 

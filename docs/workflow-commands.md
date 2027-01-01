@@ -159,7 +159,7 @@ Code review in this order: local scanner axes, a spec-compliance gate, then revi
 
 **Axes:** 11 canonical axes (`analyst`, `architect`, `qa`, `security`, `devops`, `roadmap`, `reliability`, `observability`, `agent-safety`, `decision-rigor`, `code-quality`), plus 4 local skill axes (`code-qualities-assessment`, `doc-accuracy`, `golden-principles`, `taste-lints`). The [`review`](skills/review.md) page has the details.
 
-**Output:** A table with one verdict row per axis, a final verdict (`PASS`, `WARN`, `CRITICAL_FAIL`, or `UNKNOWN`), and findings with severity, location (file:line), and a recommendation.
+**Output:** A table with one verdict row per axis, a final verdict (`PASS`, `WARN`, `CRITICAL_FAIL`, or `UNKNOWN`), findings with severity, kind, location (file:line), and a recommendation, and a **Not run** section that names each check that did not run and why.
 
 **When to use:** After `/test`, before shipping. Also useful for reviewing any diff or PR.
 

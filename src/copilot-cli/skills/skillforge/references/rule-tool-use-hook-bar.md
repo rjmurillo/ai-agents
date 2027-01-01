@@ -45,8 +45,10 @@ from `.claude/`, which is where hooks are authored.
 **1. Copilot matches on tool name only.** Its matcher targets are `toolName` for
 `preToolUse` and `postToolUse` (see
 the `agent-harness-reference` skill's `official-hook-contracts.md`,
-"Matchers"). There is no argument-scoped form. Claude accepts `Bash(git push*)`;
-`build/scripts/generate_dispatcher.py` strips the argument constraint via
+"Matchers"). There is no argument-scoped form. A Claude `matcher` also
+sees only the tool name; arguments go in the handler's `if` field, such as
+`if: "Bash(git push *)"`. `build/scripts/generate_dispatcher.py` strips an
+argument constraint written into a matcher via
 `_COMMAND_SCOPED_RE`, so it degrades to bare `Bash` and the interpreter starts on
 every Bash call, filtering in-process after the spawn.
 

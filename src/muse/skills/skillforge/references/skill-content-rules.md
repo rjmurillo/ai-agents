@@ -103,6 +103,20 @@ so a trigger phrase listed only in the body never routes.
 - Quote a YAML value that contains a colon, or use a folded scalar (`>`). Many
   clients parse strictly, and an unquoted colon breaks the frontmatter.
 
+### Who starts the skill
+
+Decide this for every skill. In Claude Code, both the user and Claude can start a skill
+by default.
+
+| Skill | Field | Effect |
+|---|---|---|
+| A workflow with side effects, or one whose timing the user must control, such as a deploy or a commit | `disable-model-invocation: true` | Only the user starts it |
+| Background knowledge that is not useful as a command | `user-invocable: false` | Only Claude loads it |
+
+Before you set `disable-model-invocation: true`, check that no other skill or agent calls
+the skill. Claude Code then blocks that call too. Source:
+[Control who invokes a skill](https://code.claude.com/docs/en/skills).
+
 To measure whether a description change helps, use `skillopt` and its
 `references/description-optimization.md`.
 

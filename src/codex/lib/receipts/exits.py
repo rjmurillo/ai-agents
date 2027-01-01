@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from . import outputs
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Iterator
 
     from .facts import Evidence
     from .shell import Segment
@@ -58,3 +58,16 @@ def every_folder_succeeded(calls: Iterable[tuple[Evidence, list[Segment]]]) -> b
         for segment in segments:
             newest.setdefault(segment.cwd, (item, segments))
     return all(starmap(all_succeeded, newest.values()))
+
+
+# Whether the newest build of every folder ended well.
+def every_build_succeeded(calls: Iterable[Evidence]) -> bool:
+    return every_folder_succeeded(_builds(calls))
+
+
+# The builds of each call. An unclear build can add a doubt, but it settles no folder.
+def _builds(calls: Iterable[Evidence]) -> Iterator[tuple[Evidence, list[Segment]]]:
+    for item in calls:
+        if item.builds.unclear and not all_succeeded(item, item.builds.unclear):
+            yield item, item.builds.unclear
+        yield item, item.builds.clear

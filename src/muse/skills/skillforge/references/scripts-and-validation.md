@@ -14,7 +14,7 @@ code, or validate a skill that lives in another checkout.
 | `quick_validate.py` | Fast structural check of frontmatter and required sections |
 | `skill_modularity_audit.py` | Audit SKILL.md size and flag progressive-disclosure violations |
 | `package_skill.py` | Package a completed skill for distribution |
-| `check_docs_safety.py` | Safety scan of generated documentation |
+| `check_docs_safety.py` | Flag hook command examples that read `$TOOL_INPUT` or `$TOOL_OUTPUT`; a hook gets its input on stdin |
 | `conformance.py` | agentskills.io conformance: every spec and guide rule, with its level and source |
 | `lint_skill_frontmatter.py` | Deterministic lint: stdlib-parsable frontmatter, byte cap and mirror headroom, artifact and capability shapes, routable trigger phrases, Handoff line, description redirect. Rules and fixes: [frontmatter-and-limits.md](frontmatter-and-limits.md) |
 | `frontmatter.py` | Internal helper module: shared YAML frontmatter parsing (imported, not run directly) |
