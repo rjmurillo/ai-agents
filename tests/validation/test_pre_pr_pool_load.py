@@ -126,8 +126,8 @@ def test_a_gate_past_the_base_limit_passes_on_a_busy_host(
     expect_equal(deadline.expired, False)
     expect_equal(
         capsys.readouterr().err,
-        "NOTE: --jobs: Slow Gate had no result after 210 s; 1-minute load 12.0, busy above 8; "
-        "the limit of this run is 315 s.\n",
+        "NOTE: --jobs: the 210 s limit ran out in the wait for Slow Gate; 1-minute load 12.0, "
+        "busy above 8; the limit is now 315 s.\n",
     )
 
 
@@ -145,8 +145,8 @@ def test_a_gate_past_the_base_limit_times_out_on_an_idle_host(
     expect_equal((host.now - began, deadline.expired), (POOL_SECONDS, True))
     expect_equal(
         capsys.readouterr().err,
-        f"NOTE: --jobs: Slow Gate had no result after 210 s; 1-minute load {shown}, "
-        "busy above 8; the limit of this run is 210 s.\n",
+        f"NOTE: --jobs: the 210 s limit ran out in the wait for Slow Gate; 1-minute load {shown}, "
+        "busy above 8; the limit is now 210 s.\n",
     )
 
 
@@ -165,7 +165,7 @@ def test_a_gate_that_ends_as_its_wait_runs_out_keeps_its_result(host: _Host, loa
 
     deadline = PoolDeadline()
 
-    expect_equal(deadline.read(Mock(result=wait, done=gate.done), "Gate"), _RESULT)
+    expect_equal(deadline.read(Mock(result=wait), "Gate"), _RESULT)
     expect_equal(deadline.expired, False)
 
 

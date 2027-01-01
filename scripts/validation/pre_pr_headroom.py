@@ -87,12 +87,12 @@ def load_allowance(limit: float, waiting_for: str) -> float:
     if wait_seconds() <= 0:
         return 0.0
     load = host_headroom.load_average()
-    cpus = host_headroom.default_max_load()
-    factor = 1.0 if load is None else min(MAX_LOAD_FACTOR, max(1.0, load / cpus))
+    busy_above = host_headroom.default_max_load()
+    factor = 1.0 if load is None else min(MAX_LOAD_FACTOR, max(1.0, load / busy_above))
     shown = "unavailable" if load is None else f"{load:.1f}"
     print(
-        f"NOTE: --jobs: {waiting_for} had no result after {limit:.0f} s; 1-minute load {shown}, "
-        f"busy above {cpus:.0f}; the limit of this run is {limit * factor:.0f} s.",
+        f"NOTE: --jobs: the {limit:.0f} s limit ran out in the wait for {waiting_for}; 1-minute "
+        f"load {shown}, busy above {busy_above:.0f}; the limit is now {limit * factor:.0f} s.",
         file=sys.stderr,
     )
     return limit * (factor - 1.0)

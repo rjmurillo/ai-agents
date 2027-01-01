@@ -123,7 +123,7 @@ class PoolDeadline:
     def read(self, future: Future[_T], name: str, *, grow: bool = True) -> _T:
         """Wait only for the remaining time, even when the runner catches failures.
 
-        ``grow`` is false for a wait that no gate needs: it gets no time for load.
+        ``grow`` is false for a wait that no gate needs: it never grows the limit.
 
         Returns:
             The completed result.
