@@ -128,7 +128,7 @@ def test_reference_does_not_re_delegate_to_agent(reference_path: Path) -> None:
 def test_reference_names_no_forgetful_tool(reference_path: Path) -> None:
     """Negative control for #5574: no Forgetful tool survives the move.
 
-    The reference kept its Serena, Context7, DeepWiki, and web sources and
+    The reference kept its Serena, Context7, and web sources and
     lost only the Forgetful one, so a reintroduced Forgetful tool call here
     would be a live instruction to a decommissioned MCP server.
     """
