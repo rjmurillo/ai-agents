@@ -224,6 +224,6 @@ An audit checked D2 and D4 against the [Claude Code hooks reference](https://cod
 2. A stderr note at exit 0 is not loud. Claude never sees it, and a user reads it only through debug logging. `systemMessage` shows the user a warning, and some events discard it.
 3. `onFailure: "block"` (Claude Code v2.1.295 or later) makes a hook failure or timeout block the action. It covers cases that the script's own exit code cannot: a timeout, or a gate that cannot start. The field has no effect on Stop, SubagentStop, TaskCompleted, TeammateIdle, or background hooks.
 
-New decisions in this amendment: a new class 1 gate on Claude MUST set that field where it has an effect, and D8 names the recovery path for such a gate. No registered hook sets the field on 2026-12-31.
+New decisions in this amendment: a new class 1 gate on Claude MUST set that field where it has an effect, and D8 names the recovery path for such a gate. ADR-035 gives the rejected alternative and the limit on older versions. No registered hook sets the field on 2026-12-31.
 
 The three hook classes, the prevention-first policy, and the D6 marker do not change. ADR-035, Amendment 2026-12-31, holds the per-event table and links the evidence.

@@ -342,19 +342,22 @@ Source: [Claude Code hooks reference](https://code.claude.com/docs/en/hooks), re
 
 **Exit 2 does not block on:** PermissionRequest, PostToolUse, PostToolUseFailure, PermissionDenied, Notification, SubagentStart, SessionStart, SessionEnd, Setup, InstructionsLoaded, CwdChanged, DirectoryAdded, FileChanged, PostCompact, PostModelSwitch, StopFailure, Interrupt, MessageDisplay. To deny a PermissionRequest, print its JSON `decision` object.
 
-| Exit code | Stdout is one schema-valid JSON object | Stdout is plain text or empty |
-|-----------|----------------------------------------|-------------------------------|
-| 0 | Success. The JSON fields decide | Success. The action proceeds |
-| 2, event can block | Blocks. JSON is still read: a blocking decision's reason replaces stderr, and `permissionDecision: "allow"` does not unblock. On Stop and SubagentStop, `continue: false` wins and ends the turn | Blocks. Stderr is the reason |
-| 2, event cannot block | No block. Stderr goes to Claude on PostToolUse and PostToolUseFailure, to the user only on some others, and nowhere on the rest | Same |
-| Any other code | Success. Claude ignores the code and the JSON fields decide, unless `onFailure: "block"` is set | Non-blocking error. The action proceeds, unless `onFailure: "block"` is set |
+These are the outcomes on an event such as PreToolUse. "Any" excludes WorktreeCreate, WorktreeRemove, and the events with their own rules below. WorktreeCreate also fails at exit 0 if the hook returns no path. Every code except 0 and 2 acts like 1.
 
-Five rules sit beside the table:
+| Exit code | Event | Stdout is one schema-valid JSON object | Stdout is plain text or empty |
+|-----------|-------|----------------------------------------|-------------------------------|
+| 0 | Any | Success. The JSON fields decide | Success. The action proceeds |
+| 2 | Can block | Blocks. JSON is still read: a blocking decision's reason replaces stderr, and `permissionDecision: "allow"` does not unblock. On Stop and SubagentStop, `continue: false` wins and ends the turn | Blocks. Stderr is the reason |
+| 2 | Cannot block | No block. Stderr goes to Claude on PostToolUse and PostToolUseFailure, to the user only on some others, and nowhere on the rest | Same |
+| 1 | Any | Success. Claude ignores the code and the JSON fields decide, unless `onFailure: "block"` is set | Non-blocking error. The action proceeds, unless `onFailure: "block"` is set |
+
+Six rules sit beside the table:
 
 - **Where exit-0 stdout goes.** Plain stdout becomes context for Claude on SessionStart, UserPromptSubmit, UserPromptExpansion, and PostModelSwitch only. On PreCompact it becomes instructions for the compaction summary. On other events Claude does not see it.
 - **Where exit-0 stderr goes.** Claude never sees stderr from a hook that exits 0. You read it through debug logging. To warn Claude from PostToolUse or PostToolUseFailure, exit 2. To warn the user, print a JSON `systemMessage`. Some events discard `systemMessage`, including PreCompact and SessionEnd.
 - **Print only the JSON object.** At exit 0, JSON that fails to parse or validate is a non-blocking error, so a broken deny lets the action proceed unless `onFailure: "block"` applies. A stray line around the object can turn the whole output into plain text. Plain text is not a failure, so `onFailure` does not catch it. Exit 2 has neither gap.
 - **`onFailure: "block"`.** This handler field (Claude Code v2.1.295 or later; v2.1.328 or later for `mcp_tool`) blocks the action when a `command`, `http`, or `mcp_tool` hook fails or times out. It covers a hook that cannot start. Without it, a crash that exits 1, a missing Node script (exit 1), or a timeout lets the action proceed on most events. It has no effect on Stop, SubagentStop, TaskCompleted, or TeammateIdle hooks, or on hooks that set `async` or `asyncRewake`. A gate there cannot fail closed on a crash or a timeout, so back it with pre-push or CI.
+- **Events with their own rules.** Elicitation and ElicitationResult apply `hookSpecificOutput` only at exit 0. An event that discards hook output, such as StopFailure, ignores the JSON at every code, apart from side-effect fields such as `terminalSequence`. A blocked ConfigChange shows its reason to nobody: Claude Code writes one line to the debug log.
 - **Missing scripts.** Python and dash exit 2 when they cannot open the script, so on PreToolUse a missing Python script blocks the call. Node exits 1 and bash exits 127, which do not block. On Stop, SubagentStop, TaskCompleted, TeammateIdle, and a plugin's UserPromptSubmit, Claude Code reads blank stdout plus `No such file` or `can't open` on stderr as a missing script and does not block. The match is on text, so a running gate that exits 2 with either phrase in its reason does not block there. Exit 0 and print `{"decision": "block", "reason": "..."}` instead. A project UserPromptSubmit or PreCompact hook has no such exception, so a missing script there blocks the prompt or the compaction.
 
 On Windows without Git Bash, a shell-form PreToolUse, PermissionRequest, or PreSkillShellCommand hook that fails with `onFailure` unset can block.
@@ -537,7 +540,7 @@ Corrected against the repository:
 | A test checks the docstring and the block bar | `hook_contracts.py` checks the docstring only |
 | One dispatcher runs all hooks | Some project hooks register directly in `.claude/settings.json` |
 
-New decision: a new class 1 gate on Claude MUST set `onFailure: "block"` where the field has an effect. No registered hook sets it on 2026-12-31, and no registered hook is a tool-call gate, so nothing needs a change today.
+New decision: a new class 1 gate on Claude MUST set `onFailure: "block"` where the field has an effect. No registered hook sets it on 2026-12-31, and no registered hook is a tool-call gate, so nothing needs a change today. Rejected alternative: leave the field optional. An uncaught crash that exits 1, a failed start that does not exit 2, or a timeout would then let the gated action through on most events. The script must still catch its own errors and exit 2, but it cannot cover every failed start or timeout. Before v2.1.295 (v2.1.328 for `mcp_tool`) the field is not available, so back the gate with a deny rule, pre-push, or CI.
 
 Unchanged: the meanings of codes 0 to 4 except the rate-limit move, the reserved range for new scripts, the block bar, the three hook classes, and exit 2 as the portable block.
 

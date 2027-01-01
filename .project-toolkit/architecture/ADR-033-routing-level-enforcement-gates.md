@@ -122,7 +122,7 @@ Claude hooks provide **deterministic enforcement** via exit codes.
 | Exit Code | Hook Behavior | ADR-035 Equivalent |
 |-----------|---------------|-------------------|
 | 0 | Allow action / JSON decision | Success |
-| 1 | Hook error; the action proceeds unless the handler sets `onFailure: "block"` | Logic Error |
+| 1 | Hook error; the action proceeds unless the handler sets `onFailure: "block"`. Without that field, schema-valid JSON on stdout decides instead | Logic Error |
 | 2 | **Block action immediately**, on an event that can block | *(Hook-specific)* |
 
 **JSON Decision Mode** (Claude only; ADR-035 makes exit 2 the default for gates):

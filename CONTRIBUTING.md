@@ -815,7 +815,9 @@ reason to deny, or `None`:
 ```python
 def main() -> int:
     if os.environ.get("SKIP_<GATE>_GATE") == "true":
-        print("[hook-bypass] invoke_<purpose>: SKIP_<GATE>_GATE=true", file=sys.stderr)
+        note = "[hook-bypass] invoke_<purpose>: SKIP_<GATE>_GATE=true"
+        print(note, file=sys.stderr)
+        print(json.dumps({"systemMessage": note}))
         return 0
     try:
         hook_input = json.loads(sys.stdin.read())
@@ -840,6 +842,13 @@ def main() -> int:
 - **Set `"onFailure": "block"` in the registration** (Claude Code v2.1.295 or later). Without it, a
   timeout or an exit 1 crash lets the action through. The field has no effect on `Stop`,
   `SubagentStop`, `TaskCompleted`, or `TeammateIdle`.
+- **On `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle`, and a plugin's `UserPromptSubmit`,
+  block with JSON.** There, exit 2 with blank stdout does not block when stderr contains
+  `No such file` or `can't open`, and an exception message can hold either one. For a deny and for
+  an error, print `{"decision": "block", "reason": "..."}` to stdout and exit 0.
+- **Show each bypass.** Stderr at exit 0 goes only to the debug log. The `systemMessage` shows the
+  user a warning, but some events discard it, so write the step 4 audit record for a bypass too.
+  An audit write that fails must not change the decision: catch it and print it to stderr.
 - **Give two ways out.** The `SKIP_<GATE>_GATE` variable is the first. A gate that cannot start does
   not read it, so the file header also names
   `claude --settings '{"disableAllHooks": true}'` (ADR-066 D8).
