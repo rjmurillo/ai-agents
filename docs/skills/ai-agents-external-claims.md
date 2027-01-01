@@ -1,17 +1,18 @@
 # ai-agents-external-claims
 
-Checks outside claims against their primary source before they land in a repo artifact. It covers numbers, attributions, and third-party citations. It also records contracts that code depends on.
+Checks outside claims against their primary source before they land in a repo artifact. It covers numbers, attributions, and third-party citations. It also records contracts that code depends on, and it holds the protocol for claims we make about a measured effect of our own work.
 
 ## When to use it
 
 - A number, attribution, or vendor statement from outside the repo is about to enter an ADR, retro, memory, PR description, session log, or external deliverable.
 - The author has a stake in the framing, such as a vendor post or founder pitch.
 - The claim is a round number ("over 1000"), a named authority ("Gartner says"), or a stat that cites a stat that cites a stat.
-- Trigger phrases: `verify an external claim`, `check a vendor number`, `is this stat real`, `validate a third-party citation`.
+- We say that something we built or changed has a measured effect on cost, speed, or quality, in a post, PR, ADR, or pitch.
+- Trigger phrases: `verify an external claim`, `check a vendor number`, `is this stat real`, `validate a third-party citation`, `ship a measured effect claim`.
 
 ## When not to use it
 
-- You want to prove an idea that started inside the repo: use [`ai-agents-research-methodology`](ai-agents-research-methodology.md).
+- You want to prove an idea that started inside the repo: use [`ai-agents-research-methodology`](ai-agents-research-methodology.md). Come back here before the result ships as a claim.
 - You want to decide what counts as test evidence for a change: use [`ai-agents-validation-and-qa`](ai-agents-validation-and-qa.md).
 - You want to scan for command injection: use [`security-scan`](security-scan.md).
 - You want to stop a deliverable that no consumer asked for: use [`avoiding-manufactured-work`](avoiding-manufactured-work.md).
@@ -49,7 +50,9 @@ The process has four phases:
 3. Weigh the source's stake. Self-favorable claims need a neutral source first.
 4. Walk the gate or file conservative. Run the check now, or state only what you can defend and drop the rest.
 
-The [`research`](research.md) skill invokes this one before each durable write. It activates when the text makes `vendor`, `api`, `statistic`, `legal`, `project-status`, or `comparative` claims. It skips, and still writes a ledger with the reason, when every fact comes from this repository.
+The [`research`](research.md) skill invokes this one before each durable write. It activates when the text makes `vendor`, `api`, `statistic`, `legal`, `project-status`, or `comparative` claims. It skips, and still writes a ledger with the reason, when every fact comes from this repository. A measured effect of our own work is the exception: its numbers come from this repository, and the skill still checks it, as category `statistic`.
+
+**Our own measured effects.** [`references/measured-effect-claims.md`](../../src/claude/skills/ai-agents-external-claims/references/measured-effect-claims.md) holds eight rules, the verdict wording, a protocol block to publish with the claim, and a worked example. Read it before such a claim ships. The ledger validator checks the shape of the entry. It does not check these rules.
 
 Validate a ledger against a draft from the root of a checkout of this repository:
 
@@ -76,6 +79,8 @@ For contracts that code depends on, the skill persists one `external-contract` r
 | Codex | Yes |
 | Cursor | Yes |
 | Muse | Yes |
+
+The Hermes delivery pack carries the skill with the main limits for measured effects, but without the full reference, because the pack is at its file budget.
 
 ## Related
 

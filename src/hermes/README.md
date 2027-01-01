@@ -106,6 +106,7 @@ These skills ship in no pack.
 
 These files of a shipped skill ship in no pack.
 
+- `ai-agents-external-claims/references/measured-effect-claims.md`: Protocol for claims about our own measured effects. The delivery pack sits at its 399-file budget, so Hermes leaves it out (ADR-115 Decision 6, #7591).
 - `build/references/anti-patterns-and-extension.md`: Low-traffic build reference kept out of Hermes to preserve delivery pack headroom (ADR-115 Decision 6, #7591).
 - `build/references/rule-code-quality.md`: Folded path rule; references observability in the quality pack.
 - `build/references/rule-csharp.md`: Folded path rule kept out of Hermes pack budget (PR #7541).
