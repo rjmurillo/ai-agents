@@ -361,8 +361,10 @@ with `uv run python scripts/validation/git_hook_policy.py count-ratchets` and
 Inside the hook, `pre_pr.py` skips the 42 gates that CI owns (2027-01-01, ADR-135:
 `ci_owned_by`, skip reason `policy.ci_owned`). Each one scans the whole tree. The job
 `pre-pr-gates` in `pytest.yml` runs 39 of them, and `Run Python Tests` needs that job, so
-a failure blocks the merge. To run the same set before you push, use
+a failure blocks the merge. To run those 39 gates before you push, use
 `uv run python scripts/validation/pre_pr.py --ci-owner "pytest.yml pre-pr-gates"`.
+`Index Line Endings`, `Count Ratchets`, and `Generated Artifact Staleness` run in their own
+CI jobs. A direct `pre_pr.py` run without `--ci-owner` runs every gate.
 
 The figures below are historical. On a 4-CPU container, `python-tests` took 475s across four serial partitions
 (bulk 257.9s, mutation 166.6s, safe-push 36.9s, pr-autofix 8.8s) in an earlier

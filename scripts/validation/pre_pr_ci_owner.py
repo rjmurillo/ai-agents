@@ -8,19 +8,25 @@ cannot leave the hook without entering it.
 
 from __future__ import annotations
 
-import argparse
 from dataclasses import replace
+from typing import TYPE_CHECKING
 
 import pre_pr_sequence
 
 from scripts.validation.evidence import EvidenceState, GatePolicy
 
+if TYPE_CHECKING:
+    import argparse
+
 
 def known_owners() -> list[str]:
-    """Return every CI job the registry names as a gate owner."""
-    return sorted(
-        {owner for gate in pre_pr_sequence._SEQUENCE for owner in pre_pr_sequence.ci_owners(gate)}
-    )
+    """Collect the CI jobs that own a gate.
+
+    Returns:
+        Every job the registry names, sorted.
+    """
+    gates = pre_pr_sequence.registered_gates()
+    return sorted({owner for gate in gates for owner in pre_pr_sequence.ci_owners(gate)})
 
 
 def add_ci_owner_argument(parser: argparse.ArgumentParser) -> None:
@@ -38,10 +44,13 @@ def add_ci_owner_argument(parser: argparse.ArgumentParser) -> None:
 
 
 def owner_policy(ci_owner: str, base: GatePolicy) -> GatePolicy:
-    """Return ``base`` without its SKIP exceptions in an owner run.
+    """Make a skipped gate block an owner run.
 
     The hook may skip a gate because CI proves it. CI is the last place that
     runs it, so a skip here means nothing ran the check, and it must block.
+
+    Returns:
+        ``base`` without its SKIP exceptions, or ``base`` itself with no owner.
     """
     if not ci_owner:
         return base

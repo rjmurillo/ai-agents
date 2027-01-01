@@ -198,7 +198,7 @@ QUICK_SKIPPED: frozenset[str] = frozenset(
 )
 # Heavy whole-tree gates a CI job owns (ruling 2026-11-27, ADR-135): skipped, with a
 # visible [SKIP], inside the pre-push hook. test_pre_pr_ci_owned_gates.py pins the names.
-CI_OWNED_GATES = frozenset(g.name for g in pre_pr_sequence._SEQUENCE if g.ci_owned_by)
+CI_OWNED_GATES = frozenset(g.name for g in pre_pr_sequence.registered_gates() if g.ci_owned_by)
 FAST_STAGE_DUPLICATES = frozenset(
     {
         "Unreachable Code Detection",

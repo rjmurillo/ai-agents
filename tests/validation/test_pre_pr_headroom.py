@@ -21,6 +21,7 @@ import pytest
 
 from scripts.ci.lefthook_budget_model import flatten, load_config, seconds
 from scripts.validation import host_headroom, pre_pr, pre_pr_headroom
+from tests.lib.expectations import expect
 
 _EXPECTED_OUTER_CAP = 1200
 _MINIMUM_VALIDATION_RESERVE = 480
@@ -169,7 +170,8 @@ def test_expired_wait_reports_remaining_cap(
 
 def test_main_runs_the_gates_inside_the_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     # pre_pr imports the stage by package name, so mypy sees one module, not two.
-    assert pre_pr.headroom_stage is pre_pr_headroom.headroom_stage
+    same = pre_pr.headroom_stage is pre_pr_headroom.headroom_stage
+    expect(same, "pre_pr must import scripts.validation.pre_pr_headroom")
     events: list[Any] = []
     monkeypatch.setattr(pre_pr_headroom, "_heavy_stage_slot", _recording_slot(events))
     monkeypatch.setattr(pre_pr_headroom, "_in_container", lambda: False)

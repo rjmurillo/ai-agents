@@ -955,8 +955,21 @@ def run_all_validations(
 Gate = _Gate
 
 
+def registered_gates() -> tuple[_Gate, ...]:
+    """Read the registry.
+
+    Returns:
+        Every gate row, in run order.
+    """
+    return _SEQUENCE
+
+
 def ci_owners(gate: _Gate) -> list[str]:
-    """Return the ``<workflow>.yml <job>`` entries of ``gate.ci_owned_by``."""
+    """Split ``gate.ci_owned_by``.
+
+    Returns:
+        The ``<workflow>.yml <job>`` entries, or an empty list for a local gate.
+    """
     return [entry.strip() for entry in gate.ci_owned_by.split(",") if entry.strip()]
 
 
