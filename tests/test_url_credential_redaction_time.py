@@ -1,0 +1,51 @@
+"""The URL rule of ``redact_ci_sink`` stays fast: its time grows with the length of the text."""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from scripts.redact_secrets import redact_ci_sink
+from tests.redaction_test_helpers import expect
+
+MAX_SECONDS = 1.0
+# Parts that fill a long text in the timing test.
+UNITS = r"""
+    "https://h", "https://h"; "https://h:1/p", https://h:1/, https://h:80,token=
+    {"u":"https://h","v":"b"}, "' " \n a a. a- ,a a://b:1/ a://b:1,token=
+    https://h:1&token=a@ https://h:1|token=a@ https://h/?token= https://h:1;x= \u000a \u000ax ?a \
+""".split()
+UNITS += ['{"u":"https://h","v":"p!@q"} ', '"https://h","a@password= ']
+
+
+def _seconds(text: str, *, names_on: bool = False) -> float:
+    begin = time.process_time()
+    redact_ci_sink(text, redact_assignments=names_on)
+    return time.process_time() - begin
+
+
+@pytest.mark.parametrize("start", ["https://h:", "", '"https://h",', '"https://h:1/'])
+@pytest.mark.parametrize("end", ["a!@b", 'n"a!@b"', '","a!@b"'])
+@pytest.mark.parametrize("unit", UNITS)
+def test_the_time_stays_short_for_many_equal_parts(unit: str, end: str, start: str) -> None:
+    text = start + unit * (64_000 // len(unit)) + end
+
+    expect(_seconds(text) < MAX_SECONDS, True)
+
+
+def test_the_time_stays_short_for_quotes_that_do_not_close() -> None:
+    text = "".join("'https://h'," + "\\" * count + '"a@' for count in range(560))
+
+    expect(_seconds(text) < MAX_SECONDS, True)
+
+
+@pytest.mark.parametrize("names", ["token=[]", 'token="a",', "token=a ", "token="])
+def test_the_time_stays_short_for_many_names_after_many_urls(names: str) -> None:
+    """After some quotes that do not close, each value goes on to the end of the line."""
+    quotes = "".join('"https://h",' + "\\" * count + '"x@ ' for count in range(1, 10))
+    urls = '"a://h","x@' * (64_000 // 11)
+
+    text = quotes + urls + names * (64_000 // len(names))
+
+    expect(_seconds(text, names_on=True) < 2 * MAX_SECONDS, True)

@@ -195,11 +195,16 @@ _URL_STRING_END = re.compile(
     r"(?:\\*[\"'][}\])]{0,8}){0,4}(?P<quote>\\*[\"'])[}\])]{0,8}"
     rf"(?i:{_ESCAPED_LINE_GAP}[,:]{_ESCAPED_LINE_GAP})[{{\[(]{{0,8}}(?P=quote)"
 )
-_URL_SCHEME = re.compile(r"(?i)(?:(?<!\\)(?P<quote>\\*[\"']))?(?<![a-z0-9+.-])[a-z0-9+.-]+://")
-_URL_PORT_VALUE = r"(?:\d+|\$\{\w+\})?"
-_URL_PORT = rf"(?::{_URL_PORT_VALUE})?"
-# The user can be empty, as in `redis://:password@host`. `http://:8080` has a port and no login.
-_URL_USER = re.compile(rf"(?!:{_URL_PORT_VALUE}[/?#,;&|\"'\\])[^/\s:@]*:|[^/\s:@]+@")
+_URL_SCHEME = re.compile(
+    r"(?i)(?:(?<!\\)(?P<quote>\\*[\"']))?(?<![a-z0-9+.-])(?P<name>[a-z0-9+.-]+)://"
+)
+_URL_PORT = r"(?::(?:\d+|\$\{\w+\})?)?"
+_URL_USER = re.compile(r"[^/\s:@]+[:@]")
+# A word starts in the scheme. In `x_https://` and `9https://` none does, so the scheme is not sure.
+_URL_SCHEME_WORD = re.compile(r"(?i)\b[a-z]")
+# The user can be empty, as in `redis://:password@host`. But `http://:8080` and `http://:$PORT` have
+# a port and no login, so the `@` must come before each character that can end the URL.
+_URL_PLAIN_LOGIN = re.compile(r"[^/\s@\"'\\,;&|?#(){}\[\]<>]+@")
 _URL_LOGIN_END = re.compile(r"[@\s]")
 _LINE_END = re.compile(r"[\r\n]")
 # A host, then a path, or more text in the same string, such as a list of URLs or the options of a
@@ -216,15 +221,23 @@ _URL_CREDENTIAL = re.compile(
 )
 # The start of a value in the text after a URL: a separator, then an opening quote if there is one.
 _URL_NEXT_VALUE = re.compile(rf"[,;:=({{\[>](?:(?i:{_ESCAPED_LINE_GAP})(?P<quote>\\*[\"']))?")
+# The text between a closed string and a value with no quotes: the quotes and brackets that close
+# the strings around it, then one separator.
+_URL_BEFORE_VALUE = re.compile(
+    rf"(?:\\*[\"']|[}}\])]){{0,16}}(?:(?i:{_ESCAPED_LINE_GAP})[,;:=({{\[>])?"
+)
 # The rest of a value with no quotes. Text that can be the name of a next field is not a part of
 # it, because the rules for names must still find that name.
 _URL_VALUE_REST = re.compile(r"[^\s,;&?#|)}\]\"'\\:=]+(?=[\s,;&?#|)}\]\"'\\]|\Z)")
-# A credential name with a value that can go on after the end of the string or of the line: it
-# starts with a quote, a bracket, the mark of a YAML block, or a line break.
+# A credential name. Its value can go on after the end of the string or of the line if it starts
+# with a quote, a bracket, the mark of a YAML block, or a line break.
 _URL_OPEN_CREDENTIAL = re.compile(
     rf"(?i){_CREDENTIAL_KEY_BASE}{_CREDENTIAL_KEY_QUOTE}{_ESCAPED_LINE_GAP}[:=]{_ESCAPED_LINE_GAP}"
-    r"(?P<value>\\*[\"']|[\[{(|>\r\n])"
+    r"(?P<value>\\*[\"']|[\[{(|>\r\n])?"
 )
+# The end of any other value. The quotes and brackets that close the strings around it are not a
+# part of it, but `it'\''s` goes on after its quotes.
+_URL_PLAIN_VALUE_END = re.compile(r"(?<![\"'\\)>])[\"'\\)>]*(?:[\s,;}\]]|\Z)")
 # A value in quotes or brackets that ends in the same text, with no other quote or bracket in it.
 _URL_CLOSED_VALUE = re.compile(
     r"(?P<quote>\\*[\"'])[^\"'\r\n]*(?<!\\)(?P=quote)(?=[\s,;}\]])"
@@ -428,8 +441,9 @@ def _url_value_end(quote: str) -> re.Pattern[str]:
 
     A value can end with backslashes. Each is then written as twice the length of the quote. Such a
     quote can also be a part of the value, as in the ``repr`` of a JSON text. It closes the value
-    for sure only at the end of a line, or before a separator and the same quote again. The group
-    ``unsure`` holds it in all other cases.
+    for sure only at the end of a line, or before a separator and the same quote again. A quote with
+    no backslashes before it closes the value, but not before other text or the same quote: in CSV
+    and SQL, two quotes are one quote of the value. The group ``unsure`` holds all other quotes.
     """
     end = re.escape(quote)
     after = (
@@ -437,7 +451,16 @@ def _url_value_end(quote: str) -> re.Pattern[str]:
         rf"|{_ESCAPED_LINE_GAP}[,:;]{_ESCAPED_LINE_GAP}[{{\[(]{{0,8}}{end})"
     )
     pairs = rf"(?:\\{{{2 * len(quote)}}})+"
-    return re.compile(rf"(?<!\\)(?:{end}|{pairs}(?:{end}(?={after})|(?P<unsure>{end})))")
+    other = rf"{end}|(?![\s,;:=(){{}}\[\]>]|\Z|(?i:{_ESCAPED_SPACE})|\\{{0,{len(quote) - 1}}}[\"'])"
+    return re.compile(
+        rf"(?<!\\)(?:(?P<unsure>{end}(?:{other})|{pairs}{end}(?!{after}))|(?:{pairs})?{end})"
+    )
+
+
+def _url_value_start(text: str, start: int, at: int) -> int:
+    """Return where a value with no quotes starts after a string that closes at ``start``."""
+    before = _URL_BEFORE_VALUE.match(text, start, at)
+    return before.end() if before else start
 
 
 def _url_next_value(
@@ -447,13 +470,14 @@ def _url_next_value(
 
     The scan steps over each string that closes before the ``@``. If that is not sure, the value
     starts in that string. A value with no quotes starts at ``start`` if a name is right before it
-    (``named``), or else at the first separator. No value goes on after ``line_end``. Without
-    ``can_scan``, a value in quotes goes on to there.
+    (``named``), or else right after the closed string and its separator. No value goes on after
+    ``line_end``. Without ``can_scan``, a value in quotes goes on to there.
 
     Returns:
         The start and end of the value, without its quotes.
     """
-    position, value_start = start, start if named else -1
+    position = start
+    value_start = start if named else _url_value_start(text, start, at)
     quote: str | None = None
     if first := _QUOTE.match(text, start, at):
         # With no name before it, this quote closes the string of the URL.
@@ -465,7 +489,6 @@ def _url_next_value(
                 break
             position, quote = opening.end(), opening["quote"]
         if quote is None:
-            value_start = position if value_start < 0 else value_start
             continue
         if not can_scan:
             return position, line_end
@@ -476,12 +499,13 @@ def _url_next_value(
             elif closing.end() > at:
                 return position, closing.end() - len(quote)
             elif is_sure:
-                position, value_start, quote = closing.end(), -1, None
+                position, quote = closing.end(), None
+                value_start = _url_value_start(text, position, at)
                 break
         else:
             return position, line_end
     rest = _URL_VALUE_REST.match(text, at)
-    return max(value_start, start), rest.end() if rest else at
+    return value_start, rest.end() if rest else at
 
 
 def _next_match(pattern: re.Pattern[str], text: str, start: int, known: int) -> int:
@@ -505,29 +529,55 @@ def _url_credential_value(text: str, start: int, at: int) -> int | None:
 
 
 def _url_open_names(text: str) -> list[tuple[int, int]]:
-    """Find each credential name with a value that can go on after the end of a string.
+    """Find each credential name and the end of its value.
 
     Returns:
         The start of the name and the end of its value. That end is after the text if the value does
         not surely end in the text. One list for all URLs keeps the time short.
     """
     names = []
+    plain_end = -1
     for name in _URL_OPEN_CREDENTIAL.finditer(text):
+        if name["value"] is None:
+            plain_end = _next_match(_URL_PLAIN_VALUE_END, text, name.end(), plain_end)
+            names.append((name.start(), plain_end))
+            continue
         value = _URL_CLOSED_VALUE.match(text, name.start("value"))
         names.append((name.start(), value.end() if value else len(text) + 1))
     return names
 
 
-def _url_end_before_name(names: list[tuple[int, int]], at: int, end: int) -> int:
-    """Return the start of the first name after ``at`` with a value that goes on after ``end``.
+def _url_end_before_name(
+    names: list[tuple[int, int]], at: int, end: int, known: tuple[int, int]
+) -> tuple[int, int]:
+    """Find the first name after ``at`` with a value that goes on after ``end``.
 
-    Without such a name, return ``end``.
+    ``known`` is the last result. It is still right for the same ``end`` if it is not before ``at``.
+    Many values can go on to one line end, so this keeps the time linear.
+
+    Returns:
+        ``end``, then the start of the name, or ``end`` again without such a name.
     """
+    if known[0] == end and known[1] >= at:
+        return known
     for index in range(bisect_left(names, (at, 0)), len(names)):
         name_at, name_end = names[index]
         if name_at >= end or name_end > end:
-            return min(end, name_at)
-    return end
+            return end, min(end, name_at)
+    return end, end
+
+
+def _url_can_have_login(text: str, scheme: re.Match[str]) -> bool:
+    """Check the text right after ``scheme`` for a user.
+
+    Without a user, or with a scheme that is not sure, only a plain login up to the ``@`` counts.
+    """
+    if _URL_PLAIN_LOGIN.match(text, scheme.end()):
+        return True
+    return bool(
+        _URL_SCHEME_WORD.search(text, scheme.start("name"), scheme.end("name"))
+        and _URL_USER.match(text, scheme.end())
+    )
 
 
 def _url_credentials(text: str, *, keep_names: bool) -> Iterator[tuple[int, int]]:
@@ -549,9 +599,10 @@ def _url_credentials(text: str, *, keep_names: bool) -> Iterator[tuple[int, int]
     at = line_end = seen_at = -1
     names: list[tuple[int, int]] | None = None if keep_names else []
     masked_to = failed_scans = 0
+    name_end = (-1, -1)
     for scheme in _URL_SCHEME.finditer(text):
         start = scheme.end()
-        if scheme.start() < masked_to or _URL_USER.match(text, start) is None:
+        if scheme.start() < masked_to or not _url_can_have_login(text, scheme):
             continue
         at = _next_match(_URL_LOGIN_END, text, start, at)
         if not text.startswith("@", at):
@@ -581,7 +632,8 @@ def _url_credentials(text: str, *, keep_names: bool) -> Iterator[tuple[int, int]
             continue
         if names is None:
             names = _url_open_names(text)
-        yield value_start, _url_end_before_name(names, at, value_end)
+        name_end = _url_end_before_name(names, at, value_end, name_end)
+        yield value_start, name_end[1]
 
 
 def _merge_spans(

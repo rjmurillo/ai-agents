@@ -8,7 +8,6 @@ hide the name and show the end of the value.
 from __future__ import annotations
 
 import json
-import time
 
 import pytest
 
@@ -19,15 +18,7 @@ from tests.redaction_test_helpers import OTHER, VALUE, expect, expect_masked
 SECRET = f"{OTHER}!$@{VALUE}"
 HOSTS = ["https://host", "https://host:443", "https://[::1]:80"]
 NAMES = ["password", "pwd"]
-MAX_SECONDS = 1.0
 MASKS = ["******", "***"]
-# Parts that fill a long text in the timing test.
-UNITS = r"""
-    "https://h", "https://h"; "https://h:1/p", https://h:1/, https://h:80,token=
-    {"u":"https://h","v":"b"}, "' " \n a a. a- ,a a://b:1/ a://b:1,token=
-    https://h:1&token=a@ https://h:1|token=a@ https://h/?token= https://h:1;x= \u000a \u000ax ?a \
-""".split()
-UNITS += ['{"u":"https://h","v":"p!@q"} ', '"https://h","a@password= ']
 
 
 def _clean(text: str, *, names_on: bool = True) -> str:
@@ -111,6 +102,7 @@ def test_a_known_name_after_a_url_with_no_quotes_is_masked(separator: str, names
         (f"https://user:a&password={VALUE}@host/", "https://******@host/"),
         (f"https://user:{OTHER}/{VALUE}@host", "https://******@host"),
         (f"redis://:{OTHER}!{VALUE}@host:6379/0", "redis://******@host:6379/0"),
+        (f"_https://user:{OTHER}!{VALUE}@host", "_https://******@host"),
     ],
 )
 def test_a_login_is_masked_to_its_end(text: str, expected: str, names_on: bool) -> None:
@@ -137,7 +129,7 @@ def test_a_login_is_masked_to_its_end(text: str, expected: str, names_on: bool) 
         (rf"'https://h','{OTHER}\\'\"{VALUE}:@b'", "'https://h','******'"),
         (f'"https://host:443";"{OTHER},{SECRET}"', '"https://host:443";"******"'),
         (f'"https://host","{SECRET}\r{OTHER}"', f'"https://host","******\r{OTHER}"'),
-        ('\n=)"https://host"]@', '\n=)"https://host******'),
+        ('\n=)"https://host"]x!@', '\n=)"https://host"]******'),
         (_json(["db://h", "C:\\", SECRET], 1), _json(["db://h", "C:\\", "******"], 1)),
         (f'{{"x":["see db://h"],"pwd":"{SECRET}"}}', '{"x":["see db://h"],"pwd":"******"}'),
         (f'["x=db://h:1",["{OTHER},\\\\{SECRET}\\\\"]]', '["x=db://h:1",["******"]]'),
@@ -279,22 +271,3 @@ def test_a_second_run_changes_nothing(names_on: bool) -> None:
 
     expect_masked(cleaned)
     expect(_clean(cleaned, names_on=names_on), cleaned)
-
-
-@pytest.mark.parametrize("start", ["https://h:", "", '"https://h",', '"https://h:1/'])
-@pytest.mark.parametrize("end", ["a!@b", 'n"a!@b"', '","a!@b"'])
-@pytest.mark.parametrize("unit", UNITS)
-def test_the_time_stays_short_for_many_equal_parts(unit: str, end: str, start: str) -> None:
-    text = start + unit * (64_000 // len(unit)) + end
-    begin = time.process_time()
-    _clean(text, names_on=False)
-
-    expect(time.process_time() - begin < MAX_SECONDS, True)
-
-
-def test_the_time_stays_short_for_quotes_that_do_not_close() -> None:
-    text = "".join("'https://h'," + "\\" * count + '"a@' for count in range(560))
-    begin = time.process_time()
-    _clean(text, names_on=False)
-
-    expect(time.process_time() - begin < MAX_SECONDS, True)
