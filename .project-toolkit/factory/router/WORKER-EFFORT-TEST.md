@@ -16,7 +16,7 @@ launcher what to do.
 | Tasks | Default workers only. Harder tasks and quota routes stay out, each with its reason |
 | Unit | One lane: a T3 thread that an agent launched as a worker |
 | Assignment | A hash of the lane key: `issue-<number>`, or the branch name of a lane without an issue. It reads no size, no repository and no earlier lane |
-| Record | One line in the launch brief. T3 keeps the first message of a thread unchanged |
+| Record | The last line of the launch brief. T3 keeps the first message of a thread unchanged |
 | Outcome | Merged PRs of decided PRs, and list-price USD per merged PR |
 
 - **Anyone can recompute an arm.** Take the SHA-256 of the test `id`, a line feed, and the lane
@@ -67,12 +67,22 @@ Nobody has to watch for `STOP`. Each launch runs `assign`, and `assign` applies 
 gives the class pick and records `excluded=stopped`. New workers get an arm again only when PRs that
 were open then merge and lift the rate to 80%.
 
+**`STOP` is a safety limit, not proof.** The rule looks again after each decided PR, so a good arm
+can hit it by chance. By 30 decided PRs, that chance is 3% at a true merge rate of 95%, 20% at 90%
+and 46% at 85%. Compare `medium` with `high` before you set `status: stopped`.
+
+**`READY` is a floor, not proof.** At 30 decided PRs per arm, a small difference can still be chance.
+The test sets no merge-rate margin and no smallest saving. Richard decides both at the ruling.
+
 No result changes the `worker` route by itself. To end the test, set `status: stopped`. Each new
 worker then takes its class pick. The report still works, also after the `worker` route changes.
+After the ruling, remove the test in one PR: this page, the definition, the `effort_test` programs
+with their tests, and the rule on the dispatcher page.
 
 ## Limits
 
-- The report reads one T3 database. Lanes on another computer need a report there, and the stop
+- The report reads one T3 project in one database. An unknown project is an error. Lanes on another
+  computer need a report there, and the stop
   rule there sees only those lanes.
 - Only PRs of `rjmurillo/ai-agents` count. A lane that delivers elsewhere shows no delivery.
 - PR states come from T3. They can be some minutes old.

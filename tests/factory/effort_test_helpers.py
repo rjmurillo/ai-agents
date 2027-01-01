@@ -8,14 +8,16 @@ from contextlib import closing
 from typing import TYPE_CHECKING
 
 from scripts.factory import effort_test
-from scripts.factory.effort_test_config import read_test
+from scripts.factory.effort_test_config import Route, read_test
 from scripts.factory.effort_test_lanes import Lane, Mark
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 FACTORY = effort_test.ROUTER_FOLDER.parent
-TEST = read_test(effort_test.ROUTER_FOLDER)
+#: The live definition as it is while the test runs. The suites must also pass after the ruling.
+_LIVE = read_test(effort_test.ROUTER_FOLDER)
+TEST = _LIVE._replace(active=True, default=Route(_LIVE.instance, _LIVE.model, _LIVE.arms[0]))
 HIGH = ("claude-opus-5-6", "high")
 MEDIUM = ("claude-opus-5-6", "medium")
 COLUMNS = ["session_id", "model", "requests", "input", "output", "cache_read", "cache_write"]
@@ -54,7 +56,8 @@ def database(path: Path, threads: list[dict]) -> Path:
         for n, thread in enumerate(threads):
             name = f"t{n}"
             about = {
-                "createdBy": thread.get("by", "agent"), "creationSource": "mcp",
+                "createdBy": thread.get("by", "agent"),
+                "creationSource": thread.get("source", "mcp"),
                 "pullRequests": thread.get("links", []),
             }  # fmt: skip
             made.execute(
@@ -66,6 +69,12 @@ def database(path: Path, threads: list[dict]) -> Path:
                     json.dumps(about),
                 ),
             )
+            for m, text in enumerate(thread.get("assistant", [])):
+                made.execute(
+                    "INSERT INTO orchestration_v2_projection_messages"
+                    " VALUES (?, ?, 'assistant', '2027-01-01T00:00:00Z', ?)",
+                    (f"{name}-a{m}", name, json.dumps({"text": text})),
+                )
             for m, text in enumerate(thread.get("messages", ["Do it."])):
                 made.execute(
                     "INSERT INTO orchestration_v2_projection_messages VALUES (?, ?, 'user', ?, ?)",

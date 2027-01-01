@@ -74,7 +74,7 @@ def test_a_quota_route_gets_no_selection() -> None:
 def test_a_harder_task_on_a_quota_route_records_both_reasons(tmp_path: Path) -> None:
     call = ["assign", "--project", "p", "--key", "issue-1", "--exclude", "quota"]
     args = effort_test._parser().parse_args([*call, "--exclude", "harder"])
-    args.database = database(tmp_path / "db", [])
+    args.database = database(tmp_path / "db", [{}])
     got = json.loads(args.run(args, TEST))
     expect_equal((got["model_selection"], got["excluded"]), (None, "harder,quota"))
     expect_equal(find_mark(got["brief_line"]), Mark(TEST.id, None, "harder,quota", "issue-1"))
@@ -116,10 +116,12 @@ def test_text_that_a_shell_could_read_is_not_a_key(text: str) -> None:
 
 def _definition(folder: Path, change: Callable[[dict], None]) -> Path:
     raw = yaml.safe_load((effort_test.ROUTER_FOLDER / "worker-effort-test.yaml").read_text("utf-8"))
+    raw["status"] = "active"
     change(raw)
     (folder / "worker-effort-test.yaml").write_text(yaml.safe_dump(raw), encoding="utf-8")
-    router = (effort_test.ROUTER_FOLDER / "router.yaml").read_text("utf-8")
-    (folder / "router.yaml").write_text(router, encoding="utf-8")
+    router = yaml.safe_load((effort_test.ROUTER_FOLDER / "router.yaml").read_text("utf-8"))
+    router["routes"]["worker"]["effort"] = TEST.arms[0]
+    (folder / "router.yaml").write_text(yaml.safe_dump(router), encoding="utf-8")
     return folder
 
 
@@ -136,6 +138,33 @@ def test_a_definition_that_cannot_be_used_is_refused(
 ) -> None:
     with pytest.raises(ValueError, match=reason):
         read_test(_definition(tmp_path, change))
+
+
+@pytest.mark.parametrize("text", ["id: x\n", "id: [\n", ""])
+def test_a_broken_definition_exits_with_two(
+    tmp_path: Path, text: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = _definition(tmp_path, dict)
+    (folder / "worker-effort-test.yaml").write_text(text, encoding="utf-8")
+    monkeypatch.setattr(effort_test, "ROUTER_FOLDER", folder)
+    expect_equal(effort_test.main(["assign", "--project", "p", "--key", "issue-1"]), 2)
+    expect_in("effort_test: ", capsys.readouterr().err)
+
+
+def test_the_list_prices_are_the_ones_of_the_frontier_page() -> None:
+    page = (FACTORY / "router/FRONTIER.md").read_text(encoding="utf-8")
+    table = page.split("### List prices\n")[1].split(" --- |\n")[1].split("\n\n")[0]
+    prices = {}
+    for row in table.splitlines():
+        names, *numbers = [cell.strip() for cell in row.strip("|").split("|")]
+        for name in names.lower().split(", "):
+            claude = f"claude-{name.replace(' ', '-').replace('.', '-')}"
+            model = name if name.startswith("gpt") else claude
+            prices[model] = dict(
+                zip(("input", "output", "cache_read"), map(float, numbers), strict=True)
+            )
+    for model, rates in TEST.list_prices.items():
+        expect_equal((model, rates), (model, prices.get(model)))
 
 
 def test_a_stopped_test_still_reads_after_the_worker_route_changed(tmp_path: Path) -> None:
@@ -180,8 +209,9 @@ def test_the_commands_run_on_a_database(tmp_path: Path, capsys: pytest.CaptureFi
 
 
 def test_assign_stops_the_treatment_by_itself(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    monkeypatch.setattr(effort_test, "ROUTER_FOLDER", _definition(tmp_path, dict))
     line = str(effort_test.assign(TEST, key_of("medium"))["brief_line"])
     at, end = "2027-01-02T01:00:00Z", "2027-01-03T00:00:00Z"
     for closed, wanted in ((9, "medium"), (10, None)):
@@ -210,8 +240,17 @@ def test_a_bad_input_exits_with_two(
     expect_in("effort_test: ", capsys.readouterr().err)
 
 
+@pytest.mark.parametrize("call", [["assign", "--key", "issue-1"], ["report"], ["query"]])
+def test_an_unknown_project_exits_with_two(
+    tmp_path: Path, call: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = str(database(tmp_path / "db", [{}]))
+    expect_equal(effort_test.main([*call, "--database", path, "--project", "typo"]), 2)
+    expect_in("no thread of the project 'typo'", capsys.readouterr().err)
+
+
 def test_a_query_without_lanes_exits_with_two(tmp_path: Path) -> None:
-    path = str(database(tmp_path / "db", []))
+    path = str(database(tmp_path / "db", [{}]))
     expect_equal(effort_test.main(["query", "--database", path, "--project", "p"]), 2)
 
 

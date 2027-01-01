@@ -13,7 +13,7 @@ from scripts.factory.model_frontier_pairs import MIN_DECIDED, MIN_DELIVERIES
 from scripts.factory.model_frontier_report import table
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Iterable
 
     from scripts.factory.effort_test_config import EffortTest
     from scripts.factory.effort_test_lanes import Lane
@@ -78,7 +78,7 @@ class Arm(NamedTuple):
         return self.decided >= MIN_DECIDED and self.delivered >= MIN_DELIVERIES
 
 
-def sort_lanes(lanes: Iterable[Lane], test: EffortTest, arm_for: Callable[[str], str]) -> Sorted:
+def sort_lanes(lanes: Iterable[Lane], test: EffortTest) -> Sorted:
     """Put each lane since the first marked one into an arm or a reason to leave it out.
 
     Returns:
@@ -95,7 +95,7 @@ def sort_lanes(lanes: Iterable[Lane], test: EffortTest, arm_for: Callable[[str],
             unmarked += started
         elif mark.excluded:
             excluded[mark.excluded] = excluded.get(mark.excluded, 0) + 1
-        elif mark.arm != arm_for(mark.key):
+        elif mark.arm != test.arm_for(mark.key):
             invalid += 1
         else:
             arms[mark.arm].append(lane)
@@ -123,11 +123,15 @@ def read_usage(text: str, test: EffortTest) -> dict[str, tuple[float, float]]:
         The low and the high spend in USD per session.
 
     Raises:
-        ValueError: When the answer was cut, or when a model has no list price.
+        ValueError: When the file is not an answer, when the query limit cut it, or when a
+            model has no list price.
     """
-    answer = cast("dict[str, object]", json.loads(text))
-    if isinstance(answer.get("result"), str):
-        answer = json.loads(cast("str", answer["result"]))
+    answer = json.loads(text)
+    if isinstance(answer, dict) and isinstance(answer.get("result"), str):
+        answer = json.loads(answer["result"])
+    if not isinstance(answer, dict):
+        message = "the usage file does not hold the answer of the hub query"
+        raise ValueError(message)
     columns = cast("list[str]", answer["columns"])
     rows = [dict(zip(columns, row, strict=True)) for row in cast("list[list[str]]", answer["rows"])]
     if len(rows) >= QUERY_LIMIT:

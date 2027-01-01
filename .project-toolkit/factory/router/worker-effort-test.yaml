@@ -13,8 +13,8 @@ arms: {control: high, treatment: medium}
 # `proposed_min_success_rate` of the `worker` row.
 stop_after_decided_prs: 10
 # List prices in USD per 1 million tokens, from FRONTIER.md. A cache write costs 1.25 times the
-# input price for 5 minutes and 2 times for 1 hour. The hub log does not record which one. A GPT
-# cache write has one price.
+# input price for 5 minutes and 2 times for 1 hour. `hub.requests_meta` has one total of cache
+# writes without the lifetime, so the report shows both prices. A GPT cache write has one price.
 cache_write_factors: {claude: [1.25, 2.0], gpt: [1.25, 1.25]}
 list_prices:
   claude-opus-5-6: {input: 4, output: 20, cache_read: 0.20}

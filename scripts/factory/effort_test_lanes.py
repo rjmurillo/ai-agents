@@ -13,19 +13,19 @@ from contextlib import closing
 from datetime import datetime
 from typing import TYPE_CHECKING, NamedTuple, cast
 
-from scripts.factory.router_capture import route
+from scripts.factory.router_capture import is_factory_link, route
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from scripts.factory.router_types import SourceLink
 
-REPOSITORY = "rjmurillo/ai-agents"
-HARDER = "harder"
+#: Why a worker lane has no arm. The report prints these names, so a brief can add no other one.
+HARDER, QUOTA, STOPPED = "harder", "quota", "stopped"
+REASON = f"(?:{HARDER}|{QUOTA}|{STOPPED})"
 MARK = re.compile(
-    r"^Worker effort test: id=(?P<id>\S+) (?P<kind>arm|excluded)=(?P<value>\S+) "
-    r"key=(?P<key>\S+)\s*$",
-    re.MULTILINE,
+    r"Worker effort test: id=(?P<id>\S+) "
+    rf"(?:arm=(?P<arm>\S+)|excluded=(?P<excluded>{REASON}(?:,{REASON})*)) key=(?P<key>\S+)"
 )
 
 THREADS = """
@@ -81,18 +81,16 @@ class Lane(NamedTuple):
 
 
 def find_mark(brief: str | None) -> Mark | None:
-    """Read the last assignment line of a launch brief.
+    """Read the assignment line at the end of a launch brief.
+
+    A brief can quote an issue, and other people write issues. So a line in the middle of the
+    brief does not count.
 
     Returns:
-        The line in parts, or None when the brief has none.
+        The line in parts, or None when the brief does not end with one.
     """
-    found = list(MARK.finditer(brief or ""))
-    if not found:
-        return None
-    last = found[-1]
-    arm = last["value"] if last["kind"] == "arm" else None
-    excluded = last["value"] if last["kind"] == "excluded" else None
-    return Mark(last["id"], arm, excluded, last["key"])
+    found = MARK.fullmatch((brief or "").rstrip().rpartition("\n")[2])
+    return Mark(found["id"], found["arm"], found["excluded"], found["key"]) if found else None
 
 
 class _Claim(NamedTuple):
@@ -109,8 +107,7 @@ def _claims(row: sqlite3.Row) -> dict[int, _Claim]:
     claims = {}
     for link in cast("list[SourceLink]", json.loads(row["links"] or "[]")):
         source = link.get("source")
-        ours = str(link.get("repository", "")).lower() == REPOSITORY
-        if not ours or source not in {"agent", "created"}:
+        if not is_factory_link(link) or source not in {"agent", "created"}:
             continue
         snapshot = link.get("snapshot") or {}
         closed = snapshot.get("mergedAt") or snapshot.get("closedAt")
@@ -163,6 +160,10 @@ def read_lanes(database: Path, project: str) -> list[Lane]:
 
     Returns:
         The lanes, oldest first.
+
+    Raises:
+        ValueError: When the project has no thread. A wrong project ID would else look like a
+            test without a result, and the stop rule would never apply.
     """
     args = {"project": project}
     with closing(sqlite3.connect(f"{database.resolve().as_uri()}?mode=ro", uri=True)) as source:
@@ -175,6 +176,9 @@ def read_lanes(database: Path, project: str) -> list[Lane]:
         sessions: dict[str, list[str]] = {}
         for row in source.execute(SESSIONS, args):
             sessions.setdefault(row["thread_id"], []).append(row["session"])
+    if not threads:
+        message = f"the database has no thread of the project {project!r}"
+        raise ValueError(message)
     marks = {row["thread_id"]: find_mark(row["brief"]) for row in threads}
     claims = {row["thread_id"]: _claims(row) for row in threads}
     takeovers = {

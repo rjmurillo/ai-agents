@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, cast
 import yaml
 
 from scripts.factory.effort_test_config import EffortTest, Route, lane_key, read_test
-from scripts.factory.effort_test_lanes import HARDER, read_lanes
+from scripts.factory.effort_test_lanes import HARDER, QUOTA, STOPPED, read_lanes
 from scripts.factory.effort_test_report import (
     arm,
     must_stop,
@@ -49,8 +49,7 @@ DATABASE = Path.home() / ".t3/userdata/statev2.sqlite"
 EXIT_OK = 0
 EXIT_CONFIG = 2
 #: Why a worker lane stays out of the test. Each such lane keeps the route it has without it.
-EXCLUSIONS = (HARDER, "quota")
-STOPPED = "stopped"
+EXCLUSIONS = (HARDER, QUOTA)
 
 
 def assign(test: EffortTest, key: str, excluded: Collection[str] = ()) -> dict[str, object]:
@@ -78,13 +77,13 @@ def assign(test: EffortTest, key: str, excluded: Collection[str] = ()) -> dict[s
     return {
         "arm": picked,
         "excluded": reasons or None,
-        "model_selection": None if "quota" in excluded else selection,
+        "model_selection": None if QUOTA in excluded else selection,
         "brief_line": line if test.active or HARDER in excluded else None,
     }
 
 
 def _sorted(args: argparse.Namespace, test: EffortTest) -> Sorted:
-    return sort_lanes(read_lanes(args.database, args.project), test, test.arm_for)
+    return sort_lanes(read_lanes(args.database, args.project), test)
 
 
 def _cmd_assign(args: argparse.Namespace, test: EffortTest) -> str:
