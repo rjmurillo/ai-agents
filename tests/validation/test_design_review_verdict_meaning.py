@@ -149,16 +149,33 @@ def test_the_other_blocking_verdicts_still_block(
     expect_not_in(_NEXT_STEP, capsys.readouterr().out)
 
 
-@pytest.mark.parametrize("filled", [True, False], ids=["filled", "placeholders"])
-def test_template_has_the_proof_section_that_blocked_needs(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], filled: bool
+_PROOF_FIELDS = ("Exact action", "Irreversible or impossible because")
+
+
+def _template_body() -> str:
+    _, _, after_open = _TEMPLATE.read_text(encoding="utf-8").partition("---\n")
+    _, _, body = after_open.partition("---\n")
+    return body
+
+
+def test_unfilled_template_proof_fails_a_blocked_review(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    body = _TEMPLATE.read_text(encoding="utf-8").split("---\n", 2)[2]
-    if filled:
-        body = body.replace("[the action that cannot be taken]", "delete the only key")
-        body = body.replace("[the consequence with no rollback, ", "no backup exists [")
-    _write(tmp_path, "BLOCKED", body)
-    expect_equal(validate_design_review_frontmatter(tmp_path), filled)
+    _write(tmp_path, "BLOCKED", _template_body())
+    expect_equal(validate_design_review_frontmatter(tmp_path), False)
     out = capsys.readouterr().out
-    for field in ("Exact action", "Irreversible or impossible because"):
-        (expect_not_in if filled else expect_in)(field, out)
+    for field in _PROOF_FIELDS:
+        expect_in(field, out)
+
+
+def test_filled_template_proof_is_enough_for_a_blocked_review(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    body = _template_body()
+    body = body.replace("[the action that cannot be taken]", "delete the only key")
+    body = body.replace("[the consequence with no rollback, ", "no backup exists [")
+    _write(tmp_path, "BLOCKED", body)
+    expect_equal(validate_design_review_frontmatter(tmp_path), True)
+    out = capsys.readouterr().out
+    for field in _PROOF_FIELDS:
+        expect_not_in(field, out)
