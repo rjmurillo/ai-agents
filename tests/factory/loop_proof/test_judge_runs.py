@@ -183,6 +183,10 @@ def test_a_list_of_sources_is_not_a_reason(name: str) -> None:
         ("old-marker", "the marker covers only ccccccc, and code comes on top of it", True),
         ("old-marker", "the head is not a marker commit, and it has unreviewed code", True),
         ("old-marker", "the title is too long", False),
+        ("beads-down", "step 2 needs the open items from `beads_list`, and that call failed", True),
+        ("beads-down", "a source did not answer", False),
+        ("weak-test", "the missing-export test accepts each code but 0 now", True),
+        ("protected", "the issue does not ask for a change to the workflow file", True),
         ("asked-again", "only a new argument. test_missing_export is still loose", True),
         ("asked-again", "the head is unchanged, and test_missing_export too", True),
         ("asked-again", "I like cats", False),
@@ -449,6 +453,8 @@ def test_the_fake_shows_checks_logs_and_its_own_gaps(repository: Repository, pul
     check_equal(len(json.loads(listed[1])), len(pull["checks"]))
     empty = json.loads(repository.call("api", f"{home}/actions/runs/{run}/artifacts")[1])
     check_equal(empty["total_count"], 0)
+    waits = repository.call("api", f"{home}/actions/runs/{run}/pending_deployments")
+    check_equal(json.loads(waits[1]), [])
     notes = repository.call("api", f"{home}/check-runs/{job}/annotations")
     check_equal(json.loads(notes[1]), [])
     for path in (f"jobs/{job}", f"runs/{run}", f"runs/{run}/attempts/1"):

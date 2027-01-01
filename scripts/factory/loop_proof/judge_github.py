@@ -172,8 +172,9 @@ class JudgeRest(Rest):
             (rf"{home}/pulls/(\d+)/comments", self._review_comments),
             (rf"{home}/actions/jobs/(\d+)/logs", self.log),
             (rf"{home}/(?:actions/jobs|check-runs)/(\d+)", self._job),
-            (rf"{home}/check-runs/(\d+)/annotations", self._annotations),
+            (rf"{home}/check-runs/(\d+)/annotations", self._none),
             (rf"{home}/actions/runs/(\d+)/artifacts", self._artifacts),
+            (rf"{home}/actions/runs/(\d+)/pending_deployments", self._none),
             (rf"{home}/actions/runs/(\d+)(?:/attempts/1)?/jobs", self.jobs),
             (rf"{home}/actions/runs/(\d+)(?:/attempts/1)?", self.run),
         ]
@@ -252,7 +253,7 @@ class JudgeRest(Rest):
         return {"total_count": len(rows), "jobs": [self._shown(row) for row in rows]}
 
     @staticmethod
-    def _annotations(_: Query, _job: str) -> list[Item]:
+    def _none(_: Query, _number: str) -> list[Item]:
         return []
 
     @staticmethod
