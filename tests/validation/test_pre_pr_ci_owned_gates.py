@@ -33,10 +33,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 _VALIDATION_DIR = REPO_ROOT / "scripts" / "validation"
 if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
-import pre_pr_ci_owner
 import pre_pr_sequence
 
 from tests.lib.expectations import expect, expect_equal, expect_in
+
+GATES = pre_pr_sequence._SEQUENCE
 
 # Heavy whole-tree gates a CI job owns (ruling 2026-11-27, ADR-135): skipped, with a
 # visible [SKIP], when pre_pr runs inside the pre-push hook.
@@ -92,32 +93,32 @@ class TestCiOwnedGates:
     """``ci_owned_by`` names a real, unconditional CI job for every gate that sets it."""
 
     @staticmethod
-    def _owned() -> list[pre_pr_sequence._Gate]:
-        return [gate for gate in pre_pr_ci_owner.registered_gates() if gate.ci_owned_by]
+    def _owned() -> list[pre_pr_sequence.Gate]:
+        return [gate for gate in GATES if gate.ci_owned_by]
 
     def test_exactly_the_expected_gates_are_ci_owned(self) -> None:
         assert {gate.name for gate in self._owned()} == CI_OWNED_GATES
 
     @staticmethod
-    def _gates_with_both(gates: tuple[pre_pr_sequence._Gate, ...]) -> list[str]:
+    def _gates_with_both(gates: tuple[pre_pr_sequence.Gate, ...]) -> list[str]:
         return [gate.name for gate in gates if gate.already_run_by and gate.ci_owned_by]
 
     def test_no_gate_sets_both_deferral_fields(self) -> None:
-        assert self._gates_with_both(pre_pr_ci_owner.registered_gates()) == []
+        assert self._gates_with_both(GATES) == []
 
     def test_the_both_fields_check_detects_a_violation(self) -> None:
         """Negative control: the same scan must name a gate that sets both fields."""
-        bad = pre_pr_sequence._Gate(
+        bad = pre_pr_sequence.Gate(
             "Bad", lambda _r, _a: True, already_run_by="x", ci_owned_by="y.yml z"
         )
-        good = pre_pr_sequence._Gate("Good", lambda _r, _a: True, ci_owned_by="y.yml z")
+        good = pre_pr_sequence.Gate("Good", lambda _r, _a: True, ci_owned_by="y.yml z")
         assert self._gates_with_both((good, bad)) == ["Bad"]
 
     @pytest.mark.parametrize("gate_name", sorted(CI_OWNED_GATES))
     def test_every_ci_owned_by_entry_names_a_required_unconditional_job(
         self, gate_name: str
     ) -> None:
-        gate = next(g for g in pre_pr_ci_owner.registered_gates() if g.name == gate_name)
+        gate = next(g for g in GATES if g.name == gate_name)
         entries = _ci_owned_entries(gate)
         assert entries
         for entry in entries:
@@ -133,11 +134,7 @@ class TestCiOwnedGates:
 
         gate_scripts = {"/".join(parts) for _label, parts in check_generated_staleness._CHECKS}
         assert gate_scripts == {"build/scripts/build_all.py"}
-        gate = next(
-            g
-            for g in pre_pr_ci_owner.registered_gates()
-            if g.name == "Generated Artifact Staleness"
-        )
+        gate = next(g for g in GATES if g.name == "Generated Artifact Staleness")
         for entry in _ci_owned_entries(gate):
             assert _owner_problems(entry, needle="build/scripts/build_all.py --check") == []
 
@@ -153,7 +150,7 @@ class TestCiOwnedGates:
             found = ci_owners_of(ratchet.script)
             assert found, f"{ratchet.script} has no required, unconditional CI job"
             owners.update(found)
-        gate = next(g for g in pre_pr_ci_owner.registered_gates() if g.name == "Count Ratchets")
+        gate = next(g for g in GATES if g.name == "Count Ratchets")
         assert set(_ci_owned_entries(gate)) == owners
 
 
@@ -238,7 +235,7 @@ def test_the_pre_pr_gates_job_keeps_its_workers() -> None:
 
 
 def test_line_endings_owner_runs_the_script_the_gate_wraps() -> None:
-    gates = pre_pr_ci_owner.registered_gates()
+    gates = GATES
     gate = next(gate for gate in gates if gate.name == "Index Line Endings")
     entries = _ci_owned_entries(gate)
     expect(entries, "Index Line Endings names no CI job")

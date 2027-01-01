@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+import pre_pr_jobs
 import pre_pr_sequence
 
 from scripts.validation.evidence import EvidenceState, GatePolicy
@@ -19,24 +20,14 @@ if TYPE_CHECKING:
     import argparse
 
 
-def registered_gates() -> tuple[pre_pr_sequence.Gate, ...]:
-    """Read the registry.
-
-    Returns:
-        Every gate row, in run order.
-    """
-    return pre_pr_sequence._SEQUENCE
-
-
 def known_owners() -> list[str]:
     """Collect the CI jobs that own a gate.
 
     Returns:
         Every job the registry names, sorted.
     """
-    return sorted(
-        {owner for gate in registered_gates() for owner in pre_pr_sequence.ci_owners(gate)}
-    )
+    gates = pre_pr_jobs.gates()
+    return sorted({owner for gate in gates for owner in pre_pr_sequence.ci_owners(gate)})
 
 
 def add_ci_owner_argument(parser: argparse.ArgumentParser) -> None:

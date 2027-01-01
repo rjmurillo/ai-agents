@@ -23,6 +23,7 @@ if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 import pre_pr
 import pre_pr_ci_owner
+import pre_pr_jobs
 import pre_pr_sequence
 
 from scripts.validation import run_workflow_local_test
@@ -60,7 +61,7 @@ def install(monkeypatch: pytest.MonkeyPatch) -> Install:
             return (results or {}).get(name, True)
 
         gates = tuple(
-            pre_pr_sequence._Gate(name, lambda _r, _a, n=name: _run(n), ci_owned_by=owner)
+            pre_pr_sequence.Gate(name, lambda _r, _a, n=name: _run(n), ci_owned_by=owner)
             for name, owner in owners.items()
         )
         monkeypatch.setattr(pre_pr_sequence, "_SEQUENCE", gates)
@@ -135,7 +136,7 @@ def test_the_real_job_is_a_known_owner() -> None:
 def test_hook_and_owner_run_split_the_registry_without_a_gap() -> None:
     """Each row the hook skips for CI is a row the named owner selects."""
     hook = argparse.Namespace(quick=False, ci_owner="")
-    for gate in pre_pr_ci_owner.registered_gates():
+    for gate in pre_pr_jobs.gates():
         if pre_pr_sequence.skip_reason(gate, hook, fast_stage_ran=True) != REASON_CI_OWNED:
             continue
         owners = pre_pr_sequence.ci_owners(gate)

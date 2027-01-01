@@ -272,10 +272,9 @@ class _Gate:
     check. When :data:`FAST_STAGE_RAN_ENV` is ``"1"`` (pre_pr runs inside the
     pre-push hook) the gate is recorded as SKIP with ``REASON_CI_OWNED`` and a
     detail naming the CI job. Direct and CI callers leave the env unset and run
-    it. ``--ci-owner JOB`` runs only the gates that name ``JOB``, which is how the
-    ``pre-pr-gates`` job runs them. Unlike ``already_run_by``, no local job
-    proved the check, so the skip is not quiet under ``--compact``. A gate sets
-    at most one of the two fields.
+    it, and ``--ci-owner JOB`` runs only the gates that name ``JOB``. Unlike
+    ``already_run_by``, no local job proved the check, so the skip is not quiet
+    under ``--compact``. A gate sets at most one of the two fields.
     """
 
     name: str
@@ -909,9 +908,8 @@ def run_all_validations(
     """Run the ordered pre-PR validation sequence, recording into ``state``.
 
     ``run_validation`` and ``state`` are owned by ``pre_pr.main()`` and injected
-    to avoid importing ``pre_pr`` (which runs as ``__main__``). ``args`` supplies
-    the CLI flags the sequence reads, ``quick`` and ``ci_owner``. ``state.hides`` is
-    the other input.
+    to avoid importing ``pre_pr`` (which runs as ``__main__``). The sequence reads
+    ``args.quick``, ``args.ci_owner``, and ``state.hides``.
 
     The order is ``_SEQUENCE``. Read that table, not this loop.
     """
