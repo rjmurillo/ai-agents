@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from contextlib import nullcontext
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
@@ -64,28 +65,63 @@ def checked(box: Sandbox) -> str:
     return str(caught.value)
 
 
+GATEWAY = {"ANTHROPIC_BASE_URL": "http://127.0.0.1:1", "ANTHROPIC_AUTH_TOKEN": TOKEN}
+
+
+@pytest.fixture
+def box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sandbox:
+    """Make a sandbox that knows the gateway and starts no real relay.
+
+    Returns:
+        The sandbox. The test must replace ``process.run``.
+    """
+    monkeypatch.setattr(agents, "gateway", lambda: GATEWAY)
+    monkeypatch.setattr(sandbox, "open_gateway", lambda *_: nullcontext(SimpleNamespace(port=1)))
+    monkeypatch.setattr(sandbox.registry, "serving", lambda _: nullcontext())
+    made = Sandbox(tmp_path)
+    made.link.mkdir()
+    return made
+
+
 @pytest.mark.parametrize(
     ("step", "limits"), [(asked, (500, 500)), (judged, (6000, 1500)), (checked, (1500, 1500))]
 )
 def test_a_cut_of_an_output_leaves_no_part_of_the_token(
     step: Callable[[Sandbox], str],
     limits: tuple[int, int],
-    tmp_path: Path,
+    box: Sandbox,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    held = {"ANTHROPIC_BASE_URL": "http://127.0.0.1:1", "ANTHROPIC_AUTH_TOKEN": TOKEN}
     # Each cut keeps the end of the text, and it starts in the middle of the token.
     out, err = (f"{TOKEN}{'y' * (limit - len(TOKEN) // 2)}" for limit in limits)
-    monkeypatch.setattr(agents, "gateway", lambda: held)
     monkeypatch.setattr(process, "run", lambda *_: process.Done(1, out, err))
-    monkeypatch.setattr(sandbox, "open_gateway", lambda *_: nullcontext(SimpleNamespace(port=1)))
-    monkeypatch.setattr(sandbox.registry, "serving", lambda _: nullcontext())
-    box = Sandbox(tmp_path)
-    box.link.mkdir()
-    with box.model(held):
+    with box.model(GATEWAY):
         if step is judged:
             monkeypatch.setattr(box, "check", lambda *_: "")
             monkeypatch.setattr(box, "worktree", lambda _: JAIL_HOME)
         shown = step(box)
     check_contains(shown, "yyy")
     check_no_part_of_the_token(shown)
+
+
+def test_an_answer_and_a_later_command_hide_the_gateway(
+    box: Sandbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    said = f"{TOKEN} at {GATEWAY['ANTHROPIC_BASE_URL']}"
+    good = {"is_error": False, "session_id": "s", "result": said, "modelUsage": {}}
+    monkeypatch.setattr(process, "run", lambda *_: process.Done(0, json.dumps(good), ""))
+    with box.model({**GATEWAY, "EMPTY": ""}):
+        answer = agents.ask(box, agents.WORKER, ("task", JAIL_HOME), {})
+    check_equal((answer.session, answer.text), ("s", "[removed] at [removed]"))
+    # The evidence is read after the gateway closed.
+    check_equal(json.loads(box.check(["true"], JAIL_HOME))["result"], "[removed] at [removed]")
+
+
+def test_the_gateway_values_have_no_space_around_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in agents.GATEWAY:
+        monkeypatch.delenv(name, raising=False)
+    config = tmp_path / "settings.json"
+    config.write_text(json.dumps({"env": {n: f"{v}\n" for n, v in GATEWAY.items()}}), "utf-8")
+    check_equal(agents.gateway(config), GATEWAY)

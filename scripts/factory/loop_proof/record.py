@@ -27,7 +27,7 @@ def redact(text: str) -> str:
     Returns:
         The text that may be committed.
     """
-    for value in agents.gateway().values():
+    for value in filter(None, agents.gateway().values()):
         text = text.replace(value, REMOVED)
     return text.replace(str(HOST_HOME), "~")
 

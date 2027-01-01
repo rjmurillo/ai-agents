@@ -372,6 +372,8 @@ def test_the_record_hides_the_gateway_and_the_home(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(agents, "gateway", lambda: held)
     text = record.redact(f"s3cret at https://hub.example in {HOST_HOME}/src")
     check_equal(text, "[removed] at [removed] in ~/src")
+    held["ANTHROPIC_AUTH_TOKEN"] = ""
+    check_equal(record.redact("an empty value"), "an empty value")
     check_contains(text, "~/src")
 
 
