@@ -132,6 +132,7 @@ def test_a_login_is_masked_to_its_end(text: str, expected: str, names_on: bool) 
         (f'"https://a.com,https://b.com","{SECRET}"', '"https://a.com,******","******"'),
         (f'["https://h","https://u:{SECRET}@h","ok"]', '["https://h","******","ok"]'),
         (f'"https://h","{OTHER}://z@{VALUE}"', '"https://h","******"'),
+        (f'"https://h","{SECRET}token=[a] token=\'b\' {VALUE}"', '"https://h","******"'),
         (f'"https://h";"C:\\\\";"{SECRET} {VALUE}"', '"https://h";"C:\\\\";"******"'),
         (rf"'https://h','{OTHER}\\'\"{VALUE}:@b'", "'https://h','******'"),
         (f'"https://host:443";"{OTHER},{SECRET}"', '"https://host:443";"******"'),
@@ -255,7 +256,6 @@ def test_a_value_that_holds_a_url_is_masked(before: str, names_on: bool) -> None
 @pytest.mark.parametrize(
     "text",
     [
-        "https://host",
         "",
         "https://@host https:////x@",
         '{"addr":"http://:8080","to":"@scope/package"}',

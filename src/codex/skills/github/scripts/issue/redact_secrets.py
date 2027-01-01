@@ -31,7 +31,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple, NoReturn
@@ -223,7 +223,12 @@ _URL_VALUE_REST = re.compile(r"[^\s,;&?#|)}\]\"'\\:=]+(?=[\s,;&?#|)}\]\"'\\]|\Z)
 # starts with a quote, a bracket, the mark of a YAML block, or a line break.
 _URL_OPEN_CREDENTIAL = re.compile(
     rf"(?i){_CREDENTIAL_KEY_BASE}{_CREDENTIAL_KEY_QUOTE}{_ESCAPED_LINE_GAP}[:=]{_ESCAPED_LINE_GAP}"
-    r"(?:\\*[\"']|[\[{(|>\r\n])"
+    r"(?P<value>\\*[\"']|[\[{(|>\r\n])"
+)
+# A value in quotes or brackets that ends in the same text, with no other quote or bracket in it.
+_URL_CLOSED_VALUE = re.compile(
+    r"(?P<quote>\\*[\"'])[^\"'\r\n]*(?<!\\)(?P=quote)(?=[\s,;}\]])"
+    r"|(?:\[[^\[\]{}()\"']*\]|\{[^\[\]{}()\"']*\}|\([^\[\]{}()\"']*\))"
 )
 # A scan for a closing bracket can read the whole text and find none. After this many, a value
 # in brackets stops at its line end with no scan, so the time stays linear. The scan for the closing
@@ -499,7 +504,21 @@ def _url_credential_value(text: str, start: int, at: int) -> int | None:
     return name.end() if name else None
 
 
-def _url_credentials(text: str) -> Iterator[tuple[int, int]]:
+def _url_open_names(text: str) -> list[tuple[int, int]]:
+    """Find each credential name with a value that can go on after the end of a string.
+
+    Returns:
+        The start of the name and the end of its value. That end is after the text if the value does
+        not surely end in the text. One list for all URLs keeps the time short.
+    """
+    names = []
+    for name in _URL_OPEN_CREDENTIAL.finditer(text):
+        value = _URL_CLOSED_VALUE.match(text, name.start("value"))
+        names.append((name.start(), value.end() if value else len(text) + 1))
+    return names
+
+
+def _url_credentials(text: str, *, keep_names: bool) -> Iterator[tuple[int, int]]:
     """Find the user and password of each URL.
 
     A raw password can hold any character, so a login goes on to the next ``@``. It stops before
@@ -509,13 +528,14 @@ def _url_credentials(text: str) -> Iterator[tuple[int, int]]:
     does not show if it is a host or the start of a login. The mask then goes on to the ``@``, and
     to the end of the value if a credential name comes before it.
 
-    A mask on a credential name after the ``@`` would hide that name from the rules for names. So a
-    value stops before such a name, if the value of the name can go on after it.
+    A mask on a credential name after the ``@`` hides that name from the rules for names. If they
+    run next (``keep_names``), a value stops before a name whose own value goes on after it.
 
     Yields:
         The start and end of each login and value. They can overlap.
     """
-    at = line_end = name_at = seen_at = -1
+    at = line_end = seen_at = -1
+    names: list[tuple[int, int]] | None = None if keep_names else []
     masked_to = failed_scans = 0
     for scheme in _URL_SCHEME.finditer(text):
         start = scheme.end()
@@ -545,9 +565,16 @@ def _url_credentials(text: str) -> Iterator[tuple[int, int]]:
             text, after, at, line_end, named=url is None, can_scan=can_scan
         )
         failed_scans += value_end == line_end
-        name_at = _next_match(_URL_OPEN_CREDENTIAL, text, at, name_at)
-        if value_start < at:
-            yield value_start, min(value_end, name_at)
+        if value_start >= at:
+            continue
+        if names is None:
+            names = _url_open_names(text)
+        for index in range(bisect_left(names, (at, 0)), len(names)):
+            name_at, name_end = names[index]
+            if name_at >= value_end or name_end > value_end:
+                value_end = min(value_end, name_at)
+                break
+        yield value_start, value_end
 
 
 def _merge_spans(
@@ -598,7 +625,8 @@ def redact_ci_sink(
     # the mask that it overlaps. That rule still masks a key on its own.
     private_keys = {key.span() for key in _PRIVATE_KEY.finditer(out)}
     for start, end in _merge_spans(
-        [*_url_credentials(out), *private_keys], lambda start, end: end > start
+        [*_url_credentials(out, keep_names=redact_assignments), *private_keys],
+        lambda start, end: end > start,
     ):
         if (start, end) in private_keys:
             continue
