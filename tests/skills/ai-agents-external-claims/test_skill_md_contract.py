@@ -80,7 +80,9 @@ def test_hermes_copy_has_no_dangling_link() -> None:
 def test_gate_states_the_core_bar(skill_dir: Path) -> None:
     text = _flat(_read(skill_dir / "SKILL.md"))
 
-    expect_in("at least 5 paired trials per arm", text)
+    expect_in("at least 5 paired trials per arm, an interval, a pass rate", text)
+    expect_in("and a published protocol", text)
+    expect_in("A general claim needs an independent task set", text)
     expect_in("not from the tool's own counter", text)
     expect_in("crosses zero reads `no measured effect`", text)
 
