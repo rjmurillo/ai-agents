@@ -51,12 +51,26 @@ class Hub(NamedTuple):
     never_sent: int = 0
     failed: int = 16
     sample: str = "Post \\"
+    errors: int = 1
 
-    def body(self) -> str:
+    def body(self, *others: Hub) -> str:
         """Write the issue body with the judge's own code.
+
+        Args:
+            others: More clusters with the same friction key.
 
         Returns:
             The body.
+        """
+        rows = [cluster.row() for cluster in (self, *others)]
+        [finding] = hub.error_findings(rows, {self.provider: 1168})
+        return issue_body(finding, WINDOW)
+
+    def row(self) -> HubRow:
+        """Write the cluster as the hub log query returns it.
+
+        Returns:
+            The row.
         """
         row = {
             "client_status": self.client_status,
@@ -64,6 +78,7 @@ class Hub(NamedTuple):
             "provider": self.provider,
             "msg_class": re.sub(r"[0-9]+", "#", self.sample.partition("(")[0].strip().lower()),
             "sample": self.sample,
+            "errors": self.errors,
             "n": self.failed,
             "sessions": 10,
             "never_sent": self.never_sent,
@@ -72,8 +87,7 @@ class Hub(NamedTuple):
             "ids": ["a"],
             "models": ["claude-opus-5-5", "gpt-6.2-sol"],
         }
-        [finding] = hub.error_findings([cast("HubRow", row)], {self.provider: 1168})
-        return issue_body(finding, WINDOW)
+        return cast("HubRow", row)
 
 
 NETWORK_HUB = Hub()
@@ -197,6 +211,21 @@ def test_the_error_text_decides_between_two_findings_with_one_key() -> None:
     markers = {hub_row.body().partition("\n")[0] for hub_row in (OVERLOAD_HUB, SLOW_DOWN_HUB)}
     check_equal(len(markers), 1, "keys")
     check_contains(markers.pop(), "hub:error:502:codex:our-servers-are-currently-overloaded-")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        OVERLOAD_HUB.body(SLOW_DOWN_HUB._replace(failed=16)),
+        OVERLOAD_HUB._replace(errors=2).body(),
+        DEVIN_HUB._replace(errors=2).body(),
+        NETWORK_HUB._replace(errors=0).body(),
+    ],
+    ids=["two-clusters", "overload", "devin-daily-and-weekly", "not-counted"],
+)
+def test_a_group_that_can_hold_another_error_stays_ready(body: str) -> None:
+    check_contains(body, "Requests with this key can have other errors.")
+    check_equal(_status(body), "ready", "status")
 
 
 # Missing field: the safe side is ready.

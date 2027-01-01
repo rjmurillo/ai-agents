@@ -258,6 +258,9 @@ def _error_finding(key: str, members: list[HubRow], totals: Mapping[str, int]) -
     msg_class = _clean(lead["msg_class"] or "status-" + "-".join(_statuses([lead])))
     # One line: an error page line such as "Blocked by #1" must not start a body line.
     sample = " ".join(redact_text(lead["sample"] or "").split())[:400]
+    # The sample is one error. Say so when the requests of this key can have another one.
+    alone = len(members) == 1 and str(lead.get("errors")) == "1"
+    others = "" if alone else " Requests with this key can have other errors."
     failed = sum(int(row["n"]) for row in members)
     never = sum(int(row["never_sent"]) for row in members)
     models = ", ".join(sorted(_distinct([m for row in members for m in row["models"]], 5)))
@@ -274,7 +277,8 @@ def _error_finding(key: str, members: list[HubRow], totals: Mapping[str, int]) -
             f"The hub answered {lead['client_status']} "
             f"(upstream status {', '.join(statuses)}). "
             f"{never} of {failed} requests never reached a provider (attempts = 0). "
-            f"Requested models: {models or 'none recorded'}. Representative error: `{sample}`"
+            f"Requested models: {models or 'none recorded'}. "
+            f"Representative error: `{sample}`{others}"
         ),
         counts={
             "failed_runs": failed,
