@@ -78,7 +78,9 @@ unfinished waits as interrupted and stops the pool.
 
 Each worker uses `spawn` and inherits the environment at launch, including
 citation and review enforcement settings. Workers set `SKIP_AUTOFIX=1`.
-Startup, result waits and shutdown share a 210 s deadline. It also counts
+Startup, result waits and shutdown share a 210 s deadline. In the hook on a
+host, a deadline that passes with a gate unfinished grows once with the
+1-minute load per CPU, to at most 420 s, and a note says so. It also counts
 the caller's base-ref work before the pool starts. Each submission has at
 most 30 s to start. A timeout while a gate has no result fails validation.
 A push that fails this way can be pushed again: the deadline counts one run.

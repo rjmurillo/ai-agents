@@ -228,10 +228,11 @@ def test_the_pool_deadline_leaves_the_cleanup_reserve_in_the_hook_budget() -> No
         f"{_CLEANUP_RESERVE_SECONDS} s of the {budgets[0]} s budget",
     )
     # On a host the pool clock starts after the slot wait, and lefthook kills
-    # the job at its timeout.
-    host = pre_pr_headroom.SLOT_WAIT_SECONDS + needed
+    # the job at its timeout. Only there does the limit grow with the load.
+    grown = pre_pr_pool_deadline.POOL_SECONDS * pre_pr_pool_deadline.MAX_LOAD_FACTOR
+    host = pre_pr_headroom.SLOT_WAIT_SECONDS + grown + _CLEANUP_RESERVE_SECONDS
     expect(
         host <= pre_pr_headroom.LEFTHOOK_TIMEOUT_SECONDS,
-        f"the slot wait and the pool need {host} s of the "
+        f"the slot wait and the grown pool limit need {host} s of the "
         f"{pre_pr_headroom.LEFTHOOK_TIMEOUT_SECONDS} s lefthook timeout",
     )
