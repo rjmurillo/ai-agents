@@ -36,13 +36,12 @@ class _Evidence(NamedTuple):
 
 
 def _read(text: str) -> _Evidence | None:
-    if tool := _TOOL_RE.match(text):
-        return _Evidence(tool["error"])
     if hub := _HUB_RE.fullmatch(text):
         unsent, failed = int(hub["unsent"]), int(hub["failed"])
         shares = {0: "none", failed: "all"} if failed else {}
         return _Evidence(hub["error"], hub["status"], shares.get(unsent))
-    return None
+    tool = _TOOL_RE.match(text)
+    return _Evidence(tool["error"]) if tool else None
 
 
 def _fits(entry: OutsideCause, key: str, seen: _Evidence) -> bool:
