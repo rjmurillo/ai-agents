@@ -6,7 +6,7 @@ description, an ADR, a pitch, and a release note. The rest of this skill checks
 claims that come from outside. Here we are the source with the stake, so the
 claim must survive a re-run by someone who wants it to fail.
 
-A repository fact is not a measured effect. "Adds four tests" needs the diff,
+A repository fact is not a measured effect. "Renames two flags" needs the diff,
 not a benchmark. A stricter bar that already governs the decision, such as the
 one for a model pin or a release gate, wins over this one.
 
@@ -34,8 +34,7 @@ one for a model pin or a release gate, wins over this one.
 4. **Measure the total bill and the cost per accepted outcome.** Never
    extrapolate from a per-call estimate. Extra turns can erase per-call savings.
 5. **A tool's own savings counter is never evidence.** It counts its own cuts.
-   It never sees the same job without the tool, so it cannot know the
-   difference. Use the provider's bill or metered usage for both arms.
+   It has no second arm to compare with, so it cannot know the difference. Use the provider's bill or metered usage for both arms.
 6. **Put quality beside cost.** State the pass rate per arm, the cost per pass,
    and the interval. An interval that crosses zero means the claim is
    `no measured effect`.
