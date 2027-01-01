@@ -19,8 +19,7 @@ code, or validate a skill that lives in another checkout.
 | `lint_skill_frontmatter.py` | Deterministic lint: stdlib-parsable frontmatter, byte cap and mirror headroom, artifact and capability shapes, routable trigger phrases, Handoff line, description redirect. Rules and fixes: [frontmatter-and-limits.md](frontmatter-and-limits.md) |
 | `frontmatter.py` | Internal helper module: shared YAML frontmatter parsing (imported, not run directly) |
 | `_constants.py` | Internal helper module: shared constants and thresholds (imported, not run directly) |
-| `skill_description.py` | Internal helper module: drops the "Not for" clauses from a description before discovery and triage read it (imported, not run directly) |
-| `_inflection.py` | Internal helper module: shared word-inflection matching for discovery and triage (imported, not run directly) |
+| `skill_text.py` | Internal helper module: shared word-inflection matching for discovery and triage, and the cut of "Not for" clauses from a description (imported, not run directly) |
 | `_conformance_parse.py`, `_conformance_checks.py`, `_conformance_files.py`, `_conformance_rules.py`, `_conformance_guides.py` | Internal helper modules for `conformance.py`: the frontmatter reader, the static checks, and the spec and guide rule catalogs (imported, not run directly) |
 
 ## Frontmatter lint

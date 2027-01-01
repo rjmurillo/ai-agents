@@ -36,8 +36,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, TypedDict
 
-from _inflection import has_term, stem_forms
-from skill_description import claimed_text
+from skill_text import claimed_text, has_term, stem_forms
 
 # ===========================================================================
 # RESULT TYPES
@@ -527,7 +526,7 @@ SCAFFOLDING_WORDS = frozenset(
 # Matched terms may carry an inflection ("test" matches "tests", "testing",
 # "tested") but never extend into another word ("test" must not match "attest").
 # A final consonant also doubles before "ing" and "ed" ("debug" matches
-# "debugging", "ship" matches "shipped"). _inflection.py owns the rule, shared
+# "debugging", "ship" matches "shipped"). skill_text.py owns the rule, shared
 # with discover_skills.py and the coverage count below.
 
 _TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
