@@ -331,7 +331,7 @@ list rather than maintaining a second checklist here.
 
 ### Pre-push hook
 
-`lefthook.yml` declares 24 pre-push jobs (2026-12-25), staged so
+`lefthook.yml` declares 22 pre-push jobs (2027-01-01), staged so
 cheap gates fail before expensive ones start (issue #5066). The hook is `piped: true`, so a failing
 job or group skips everything after it. Stage order:
 
@@ -356,12 +356,15 @@ CI is the test authority). CI owns the ten ratchets in `checks_ratchet.py`
 required context, so a low score does not block a merge. Run them on demand
 with `uv run python scripts/validation/git_hook_policy.py count-ratchets` and
 `uv run python scripts/validation/check_plugin_scanner_score.py`. Measured
-2026-11-27: 30.3s and 56.5s wall. Inside the hook, `pre_pr.py` also skips the
-`Count Ratchets` and `Generated Artifact Staleness` gates (`ci_owned_by`, skip
-reason `policy.ci_owned`), because `pytest.yml` `count-ratchet-guard`,
-`pytest.yml` `test`, `pr-validation.yml` `validate-pr`, and
-`validate-generated-agents.yml` `build-all-staleness` run them. The figures below are
-historical. On a 4-CPU container, `python-tests` took 475s across four serial partitions
+2026-11-27: 30.3s and 56.5s wall.
+
+Inside the hook, `pre_pr.py` skips the 42 gates that CI owns (2027-01-01, ADR-135:
+`ci_owned_by`, skip reason `policy.ci_owned`). Each one scans the whole tree. The job
+`pre-pr-gates` in `pytest.yml` runs 39 of them, and `Run Python Tests` needs that job, so
+a failure blocks the merge. To run the same set before you push, use
+`uv run python scripts/validation/pre_pr.py --ci-owner "pytest.yml pre-pr-gates"`.
+
+The figures below are historical. On a 4-CPU container, `python-tests` took 475s across four serial partitions
 (bulk 257.9s, mutation 166.6s, safe-push 36.9s, pr-autofix 8.8s) in an earlier
 measurement. On the 48-CPU host in the Latency baseline below, `python-tests`
 took 53s at p50 and `pre-pr-validation` took 220s. Which job dominates depends
@@ -410,8 +413,9 @@ lines, and the failing gate's file and line sat at line 97. The pre-push
 
 ### CI pipeline
 
-No workflow runs `pre_pr.py`. CI repeats individual validators through
-dedicated workflows instead:
+The `pre-pr-gates` job in `pytest.yml` runs the `pre_pr.py` gates that carry its name in
+`ci_owned_by` (39 gates, 2027-01-01, ADR-135). No workflow runs the full sequence.
+Dedicated workflows also repeat individual validators:
 
 | Local gate | CI workflow |
 |------------|-------------|
@@ -439,7 +443,7 @@ Python files, which is narrower than the pre-push `python-type-check` job.
 
 ### Job ownership table
 
-Each row is one pre-commit or pre-push job in `lefthook.yml` (2026-12-25): 48 pre-commit jobs and 24 pre-push jobs. The `commit-msg` job
+Each row is one pre-commit or pre-push job in `lefthook.yml` (2027-01-01): 48 pre-commit jobs and 22 pre-push jobs. The `commit-msg` job
 (`commit-message-policy`) and the `pre-merge-commit` jobs are not rows. The Hook
 column names the owner. A job has one owner unless the Also runs at column says
 otherwise.
@@ -530,13 +534,11 @@ a security gate.
 | pre-push | `placeholder-identity` | push range (stdin) | Placeholder author identity in pushed commits | - | no | CI, not required: placeholder-identity-check.yml |
 | pre-push | `python-unreachable-statements` | unscoped | No statement after return, raise, continue, break | - | no | None found |
 | pre-push | `python-unused-arguments` | unscoped | ruff ARG (unused argument) findings equal the baseline, and the baseline gains no line the merge base lacks | - | no | Required: Run Python Tests, step Run unused-argument gate (whole tree) |
-| pre-push | `path-normalization` | unscoped | Documentation path normalization | - | no | Required: Validate Path Normalization, step Validate documentation paths (same script) |
 | pre-push | `branch-context-policy` | unscoped | Blocks when the branch contradicts today's session log | pre-commit | no | None found |
 | pre-push | `import-boundaries` | unscoped | import-linter contracts in pyproject.toml | - | no | Required: Run Python Tests, step Check import boundaries (lint-imports) |
 | pre-push | `dash-prohibition` | unscoped | Em and en dash scan of the whole branch | - | no | None found |
 | pre-push | `security-scan` | push range (stdin) | Semgrep on every pushed head | - | yes | None found |
-| pre-push | `pre-pr-validation` | unscoped | Runs pre_pr.py, 118 gates in _SEQUENCE | - | adjacent | None found as an aggregate: no workflow runs pre_pr.py, and some gates have their own CI steps |
-| pre-push | `worktree-gc-report` | unscoped | Reports stale registered worktrees, advisory | - | no | Local state, no CI analogue |
+| pre-push | `pre-pr-validation` | unscoped | Runs pre_pr.py, 139 gates in _SEQUENCE (2027-01-01), and skips the 42 that CI owns | - | adjacent | Required: Run Python Tests, job `pre-pr-gates`, runs 39 of those 42. The other 3 name their own CI jobs. The gates that stay in the hook have no aggregate CI job |
 | pre-push | `branch-config-prune-report` | unscoped | Reports stale branch sections in .git/config, advisory | - | no | Local state, no CI analogue |
 | pre-push | `python-lint-advisory` | push files | Ruff on pushed Python, advisory | - | no | Required: Run Python Tests, step Run ruff ratchet (changed Python files) |
 | pre-push | `python-type-check` | push files | Mypy on pushed Python | - | no | Required: Run Python Tests, step Run mypy ratchet (changed Python files) |
@@ -557,13 +559,12 @@ another clone or worktree, so neither hook can rely on the other having run.
 `branch-context-policy` also reads the session log, which can change between
 the commit and the push.
 
-`pre-push` job `pre-pr-validation` runs `pre_pr.py`, which holds 118 gates in
-`_SEQUENCE` (`pre_pr_sequence.py`, 2026-11-05). Three gates (2026-12-25) carry
+`pre-push` job `pre-pr-validation` runs `pre_pr.py`, which holds 139 gates in
+`_SEQUENCE` (`pre_pr_sequence.py`, 2027-01-01). Four gates (2027-01-01) carry
 `already_run_by` and skip when the matching unconditional pre-push job passed:
-`python-unreachable-statements`, `dash-prohibition`, and `path-normalization`.
-Two gates carry `ci_owned_by` and skip inside the hook
-with a visible `[SKIP]`, because a named CI job owns them (2026-11-27):
-`Count Ratchets` and `Generated Artifact Staleness`. The `Review Axis Drift` gate and
+`python-unreachable-statements`, `python-unused-arguments`, `import-boundaries`, and
+`dash-prohibition`. 42 gates (2027-01-01) carry `ci_owned_by` and skip inside the hook
+with a visible `[SKIP]`, because a named CI job owns them (ADR-135). The `Review Axis Drift` gate and
 the `review-axis-drift` job were retired on 2026-11-19 with the generated
 review-axis prompts. `Colocated Skill Tests` wraps the script behind the pre-commit job
 `colocated-skill-tests`. That repeat is not removed by this change.

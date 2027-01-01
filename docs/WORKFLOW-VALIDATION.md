@@ -280,7 +280,7 @@ CI-only checks.
 | Spec ID Uniqueness | `validate-spec-id-uniqueness.yml` | Yes, same script | Keep both. |
 | Vendor Portability, Skill Script Portability, Skill Markdown Portability, Skill Markdown Exec Portability, Skill Resolver Anchoring, Plugin-Root Interpreter, Skill Contract Tests (7 gates) | `validate-vendor-portability.yml` | Yes, same scripts | Keep both. `test_pre_pr_covers_vendor_portability.py` pins the parity. |
 | Rule Activation Coverage | `validate-rule-activation-coverage.yml` | Yes, same script | Keep both. |
-| Path Normalization | `validate-paths.yml`; pre-push fast stage runs it once | Yes, same script | Keep both. The `already_run_by` field prevents a second local run. |
+| Path Normalization | `validate-paths.yml`; `pytest.yml` `pre-pr-gates` | Yes, same script | Keep both. Inside the pre-push hook the gate is skipped (`ci_owned_by`, 2027-01-01). |
 | Planning Artifacts (deleted) | `validate-planning-artifacts.yml` (deleted) | Yes, same script | Both sides deleted 2026-12-25: no agent or skill writes the format the script checked. |
 | Plugin Version Bump | `validate-plugin-version-bump.yml` through `run_plugin_version_bump_ci.py` | Yes, same underlying script | Keep both. |
 | Hook Anchoring (Claude + Copilot) | `validate-plugin-manifests.yml` | Yes, same script | Keep both. |
@@ -294,9 +294,11 @@ CI-only checks.
 Result: 24 same-script duplicates (21 gates and 3 ratchets), 1 same-tool pair.
 The totals in this section date from 2026-09-29 and still count Planning Artifacts.
 
-The 79 rows are registered gates. A pre-push run defers 3 of them to separate hook
-jobs (`already_run_by`), skips 2 that CI owns (`ci_owned_by`, 2026-11-27), and
-`--quick` skips 3 (both counts as of 2026-12-25).
+The 79 rows are the gates that existed on 2026-09-29. The registry holds 139 on
+2027-01-01. A pre-push run defers 4 of them to separate hook jobs (`already_run_by`),
+skips 42 that CI owns (`ci_owned_by`, ADR-135), and `--quick` skips 3 (all counts as of
+2027-01-01). The `pre-pr-gates` job in `pytest.yml` runs 39 of the 42, so those gates now
+have a CI run that this table does not list one by one.
 
 The other 54 gates have no workflow step that runs the same script (79 gates,
 minus 25 with one: `Count Ratchets`, `Rule Scope Declarations`, `Model Pin
