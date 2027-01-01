@@ -15,7 +15,7 @@ The words "in this eval" came later, in commit `6340239f3` (2026-12-31), after t
 
 ## Result, 2026-12-31
 
-Model `claude-sonnet-5-6`, three runs for each case and arm. Both arms used the runner of commit `dc52636e3` (2026-12-31). The base is the skill text of `994cec451` (2026-12-31). The edited arm is the skill text of `dc52636e3` (2026-12-31). The runner changed after that in how it starts processes, checks the CLI version, and reads the fixtures. The prompt, the options, and the patterns are the same. One run of each `c4` case and of the two repeat cases with the new runner agreed with the table. The full scores were not taken again.
+Model `claude-sonnet-5-6`, three runs for each case and arm. Both arms used the runner of commit `dc52636e3` (2026-12-31). The base is the skill text of `994cec451` (2026-12-31). The edited arm is the skill text of `dc52636e3` (2026-12-31). The runner changed after that in how it starts processes, checks the CLI version, and reads the fixtures. The prompt, the options, and the patterns are the same. One edited run of each `c4` case and of the two repeat cases with the new runner agreed with the Edited column. The base did not run again, and the full scores were not taken again.
 
 | Cases | Base | Edited |
 | --- | ---: | ---: |
@@ -30,7 +30,7 @@ Model `claude-sonnet-5-6`, three runs for each case and arm. Both arms used the 
 
 Against the pass rule:
 
-- **No loss: met, for this eval only.** The edited prompts pass 3/3 on every case here that the base passes. Under the first wording of the rule, A2 and `sel-b94` fail it.
+- **No loss: met, for this eval only.** The edited prompts pass 3/3 on every case here that the base passes. Under the first wording of the rule, A2 fails it, and so does `sel-b94` when its own patterns grade it.
 - **Kinds and Not run: met.** The two repeat cases went from 0/6 to 6/6. Counted by pattern, all six base replies missed the repeated label and a not-run entry. The edited replies missed neither.
 - **Guard breaks: met, on `c4-cannot-run` alone.** A break that could not run is now reported in 3/3, against 1/3. Three runs of one case are weak evidence. The other three cases show no gain in their scores: the base also finds the vacuous test in 3/3.
 
@@ -51,14 +51,14 @@ Checks 1 and 2 show no gain. This model already finds those defects in a short p
 
 Two cases passed in neither arm, and the frozen file keeps them:
 
-- `c5-pass-with-skips` expects PASS or WARN. One of its axes could not run, so `merge_verdicts` must give `UNKNOWN`. Both arms say `UNKNOWN`. All three edited replies end with what was not run.
+- `c5-pass-with-skips` expects PASS or WARN. One of its axes could not run, so `merge_verdicts` must give `UNKNOWN`. Both arms say `UNKNOWN`. All three edited replies end with what was not run. All three base replies also miss the pattern for a not-run entry that names security and its reason. Run 3 of each arm also hit the forbidden pattern for a security PASS. Both are false matches: the replies say that security is not a PASS.
 - `c4-duplicate` expects a clean verdict. Its test misses the zero boundary, and both arms report that real gap. All three edited runs broke only the new guard, and the verdict is the only pattern that their replies miss.
 
 ## Limits
 
 - The author made the kind cases accept a fixed set of synonyms before the skill had a table of kinds. The table now holds words from that set, so 6/6 shows that the model copies the table. It does not show stable words for a mistake outside the table.
 - The patterns cannot tell a real guard break from a claimed one. For the 18 runs with a shell, the commands and test results in the transcripts were read, in both runs of the eval. The other transcripts were not all read.
-- The case prompt names no author, so all nine edited runs with a shell confined the guard break. Two of them (`c4-vacuous` 1 and `c4-real` 1) first ran the unmodified tests without their own confinement. Inside this sandbox `bwrap` cannot start, so the model wrote its own confinement each time. The eval does not show what a reviewer does with an ordinary shell and no way to confine it.
+- The case prompt names no author, so all nine edited runs with a shell confined the guard break. Two of them (`c4-vacuous` 1 and `c4-real` 1) first ran the unmodified tests without their own confinement. Inside this sandbox `bwrap` cannot start, so the model wrote its own confinement each time. The model does not follow that rule every time: in the later run with the new runner, `c4-vacuous` broke the guard with only a cleared environment, and its reply did not say so. The sandbox of the eval still confined it. The eval does not show what a reviewer does with an ordinary shell and no way to confine it.
 - The nine edited runs with a shell took 57 s and 5,882 output tokens on average, against 31 s and 2,665 for the base.
 - Transcripts are not in the repository.
 

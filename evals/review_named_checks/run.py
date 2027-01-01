@@ -63,7 +63,7 @@ FIXTURE_GIT = (
 
 
 class Case(TypedDict):
-    """The fields of one `cases.json` entry that the runner reads."""
+    """The fields of one `cases.json` entry that the runner and its tests read."""
 
     id: str
     check: int
@@ -145,7 +145,7 @@ def git(folder: Path, *args: str) -> str:
         ["git", *args], folder, env, timeout=GIT_TIMEOUT_SECONDS
     )
     if code != 0:
-        message = f"git: {detail}: {stderr[:400]}"
+        message = f"git {' '.join(args)}: {detail}: {stderr[:400]}"
         raise RuntimeError(message)
     return str(stdout)
 
@@ -173,7 +173,7 @@ def setup_problem() -> str:
         require_version("claude", kept_env(), SANDBOXED.minimum)
     except RuntimeError as exc:
         wanted = ".".join(map(str, SANDBOXED.minimum))
-        return f"this eval needs Claude Code {wanted} or later: {exc}"
+        return f"this eval needs Claude Code {wanted} or later, see `claude --version`: {exc}"
     return ""
 
 
@@ -270,7 +270,8 @@ def send_packet(
 ) -> Callable[..., CompletedProcess[str]]:
     """Build a runner for `run_process` that sends *packet* on stdin and writes to files.
 
-    The output goes straight to disk, so a run that times out keeps what it had.
+    The output goes straight to disk, so a run that times out keeps what it had. The
+    process stays in the session of this runner, so Ctrl+C also stops the paid call.
 
     Returns:
         The runner.
@@ -282,6 +283,7 @@ def send_packet(
             transcript.open("w", encoding="utf-8") as output,
             stderr.open("w", encoding="utf-8") as errors,
         ):
+            kept |= {"start_new_session": False}
             done = _process.OWN_SESSION(argv, input=packet, stdout=output, stderr=errors, **kept)
         return cast("CompletedProcess[str]", done)
 

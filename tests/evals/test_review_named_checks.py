@@ -35,7 +35,8 @@ if "--version" in sys.argv:
 (folder / "stdin.txt").write_text(sys.stdin.read())
 (folder / "argv.json").write_text(json.dumps(sys.argv))
 made = [os.path.isdir(os.environ[name]) for name in ("TMPDIR", "CLAUDE_CONFIG_DIR")]
-(folder / "env.json").write_text(json.dumps({**os.environ, "FOLDERS": "{} {}".format(*made)}))
+facts = {"FOLDERS": "{} {}".format(*made), "SESSION": str(os.getsid(0))}
+(folder / "env.json").write_text(json.dumps({**os.environ, **facts}))
 if mode == "hang":
     print(json.dumps({"type": "system"}), flush=True)
     time.sleep(30)
@@ -283,6 +284,7 @@ def test_a_graded_run_saves_the_reply_and_limits_the_tools(
         "TMPDIR": str(root / "tmp"),
         "CLAUDE_CONFIG_DIR": str(root.parent / "profile"),
         "FOLDERS": "True True",
+        "SESSION": str(os.getsid(0)),
     }
     expect_equal({name: env[name] for name in folders}, folders)
 
@@ -341,11 +343,11 @@ def test_a_fixture_that_git_cannot_build_is_recorded(
     monkeypatch.setattr(run, "FIXTURE_GIT", ("--no-such-option",))
     out = tmp_path / "out"
     expect_equal(_run(out, "--case", "c4-real"), UNFINISHED)
-    expect_in("no-such-option", _record(out)["error"])
+    expect_in("unknown option", _record(out)["error"])
 
 
 @pytest.mark.usefixtures("fake_claude")
-@pytest.mark.parametrize("arm", ["no-such-revision", "--all"])
+@pytest.mark.parametrize("arm", ["no-such-revision", "--all", "HEAD^{tree}"])
 def test_a_bad_arm_is_a_config_error_and_leaves_no_folder(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], arm: str
 ) -> None:
