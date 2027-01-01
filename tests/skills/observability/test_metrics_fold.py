@@ -93,7 +93,7 @@ def test_each_mirror_carries_the_moved_procedure_and_scripts(root: Path) -> None
         _verify((parent / "scripts" / script).is_file(), f"{parent} lacks scripts/{script}")
 
 
-def test_the_description_matches_the_pinned_text() -> None:
+def test_the_description_names_the_metrics_trigger() -> None:
     _verify(f"\ndescription: {_DESCRIPTION}\n" in read_text(_TEMPLATE))
 
 
