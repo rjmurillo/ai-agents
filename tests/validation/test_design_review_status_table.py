@@ -32,19 +32,30 @@ _TABLES = (
 # The validator accepts CONCERNS, but no architect table offers it.
 _STATUSES = validate_design_review._VALID_STATUSES - {"CONCERNS"}
 _ROW = re.compile(r"^\| [*`]+([A-Z_]+)[*`]+ \| (.+) \| `?(true|false)`? \|$", re.MULTILINE)
+# Any markup: a status row that _ROW cannot parse must fail, not disappear.
+_STATUS_CELL = re.compile(
+    rf"^\|[\s*`]*({'|'.join(sorted(validate_design_review._VALID_STATUSES))})[\s*`]*\|",
+    re.MULTILINE,
+)
+_TEMPLATE = _ROOT / ".project-toolkit/architecture/DESIGN-REVIEW-template.md"
+
+
+def _text(path: str) -> str:
+    text = (_ROOT / path).read_text(encoding="utf-8")
+    if path.endswith(".toml"):
+        return str(tomllib.loads(text)["developer_instructions"])
+    return text
 
 
 def _rows(path: str) -> list[tuple[str, str, str]]:
-    text = (_ROOT / path).read_text(encoding="utf-8")
-    if path.endswith(".toml"):
-        text = tomllib.loads(text)["developer_instructions"]
-    return _ROW.findall(text)
+    return _ROW.findall(_text(path))
 
 
 @pytest.mark.parametrize("path", _TABLES)
 def test_each_status_row_has_the_blocking_value_of_the_gate(path: str) -> None:
     rows = _rows(path)
     expect_equal(sorted(status for status, _, _ in rows), sorted(_STATUSES))
+    expect_equal(sorted(_STATUS_CELL.findall(_text(path))), sorted(_STATUSES))
     table = {status: blocking == "true" for status, _, blocking in rows}
     expect_equal(table, {status: status in _GATE["BLOCKING_VERDICTS"] for status in _STATUSES})
 
@@ -54,6 +65,15 @@ def test_needs_changes_row_does_not_say_that_work_can_proceed(path: str) -> None
     meaning = next(text for status, text, _ in _rows(path) if status == "NEEDS_CHANGES")
     expect_not_in("proceed", meaning)
     expect_in("before merge", meaning)
+
+
+@pytest.mark.parametrize(("outcome", "blocks"), [("merge blocked", True), ("merge allowed", False)])
+def test_template_gate_rules_list_the_statuses_of_the_gate(outcome: str, blocks: bool) -> None:
+    lines = _TEMPLATE.read_text(encoding="utf-8").splitlines()
+    rule = next(line for line in lines if line.endswith(f"**{outcome}**"))
+    valid = validate_design_review._VALID_STATUSES
+    expected = {status for status in valid if (status in _GATE["BLOCKING_VERDICTS"]) is blocks}
+    expect_equal(set(re.findall(r"`([A-Z_]+)`", rule)), expected)
 
 
 def test_validator_blocking_statuses_are_those_of_the_gate() -> None:

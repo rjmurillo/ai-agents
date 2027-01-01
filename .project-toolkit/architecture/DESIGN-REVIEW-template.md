@@ -126,3 +126,5 @@ Suggestions for improvement or future consideration:
 **CI Gate Rules:**
 - If `status` is `NEEDS_CHANGES`, `BLOCKED` or `REJECTED`, at any priority: **merge blocked**
 - If `status` is `APPROVED`, `CONCERNS` or `NEEDS_ADR`: **merge allowed**
+
+The gate does not read `priority`. ADR-051 limits the block to `P0` and `P1`; that difference is open.
