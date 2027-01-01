@@ -100,7 +100,12 @@ PRIVATE_KEY_RE = re.compile(  # a whole block, to its end or to the end of the t
     r"(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\Z)"
 )
 _SPACE_OR_CLOSING_QUOTE_RE = re.compile(r"(?a)\s|[\"'](?=[\s,;:}\])]|\Z)")
-MIN_SECRET_CHARS = 8  # a shorter value, such as ``1``, would mask ordinary text
+# A shorter value, such as ``1``, would mask ordinary text. A credential's own name, such as
+# ``password``, would mask the name that the redactor needs.
+SECRET_VALUE_RE = re.compile(
+    r"(?is)(?!(?:password|authorization"
+    r"|(?:client|access|refresh|api|private)[-_]?(?:secret|token|key))\Z).{8}"
+)
 
 
 def strip_userinfo(text: str, *, for_log: bool = False) -> str:

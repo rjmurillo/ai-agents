@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -186,6 +187,11 @@ def _write(scripts, root: Path, stdout: str, stderr: str = "") -> str:
     return (root / path).read_text(encoding="utf-8")
 
 
+def _keep(text: str, **_options: bool) -> SimpleNamespace:
+    """A redactor that changes nothing."""
+    return SimpleNamespace(text=text)
+
+
 class TestRedaction:
     def test_secrets_are_removed_and_commit_ids_stay(self, scripts, tmp_path):
         token = "ghp_" + "a" * 36
@@ -294,7 +300,7 @@ class TestRedaction:
         """A slow mask holds the push lock and can lose the STOP line."""
         text = f"{name}{' ' * 1_500}x\n"
         start = time.process_time()
-        verify_equal(scripts[0].mask_lines(text, str), text)
+        verify_equal(scripts[0].mask_lines(text, _keep), text)
         verify(time.process_time() - start < 1, "the line pattern is not linear")
 
     @pytest.mark.parametrize(
@@ -321,6 +327,57 @@ class TestRedaction:
         cut = scripts[3].create_mod.remote_mod.strip_userinfo(text, for_log=for_log)
         verify(time.process_time() - start < 1, "the URL cut is not linear")
         verify_equal(cut, text)
+
+    @pytest.mark.parametrize(
+        "url",
+        ["https://h.io/rule@v2", "https://git@h.io", "https://u:p@h.io:80/r", "https://h.io:80/r"],
+    )
+    def test_a_log_with_many_urls_on_one_line_is_written_in_linear_time(
+        self, scripts, tmp_path, url
+    ):
+        """The URL cut can remove the sign that stops the redactor's own URL rule."""
+        text = f'{{"u":"{url}"}},' * 3_000
+        start = time.process_time()
+        log = _write(scripts, tmp_path, f"{text}\nFAILED-JOB ruff\n")
+        verify(time.process_time() - start < 3, "the log is not written in linear time")
+        verify("FAILED-JOB ruff\n" in log, log[-200:])
+
+    @pytest.mark.parametrize(
+        ("text", "for_log", "cut"),
+        [
+            ("https://u:hunter2\u2003x@h/r", False, "https://h/r"),
+            ("https://u:hunter2\u2003x@h/r", True, "https://***"),
+            ('https://u:p"q@h/r', True, "https://***"),
+            ("'https://h/p@q' x", True, "'https://***' x"),
+            ("'https://h/p@q'", True, "'https://***'"),
+        ],
+    )
+    def test_where_a_url_ends(self, scripts, text, for_log, cut):
+        strip = scripts[3].create_mod.remote_mod.strip_userinfo
+        verify_equal(strip(text, for_log=for_log), cut)
+
+    def test_a_url_password_with_a_quote_and_a_comma_is_masked(self, scripts, tmp_path):
+        log = _write(scripts, tmp_path, "clone https://u:hunter2',zzq9@host/r\n")
+        verify("hunter2" not in log and "zzq9" not in log and "host/r" in log, log)
+
+    @pytest.mark.parametrize(
+        "name",
+        ["password", "authorization", "client_secret", "ACCESS_TOKEN"]
+        + ["refresh-token", "api_token", "private_key"],
+    )
+    def test_a_variable_that_holds_a_credential_name_hides_no_name(
+        self, scripts, tmp_path, monkeypatch, name
+    ):
+        monkeypatch.setenv("TOKEN_KIND", name)
+        log = _write(scripts, tmp_path, f"{name}={'hunter2' * 2}\n")
+        verify_equal(_sections(log)[1], f"{name}=***\n\n")
+
+    def test_a_variable_value_that_starts_with_a_credential_name_is_masked(
+        self, scripts, tmp_path, monkeypatch
+    ):
+        monkeypatch.setenv("DB_PASSWORD", "password-zzq9")
+        log = _write(scripts, tmp_path, "login failed for password-zzq9\n")
+        verify("zzq9" not in log and "login failed for" in log, log)
 
     def test_short_and_overlapping_variable_values(self, scripts, tmp_path, monkeypatch):
         monkeypatch.setenv("CC_TOKEN", "1")

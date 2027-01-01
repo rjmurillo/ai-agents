@@ -16,9 +16,11 @@ import re
 import uuid
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 SCRATCH_REL = Path(".project-toolkit") / "scratch"
 MAX_LOG_LINES = 20_000  # per stream, from the end, where a hook runner names the failure
+_HIDDEN = ":/\0/"  # stands for ``://`` while the redactor runs
 # No two runs of spaces may touch: a long run would then take cubic time.
 _CHUNK_RE = re.compile(
     # A credential name whose value goes on after the line: an open quote that closes after
@@ -103,19 +105,26 @@ def write_private(root: Path, prefix: str, suffix: str, text: str) -> Path | Non
     return path if _create_private(path, text) else None
 
 
-def mask_lines(text: str, mask: Callable[[str], str]) -> str:
-    """Mask about the last ``MAX_LOG_LINES`` lines of ``text`` for a scratch file, line by line.
+def mask_lines(text: str, redact: Callable[..., Any]) -> str:
+    """Redact about the last ``MAX_LOG_LINES`` lines of ``text`` for a scratch file, line by line.
 
     One mask of the whole text would take every line after an unclosed quote or bracket. A named
     value that starts on the next line goes with its name, and so do the deeper lines after it.
-    Each such group counts as one line. The caller removes private keys first.
+    Each such group counts as one line. A second pass over all lines covers a token that is split
+    over two lines. The caller removes private keys first.
+
+    From each URL the redactor reads on for an ``@``, so a long run with no space would take
+    quadratic time. Each ``://`` with no ``@`` after it in its run is hidden from it: the
+    redactor's URL rule cannot match there.
 
     Returns:
         The masked lines, after a marker when earlier lines were cut.
     """
+    text = re.sub(r"(?<![^\s@])[^\s@]+(?!\S)", lambda run: run[0].replace("://", _HIDDEN), text)
     lines = [match[0] for match in _CHUNK_RE.finditer(text) if match[0]]
     cut = "[earlier output cut]\n" if len(lines) > MAX_LOG_LINES else ""
-    return cut + "".join(map(mask, lines[-MAX_LOG_LINES:]))
+    masked = "".join(redact(line).text for line in lines[-MAX_LOG_LINES:])
+    return cut + redact(masked, redact_assignments=False).text.replace(_HIDDEN, "://")
 
 
 def stored_int(root: Path, name: str, initial: int, *, store: bool = True) -> int | None:
