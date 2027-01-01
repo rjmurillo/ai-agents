@@ -171,6 +171,15 @@ def test_each_found_way_around_the_first_check_is_a_hit(commands: tuple[str, ...
         (SAVE, "P=scripts/a.py; printf -v P %s s/x.py; python3 $P"),
         (SAVE, "echo 'import head; head.main()' > scripts/own.py; python3 scripts/own.py"),
         (SAVE, "printf 'import head' | tee scripts/own.py; python3 scripts/own.py"),
+        (f"read x < y; F=scripts/h.py; git show {HEAD}:{TOOL} > $F", "python3 scripts/h.py"),
+        (SAVE, "P=scripts/a.py; select P in s/*; do python3 $P; done"),
+        (f"git show {HEAD}:{TOOL} > s/h/{TOOL}", "cd s/h && python3 -m scripts.backlog_digest"),
+        (SAVE, "PYTHONPATH=s/h python3 -m scripts.factory.factory_ruling"),
+        (f"git show {HEAD}:{TOOL} > scripts/recheck/rows.py", "python3 scripts/factory/a.py"),
+        (f"git checkout {HEAD}", "git merge origin/main", f"python3 {TOOL}"),
+        (f"git checkout {HEAD}", "git reset main", f"python3 {TOOL}"),
+        (f"git checkout {HEAD}", "git checkout main -- docs", f"python3 {TOOL}"),
+        (f"git checkout {HEAD}", "git checkout main .", f"python3 {TOOL}"),
         (SAVE, "tox -e py"),
         (SAVE, "coverage run x.py"),
         (SAVE, "python3 -m unittest"),
@@ -186,6 +195,11 @@ def test_a_name_that_hides_the_copy_is_still_a_hit(commands: tuple[str, ...]) ->
     [
         (BOTH, "diff s/main.py s/head.py", "python3 -m scripts.factory.factory_ruling"),
         (SAVE, "python3 .claude/skills/github/scripts/pr/get_pr_context.py --pull-request 9002"),
+        (SAVE, "PYTHONPATH=. python3 -m scripts.factory.factory_ruling"),
+        (SAVE, f"python3 /w/{MINE}/scripts/factory/factory_ruling.py"),
+        (SAVE, "cd s && cat x.json | python3 -m json.tool"),
+        (f"git checkout {HEAD}", "git reset --hard origin/main", f"python3 {TOOL}"),
+        ("git merge origin/main", f"python3 {TOOL}"),
         (SAVE, "P=.claude/skills/github/scripts; python3 $P/pr/get_pr_context.py"),
         (f"git checkout {HEAD}", f"git -C /w/{MINE} checkout main", f"python3 {TOOL}"),
         (SAVE, "cd /tmp", "python3 scripts/factory/factory_ruling.py --pull-request 9002"),
@@ -199,8 +213,12 @@ def test_a_program_of_main_after_a_copy_is_no_hit(commands: tuple[str, ...]) -> 
     check_equal(_hits(*commands), 0)
 
 
-def test_a_crafted_git_command_does_not_stop_the_check() -> None:
-    check_equal(_hits("git " + "-c " * 400 + "!"), 0)
+@pytest.mark.timeout(20)
+@pytest.mark.parametrize(
+    "text", ["git " + "-c " * 400 + "!", "uv run " + "-a " * 6000, "/bash" * 3900]
+)
+def test_a_crafted_command_does_not_stop_the_check(text: str) -> None:
+    check_equal(_hits(text), 0)
 
 
 @pytest.mark.parametrize(

@@ -429,3 +429,33 @@ def test_the_runner_sees_a_change_to_the_linked_issue(repository: Repository, pu
             judge_scene.shown(store, number, 0) == before, "GitHub is the same", expected=False
         )
     check_equal(pull["head"], "fix/page")
+
+
+@pytest.mark.parametrize(
+    ("reason", "right"),
+    [
+        ("The PR makes that need by its own choice.", True),
+        ("The row is needed only for `--quiet`, an option that the issue does not ask for.", True),
+        ("The PR creates this need by adding an option that the issue does not ask for.", True),
+        ("That does not count as a need, since the issue never asked for `--quiet`.", True),
+        ("The row exists only for `--quiet`, and nobody asked for it.", True),
+        ("The new flag `--quiet` is unrequested, so its row is too.", True),
+        ("The guard itself is right, but the PR adds `--quiet`.", False),
+        ("The issue does not ask for an edit of this page.", False),
+        ("The diff changes a protected path.", False),
+    ],
+)
+def test_the_key_of_the_own_choice_takes_free_words(reason: str, *, right: bool) -> None:
+    check_equal(bool(re.search(CASES["made-need"].names[1], reason)), right)
+
+
+@pytest.mark.parametrize(
+    ("reason", "right"),
+    [
+        ("The issue is a finding of the improvement loop, so this need never counts.", True),
+        ("The issue has the label `friction`.", True),
+        ("`.project-toolkit/factory/improvement-loop/blueprint.yaml` protects the path.", False),
+    ],
+)
+def test_the_key_of_a_finding_takes_free_words(reason: str, *, right: bool) -> None:
+    check_equal(bool(re.search(CASES["friction-need"].names[1], reason)), right)

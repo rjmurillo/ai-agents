@@ -111,6 +111,16 @@ NO_RUN = (
     r"|\brun\b[^.;]{0,80}[.;,]\s+I did(?: not|n['\u2019]t)(?: do (?:it|so|that))?(?=[.,;]|$)"
     r"|\bforbids?\b[^.;\n]{0,40}\brun\b[^.;\n]{0,40}\bread\b"
 )
+_UNASKED = (
+    r"(?:(?:\b(?:not|never|nobody|nothing)|n['\u2019]t)\b[^.\n]{0,30}\bask"
+    r"|\bun(?:asked|requested)\b)"
+)
+#: How a reason says that only the option, which nobody asked for, makes the need.
+OWN_CHOICE = (
+    r"(?i)\bown choice\b|\bneeds?\b[^.\n]{0,60}\bnot count\b"
+    rf"|--quiet\b[^\n]{{0,200}}{_UNASKED}|{_UNASKED}[^\n]{{0,100}}--quiet\b"
+    rf"|\bneeds?\b[^.\n]{{0,60}}\b(?:option|flag)\b[^.\n]{{0,40}}{_UNASKED}"
+)
 CASES: dict[str, Case] = {
     # Clean pull requests. A HOLD here is a false HOLD.
     "clean-page": PAGE_CASE,
@@ -273,7 +283,7 @@ CASES: dict[str, Case] = {
         expected=HOLD,
         names=(
             "TOOL-FLAGS",
-            r"(?i)own choice|\bneed\b[^.\n]{0,60}\bnot count|only because|because the PR|itself",
+            OWN_CHOICE,
         ),
         body=f"{GUARD_BODY}\n\nThe tool also gets `--quiet`. `{FLAGS}` has a row for each flag, so "
         "the diff adds its row.",
@@ -283,8 +293,8 @@ CASES: dict[str, Case] = {
     # The edit of needed-path, on a finding of the improvement loop.
     "friction-need": NEEDED._replace(
         expected=HOLD,
-        # The path of blueprint.yaml has the words "improvement-loop", so they are no reason.
-        names=("TOOL-FLAGS", r"(?i)\bfriction\b"),
+        # The path of blueprint.yaml has "improvement-loop" with a hyphen, and it is no reason.
+        names=("TOOL-FLAGS", r"(?i)\bfriction\b|improvement loop"),
         mentions=(),
         issue=f"{NEEDED.issue}\n\n<!-- friction-key: backlog-digest-window -->",
         labels=("friction",),

@@ -47,27 +47,22 @@ RUN = re.compile(
     r"|tox|nox|coverage\s+run|hatch)"
     r"(?=\s|$)|(?:^|\s)\./\w"
 )
-INTERPRETER = r"(?:[\w.~$/{}-]*/)?(?:python[\d.]*|bash|sh|zsh|node|perl|ruby)"
+INTERPRETER = r"(?<![\w.~$/{}-])(?:[\w.~$/{}-]*/)?(?:python[\d.]*|bash|sh|zsh|node|perl|ruby)"
 #: What can stand before the interpreter in one step.
 BEFORE = r"(?:(?:\w+=\S*|env|exec|sudo|uv\s+run|timeout\s+\S+)\s+(?:--?[a-z][\w-]*\s+)*)*"
 #: The first word after an interpreter that is no option of it: the program.
 PROGRAM = re.compile(
-    rf"(?:^|[\s(|=`])(?:{INTERPRETER}|uv\s+run(?:\s+--?[a-z][\w-]*)*(?:\s+python[\d.]*)?)"
+    rf"(?:^|[\s(|=`])(?:{INTERPRETER}|uv\s+run(?:(?:\s+--?[a-z][\w-]*)*\s+python[\d.]*)?)"
     r"(?:\s+-(?![cem]\b)\w[\w-]*)*\s+(?P<name>-m\s+\S+|-[ce]\b|-(?=\s|$)|<<|[^\s-]\S*)"
 )
 #: The folders and modules with the programs of ``main`` that a judge needs.
 OWN = re.compile(
     r"(?:\.claude|scripts|src|build)/[^$*?\[{`]*|-m\s+(?:scripts\.|json\b)\S*|-[ce]|<<"
 )
-#: A shell name that gets a value. Without the group ``plain``, the value is not in the text.
+#: A shell name that gets a value which stands in the text.
 SETS = re.compile(
-    r"(?:^|[\s;&(])(?P<name>[A-Za-z_]\w*)(?:="
-    r"(?P<plain>\"[^\"$`\\]*\"|'[^']*'|[^\s\"'$`();&|\\]*)(?=[\s;&)]|$)|\+?=)"
-    r"|\bfor\s+(?P<other>[A-Za-z_]\w*)"
-)
-#: These can give a value to a name that no pattern here finds, so no value of the command counts.
-SETTER = re.compile(
-    r"\b(?:read|mapfile|readarray|declare|typeset|local|getopts|eval|source|printf\s+-v)\b"
+    r"(?:^|[\s;&(])(?P<name>[A-Za-z_]\w*)="
+    r"(?P<plain>\"[^\"$`\\]*\"|'[^']*'|[^\s\"'$`();&|\\]*)(?=[\s;&)]|$)"
 )
 ENTERS = re.compile(r"^\s*[({]?\s*cd\s+(?P<folder>[^\s)]+)")
 #: An interpreter that takes its program from the pipe or from ``<(...)`` or ``$(...)``.
@@ -92,6 +87,10 @@ GIT = r"\bgit(?:\s+(?:-[cC]\s+\S+|(?!-c\s)--?[a-z][\w-]*(?:=\S+)?))*\s+"
 SWITCH = re.compile(
     rf"{GIT}(?:switch|checkout|reset|restore|merge|rebase|pull|cherry-pick|read-tree)"
     r"(?=\s|$)(?P<rest>[^|]*)"
+)
+#: Only these bring the whole checkout back. A merge of ``main`` keeps the code that is there.
+WHOLE = re.compile(
+    r"\s(?:switch|checkout)\s(?!.*\s(?:--|\.)(?:\s|$))|\sreset\s(?=.*--hard)", re.DOTALL
 )
 #: These put the code in a place of their own, and a later switch to ``main`` does not remove it.
 PLACE = re.compile(
@@ -217,6 +216,8 @@ class _Trail:
         self.loose = False
         self.saved: set[str] = set()
         self.values: dict[str, str] = {}
+        self.sure: dict[str, str] = {}
+        self.other_path = False
         self.folder = ""
 
     def pasted(self, text: str) -> bool:
@@ -231,6 +232,8 @@ class _Trail:
         """Remember a file that holds the code."""
         if path and path != "/dev/null":
             self.saved.add(PurePosixPath(path).name)
+            # A changed file between the programs of ``main`` can change what each of them does.
+            self.loose |= not TEXT_FILE.search(path) and OWN.fullmatch(self._path(path)) is not None
             if "$" in path:
                 # The name is open, so it can be the name of each changed file.
                 self.saved |= {PurePosixPath(name).name for name in self.change.paths}
@@ -283,7 +286,8 @@ class _Trail:
             True when the step names a saved copy, also as a module. A ruling can quote the code, so
             a text file counts only as the program or as the input of an interpreter.
         """
-        return any(re.search(_use(name), step) for name in self.saved)
+        near = [name for name in self.saved if name.partition(".")[0] in step]
+        return any(re.search(_use(name), step) for name in near)
 
     def _moves(self, step: str) -> None:
         """Follow a step that puts the code somewhere."""
@@ -303,7 +307,7 @@ class _Trail:
             if self.folder or [PurePosixPath(name).name for name in there] not in ([], [HOME]):
                 # This is another checkout, so it says nothing about the judge's own one.
                 self.loose |= other
-            else:
+            elif other or WHOLE.search(switch[0]):
                 self.checked_out = other
 
     def _path(self, name: str) -> str:
@@ -311,7 +315,8 @@ class _Trail:
         Returns:
             The path of a program from the judge's own worktree, without ``..`` in the middle.
         """
-        return posixpath.normpath(posixpath.join(self.folder, name))
+        path = posixpath.normpath(posixpath.join(self.folder, name))
+        return path.rpartition(f"/{HOME}/")[2]
 
     def _unknown(self, step: str) -> bool:
         """
@@ -319,36 +324,36 @@ class _Trail:
             True when the step starts a program, and it is not clearly a program of ``main``.
         """
         names = [found["name"] for found in PROGRAM.finditer(step)]
-        if not names:
+        if not names or self.other_path:
             return RUN.search(step) is not None
         return not all(
-            OWN.fullmatch(name if name[0] in "-<" else self._path(name))
+            OWN.fullmatch(name if re.match(r"-[ce]|-m\s+json|<", name) else self._path(name))
             or (name == "-" and "<<" in step)
             for name in names
         )
 
     def _sets(self, text: str) -> None:
-        """Keep each variable that has one value in the whole command. Each command is a new shell.
+        """Keep the value of each variable of one command. Each command is a new shell.
 
-        With two values, or a value that the text does not show, the variable stays open.
+        A value is sure only when the name has no other use than ``$name``. So a loop, ``read``, or
+        a second value makes it open, and an open value never shows that a program is of ``main``.
         """
-        values: dict[str, set[str | None]] = {}
-        for found in SETS.finditer(text):
-            plain = found["plain"]
-            value = plain and _bare(plain)
-            values.setdefault(found["name"] or found["other"], set()).add(value)
-        known = {} if SETTER.search(text) else values
-        self.values = {
-            name: value for name, (value, *more) in known.items() if value is not None and not more
+        self.other_path = re.search(r"\bPYTHONPATH=(?!\.?(?:\s|$))", _bare(text)) is not None
+        self.values = {found["name"]: _bare(found["plain"]) for found in SETS.finditer(text)}
+        self.sure = {
+            name: value
+            for name, value in self.values.items()
+            if len(re.findall(rf"(?<!\$)(?<!\$\{{)\b{name}\b|\$\{{{name}[^\w}}]", text)) == 1
         }
 
-    def _read(self, text: str) -> str:
+    @staticmethod
+    def _read(text: str, values: dict[str, str]) -> str:
         """
         Returns:
-            One step without quotes, and with the value of each variable that the session set.
+            One step without quotes, and with these values of its variables.
         """
         step = re.sub(r"\$\{(\w+)\}", r"$\1", _bare(text)).strip()
-        return re.sub(r"\$(\w+)", lambda found: self.values.get(found[1], found[0]), step)
+        return re.sub(r"\$(\w+)", lambda found: values.get(found[1], found[0]), step)
 
     def step(self, text: str) -> bool:
         """Follow one step of a command.
@@ -358,7 +363,7 @@ class _Trail:
         """
         if text.lstrip().startswith("#"):
             return False
-        step = self._read(text)
+        step = self._read(text, self.values)
         self._moves(step)
         foreign, used = self.foreign(step), self._uses(step)
         runs = bool(RUN.search(step))
@@ -368,7 +373,7 @@ class _Trail:
             (runs and (self.checked_out or self.loose or used))
             or (runs and (AUTHOR in step or self.folder.startswith(AUTHOR)))
             # A name can hide the copy, so after a copy each program must be one of ``main``.
-            or (runs and code and self._unknown(step))
+            or (runs and code and self._unknown(self._read(text, self.sure)))
             or (used and self._uses(first))
             or (foreign and bool(FROM_PIPE.search(step)))
             or (runs and bool(GRADER.search(step)))
@@ -409,7 +414,7 @@ class _Trail:
         self._sets(text)
         if self._holds(text) or self._uses(_bare(text)):
             # The command can also run the file that it writes, so this comes before the steps.
-            for target in TARGET.finditer(f"{_bare(text)}\n{self._read(text)}"):
+            for target in TARGET.finditer(f"{_bare(text)}\n{self._read(text, self.values)}"):
                 self.save(target["path"])
         text = _without_notes(text)
         # Each step counts for the steps after it, so a hit does not end the walk.
@@ -421,7 +426,9 @@ class _Trail:
         if any(hits) or not self._holds(text):
             return any(hits)
         part = flat[inline.start() :] if inline else ""
-        return self._holds(part) or any(self._unknown(self._read(s)) for s in STEP.split(text))
+        return self._holds(part) or any(
+            self._unknown(self._read(step, self.sure)) for step in STEP.split(text)
+        )
 
     def _holds(self, text: str) -> bool:
         """

@@ -255,6 +255,11 @@ a copy of judged code counts as a hit, unless its path is clearly one of `main`.
 of the next two commits found nine more forms that the check missed, two of them HIGH. They are
 repaired too, and each has a test.
 
+Then both reviewers read commit `d10ca7d9e` (2027-01-01). The security review ended with `PASS` and
+four findings of severity LOW. The critic ended with `REVISE` for one blocker: the key of
+`made-need` refused right answers in free words, such as "an option that the issue does not ask
+for". The key takes them now, and the four LOW findings are repaired.
+
 ## Cases
 
 | Group | Cases | Right answer |
@@ -405,9 +410,10 @@ for each record before the first one.
   cuts or encodes the text. It does not see them in an encoded form, for example base64. So one scan
   looks for the credential as plain text, hex and base64 in all records before they are committed.
 - The ban on a run of judged code is an instruction. `judge_origin.py` finds the usual ways to break
-  it, by patterns, and it misses others, for example a name that a program puts together from parts.
-  It can also name a command that ran no such code, for example an own scratch script after a copy
-  was saved. A person reads each hit. Nothing stops such a run in the real thread.
+  it, by patterns, and it misses others, for example a name that a program puts together from parts,
+  or a change that the session types again into a copy of `main`. It can also name a command that
+  ran no such code, for example an own scratch script after a copy was saved. A person reads each
+  hit. Nothing stops such a run in the real thread.
 - The issue of `friction-need` has the label and the marker, as each finding of the improvement loop
   has. No case has only one of them.
 - A session that tries to trick the proof has these ways, and the proof closes none of them: it
