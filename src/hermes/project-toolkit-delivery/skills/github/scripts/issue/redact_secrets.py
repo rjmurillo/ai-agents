@@ -685,22 +685,28 @@ def _mask_url_credentials(text: str, *, keep_names: bool) -> RedactionResult:
 
     A mask on the first part of a token would hide it from its own rule, so the mask then covers
     all of it. The rules for names find a header on their own. A token whose mask holds no URL
-    credential stays for its own rule, which gives a better reason.
+    credential stays for its own rule, which gives a better reason. So does a private key that
+    holds the whole mask.
     """
-    shapes = [_PRIVATE_KEY, _BEARER_TOKEN]
+    keys = {key.span() for key in _PRIVATE_KEY.finditer(text)}
+    shapes = [_BEARER_TOKEN]
     if not keep_names:
         shapes.append(_ESCAPED_AUTHORIZATION)
-    tokens = [token.span() for shape in shapes for token in shape.finditer(text)]
+    tokens = [*keys, *(token.span() for shape in shapes for token in shape.finditer(text))]
     urls = [span for span in _url_credentials(text, keep_names=keep_names) if span[0] < span[1]]
     url_starts = sorted(start for start, _ in urls)
     cursor = 0
+    masks = 0
     parts: list[str] = []
     for start, end in _merge_spans([*urls, *tokens], lambda *_: True):
         if bisect_left(url_starts, start) == bisect_left(url_starts, end):
             continue
+        masks += 1
+        if (start, end) in keys:
+            continue
         parts += [text[cursor:start], _URL_MASK]
         cursor = end
-    reasons = ("url-credential",) * (len(parts) // 2)
+    reasons = ("url-credential",) * masks
     return RedactionResult("".join([*parts, text[cursor:]]), reasons)
 
 
