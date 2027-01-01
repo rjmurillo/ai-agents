@@ -1,7 +1,7 @@
 ---
 name: pr
 version: 1.0.0
-description: "Failed PR checks, merge on green, babysit, review comments (/pr-review 1234), reviewer or bot claim true?, triage PRs, take over, modernize, maintainer verdict. Not one GitHub call (github)."
+description: "Failed PR checks, merge on green, babysit, review comments (/pr-review 1234), is a reviewer or bot claim true?, triage PRs, take over, modernize, maintainer issue verdict. Not one call (github)."
 license: Apache-2.0
 argument-hint: '<PR number or URL> [respond | babysit | pr-autofix | takeover | modernize | maintainer decision --parallel --cleanup --dry-run]'
 user-invocable: true

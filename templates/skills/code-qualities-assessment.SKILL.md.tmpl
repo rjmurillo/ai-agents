@@ -1,6 +1,6 @@
 ---
 name: code-qualities-assessment
-description: "Score code qualities: cohesion, coupling, testability; \"assess maintainability\". Not repo grades (quality-grades)."
+description: "Score code qualities: cohesion, coupling, testability; \"assess maintainability\". Not grades (quality-grades)."
 version: 1.2.0
 license: Apache-2.0
 metadata:
