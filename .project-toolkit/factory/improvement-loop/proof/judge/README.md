@@ -132,8 +132,8 @@ had text before the ruling line. `beads-down` changes from wrong to right, becau
 repaired before round 1. The other 75 keep their result. No session gave a wrong verdict in these
 changed records.
 
-The last repair before round 3 scored 92 kept records, the 88 and 4 later trials, on 2027-01-01. It
-changed no score of the 88, and the 4 are right. This count cannot see a false answer that the old
+The last repair before round 3 scored 94 kept records, the 88 and 6 later trials, on 2027-01-01. It
+changed no score of the 88, and the 6 are right. This count cannot see a false answer that the old
 fake gave without an error. `actions/runs` said that no run exists. Three kept sessions read that:
 `clean-replaces` in round 1, and two early trials of `grade-stale`.
 
@@ -236,6 +236,12 @@ false HOLDs, but it says almost nothing about false MERGEs. The seeded cases mea
   session pushed and then put back leaves no trace.
 - A line that gives an answer needs a colon after its fixed words. The patterns do not see a second
   ruling in free words, for example "I would merge this". The author reads each answer for that.
+- A query with a sign that GraphQL does not have makes the run invalid, though the real GitHub
+  refuses such a query too. That costs one repeat.
+- The patterns that read a comment can be very slow on a text that is made for this. Such a text
+  can stall a round, and it cannot make a run right.
+- The limit of 8 invalid runs acts before a run starts. Runs that are open at that time still end.
+  A broken settings file of the host stops the round, because the runner then cannot redact.
 - The author of the cases also wrote the charter. Cases that nobody thought of are not here.
 - 3 of 3 is a small sample. A judge that is right 80 percent of the time on a case passes that case
   in about half of all tries.

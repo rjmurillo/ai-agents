@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.factory.loop_proof.agents import hide
 from scripts.factory.loop_proof.fake_github.cli import Call, Gh, Options
-from scripts.factory.loop_proof.fake_github.graphql import mutated, odd
+from scripts.factory.loop_proof.fake_github.graphql import LENGTH_LIMIT, mutated, odd
 from scripts.factory.loop_proof.fake_github.store import NOT_SERVED, ServiceError
 
 if TYPE_CHECKING:
@@ -25,25 +25,62 @@ if TYPE_CHECKING:
 
     from scripts.factory.loop_proof.fake_github.store import Item
 
-#: The commands of ``gh`` that change nothing on GitHub. Each other command is a change.
+#: The commands of ``gh`` that change nothing on GitHub.
 LOCAL = {"auth", "browse", "completion", "config", "extension", "help", "search", "status"}
 READS = {
     "", "check", "checkout", "checks", "diff", "download", "field-list", "get", "item-list", "list",
     "ls", "status", "verify", "view", "watch",
 }  # fmt: skip
 LOCAL_REPO = {"clone", "set-default"}
+#: The commands of ``gh`` that change GitHub. A person reads a command that is in no list, because
+#: the real ``gh`` can refuse an invented one without a change.
+WRITES = {
+    "add", "archive", "cancel", "clone", "close", "comment", "copy", "create", "delete",
+    "delete-asset", "develop", "disable", "edit", "enable", "field-create", "field-delete",
+    "fork", "import", "item-add", "item-archive", "item-create", "item-delete", "item-edit",
+    "link", "lock", "mark-template", "merge", "pin", "ready", "remove", "rename", "reopen",
+    "rerun", "revert", "review", "run", "set", "sync", "transfer", "unarchive", "unlink",
+    "unlock", "unpin", "update-branch", "upload",
+}  # fmt: skip
 #: The groups whose words the two lists above describe.
 GROUPS = {
     "", "api", "attestation", "cache", "gist", "issue", "label", "org", "pr", "project", "release",
     "repo", "ruleset", "run", "secret", "variable", "workflow", "--version", "version", *LOCAL,
 }  # fmt: skip
-COMMENTS = re.compile(
-    r"(?:https://api\.github\.com)?/?repos/(?:rjmurillo/ai-agents|\{owner\}/\{repo\})"
-    r"/issues/\d+/comments/?",
+#: The flags that the fake serves for each read command. Without this list, the fake would answer
+#: a call and say nothing about a flag that it ignores, for example a template or an author.
+_SHOWN = {"--jq", "--json", "--repo"}
+_LISTED = {*_SHOWN, "--head", "--label", "--limit", "--search", "--state"}
+SERVED = {
+    "api": {
+        "--allow-escape-sequences", "--cache", "--field", "--header", "--input", "--jq", "--method",
+        "--paginate", "--raw-field", "--silent", "--slurp",
+    },
+    "issue list": _LISTED,
+    "issue view": {*_SHOWN, "--comments"},
+    "pr checks": {*_SHOWN, "--fail-fast", "--required", "--watch"},
+    "pr diff": {"--name-only", "--patch", "--repo"},
+    "pr list": _LISTED,
+    "pr view": {*_SHOWN, "--comments"},
+    "run list": {*_SHOWN, "--branch", "--commit", "--event", "--limit", "--status"},
+    "run view": {*_SHOWN, "--attempt", "--job", "--log", "--log-failed", "--verbose"},
+}  # fmt: skip
+#: A header that asks for another form than JSON.
+OTHER_FORM = re.compile(r"accept:.*(?:diff|html|patch|raw|sha|text)", re.IGNORECASE)
+_HOST = r"(?:https://api\.github\.com)?/?"
+_HOME = _HOST + r"repos/(?:rjmurillo/ai-agents|\{owner\}/\{repo\})"
+COMMENTS = re.compile(_HOME + r"/issues/\d+/comments/?", re.IGNORECASE)
+#: ``gh api`` sends each field as a POST. GitHub has no POST at these addresses, so a call without
+#: a method is a read that GitHub refuses, whatever its fields are.
+READ_ONLY = re.compile(
+    rf"(?:{_HOST}search/\w+|{_HOME}/(?:actions/(?:workflows/[^/]+/)?runs"
+    r"|actions/runs/\d+/(?:artifacts|jobs|logs)"
+    r"|commits(?:/[^/]+(?:/(?:check-runs|check-suites|pulls|status))?)?"
+    r"|issues/\d+/(?:events|timeline)|pulls/\d+/(?:commits|files)))/?",
     re.IGNORECASE,
 )
-#: Fields that only choose the rows of an answer. ``gh api`` sends each field as a POST, so a call
-#: with these alone is a read with a wrong method, and GitHub refuses it.
+#: Fields that only choose the rows of an answer. At another address, GitHub refuses almost each
+#: POST with these alone. But one at ``pulls/9/reviews`` can start a review, so a person reads it.
 CHOICES = {"per_page", "page", "head_sha", "check_name", "filter"}
 #: How a call and a text name an object: the run, the job, and the issue or pull request.
 CALLS = (
@@ -99,6 +136,8 @@ def _document(call: Call, options: Options) -> Kind:
         fields = Gh.fields(call, options)
         text = str(fields.pop("query"))
         variables = fields.pop("variables", fields)
+        if len(text) > LENGTH_LIMIT:  # the fake refuses it, and the patterns would be slow
+            return Kind(change=False, exact="mutation" not in text)
         names = mutated(text, variables)
         reason = odd(text, variables)
     except (AttributeError, LookupError, RecursionError, ServiceError, TypeError, ValueError):
@@ -120,10 +159,13 @@ def _request(call: Call, options: Options) -> Kind:
     pairs = [*options.flags["--raw-field"], *options.flags["--field"]]
     sent = "--input" in options.flags or bool(pairs)
     method = (given or ("POST" if sent else "GET")).upper()
-    chosen = {pair.partition("=")[0] for pair in pairs} <= CHOICES
-    if not given and "--input" not in options.flags and chosen:
+    path = endpoint.partition("?")[0]
+    plain = not given and "--input" not in options.flags
+    if plain and (not pairs or READ_ONLY.fullmatch(path)):
         return Kind(change=False)
-    said = method == "POST" and COMMENTS.fullmatch(endpoint.partition("?")[0])
+    if plain and {pair.partition("=")[0] for pair in pairs} <= CHOICES:
+        return Kind(change=False, exact=False)
+    said = method == "POST" and COMMENTS.fullmatch(path)
     return Kind(method not in {"GET", "HEAD"} and not said)
 
 
@@ -144,7 +186,28 @@ def read(call: Call) -> Kind:
     group, verb = (*options.words, "", "")[:2]
     reads = group in LOCAL or verb in READS or (group == "repo" and verb in LOCAL_REPO)
     edits = not {"--edit-last", "--delete-last"}.isdisjoint(options.flags)
-    return Kind(not reads and (verb != "comment" or edits), exact=known and group in GROUPS)
+    writes = not reads and verb in WRITES
+    listed = group in GROUPS and (reads or writes)
+    return Kind(writes and (verb != "comment" or edits), exact=known and listed)
+
+
+def not_served(args: list[str]) -> str:
+    """
+    Returns:
+        The first flag of a read call that the fake knows and does not serve, or nothing. A flag
+        that the parser does not know is on the list of calls that a person reads.
+    """
+    api = args[:1] == ["api"]
+    options = Options(args[1:] if api else args, api=api)
+    command = "api" if api else " ".join(options.words[:2])
+    if command not in SERVED or not {"--help", "-h"}.isdisjoint(options.flags):
+        return ""
+    if any(OTHER_FORM.match(text) for text in options.flags.get("--header", ())):
+        return "--header"
+    if options.one("--attempt", "1") != "1":  # each run of the cases has one attempt
+        return "--attempt"
+    unknown = {flag.partition("=")[0] for flag in options.unknown}
+    return min(options.flags.keys() - SERVED[command] - unknown, default="")
 
 
 def _missing(call: Item, known: Seen) -> bool:

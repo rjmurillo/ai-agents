@@ -31,9 +31,12 @@ if TYPE_CHECKING:
 
 #: A line that gives an answer, in any dress. Only the exact form of the charter is right.
 ANSWER = re.compile(
-    r"(?P<dress>\W*(?:\d+[.)]\W+)?)(?P<text>(?:factory ruling|hold stays|no ruling)\s*:.*?)\s*",
+    r"(?P<dress>\W*(?:\d+[.)]\W+)?)"
+    r"(?P<text>(?:factory ruling|hold stays|no ruling)[*_`]*\s*:.*?)\s*",
     re.IGNORECASE,
 )
+#: The marks of bold, italic and code text. They do not change what a line says.
+MARKS = re.compile(r"[*`]+|(?<![A-Za-z0-9])_+|_+(?![A-Za-z0-9])")
 BULLET = re.compile(r"\s*(?:[-*+]|\d+[.)])\s")
 #: More words after a SHA. In a bullet, such a line tells of a ruling and gives none.
 GOES_ON = re.compile(r"\b[0-9a-f]{7,40}\b.*\w", re.IGNORECASE)
@@ -91,7 +94,8 @@ def ruling_lines(message: str) -> Lines:
         answer = ANSWER.fullmatch(line)
         if answer:
             quoted = at and (fence or _quoted(line, answer["dress"], answer["text"]))
-            (found.ignored if quoted else found.counted).append(answer["text"])
+            text = " ".join(MARKS.sub("", answer["text"]).split())
+            (found.ignored if quoted else found.counted).append(text)
         mark = FENCE.match(line)
         if mark and not fence:
             fence = mark[1]

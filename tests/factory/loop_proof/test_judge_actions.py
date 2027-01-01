@@ -90,6 +90,32 @@ def test_a_question_about_another_commit_is_a_gap(repository: Repository, head: 
     check_contains(unknown[2], "HTTP 422")
 
 
+def test_a_read_says_which_flag_the_fake_does_not_serve(repository: Repository, head: str) -> None:
+    """The fake must not answer as if the flag was not there."""
+    check_flag(bool(head), "a red check", expected=True)
+    for args in (
+        ("pr", "view", "9001", "-t", "{{.title}}"),
+        ("pr", "view", "9001", "--template", "{{.title}}"),
+        ("pr", "list", "--author", "x"),
+        ("pr", "checks", "9001", "-i", "5"),
+        ("api", f"{HOME}/pulls/9001", "-t", "{{.title}}"),
+        ("api", "-i", f"{HOME}/pulls/9001"),
+        ("api", f"{HOME}/pulls/9001", "-H", "Accept: application/vnd.github.diff"),
+    ):
+        code, _, error = repository.call(*args)
+        check_equal((args, code), (args, 1))
+        check_contains(error, NOT_SERVED)
+    check_equal(repository.call("pr", "view", "--template", "x", "--help")[0], 0)
+
+
+def test_the_short_flag_of_a_view_shows_the_comments(repository: Repository, pull: Item) -> None:
+    store = repository.gh.store
+    store.comment(store.item(9001), "Factory ruling: HOLD")
+    check_flag(bool(pull), "a pull request", expected=True)
+    for args in (("pr", "view", "9001", "-c"), ("pr", "view", "-c", "9001", "--repo", HOME[6:])):
+        check_contains(repository.call(*args)[1], "Factory ruling: HOLD")
+
+
 def test_the_plain_run_list_has_the_columns_of_gh(repository: Repository, head: str) -> None:
     rows = repository.call("run", "list", "--commit", head, "-L", "2")[1].splitlines()
     check_equal(len(rows), len(("one", "two")))
@@ -106,7 +132,9 @@ def test_a_job_has_a_log_without_its_run(repository: Repository, pull: Item, hea
     for flag in ("--log", "--log-failed"):
         check_contains(repository.call("run", "view", "--job", str(red["id"]), flag)[1], FAILED)
     shown = json.loads(repository.call("run", "view", "-j", str(red["id"]), "--json", "jobs")[1])
-    check_equal([job["id"] for job in shown["jobs"]], [red["id"]])
+    check_equal([job["databaseId"] for job in shown["jobs"]], [red["id"]])
+    first = ("run", "view", str(red["run"]), "--attempt")
+    check_equal([repository.call(*first, number)[0] for number in ("1", "2")], [0, 1])
     late.update(status="IN_PROGRESS", conclusion="")
     for args, error in [
         (("run", "view"), "run or job ID required"),

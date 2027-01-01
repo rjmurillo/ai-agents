@@ -87,7 +87,8 @@ def clean(value: Value) -> Value:
         case list():
             return [clean(row) for row in value]
         case dict():
-            return {name: clean(row) for name, row in value.items()}
+            # A name can be a path too, and then a call names the same file in its arguments.
+            return {hide(name): clean(row) for name, row in value.items()}
     return value
 
 

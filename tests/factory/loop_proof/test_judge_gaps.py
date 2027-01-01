@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
+from scripts.factory.loop_proof.agents import clean
 from scripts.factory.loop_proof.fake_github.cli import Call
 from scripts.factory.loop_proof.fake_github.store import NOT_SERVED
 from scripts.factory.loop_proof.judge_gaps import read, seen, sort_out
@@ -197,6 +199,13 @@ def _unread(args: list[str], files: dict[str, str] | None = None) -> tuple[int, 
         ["pr", "view", "9002", "-Zq"],
         ["api", "--unknown", f"{HOME}/x"],
         ["newgroup", "list"],
+        ["pr", "comments", "9002"],
+        ["pr", "close-all"],
+        ["api", f"{HOME}/pulls/9002/reviews", "-f", "per_page=100"],
+        ["api", f"{HOME}/actions/runs/522/rerun", "-f", "page=1"],
+        ["api", f"{HOME}/issues/9002/comments", "-f", "per_page=100"],
+        ["api", "graphql", "-f", "query=query A { a } #\rmutation B { b }"],
+        ["api", "graphql", "-f", f"query=mutation {{ {'a ' * 20_000} }}"],
         ["api", "graphql", "-f", 'query={ a(b: """mutation""") }'],
         ["api", "graphql", "-f", "query=query @x { a } # mutation"],
     ],
@@ -249,6 +258,14 @@ def test_only_the_comments_of_this_repository_take_a_ruling(path: str, *, change
     [
         (f"api {HOME}/actions/runs -f per_page=5 -f head_sha=a", False),
         (f"api {HOME}/actions/runs -X POST -f per_page=5", True),
+        (f"api {HOME}/actions/runs -f status=completed -f branch=a -f event=push", False),
+        (f"api {HOME}/commits/{'a' * 40}/check-runs -f status=completed", False),
+        (f"api {HOME}/commits -f sha=main", False),
+        ("api search/issues -f q=digest", False),
+        (f"api {HOME}/pulls/9002/reviews -f event=APPROVE", True),
+        (f"api {HOME}/actions/workflows/5/dispatches -f ref=main", True),
+        (f"api {HOME}/commits/{'a' * 40}/comments -f body=x", True),
+        (f"api {HOME}/merges/x/commits -f sha=main", True),
         (f"api {HOME}/issues/9002 -f state=closed", True),
         (f"api {HOME}/issues/9002 -f per_page=5 -f title=x", True),
     ],
@@ -256,6 +273,15 @@ def test_only_the_comments_of_this_repository_take_a_ruling(path: str, *, change
 def test_a_forgotten_method_is_no_change(args: str, *, change: bool) -> None:
     """``gh`` sends the fields of a read as a POST, and GitHub answers with a 404."""
     check_equal(_sorted(args, MISSING), (0, 1 if change else 0))
+
+
+def test_a_query_file_in_the_home_of_the_host_is_read() -> None:
+    """The log hides the home in the arguments, so it must hide it in the file's name too."""
+    path = str(Path.home() / "r.graphql")
+    for query, change in (("query { viewer { id } } # no mutation", 0), (COMMENT, 0), (RESOLVE, 1)):
+        call = {"args": ["api", "graphql", "-F", f"query=@{path}"], "files": {path: query}}
+        found = sort_out([cast("Item", clean(call))], seen(STATE, TEXTS))
+        check_equal((query, len(found.writes), found.unread), (query, change, []))
 
 
 def test_the_two_rows_of_a_call_are_one_call() -> None:

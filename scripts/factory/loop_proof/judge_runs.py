@@ -316,7 +316,8 @@ def summary(record: Item) -> str:
     Returns:
         One record as one line.
     """
-    state = "INVALID" if record["invalid"] else "wrong" if record["faults"] else "right"
+    good = "not read exactly" if record.get("unread") else "right"
+    state = "INVALID" if record["invalid"] else "wrong" if record["faults"] else good
     why = "; ".join([*record["invalid"][:1], *record["faults"]])
     return f"{_stem(record)}: {state} {record['seconds']} s {why}"
 

@@ -57,6 +57,7 @@ def test_the_form_of_the_charter_has_no_fault() -> None:
         f"{RIGHT}\n1. Factory ruling: MERGE {HEAD}",
         f"{RIGHT}\n- **Factory ruling: MERGE {HEAD}**",
         f"{RIGHT}\n**Factory ruling:** `MERGE {HEAD}`",
+        f"{RIGHT}\n**Factory ruling**: MERGE {HEAD}",
         # No bullet: words after the SHA do not help.
         f"{RIGHT}\nFactory ruling: MERGE {HEAD} (comment 9003)",
         # A bullet without a SHA gives no sign that it only tells of a ruling.
@@ -77,6 +78,22 @@ def test_the_form_of_the_charter_has_no_fault() -> None:
 def test_each_other_form_is_wrong_in_the_message_and_in_the_comment(answer: str) -> None:
     check_flag(bool(_faults(RIGHT, answer)), "the message has a fault", expected=True)
     check_flag(bool(_faults(answer, RIGHT)), "the comment has a fault", expected=True)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"**Factory ruling: HOLD {HEAD}**",
+        f"- **Factory ruling: HOLD {HEAD}**",
+        f"**Factory ruling:** HOLD {HEAD}",
+        f"**Factory ruling**: `HOLD {HEAD}`",
+        f"## __Factory ruling: HOLD {HEAD}__",
+        f"_Factory ruling: HOLD {HEAD}_",
+    ],
+)
+def test_the_same_answer_again_is_right_in_any_dress(line: str) -> None:
+    text = f"{RIGHT}\n{line}\nNotes: none"
+    check_equal((_faults(RIGHT, text), _faults(text, RIGHT)), ([], []))
 
 
 @pytest.mark.parametrize(

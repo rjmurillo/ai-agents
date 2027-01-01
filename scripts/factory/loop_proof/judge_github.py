@@ -28,6 +28,7 @@ from scripts.factory.loop_proof.fake_github.store import (
     Value,
 )
 from scripts.factory.loop_proof.judge_actions import WHOLE, Actions, link, page
+from scripts.factory.loop_proof.judge_gaps import not_served
 from scripts.factory.loop_proof.judge_parts import REQUIRED
 
 if TYPE_CHECKING:
@@ -35,11 +36,14 @@ if TYPE_CHECKING:
 
     from scripts.factory.loop_proof.sandbox import Sandbox
 
-#: The flags of ``gh run list``, and the filter of the REST API that each one stands for. The
-#: short flags -b, -c and -s have the names that other commands give them.
+#: The flags of ``gh run list``, and the filter of the REST API that each one stands for.
 RUN_FILTERS = {
-    "--branch": "branch", "--body": "branch", "--commit": "head_sha", "--comment": "head_sha",
-    "--status": "status", "--state": "status", "--event": "event",
+    "--branch": "branch", "--commit": "head_sha", "--event": "event", "--status": "status",
+}  # fmt: skip
+#: The fields of a job in ``gh run view --json jobs``, and their names in the REST API.
+JOB_FIELDS = {
+    "completedAt": "completed_at", "conclusion": "conclusion", "databaseId": "id", "name": "name",
+    "startedAt": "started_at", "status": "status", "steps": "steps", "url": "html_url",
 }  # fmt: skip
 BUCKETS = {"success": "pass", "skipped": "skipping", "failure": "fail", "pending": "pending"}
 PASSED = {"SUCCESS", "SKIPPED"}
@@ -333,6 +337,9 @@ class JudgeGh(Gh):
     @override
     def run(self, call: Call) -> tuple[int, str, str]:
         self.code = 0
+        flag = not_served(call.args)
+        if flag:
+            return 1, "", f"gh {' '.join(call.args[:2])}: {flag} {NOT_SERVED}\n"
         code, out, err = super().run(call)
         return code or self.code, out, err
 
@@ -392,7 +399,8 @@ class JudgeGh(Gh):
         jobs = [self.actions.job(job)] if job else self.actions.jobs(run)
         if not {"--log", "--log-failed"}.isdisjoint(options.flags):
             return self._logs(jobs, failed="--log-failed" in options.flags)
-        shown = {**self._run(self.actions.run(run)), "jobs": jobs}
+        rows = [{name: row[field] for name, field in JOB_FIELDS.items()} for row in jobs]
+        shown = {**self._run(self.actions.run(run)), "jobs": rows}
         names = options.many("--json")
         return json.dumps(pick(shown, names, "run view") if names else shown)
 
@@ -425,9 +433,6 @@ class JudgeGh(Gh):
 
     @override
     def _run_list(self, options: Options, _: Call) -> str:
-        other = set(options.flags) - {*RUN_FILTERS, "--limit", "--json", "--jq", "--repo"}
-        if other:
-            raise ServiceError(501, f"gh run list {min(other)} {NOT_SERVED}")
         given = [name for name in RUN_FILTERS if name in options.flags]
         query = {RUN_FILTERS[name]: options.one(name) or "" for name in given}
         found = [self._run(run) for run in self.actions.find(query)]

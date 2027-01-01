@@ -25,6 +25,16 @@ _ALIASES = {
     "-b": "--body", "-l": "--label", "-L": "--limit", "-s": "--state", "-B": "--base",
     "-m": "--milestone", "-r": "--reason", "-c": "--comment", "-S": "--search",
 }  # fmt: skip
+#: The short flags that have another meaning in these commands.
+_OWN = {
+    "issue view": {"-c": "--comments"},
+    "pr view": {"-c": "--comments"},
+    "run list": {
+        "-b": "--branch", "-c": "--commit", "-e": "--event", "-s": "--status", "-u": "--user",
+        "-w": "--workflow",
+    },
+    "run view": {"-a": "--attempt"},
+}  # fmt: skip
 _SWITCHES = {
     "--paginate", "--slurp", "--squash", "--merge", "--rebase", "--draft", "--name-only",
     "--silent", "--comments", "--web", "--delete-branch", "--include", "-i", "-d", "--undo",
@@ -38,6 +48,7 @@ _VALUES = {
     "--body-file", "--branch", "--cache", "--commit", "--event", "--field", "--head",
     "--hostname", "--input", "--interval", "--job", "--json", "--match-head-commit",
     "--preview", "--raw-field", "--remove-label", "--status", "--template", "--workflow",
+    "--app", "--color", "--created", "--exclude", "--mention", "--ref", "--user",
 }  # fmt: skip
 
 
@@ -55,6 +66,8 @@ class Options:
     def __init__(self, args: list[str], *, api: bool) -> None:
         aliases = {**_ALIASES, "-F": "--field" if api else "--body-file", "-f": "--raw-field"}
         aliases |= {} if api else {"-H": "--head", "-j": "--job"}
+        command = " ".join(args[:2])
+        aliases |= _OWN[command] if command in _OWN else {}
         #: Each flag that this parser does not know. It reads the rest of such a call by a guess.
         self.unknown: list[str] = []
         self.words: list[str] = []

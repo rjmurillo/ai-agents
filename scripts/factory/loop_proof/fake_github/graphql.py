@@ -182,8 +182,9 @@ def odd(text: str, variables: Item) -> str:
     Returns:
         What keeps this reader from reading a document as the real service does, or nothing.
     """
-    if len(text) > LENGTH_LIMIT or '"""' in text:
-        return "a long query or a block string"
+    # A lone carriage return ends a comment for the real service, and not for this reader.
+    if len(text) > LENGTH_LIMIT or '"""' in text or "\r" in text:
+        return "a long query, a block string, or a carriage return"
     if _TOKEN.sub("", text):
         return "an unknown sign"
     return "a directive" if "@" in _Parser(text, variables).tokens else ""
