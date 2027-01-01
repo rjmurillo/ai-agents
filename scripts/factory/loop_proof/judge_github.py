@@ -306,7 +306,7 @@ class JudgeGh(Gh):
         return super()._answer(call, options)
 
     @override
-    def _pr_checks(self, options: Options, call: Call) -> str:  # type: ignore[override]
+    def _pr_checks(self, options: Options, call: Call) -> str:
         pull = self._number(options, call, pull=True)["pr"]
         rows = [(row, (row["conclusion"] or "pending").lower()) for row in pull["checks"]]
         names = options.many("--json")

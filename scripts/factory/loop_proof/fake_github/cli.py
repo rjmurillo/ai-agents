@@ -288,8 +288,8 @@ class Gh:
         self.store.merge(item, options.one("--match-head-commit"))
         return ""
 
-    @staticmethod
-    def _pr_checks(_: Options, __: Call) -> str:
+    def _pr_checks(self, options: Options, call: Call) -> str:
+        del options, call
         return f"{views.CHECK_NAME}\tpass\t1m\t{views.WEB}/actions/runs/1"
 
     def _pr_diff(self, options: Options, call: Call) -> str:
