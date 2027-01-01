@@ -98,7 +98,7 @@ AC-27 needs at least 30 `contradicted` stamps from the owner's Copilot CLI logs,
 
 By host: Claude Code 127 of 135, Copilot CLI 65 of 65.
 
-**Who labeled.** These are agent labels. Claude Haiku 5.5 at high effort gave every label that counts. It had no tools, and it ran on the provider that the owner named for Anthropic models. No person labeled an item.
+**Who labeled.** These are agent labels. Claude Haiku 5.5 at high effort gave every label that counts. It had no tools. No person labeled an item. All three models ran through the command that the owner named for Anthropic models. The owner gave no separate approval for session text, which the rule under "Labels" asks for.
 
 **Changes of the labeler.** Claude Opus 5.6 ran first on 20 `precision` items and returned 15 labels. Claude Sonnet 5.6 then labeled the first 20 items. Both cost too much for the whole sample, so the model changed twice. The plan to count only Haiku labels came after its first 20 `precision` labels and before all its other labels. The sheets, the sizes, and the pass rules did not change, and the labels of the two larger models do not count.
 
