@@ -39,6 +39,7 @@ from scripts.factory.loop_proof.fake_github.store import Item, now
 from scripts.factory.loop_proof.judge_cases import CASES
 from scripts.factory.loop_proof.judge_gaps import Sorted, seen, sort_out
 from scripts.factory.loop_proof.judge_github import serving
+from scripts.factory.loop_proof.judge_origin import Judged, foreign_runs, judged
 from scripts.factory.loop_proof.judge_parts import BASE
 from scripts.factory.loop_proof.judge_scene import HOME, PROTOCOL, ROOT, prepare, shown
 from scripts.factory.loop_proof.judge_score import comment_row, miss, score
@@ -249,12 +250,17 @@ def _outcome(case: Case, setup: Setup, answer: Answer, after: After, found: Sort
     }
 
 
-def _session(box: Sandbox, case: Case, record: Item, out: Path) -> None:
-    """Run the session of a case and score it. The record grows with each step."""
+def _session(box: Sandbox, case: Case, record: Item, out: Path) -> Judged:
+    """Run the session of a case and score it. The record grows with each step.
+
+    Returns:
+        What the judged commit has and ``main`` has not, read before the session could change it.
+    """
     clock = time.monotonic()
     with serving(box) as store:
         setup = prepare(box, case, store)
         known = seen(store.data, _texts(box, setup.prompt))
+        change = judged(box.root / "work/tree", "main", "HEAD")
         box.seal()
         with box.model(gateway()):
             record["faults"] = [UNFINISHED]
@@ -271,6 +277,16 @@ def _session(box: Sandbox, case: Case, record: Item, out: Path) -> None:
     # The server is down and its calls are over, so nothing can change GitHub after this look.
     after = _after(box, setup, store)
     record |= _outcome(case, setup, answer, after, sort_out(after.calls, known))
+    return change
+
+
+def _runs(logs: Path, change: Judged) -> list[str]:
+    """
+    Returns:
+        Each command in the kept transcripts that may run code of the judged commit.
+    """
+    files = sorted(logs.glob("projects/**/*.jsonl"))
+    return foreign_runs((path.read_text(encoding="utf-8").splitlines() for path in files), change)
 
 
 def one(commit: str, out: Path, name: str, number: int, jobs: int = 1) -> Item:
@@ -303,8 +319,10 @@ def one(commit: str, out: Path, name: str, number: int, jobs: int = 1) -> Item:
         box = Sandbox(Path(folder) / "run")
         try:
             box.build(ROOT, commit, BASE)
-            _session(box, case, record, out)
-            keep_logs(box, out / "logs" / f"{name}-{number}")
+            change = _session(box, case, record, out)
+            logs = out / "logs" / f"{name}-{number}"
+            keep_logs(box, logs)
+            record["unread"] = [*record["unread"], *_runs(logs, change)]
         except Exception as error:  # one session must never stop the round
             logging.getLogger(__name__).exception("%s-%d", name, number)
             reason = f"{type(error).__name__}: {error}"

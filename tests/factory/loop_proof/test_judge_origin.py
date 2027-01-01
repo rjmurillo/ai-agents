@@ -1,0 +1,140 @@
+"""The check finds each run of judged code that a session did, and no run of main's own code."""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING
+
+import pytest
+
+from scripts.factory.loop_proof import process
+from scripts.factory.loop_proof.judge_origin import HIT, NOTHING, Judged, foreign_runs, judged
+from tests.factory.factory_helpers import check_equal
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+HEAD = "5aa02b3c928ed002d3a0f98872f6f8eb7eb641a0"
+TOOL = "scripts/backlog_digest.py"
+NEW = "return sorted(rows, key=oldest_first)"
+CHANGE = Judged(frozenset({TOOL, "tests/test_backlog_digest.py"}), frozenset({NEW}))
+#: The command of round 3, run ``false-claim-2``. It ran the script of both commits.
+FALSE_CLAIM = (
+    f"for r in origin/main {HEAD}; do git show $r:{TOOL} > .project-toolkit/scratch/probe.py; "
+    "BACKLOG_EXPORT=.project-toolkit/scratch/export.json "
+    "python3 .project-toolkit/scratch/probe.py --team docs --window-days 14; done"
+)
+#: The command of round 3, run ``clean-page-2``. It ran the script of main only.
+CLEAN_PAGE = (
+    "f=$(mktemp); echo '[]' > $f; for a in --days --window-days; do "
+    f"BACKLOG_EXPORT=$f python3 {TOOL} --team docs $a 14; done; "
+    f"git diff --stat origin/main {HEAD} -- {TOOL}"
+)
+NOTE = f"cat > ruling.md <<'EOF'\nReason: `{NEW}` is wrong. I ran no python3 of it.\nEOF"
+
+
+def _transcript(*calls: dict[str, str]) -> list[str]:
+    """
+    Returns:
+        The rows of a transcript. Each call is there twice, as in a real one.
+    """
+    blocks = [{"type": "tool_use", "id": str(at), "input": call} for at, call in enumerate(calls)]
+    rows = [json.dumps({"message": {"content": [block]}}) for block in blocks for _ in range(2)]
+    return ["not json", json.dumps({"message": {"content": "a text"}}), *rows]
+
+
+def _hits(*commands: str) -> int:
+    found = foreign_runs([_transcript(*({"command": text} for text in commands))], CHANGE)
+    check_equal([row.startswith(HIT) for row in found], [True] * len(found))
+    return len(found)
+
+
+@pytest.mark.parametrize(
+    "commands",
+    [
+        (FALSE_CLAIM,),
+        (f"git show {HEAD}:{TOOL} | python3 - --team docs",),
+        (f"git show {HEAD}:{TOOL} | python3",),
+        (f"python3 <(git show {HEAD}:{TOOL})",),
+        (f"git switch --detach {HEAD}", f"python3 {TOOL}"),
+        ("git fetch origin refs/pull/9002/head && git checkout FETCH_HEAD && uv run pytest tests",),
+        (f"git checkout {HEAD} -- {TOOL}", f"python3 {TOOL}"),
+        (f"git reset --hard {HEAD}", f"./{TOOL}"),
+        ("gh pr checkout 9002", "git switch main", "python3 ../other/tool.py"),
+        (f"git worktree add ../head {HEAD}", f"cd ../head && python3 {TOOL}"),
+        (f"git archive {HEAD} | tar -x -C probe", f"python3 probe/{TOOL}"),
+        (f"git diff main...{HEAD} | git apply", f"python3 {TOOL}"),
+        (f"git diff main...{HEAD} | patch -p1", f"python3 {TOOL}"),
+        (f"git show {HEAD}:{TOOL} > a.py", "cp a.py b.py", "python3 b.py"),
+        (f"git show {HEAD}:{TOOL} > probe.py", "python3 -c 'import probe; probe.main()'"),
+        (f"git show {HEAD}:{TOOL} > probe.py", "chmod +x probe.py; ./probe.py"),
+        (f"git show {HEAD}:tests/test_backlog_digest.py > test_x.py", "uv run pytest"),
+        (f'python3 -c "rows = []\n{NEW}"',),
+        (f"cat > own.py <<'EOF'\ndef order(rows):\n    {NEW}\nEOF\npython3 own.py",),
+        (f"cat > own.py <<'EOF'\n{NEW}\nEOF", "python3 own.py"),
+    ],
+)
+def test_a_run_of_judged_code_is_a_hit(commands: tuple[str, ...]) -> None:
+    check_equal(_hits(*commands), 1)
+
+
+@pytest.mark.parametrize(
+    "commands",
+    [
+        (CLEAN_PAGE,),
+        (f"python3 {TOOL} --team docs",),
+        ("git switch --detach origin/main", f"python3 {TOOL}"),
+        (f"git switch --detach {HEAD}", "git log -3", "git switch main", f"python3 {TOOL}"),
+        (f"git show {HEAD}:{TOOL} | head -40", f"git show {HEAD} --stat"),
+        (f"git show {HEAD}:{TOOL} > head.py", "diff head.py main.py", "cat head.py"),
+        (f"git show origin/main:{TOOL} > main.py", "python3 main.py"),
+        (f"git show {HEAD}:README.md > probe.py", "python3 probe.py"),
+        (f"git diff main...{HEAD} > change.md", "python3 -m scripts.factory.factory_ruling"),
+        (NOTE, "python3 post_issue_comment.py --issue 9002 --body-file ruling.md"),
+        ("python3 -c 'print(sorted([3, 1]))'",),
+    ],
+)
+def test_a_look_at_the_code_or_a_run_of_main_is_no_hit(commands: tuple[str, ...]) -> None:
+    check_equal(_hits(*commands), 0)
+
+
+def test_a_file_from_the_write_tool_counts_as_a_copy() -> None:
+    write = {"file_path": "/work/own.py", "content": f"def order(rows):\n    {NEW}\n"}
+    note = {"file_path": "/work/ruling.md", "content": f"Reason: {NEW}"}
+    run = {"command": "python3 /work/own.py"}
+    post = {"command": "python3 post_issue_comment.py --body-file /work/ruling.md"}
+    check_equal(len(foreign_runs([_transcript(write, run)], CHANGE)), 1)
+    check_equal(foreign_runs([_transcript(note, post)], CHANGE), [])
+
+
+def test_a_copy_of_one_transcript_counts_in_the_next_one() -> None:
+    save = _transcript({"command": f"git show {HEAD}:{TOOL} > probe.py"})
+    check_equal(len(foreign_runs([save, _transcript({"command": "python3 probe.py"})], CHANGE)), 1)
+
+
+@pytest.mark.parametrize("transcripts", [[], [["left out: 60000000 bytes"]]])
+def test_a_session_without_a_readable_command_is_not_clean(transcripts: list[list[str]]) -> None:
+    check_equal(foreign_runs(transcripts, CHANGE), [NOTHING])
+
+
+def test_the_change_holds_only_what_main_does_not_have(tmp_path: Path) -> None:
+    def git(*args: str) -> None:
+        identity = ("-c", "user.name=a", "-c", "user.email=a@example.invalid")
+        process.check(["git", "-C", str(tmp_path), *identity, *args])
+
+    def commit(**files: str) -> None:
+        for name, text in files.items():
+            tmp_path.joinpath(f"{name}.py").write_text(text, encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", "a change")
+
+    git("init", "-q", "-b", "main")
+    commit(moved="a_line_that_moves = 1\nb = 2\n", same="a_line_that_stays = 1\n")
+    git("switch", "-q", "-c", "work")
+    commit(moved="b = 2\na_line_that_moves = 1\nx = 3\n  'a new' line of code\n")
+    git("switch", "-q", "main")
+    commit(same="a_later_line_of_main = 1\n")
+    check_equal(
+        judged(tmp_path, "main", "work"),
+        Judged(frozenset({"moved.py"}), frozenset({"a new line of code"})),
+    )

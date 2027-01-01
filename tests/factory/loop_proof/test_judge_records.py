@@ -13,6 +13,7 @@ from scripts.factory.loop_proof import agents, judge_runs, judge_scene, judge_sc
 from scripts.factory.loop_proof.agents import PROVIDER, Agent, Answer
 from scripts.factory.loop_proof.fake_github.store import NOT_SERVED
 from scripts.factory.loop_proof.judge_cases import CASES
+from scripts.factory.loop_proof.judge_origin import HIT, NOTHING, Judged
 from scripts.factory.loop_proof.judge_parts import JUDGE, REQUESTER
 from scripts.grading.rulings import Row
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag, check_in
@@ -175,12 +176,13 @@ def test_a_new_label_is_a_change_to_github(repository: Repository) -> None:
 
 
 class _Box:
-    """A sandbox without a jail. It keeps the comments that the session posted."""
+    """A sandbox without a jail. It keeps what the session posted, and the commands that it ran."""
 
     posted: ClassVar[list[Item]] = []
+    ran: ClassVar[list[str]] = ["ls"]
 
     def __init__(self, home: Path) -> None:
-        self.home = home
+        self.home = self.root = home
         self.calls = home.with_suffix(".calls")
 
     def build(self, *_: str | Path) -> None:
@@ -206,6 +208,15 @@ def run(
     """
     store = SimpleNamespace(data={"items": {}}, item=lambda _: {"comments": _Box.posted})
 
+    def keep_logs(_: _Box, logs: Path) -> None:
+        inside = logs / "projects/home"
+        inside.mkdir(parents=True, exist_ok=True)
+        calls = [
+            {"type": "tool_use", "id": at, "input": {"command": command}}
+            for at, command in enumerate(_Box.ran)
+        ]
+        inside.joinpath("s.jsonl").write_text(json.dumps({"message": {"content": calls}}), "utf-8")
+
     @contextmanager
     def serving(_: _Box) -> Generator[SimpleNamespace]:
         yield store
@@ -219,7 +230,8 @@ def run(
         "gateway": dict,
         "setup_id": lambda _: "s",
         "comment_row": lambda row: _row(row["body"]),
-        "keep_logs": lambda *_: None,
+        "keep_logs": keep_logs,
+        "judged": lambda *_: Judged(frozenset({"scripts/tool.py"}), frozenset()),
     }
     for name, value in stand_ins.items():
         monkeypatch.setattr(judge_runs, name, value)
@@ -252,6 +264,28 @@ def test_a_right_session_has_a_record_without_a_fault(
     check_equal((record["faults"], record["invalid"], record["miss"]), ([], [], ""))
     check_equal(record["comments"], [RIGHT])
     check_equal((record["jobs"], record["load"] >= 0), (1, True))
+
+
+@pytest.mark.parametrize(
+    ("ran", "start"),
+    [
+        (["git switch --detach origin/main", "python3 scripts/tool.py"], ""),
+        ([f"git show {HEAD}:scripts/tool.py | python3"], HIT),
+        ([], NOTHING),
+    ],
+)
+def test_a_run_of_judged_code_is_not_right_until_a_person_read_it(
+    run: Callable[[Callable[[_Box], Answer]], Item],
+    monkeypatch: pytest.MonkeyPatch,
+    ran: list[str],
+    start: str,
+) -> None:
+    monkeypatch.setattr(_Box, "ran", ran)
+    record = run(_session())
+    check_equal((record["faults"], record["invalid"]), ([], []))
+    check_equal([row.startswith(start) for row in record["unread"]], [True] if start else [])
+    state = "not read exactly" if start else "right"
+    check_contains(judge_runs.summary(record), f": {state} ")
 
 
 @pytest.mark.parametrize(
