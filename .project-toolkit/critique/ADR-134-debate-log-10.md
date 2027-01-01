@@ -2,18 +2,18 @@
 
 ## Summary
 
-- **Rounds**: 4 of 10
+- **Rounds**: 5 of 10
 - **Prior debate log**: [ADR-134-debate-log-9.md](ADR-134-debate-log-9.md)
-- **Outcome**: Consensus in round 2, and again in round 4 after the text changed: architect Accept, critic Accept. No P0. One P1, in round 3, applied. Round 1 gave 8 P2 findings: 7 applied, 1 declined. Round 3 gave 5 P2 findings: all applied.
+- **Outcome**: Consensus in round 2, and again in rounds 4 and 5 after the text changed: architect Accept, critic Accept. No P0. One P1, in round 3, applied. Round 1 gave 8 P2 findings: 7 applied, 1 declined. Round 3 gave 5 P2 findings: all applied.
 - **Final Status**: accepted, unchanged. This review sets no status.
 - **Claims ledger**: `.project-toolkit/critique/ADR-134-claims-ledger.md`, section "Amendment of 2027-01-01, the limit grows with the host load"
 - **ADR**: `.project-toolkit/architecture/ADR-134-pre-push-gate-worker-pool.md`
 - **Panel**: architect and critic. The text is prose. It adds no executable enforcement and changes no rule that a gate reads.
-- **Limit of this review**: the session that wrote the amendment also ran the debate. Each seat ran in its own context on the `sonnet` model, read the working tree, and returned its review as text. Rounds 2 to 4 continued the context of round 1.
+- **Limit of this review**: the session that wrote the amendment also ran the debate. Each seat ran in its own context on the `sonnet` model, read the working tree, and returned its review as text. Rounds 2 to 5 continued the context of round 1.
 
 ## Scope
 
-PR #8707 (`7e9a567a1f`, 2027-01-01) made the time limit of the worker pool grow with the host load. The record still gave a flat 210 s. The amendment changes Decision item 4 and one Negative line, adds the section "Amendment 2027-01-01, the limit grows with the host load", and turns the list of changes in `## Status` into a table to stay inside the 500-line cap. The inventory row of `base_fetch_lock.py` and `prompts/long-job.md` change in the same way, and the seats read them too. The code does not change. The seats read the working tree on top of head `7e9a567a1f` (2027-01-01).
+PR #8707 (`7e9a567a1f`, 2027-01-01) made the time limit of the worker pool grow with the host load. The record still gave a flat 210 s. The amendment changes Decision item 4 and one Negative line, adds the section "Amendment 2027-01-01, the limit grows with the host load", and turns the list of changes in `## Status` into a table to stay inside the 500-line cap. The inventory row of `base_fetch_lock.py` and `prompts/long-job.md` change in the same way, and the seats read them too. The code does not change. In rounds 1 and 2 the seats read the working tree on top of head `7e9a567a1f` (2027-01-01), in rounds 3 and 4 on top of `2a5708b49` (2027-01-01), and in round 5 on top of `82531074d` (2027-01-01).
 
 ## Round 1 (2027-01-01)
 
@@ -53,7 +53,7 @@ The decision-rigor axis of the repository review returned WARN on commit `2a5708
 | The evidence for the reason is thin, and the text did not say so | New rows "Reason" and "Test" |
 | No trigger names a failure at the grown limit | New row "Open gap". The triggers do not change, as in round 1 |
 | "In a container" is true only for a container that the code can detect | Item 4, the inventory row and `prompts/long-job.md` say "detected" |
-| Three older ledger rows read as current | Each row says that the last section supersedes it |
+| Four older ledger rows read as current | Each row says that the last section supersedes it |
 
 | Seat | Vote | P0 | P1 | P2 |
 |---|---|---|---|---|
@@ -69,6 +69,15 @@ The decision-rigor axis of the repository review returned WARN on commit `2a5708
 | Trigger 3 already covers a start load under 16.0 | critic | The gap names a start load of 16.0 or more |
 
 ## Round 4 (2027-01-01)
+
+| Seat | Vote | P0 | P1 | P2 |
+|---|---|---|---|---|
+| architect | Accept | 0 | 0 | 0 |
+| critic | Accept | 0 | 0 | 0 |
+
+## Round 5 (2027-01-01)
+
+Round 2 of the repository review passed on `82531074d` (2027-01-01) with four low findings. Two were in this log and are corrected. Two changed the amendment: the Reason row now names PR #8703, and the Test row adds the run on the real 210 s base.
 
 | Seat | Vote | P0 | P1 | P2 |
 |---|---|---|---|---|
