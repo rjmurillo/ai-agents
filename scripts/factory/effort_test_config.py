@@ -63,12 +63,12 @@ class EffortTest(NamedTuple):
         Raises:
             ValueError: When the definition has no price for the model.
         """
-        rates = self.list_prices.get(model)
-        if rates is None:
+        if model not in self.list_prices:
             message = f"{CONFIG} has no list price for {model}"
             raise ValueError(message)
+        rates = self.list_prices[model]
         fixed = sum(tokens[name] * rates[name] for name in ("input", "output", "cache_read"))
-        vendor = model.split("-")[0]
+        vendor = model.partition("-")[0]
         low, high = (
             (fixed + tokens["cache_write"] * rates["input"] * factor) / 1_000_000
             for factor in self.cache_write_factors[vendor]

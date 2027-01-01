@@ -43,6 +43,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
     from scripts.factory.effort_test_report import Sorted
+    from scripts.factory.loop_core import JsonObject
 
 ROUTER_FOLDER = Path(__file__).resolve().parents[2] / ".project-toolkit/factory/router"
 DATABASE = Path.home() / ".t3/userdata/statev2.sqlite"
@@ -52,7 +53,7 @@ EXIT_CONFIG = 2
 EXCLUSIONS = (HARDER, QUOTA)
 
 
-def assign(test: EffortTest, key: str, excluded: Collection[str] = ()) -> dict[str, object]:
+def assign(test: EffortTest, key: str, excluded: Collection[str] = ()) -> JsonObject:
     """Choose the launch route of one worker lane. ``excluded`` can also hold ``stopped``.
 
     Returns:
@@ -66,7 +67,7 @@ def assign(test: EffortTest, key: str, excluded: Collection[str] = ()) -> dict[s
     if picked:
         chosen = Route(test.instance, test.model, picked)
     option = "reasoningEffort" if chosen.instance == "codex" else "effort"
-    selection = {
+    selection: JsonObject = {
         "instanceId": chosen.instance,
         "model": chosen.model,
         "options": {option: chosen.effort},
@@ -107,7 +108,12 @@ def _cmd_report(args: argparse.Namespace, test: EffortTest) -> str:
     return render(_sorted(args, test), test, usage)
 
 
-def _parser() -> argparse.ArgumentParser:
+def build_parser() -> argparse.ArgumentParser:
+    """Define the command line.
+
+    Returns:
+        The parser. Its ``run`` default is the command.
+    """
     parser = argparse.ArgumentParser(description="Run the worker effort test.")
     commands = parser.add_subparsers(dest="command", required=True)
     for name, run, text in (
@@ -141,7 +147,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     Returns:
         The exit code, as the module docstring describes it.
     """
-    args = _parser().parse_args(argv)
+    args = build_parser().parse_args(argv)
     try:
         print(cast("str", args.run(args, read_test(ROUTER_FOLDER))))
     except (KeyError, OSError, TypeError, ValueError, sqlite3.Error, yaml.YAMLError) as error:

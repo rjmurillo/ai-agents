@@ -14,6 +14,8 @@ from scripts.factory.effort_test_lanes import Lane, Mark
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from scripts.factory.loop_core import Json, JsonObject
+
 FACTORY = effort_test.ROUTER_FOLDER.parent
 #: The live definition as it is while the test runs. The suites must also pass after the ruling.
 _LIVE = read_test(effort_test.ROUTER_FOLDER)
@@ -21,6 +23,10 @@ TEST = _LIVE._replace(active=True, default=Route(_LIVE.instance, _LIVE.model, _L
 HIGH = ("claude-opus-5-6", "high")
 MEDIUM = ("claude-opus-5-6", "medium")
 COLUMNS = ["session_id", "model", "requests", "input", "output", "cache_read", "cache_write"]
+PLAIN_THREAD: dict = {
+    "by": "agent", "source": "mcp", "project": "p",
+    "links": [], "assistant": [], "messages": ["Do it."], "efforts": [],
+}  # fmt: skip
 
 
 def key_of(effort: str, start: int = 0) -> str:
@@ -35,7 +41,7 @@ def lane_in(
     return Lane("2027-01-02T00:00:00.000Z", mark, routes, sessions, states, prs)
 
 
-def link(number: int, source: str, at: str, **ended: str) -> dict[str, object]:
+def link(number: int, source: str, at: str, **ended: str) -> JsonObject:
     return {
         "number": number, "source": source, "linkedAt": at, "host": "github.com",
         "repository": "rjmurillo/ai-agents", "snapshot": ended,
@@ -53,34 +59,35 @@ def database(path: Path, threads: list[dict]) -> Path:
             " (run_id, thread_id, ordinal, payload_json);"
             "CREATE TABLE orchestration_v2_projection_run_attempts (run_id, payload_json);"
         )
-        for n, thread in enumerate(threads):
+        for n, given in enumerate(threads):
+            thread = PLAIN_THREAD | given
             name = f"t{n}"
             about = {
-                "createdBy": thread.get("by", "agent"),
-                "creationSource": thread.get("source", "mcp"),
-                "pullRequests": thread.get("links", []),
+                "createdBy": thread["by"],
+                "creationSource": thread["source"],
+                "pullRequests": thread["links"],
             }  # fmt: skip
             made.execute(
                 "INSERT INTO orchestration_v2_projection_threads VALUES (?, ?, ?, ?)",
                 (
                     name,
-                    thread.get("project", "p"),
+                    thread["project"],
                     f"2027-01-02T00:0{n}:00.000Z",
                     json.dumps(about),
                 ),
             )
-            for m, text in enumerate(thread.get("assistant", [])):
+            for m, text in enumerate(thread["assistant"]):
                 made.execute(
                     "INSERT INTO orchestration_v2_projection_messages"
                     " VALUES (?, ?, 'assistant', '2027-01-01T00:00:00Z', ?)",
                     (f"{name}-a{m}", name, json.dumps({"text": text})),
                 )
-            for m, text in enumerate(thread.get("messages", ["Do it."])):
+            for m, text in enumerate(thread["messages"]):
                 made.execute(
                     "INSERT INTO orchestration_v2_projection_messages VALUES (?, ?, 'user', ?, ?)",
                     (f"{name}-{m}", name, f"2027-01-02T00:0{n}:0{m}Z", json.dumps({"text": text})),
                 )
-            for r, effort in enumerate(thread.get("efforts", [])):
+            for r, effort in enumerate(thread["efforts"]):
                 options = [{"id": "effort", "value": effort}]
                 chosen = {"modelSelection": {"model": TEST.model, "options": options}}
                 made.execute(
@@ -94,6 +101,6 @@ def database(path: Path, threads: list[dict]) -> Path:
     return path
 
 
-def answer(*rows: list[object]) -> str:
+def answer(*rows: list[Json]) -> str:
     inner = json.dumps({"columns": COLUMNS, "rows": list(rows)})
     return json.dumps({"result": inner})

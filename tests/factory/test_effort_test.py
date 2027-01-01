@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 def test_the_assignment_needs_only_the_key_and_is_stable() -> None:
     picks = [TEST.arm_for(f"issue-{n}") for n in range(8000, 9000)]
     expect_equal(picks, [TEST.arm_for(f"issue-{n}") for n in range(8000, 9000)])
-    expect(450 < picks.count("medium") < 550, f"{picks.count('medium')} of 1000 are medium")
+    expect(picks.count("medium") in range(451, 550), f"{picks.count('medium')} of 1000 are medium")
 
 
 @pytest.mark.parametrize(("issue", "effort"), [(8691, "high"), (8692, "medium"), (8698, "high")])
@@ -73,7 +73,7 @@ def test_a_quota_route_gets_no_selection() -> None:
 
 def test_a_harder_task_on_a_quota_route_records_both_reasons(tmp_path: Path) -> None:
     call = ["assign", "--project", "p", "--key", "issue-1", "--exclude", "quota"]
-    args = effort_test._parser().parse_args([*call, "--exclude", "harder"])
+    args = effort_test.build_parser().parse_args([*call, "--exclude", "harder"])
     args.database = database(tmp_path / "db", [{}])
     got = json.loads(args.run(args, TEST))
     expect_equal((got["model_selection"], got["excluded"]), (None, "harder,quota"))
@@ -114,10 +114,11 @@ def test_text_that_a_shell_could_read_is_not_a_key(text: str) -> None:
 # The definition
 
 
-def _definition(folder: Path, change: Callable[[dict], None]) -> Path:
+def _definition(folder: Path, change: Callable[[dict], None] | None = None) -> Path:
     raw = yaml.safe_load((effort_test.ROUTER_FOLDER / "worker-effort-test.yaml").read_text("utf-8"))
     raw["status"] = "active"
-    change(raw)
+    if change:
+        change(raw)
     (folder / "worker-effort-test.yaml").write_text(yaml.safe_dump(raw), encoding="utf-8")
     router = yaml.safe_load((effort_test.ROUTER_FOLDER / "router.yaml").read_text("utf-8"))
     router["routes"]["worker"]["effort"] = TEST.arms[0]
@@ -144,7 +145,7 @@ def test_a_definition_that_cannot_be_used_is_refused(
 def test_a_broken_definition_exits_with_two(
     tmp_path: Path, text: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    folder = _definition(tmp_path, dict)
+    folder = _definition(tmp_path)
     (folder / "worker-effort-test.yaml").write_text(text, encoding="utf-8")
     monkeypatch.setattr(effort_test, "ROUTER_FOLDER", folder)
     expect_equal(effort_test.main(["assign", "--project", "p", "--key", "issue-1"]), 2)
@@ -184,9 +185,11 @@ def test_every_program_and_the_definition_are_in_the_config_version() -> None:
     files = [
         *root.glob("scripts/factory/effort_test*.py"),
         *FACTORY.glob("router/*ffort-test.yaml"),
+        *root.glob("scripts/factory/model_frontier_pairs.py"),
+        *root.glob("scripts/factory/router_capture.py"),
     ]
     wanted = {path.relative_to(root).as_posix() for path in files}
-    expect_equal(len(wanted), 5)
+    expect_equal(len(wanted), 7)
     expect_equal(wanted - set(CONFIG_PATHS), set())
 
 
@@ -211,7 +214,7 @@ def test_the_commands_run_on_a_database(tmp_path: Path, capsys: pytest.CaptureFi
 def test_assign_stops_the_treatment_by_itself(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(effort_test, "ROUTER_FOLDER", _definition(tmp_path, dict))
+    monkeypatch.setattr(effort_test, "ROUTER_FOLDER", _definition(tmp_path))
     line = str(effort_test.assign(TEST, key_of("medium"))["brief_line"])
     at, end = "2027-01-02T01:00:00Z", "2027-01-03T00:00:00Z"
     for closed, wanted in ((9, "medium"), (10, None)):
@@ -257,27 +260,28 @@ def test_a_query_without_lanes_exits_with_two(tmp_path: Path) -> None:
 # The pages
 
 
-@pytest.mark.parametrize("page", ["dispatcher/dispatcher.md", "router/WORKER-EFFORT-TEST.md"])
-def test_each_command_on_a_page_parses(page: str) -> None:
-    text = (FACTORY / page).read_text(encoding="utf-8").replace("\\\n", " ")
+def test_each_command_on_the_page_parses() -> None:
+    page = FACTORY / "router/WORKER-EFFORT-TEST.md"
+    text = page.read_text(encoding="utf-8").replace("\\\n", " ")
     calls = [
         line.split("effort_test ")[1]
         for line in text.splitlines()
         if "factory.effort_test " in line
     ]
-    expect(bool(calls), f"{page} names no command")
+    expect_equal({call.split()[0] for call in calls}, {"assign", "query", "report"})
     for call in calls:
-        effort_test._parser().parse_args([part.strip("<>") for part in call.split()])
+        effort_test.build_parser().parse_args([part.strip("<>") for part in call.split()])
 
 
 def test_the_launch_rule_and_the_ruling_name_the_test() -> None:
-    page = (FACTORY / "dispatcher/dispatcher.md").read_text(encoding="utf-8")
-    rule = " ".join(page.split("### Worker effort test\n")[1].split("\n### ")[0].split())
+    page = (FACTORY / "router/WORKER-EFFORT-TEST.md").read_text(encoding="utf-8")
+    rule = " ".join(page.split("## Launch a worker\n")[1].split("\n## ")[0].split())
     names = ("`model_selection`", "`brief_line`", "--exclude harder", "--exclude quota")
     for phrase in (*names, "starts with `STOP:` or `READY:`, put that line in your report"):
         expect_in(phrase, rule)
-    ruling = (FACTORY / "threads.md").read_text(encoding="utf-8")
-    expect_in("dispatcher/dispatcher.md#worker-effort-test", ruling)
+    for reader in ("threads.md", "dispatcher/dispatcher.md"):
+        text = (FACTORY / reader).read_text(encoding="utf-8")
+        expect_in("router/WORKER-EFFORT-TEST.md#launch-a-worker", text)
 
 
 def test_the_page_states_the_numbers_of_the_definition() -> None:

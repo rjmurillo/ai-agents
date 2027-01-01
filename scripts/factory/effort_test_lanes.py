@@ -11,6 +11,8 @@ import re
 import sqlite3
 from contextlib import closing
 from datetime import datetime
+from itertools import groupby
+from operator import itemgetter
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 from scripts.factory.router_capture import is_factory_link, route
@@ -137,10 +139,8 @@ def credit(claims: dict[str, dict[int, _Claim]], takeovers: set[str]) -> dict[st
     Returns:
         The PR states per thread.
     """
-    best: dict[int, _Claim] = {}
-    for found in claims.values():
-        for number, claim in found.items():
-            best[number] = min(claim, best.get(number, claim), key=lambda one: one[:3])
+    # The last claim on a number stays, so the smallest one goes last.
+    best = dict(sorted((pair for found in claims.values() for pair in found.items()), reverse=True))
     # A link that came after the merge is a mention of the PR, not a takeover.
     taken = {
         number
@@ -170,12 +170,14 @@ def read_lanes(database: Path, project: str) -> list[Lane]:
         source.row_factory = sqlite3.Row
         source.execute("BEGIN")
         threads = list(source.execute(THREADS, args))
-        routes: dict[str, list[tuple[str | None, str | None]]] = {}
-        for row in source.execute(RUNS, args):
-            routes.setdefault(row["thread_id"], []).append(route(row["selection"]))
-        sessions: dict[str, list[str]] = {}
-        for row in source.execute(SESSIONS, args):
-            sessions.setdefault(row["thread_id"], []).append(row["session"])
+        routes = {
+            thread: tuple(route(row["selection"]) for row in rows)
+            for thread, rows in groupby(source.execute(RUNS, args), itemgetter("thread_id"))
+        }
+        sessions = {
+            thread: tuple(row["session"] for row in rows)
+            for thread, rows in groupby(source.execute(SESSIONS, args), itemgetter("thread_id"))
+        }
     if not threads:
         message = f"the database has no thread of the project {project!r}"
         raise ValueError(message)
@@ -189,8 +191,8 @@ def read_lanes(database: Path, project: str) -> list[Lane]:
         Lane(
             row["created_at"],
             marks[row["thread_id"]],
-            tuple(routes.get(row["thread_id"], ())),
-            tuple(sessions.get(row["thread_id"], ())),
+            routes.get(row["thread_id"], ()),
+            sessions.get(row["thread_id"], ()),
             tuple(states.get(row["thread_id"], ())),
             frozenset(claims[row["thread_id"]]),
         )

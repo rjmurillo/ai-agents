@@ -74,6 +74,8 @@ CONFIG_PATHS = (
     "scripts/factory/effort_test_config.py",
     "scripts/factory/effort_test_lanes.py",
     "scripts/factory/effort_test_report.py",
+    "scripts/factory/model_frontier_pairs.py",
+    "scripts/factory/router_capture.py",
 )
 NOT_CONFIG = f":(exclude,glob){FACTORY}/**/*.schema.json"
 # An empty value here says "nothing happened", so a person looks for lost history first.

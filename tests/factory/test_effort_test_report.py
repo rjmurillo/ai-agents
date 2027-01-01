@@ -34,6 +34,8 @@ from tests.lib.expectations import expect, expect_equal, expect_in, expect_not_i
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from scripts.factory.loop_core import Json
+
 
 def _verdict(high: list[Lane], medium: list[Lane]) -> str:
     return verdict(
@@ -249,14 +251,14 @@ def test_the_report_shows_spend_per_merged_pr_and_no_private_id() -> None:
 def test_an_unknown_model_or_a_cut_answer_is_refused() -> None:
     with pytest.raises(ValueError, match="no list price for new-model"):
         read_usage(answer(["s", "new-model", 1, 1, 1, 1, 1]), TEST)
-    row: list[object] = ["s", TEST.model, 1, 1, 1, 1, 1]
+    row: list[Json] = ["s", TEST.model, 1, 1, 1, 1, 1]
     with pytest.raises(ValueError, match="the query limit cut it"):
         read_usage(answer(*[row] * 5000), TEST)
 
 
 @pytest.mark.parametrize("text", ["[]", "null", '{"result": "[]"}'])
 def test_a_usage_file_without_an_answer_is_refused(text: str) -> None:
-    with pytest.raises(ValueError, match="does not hold the answer"):
+    with pytest.raises(TypeError, match="does not hold the answer"):
         read_usage(text, TEST)
 
 

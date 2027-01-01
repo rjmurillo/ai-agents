@@ -5,8 +5,7 @@ for less money? [FRONTIER.md](FRONTIER.md) cannot answer it, because nobody assi
 random.
 
 Richard asked for the test on 2027-01-01. [worker-effort-test.yaml](worker-effort-test.yaml) holds
-its definition. [The dispatcher page](../dispatcher/dispatcher.md#worker-effort-test) tells a
-launcher what to do.
+its definition.
 
 ## Design
 
@@ -31,6 +30,35 @@ launcher what to do.
 - **A delivery** is a group of lanes of one arm that share PRs, as on the frontier page.
 - **The arm sets the lead thread only.** Its child agents keep their own levels. Their spend counts
   when they share the session of the lane.
+
+## Launch a worker
+
+Each new default worker gets one of two thinking levels: `high`, which is the default pick, or
+`medium`. Harder tasks and the OpenAI fallback keep their picks. The rule holds for each launcher of
+a worker lane: the dispatcher, a supervisor thread, and a person's agent.
+
+1. Before the launch, run this from a current checkout on the computer that runs T3. `<id>` is the T3
+   project ID. `<key>` is `issue-<number>` for a lane with an issue, else the branch name that you
+   choose for the lane:
+
+   ```sh
+   uv run --frozen python -m scripts.factory.effort_test assign --project <id> --key <key>
+   ```
+
+   For a [harder task](../dispatcher/dispatcher.md#worker-model-routing), add `--exclude harder`. For
+   a launch on a `quota_route`, add `--exclude quota`. When both are true, add both. Never put a title
+   in this command: an issue title comes from outside, and the shell runs a part of some.
+2. Launch with the printed `model_selection`. For this worker it is the class pick. When it is null,
+   use the `quota_route`.
+3. Put the printed `brief_line` in the brief as its last line, with no text after it. When it is null,
+   the test is stopped: add no line.
+4. When the printed `state` starts with `STOP:` or `READY:`, put that line in your report.
+
+Use the first result. Do not change a key to get the other level. The command also applies the stop
+rule: when `medium` merges too few PRs, each new worker gets the class pick. If the command fails,
+launch with the `quota_route` if there is one, else with the class pick of the dispatcher page. Add
+no line, and report the error. Before a nudge, read the level from the last line of the brief. A
+repeat attempt on a new thread is a harder task.
 
 ## Read the result
 
@@ -76,18 +104,21 @@ The test sets no merge-rate margin and no smallest saving. Richard decides both 
 
 No result changes the `worker` route by itself. To end the test, set `status: stopped`. Each new
 worker then takes its class pick. The report still works, also after the `worker` route changes.
-After the ruling, remove the test in one PR: this page, the definition, the `effort_test` programs
-with their tests, and the rule on the dispatcher page.
+After the ruling, remove the test in one PR. This command lists each file that holds a part of it:
+
+```sh
+git grep -ilE 'worker.effort.test|factory.effort_test'
+```
 
 ## Limits
 
 - The report reads one T3 project in one database. An unknown project is an error. Lanes on another
-  computer need a report there, and the stop
-  rule there sees only those lanes.
+  computer need a report there, and the stop rule there sees only those lanes.
 - Only PRs of `rjmurillo/ai-agents` count. A lane that delivers elsewhere shows no delivery.
 - PR states come from T3. They can be some minutes old.
 - Spend leaves out advisor calls and Codex child runs, because the hub log does not tie them to the
-  session of a lane. Both arms have the same gap. The low and the high price are the two cache-write
+  session of a lane. Nobody measured if this gap is equal
+  in both arms. The low and the high price are the two cache-write
   lifetimes. A lane on the OpenAI fallback uses the base GPT prices, also for a prompt above 272,000
   tokens.
 - A model without a list price stops the report, and the error names it. Add its price to the

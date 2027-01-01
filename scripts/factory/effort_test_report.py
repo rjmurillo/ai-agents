@@ -7,6 +7,7 @@ keeps the comparison fair: a lane that medium effort could not finish stays a me
 from __future__ import annotations
 
 import json
+from collections import Counter
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 from scripts.factory.model_frontier_pairs import MIN_DECIDED, MIN_DELIVERIES
@@ -85,7 +86,7 @@ def sort_lanes(lanes: Iterable[Lane], test: EffortTest) -> Sorted:
         The sorted lanes. ``invalid`` counts a line whose arm is not the one of its key.
     """
     arms: dict[str, list[Lane]] = {effort: [] for effort in test.arms}
-    excluded: dict[str, int] = {}
+    excluded: Counter[str] = Counter()
     invalid = unmarked = 0
     started = False
     for lane in lanes:
@@ -94,7 +95,7 @@ def sort_lanes(lanes: Iterable[Lane], test: EffortTest) -> Sorted:
         if mark is None:
             unmarked += started
         elif mark.excluded:
-            excluded[mark.excluded] = excluded.get(mark.excluded, 0) + 1
+            excluded[mark.excluded] += 1
         elif mark.arm != test.arm_for(mark.key):
             invalid += 1
         else:
@@ -123,15 +124,15 @@ def read_usage(text: str, test: EffortTest) -> dict[str, tuple[float, float]]:
         The low and the high spend in USD per session.
 
     Raises:
-        ValueError: When the file is not an answer, when the query limit cut it, or when a
-            model has no list price.
+        TypeError: When the file is not an answer.
+        ValueError: When the query limit cut the answer, or when a model has no list price.
     """
     answer = json.loads(text)
     if isinstance(answer, dict) and isinstance(answer.get("result"), str):
         answer = json.loads(answer["result"])
     if not isinstance(answer, dict):
         message = "the usage file does not hold the answer of the hub query"
-        raise ValueError(message)
+        raise TypeError(message)
     columns = cast("list[str]", answer["columns"])
     rows = [dict(zip(columns, row, strict=True)) for row in cast("list[list[str]]", answer["rows"])]
     if len(rows) >= QUERY_LIMIT:
@@ -157,6 +158,9 @@ def _deliveries(lanes: list[Lane]) -> int:
     """Count the groups of lanes that share a PR and have a decided one.
 
     A lane can join two others through links alone, so every lane counts for the groups.
+
+    Returns:
+        The number of groups.
     """
     groups: list[tuple[frozenset[int], bool]] = []
     for lane in lanes:
