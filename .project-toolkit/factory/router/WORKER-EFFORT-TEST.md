@@ -137,17 +137,18 @@ git grep -ilE 'worker.effort.test|factory.effort_test'
 
    | `medium` against `high` | Next step |
    | --- | --- |
-   | It merged a smaller part | Set `status: stopped` in a PR |
+   | It merged a smaller part, and `high` has 10 or more decided PRs | Set `status: stopped` in a PR |
    | It merged the same part or more, and `high` has 10 or more decided PRs | June can restart the test once |
    | `high` has fewer than 10 decided PRs | Wait for its open PRs. If it still has fewer than 10, June decides between the two steps above |
 
-3. To restart, set `stop_after_decided_prs: 30` in a PR, and change the number in the `STOP` row of the
-   first table. New workers get an arm again after the merge.
+3. To restart, set `stop_after_decided_prs: 30` in a PR, and change the number in the `STOP` row of
+   [When it ends](#when-it-ends). New workers get an arm again after the merge.
 4. Write in the PR who decided, the date, and the merged and decided PRs of both arms.
 
 The 80% limit stays, and the old results still count. When `medium` has 30 decided PRs and merged
 under 80% of them, the second `STOP` ends the test: set `status: stopped`. After 7 merged of 10, that
-chance is 13% at a true merge rate of 90%, and 35% at 85%, if each PR is independent.
+chance is 13% at a true merge rate of 90%, and 35% at 85%, if each PR is independent. That is for the
+look at 30 decided PRs only. Each later look adds to it.
 
 This cut is a simple rule for 10 PRs, not proof that `medium` is worse. When the report shows `STOP`
 and June's switch rule holds too, `STOP` comes first. Tell June both.

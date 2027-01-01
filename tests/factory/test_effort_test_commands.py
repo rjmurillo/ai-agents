@@ -172,4 +172,5 @@ def test_the_page_states_the_chance_of_a_second_stop(rate: float, text: str) -> 
     )
     after = " ".join(page.split("### After a STOP\n")[1].split())
     expect_in(f"`stop_after_decided_prs: {MIN_DECIDED}`", after)
+    expect_in("After 7 merged of 10", after)
     expect_in(text.format(f"{chance:.0%}"), after)
