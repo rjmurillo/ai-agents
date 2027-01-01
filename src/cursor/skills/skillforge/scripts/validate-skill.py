@@ -59,6 +59,7 @@ except ImportError:
     import _path_guard
     import _yaml_scalars
 
+is_within = _path_guard.is_within
 
 # Markdown inline link or image target: [text](target) or [text](target "title").
 _LINK_TARGET_REGEX = re.compile(r"!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+[\"'][^\"']*[\"'])?\s*\)")
@@ -143,7 +144,7 @@ class SkillValidator:
         # another trusted root.
         self.root = _path_guard.resolve_root(root)
         resolved = os.path.normcase(os.path.realpath(str(skill_path)))
-        if not _path_guard.is_within(resolved, self.root):
+        if not is_within(resolved, self.root):
             raise ValueError(f"Path traversal detected: {skill_path}")
         self.skill_path = Path(skill_path)
         self.skill_md_path = self._find_skill_md()

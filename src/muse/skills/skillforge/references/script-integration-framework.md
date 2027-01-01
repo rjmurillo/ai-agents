@@ -1,5 +1,7 @@
 # Script Integration Framework
 
+<!-- vendor-portability-exec: example invocations only; scripts referenced here are mostly illustrative; the real scripts are get_unresolved_review_threads.py in the github skill and validate-skill.py in the skillforge skill -->
+
 <!-- # taste-lint: ignore file-size -- pre-existing debt, unlinted before the ADR-119 source classification -->
 
 Scripts transform skills from documentation-only guides into executable, verifiable systems. This framework provides decision criteria for when to create scripts, how to integrate them effectively, and patterns for making skills autonomous and independently verifiable.
@@ -565,6 +567,8 @@ The template below is for `PreToolUse`. On `Stop`, `SubagentStop`, `TaskComplete
 and a plugin's `UserPromptSubmit`, exit 2 does not block when stdout is blank and stderr holds
 `No such file` or `can't open`. There, print the exception type without its message. Or print
 `json.dumps({"decision": "block", "reason": reason})` as the only stdout and exit 0.
+If Copilot CLI also runs the gate, use the JSON form on `Stop` and `SubagentStop`, because exit 2
+only warns there. On `UserPromptSubmit`, neither form blocks on Copilot CLI.
 
 ### Hook Script Template
 
