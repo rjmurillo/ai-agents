@@ -56,8 +56,8 @@ one for a model pin or a release gate, wins over this one.
 | Fewer than 5 paired trials per arm, or only the tool's own counter | No effect claim. Describe what the change does |
 | You want to say "no quality loss" | That needs a margin set before the run, and an interval that stays inside it. `no measured effect` does not prove that the arms are equal |
 
-A weak number does not ship in softer words either. "The counter reported 31%
-fewer tokens" puts the same number in front of the same reader.
+A weak number does not ship in softer words either. Naming the counter as the
+source of a figure still puts that figure in front of the reader.
 
 The interval belongs to the metric in the claim. An interval for cost per pass
 does not clear a claim about the total bill. A metric with no interval is
