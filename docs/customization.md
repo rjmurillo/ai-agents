@@ -191,7 +191,7 @@ try:
     words = call["tool_input"]["command"].split() if call["tool_name"] == "Bash" else []
 except Exception as e:
     print(f"[hook-error] cannot read the tool call: {type(e).__name__}: {e}", file=sys.stderr)
-    print("To recover, set SKIP_FORCE_PUSH_GATE=true", file=sys.stderr)
+    print("To recover, ask the user to set SKIP_FORCE_PUSH_GATE=true", file=sys.stderr)
     sys.exit(2)
 push_args = words[words.index("push") :] if "push" in words else []
 if "--force" in push_args or "-f" in push_args:

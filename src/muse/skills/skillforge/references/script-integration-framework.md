@@ -603,7 +603,7 @@ def main() -> int:
         is_valid, reason = validate_input(event["tool_input"])
     except Exception as exc:  # any failure of the check blocks the call
         print(f"Blocked: cannot check the call: {exc!r}", file=sys.stderr)
-        print("To recover, set SKIP_<GATE>_GATE=true", file=sys.stderr)
+        print("To recover, ask the user to set SKIP_<GATE>_GATE=true", file=sys.stderr)
         return 2
 
     if not is_valid:

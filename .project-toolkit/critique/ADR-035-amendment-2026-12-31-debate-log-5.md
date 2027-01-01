@@ -15,6 +15,8 @@ The panel is the reduced one, architect and critic, both new to this record. The
 
 The last `/review` round left Low wording findings open. The fix for one of them made an older error visible. ADR-035 called exit 2 the only block that works on both harnesses, on every event. The Copilot CLI reference contradicts that for Stop and SubagentStop.
 
+This log also replaces one P2 row of debate log 4, "The JSON form is not portable to Copilot CLI". The Copilot CLI reference documents that form for `agentStop` and `subagentStop`.
+
 ## Claims
 
 Checked against the [Copilot CLI hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference), read 2027-01-01 (UTC), and the [Claude Code hooks reference](https://code.claude.com/docs/en/hooks), read 2026-12-31.
@@ -51,6 +53,10 @@ The critic voted Accept. The architect voted Accept on condition that three repl
 |-------|----------|
 | architect | Accept |
 | critic | Accept |
+
+## After round 2
+
+A `/review` architect found that ADR-035 said "Six rules" above a list of seven. The sentence now gives no count. No rule changed, so the votes stand.
 
 ## Not checked
 

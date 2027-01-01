@@ -825,7 +825,7 @@ def main() -> int:
     except Exception as e:
         print(
             f"[hook-error] invoke_<purpose>: cannot check <invariant>: {type(e).__name__}. "
-            "To recover, set SKIP_<GATE>_GATE=true.",
+            "To recover, ask the user to set SKIP_<GATE>_GATE=true.",
             file=sys.stderr,
         )
         return 2  # fail closed: class-1 gate, ADR-066 D4

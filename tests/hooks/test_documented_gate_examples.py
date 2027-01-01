@@ -122,7 +122,7 @@ def test_customization_example_fails_closed(stdin: str) -> None:
 
     expect_equal(result.returncode, BLOCKS)
     expect_in("[hook-error]", result.stderr)
-    expect_in("To recover, set SKIP_FORCE_PUSH_GATE=true", result.stderr)
+    expect_in("To recover, ask the user to set SKIP_FORCE_PUSH_GATE=true", result.stderr)
 
 
 def test_customization_example_shows_its_bypass() -> None:

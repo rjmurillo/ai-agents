@@ -351,7 +351,7 @@ These are the outcomes on an event such as PreToolUse. "Any" excludes WorktreeCr
 | 2 | Cannot block | No block. Stderr goes to Claude on PostToolUse and PostToolUseFailure, to the user only on some others, and nowhere on the rest | Same |
 | 1 | Any | Success. Claude ignores the code and the JSON fields decide, unless `onFailure: "block"` is set | Non-blocking error. The action proceeds, unless `onFailure: "block"` is set |
 
-Six rules sit beside the table:
+These rules sit beside the table:
 
 - **Where exit-0 stdout goes.** Plain stdout becomes context for Claude on SessionStart, UserPromptSubmit, UserPromptExpansion, and PostModelSwitch only. On PreCompact it becomes instructions for the compaction summary. On other events Claude does not see it.
 - **Where exit-0 stderr goes.** Claude never sees stderr from a hook that exits 0. You read it through debug logging. To warn Claude from PostToolUse or PostToolUseFailure, exit 2. To warn the user, print a JSON `systemMessage`. Some events discard `systemMessage`, including PreCompact and SessionEnd.
