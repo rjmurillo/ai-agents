@@ -63,6 +63,8 @@ below follows [factory instruction changes](instruction-changes.md): use
 - When the Anthropic route fails for a worker, short of a full quota outage, that
   worker switches to `codex / gpt-6.2-sol / reasoningEffort high`. A provider
   failure is a route switch, never a park.
+- On 2027-01-01 he started a test of effort `medium` for default workers. Before you launch
+  one, get its effort from the [worker effort test](router/WORKER-EFFORT-TEST.md#launch-a-worker).
 - The dispatcher's [worker model routing](dispatcher/dispatcher.md#worker-model-routing)
   defines a harder task, the fallback, and the nudge rule.
 - History: on 2026-12-19 Richard switched the default worker to
