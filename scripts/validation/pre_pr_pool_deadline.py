@@ -11,12 +11,12 @@ after the wait for a heavy-stage slot (``pre_pr_headroom``). So it covers the
 caller's work for the workers, which can wait on the base-ref fetch, and not
 the slot wait.
 
-When the limit runs out with a gate unfinished, it grows once for the host load
-(``pre_pr_headroom.load_allowance``). The load is read then, not at the start:
-load that arrives later slows the same gates, and on an idle host the run's own
-workers have ended by then, so a stalled gate still fails at ``POOL_SECONDS``.
+When the limit runs out in a wait for a gate, it grows once for the host load
+(``pre_pr_headroom.load_allowance``). Startup does not grow it. The load is read
+then, not at the start, because load that arrives later slows the same gates. A
+gate that stalls alone on an idle host still fails at ``POOL_SECONDS``.
 
-Both limits fit the two budgets of the ``pre-pr-validation`` job in
+The limit fits the two budgets of the ``pre-pr-validation`` job in
 ``lefthook.yml``, and ``tests/validation/test_pre_pr_pool_lost.py`` checks them:
 
 - On a host, lefthook kills the job at ``pre_pr_headroom.LEFTHOOK_TIMEOUT_SECONDS``.
@@ -137,7 +137,7 @@ class PoolDeadline:
         try:
             return future.result(timeout=remaining)
         except TimeoutError as exc:
-            if grow and not (self._load_read or self._expired or future.done()):
+            if grow and not (self._load_read or self._expired):
                 self._load_read = True
                 self._end += pre_pr_headroom.load_allowance(POOL_SECONDS, name)
                 return self.read(future, name)

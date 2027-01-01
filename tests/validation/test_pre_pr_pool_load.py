@@ -8,8 +8,8 @@ Coverage:
   on a busy host times out at the grown limit; a direct run, CI and a container
   never grow.
 - edge: load equal to the CPU count, a platform with no load average, one load
-  read in a run, a load that changes after the read, and a pool that closes
-  with and without an unfinished gate.
+  read in a run, a load that changes after the read, a gate that ends as its
+  wait does, and a pool that closes with and without an unfinished gate.
 
 The clock, the load and the gate are fakes: no test waits, and none depends on
 the load of the host that runs it.
@@ -126,14 +126,16 @@ def test_a_gate_past_the_base_limit_passes_on_a_busy_host(
     expect_equal(deadline.expired, False)
     expect_equal(
         capsys.readouterr().err,
-        "NOTE: --jobs: Slow Gate is unfinished after 210 s and the host is busy; the limit of "
-        "this run is now 315 s (1.50 times, for the 1-minute load).\n",
+        "NOTE: --jobs: Slow Gate had no result after 210 s; 1-minute load 12.0, busy above 8; "
+        "the limit of this run is 315 s.\n",
     )
 
 
+@pytest.mark.parametrize(("load", "shown"), [(_IDLE, "2.0"), (None, "unavailable")])
 def test_a_gate_past_the_base_limit_times_out_on_an_idle_host(
-    host: _Host, capsys: pytest.CaptureFixture[str]
+    host: _Host, capsys: pytest.CaptureFixture[str], load: float | None, shown: str
 ) -> None:
+    host.load = load
     began = host.now
     deadline = PoolDeadline()
 
@@ -141,7 +143,30 @@ def test_a_gate_past_the_base_limit_times_out_on_an_idle_host(
         deadline.read(_Gate(host, POOL_SECONDS + 100), "Slow Gate")
 
     expect_equal((host.now - began, deadline.expired), (POOL_SECONDS, True))
-    expect_equal(capsys.readouterr().err, "")
+    expect_equal(
+        capsys.readouterr().err,
+        f"NOTE: --jobs: Slow Gate had no result after 210 s; 1-minute load {shown}, "
+        "busy above 8; the limit of this run is 210 s.\n",
+    )
+
+
+@pytest.mark.parametrize("load", [_IDLE, _BUSY])
+def test_a_gate_that_ends_as_its_wait_runs_out_keeps_its_result(host: _Host, load: float) -> None:
+    host.load = load
+    gate: Future[str] = Future()
+
+    def wait(timeout: float | None = None) -> str:
+        """Time out once, with the result set just after the wait gave up."""
+        if gate.done():
+            return _RESULT
+        host.now += timeout or 0.0
+        gate.set_result(_RESULT)
+        raise TimeoutError
+
+    deadline = PoolDeadline()
+
+    expect_equal(deadline.read(Mock(result=wait, done=gate.done), "Gate"), _RESULT)
+    expect_equal(deadline.expired, False)
 
 
 def test_load_that_arrives_after_the_start_counts(host: _Host) -> None:

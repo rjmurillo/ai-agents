@@ -17,6 +17,9 @@ short, because the gates may run under load (issue #7845). The slot wait can
 use everything above the validation reserve, because a push that finds every
 slot busy has to wait for one or fail (issue #7843). The generated-staleness
 gate has its own clamp and starts its clock after admission.
+
+``load_allowance`` applies in the same context as the waits: it gives the worker
+pool more time when its limit runs out on a busy host.
 """
 
 from __future__ import annotations
@@ -50,7 +53,8 @@ LEFTHOOK_TIMEOUT_SECONDS = 1200
 VALIDATION_RESERVE_SECONDS = 480
 HEADROOM_WAIT_SECONDS = 60
 SLOT_WAIT_SECONDS = LEFTHOOK_TIMEOUT_SECONDS - VALIDATION_RESERVE_SECONDS
-# Twice the worker pool's 210 s, plus 30 s to report, fits the validation reserve.
+# Twice the worker pool's 210 s leaves 60 s of the validation reserve. Launch, the
+# report, and a rerun of a gate whose worker died late must fit in that.
 MAX_LOAD_FACTOR = 2.0
 
 # Seam for tests: they replace the slot with a recorder.
@@ -75,19 +79,20 @@ def wait_seconds() -> float:
 def load_allowance(limit: float, waiting_for: str) -> float:
     """Seconds to add to a ``limit`` that ran out, for the 1-minute load per CPU.
 
-    Zero on an idle host and wherever ``wait_seconds`` is zero. Load average also
-    counts tasks that wait on I/O. Here that only lengthens a capped limit.
+    Zero on an idle host and wherever ``wait_seconds`` is zero. Prints the load
+    and the new limit, which holds once the caller adds the result. Load average
+    also counts this run's own gates and tasks that wait on I/O. Here that only
+    lengthens a capped limit. The heavy-stage load settings do not apply.
     """
+    if wait_seconds() <= 0:
+        return 0.0
     load = host_headroom.load_average()
-    if load is None or wait_seconds() <= 0:
-        return 0.0
-    factor = min(MAX_LOAD_FACTOR, load / host_headroom.default_max_load())
-    if factor <= 1.0:
-        return 0.0
+    cpus = host_headroom.default_max_load()
+    factor = 1.0 if load is None else min(MAX_LOAD_FACTOR, max(1.0, load / cpus))
+    shown = "unavailable" if load is None else f"{load:.1f}"
     print(
-        f"NOTE: --jobs: {waiting_for} is unfinished after {limit:.0f} s and the host is busy; "
-        f"the limit of this run is now {limit * factor:.0f} s "
-        f"({factor:.2f} times, for the 1-minute load).",
+        f"NOTE: --jobs: {waiting_for} had no result after {limit:.0f} s; 1-minute load {shown}, "
+        f"busy above {cpus:.0f}; the limit of this run is {limit * factor:.0f} s.",
         file=sys.stderr,
     )
     return limit * (factor - 1.0)
