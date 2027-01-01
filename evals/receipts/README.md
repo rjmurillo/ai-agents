@@ -79,7 +79,7 @@ AC-27 needs at least 30 `contradicted` stamps from the owner's Copilot CLI logs,
 
 ### Draw of 2027-01-01
 
-**Pool on 2027-01-01.** 1,926 session files, after the sessions that tuned the engine were taken out. `precision` had 200 usable stamps, exactly the size of the sample: 135 from Claude Code and 65 from Copilot CLI, in 113 runs. So the sample is the whole pool, and the seed changed only the order. The interval ignores that some stamps come from the same run. Two counts with earlier engines on 2026-12-29 gave 214 and 193 usable stamps, and nothing was drawn from them. `miss` had 433 usable replies, and the draw took 100 from 100 Claude Code runs. The seed is `99b174d2bca95393ee2f5d397f29c334c1b3ab95` (2027-01-01). One read of the pool gave both draws.
+**Pool on 2027-01-01.** 1,926 session files, after the sessions that tuned the engine were taken out. `precision` had 200 usable stamps, exactly the size of the sample: 135 from Claude Code and 65 from Copilot CLI, in 113 runs. So the sample is the whole pool, and the seed changed only the order and which copy of a stamp stayed. The interval ignores that some stamps come from the same run. Two counts with earlier engines on 2026-12-29 gave 214 and 193 usable stamps, and nothing was drawn from them. `miss` had 433 usable replies, and the draw took 100 from 100 Claude Code runs. The seed is `99b174d2bca95393ee2f5d397f29c334c1b3ab95` (2027-01-01). One read of the pool gave both draws.
 
 **Correct `precision` stamps by kind (2027-01-01).** AC-30 names a kind with fewer than 10 judged stamps unmeasured.
 
@@ -98,13 +98,13 @@ AC-27 needs at least 30 `contradicted` stamps from the owner's Copilot CLI logs,
 
 By host: Claude Code 127 of 135, Copilot CLI 65 of 65.
 
-**Who labeled.** These are agent labels. Claude Haiku 5.5 at high effort gave every label that counts. It had no tools. No person labeled an item.
+**Who labeled.** These are agent labels. Claude Haiku 5.5 at high effort gave every label that counts. It had no tools, and it ran on the provider that the owner named for Anthropic models. No person labeled an item.
 
-**Changes of the labeler.** Claude Opus 5.6 ran first on 20 `precision` items and returned 15 labels. Claude Sonnet 5.6 then labeled the first 20 items. Both cost too much for the whole sample, so the model changed twice. The plan to count only Haiku labels came after its first 20 `precision` labels and before all others. The sheets, the sizes, and the pass rules did not change, and the labels of the two larger models do not count.
+**Changes of the labeler.** Claude Opus 5.6 ran first on 20 `precision` items and returned 15 labels. Claude Sonnet 5.6 then labeled the first 20 items. Both cost too much for the whole sample, so the model changed twice. The plan to count only Haiku labels came after its first 20 `precision` labels and before all its other labels. The sheets, the sizes, and the pass rules did not change, and the labels of the two larger models do not count.
 
 **Check of the labeler.** As a small check, Haiku agrees with Sonnet on 19 of 20 items and with Opus on 15 of 15, which are among the same 20. On the last one Sonnet says `wrong` and Haiku says `unsure`, and both count against the engine. All other items were `correct` for each model, so the check does not show that Haiku finds a wrong stamp. The PASS holds if at most 12 of the 192 `correct` labels are false (6%). A check of 20 items cannot exclude a higher rate.
 
-**Why `miss` stopped at 60.** The money limit for the labels stopped the run after 60 replies. The other 40 were not bought, because the 60 labels already broke the rule. This departs from the label plan, which asked for all 100 labels and a Sonnet check of the first ones. No larger model checked the `miss` labels. `score` prints no result for this sample, so the counts come from the label file.
+**Why `miss` stopped at 60.** The money limit for the labels stopped the run after 60 replies. This departs from the label plan, which asked for all 100 labels and a Sonnet check of the first ones. Neither was done later, because the 60 labels already broke the rule. So no larger model checked the `miss` labels. `score` prints no result for this sample, so the counts come from the label file.
 
 **How to read NOT MET.** The 20 `miss` labels alone do not break the limit of 21. The result rests on the rule that `unsure` counts against the engine. A word search in the 12 `unsure` reasons finds words for hidden, cut, or missing text in 11 of them. The 60 labels give no miss rate for the sample.
 
