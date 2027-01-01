@@ -281,6 +281,7 @@ def test_the_counts_cover_every_status() -> None:
             "unmeasured",
             "needs_format",
             "below_threshold",
+            "outside_cause",
             "ready",
             "total",
         ],
@@ -296,6 +297,7 @@ def test_the_state_labels_are_configured() -> None:
             "unmeasured": "friction:unmeasured",
             "needs_format": "friction:needs-format",
             "below_threshold": "friction:below-threshold",
+            "outside_cause": "friction:outside-cause",
         },
         "labels",
     )

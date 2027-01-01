@@ -1,9 +1,9 @@
 """The ``intake-sync`` and ``mark-attempted`` subcommands: label state on friction issues.
 
-Per-issue state lives in GitHub labels, so another agent can act on it. The loop owns two
-labels, ``needs_format`` and ``below_threshold`` (``config.state_labels``), and keeps them
-equal to the queue status. The friction judge sets ``unmeasured``, and the loop sets
-``attempted`` only through ``mark-attempted``. A bot that triages issues can set these two
+Per-issue state lives in GitHub labels, so another agent can act on it. The loop owns three
+labels, ``needs_format``, ``below_threshold``, and ``outside_cause`` (``config.state_labels``),
+and keeps them equal to the queue status. The friction judge sets ``unmeasured``, and the
+loop sets ``attempted`` only through ``mark-attempted``. A bot that triages issues can set these two
 as well, with no knowledge of the loop. The queue ignores such a label, and
 ``intake-sync`` removes it.
 """
@@ -11,6 +11,7 @@ as well, with no knowledge of the loop. The queue ignores such a label, and
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
+from urllib.parse import quote
 
 from scripts.factory import loop_github as github
 from scripts.factory.loop_config import load_blueprint
@@ -22,7 +23,7 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Mapping
 
-    from scripts.factory.loop_config import Config
+    from scripts.factory.loop_config import Config, OutsideCause
     from scripts.factory.loop_core import Issue
     from scripts.github_core.api import RepoInfo
 
@@ -76,22 +77,46 @@ def below_threshold_comment(item: JsonObject, config: Config) -> str:
     )
 
 
+def outside_cause_comment(item: JsonObject, label: str) -> str:
+    """Write the history comment with the cause, its proof, and the link to the whole list.
+
+    Returns:
+        The comment text.
+    """
+    entry = cast("OutsideCause", item["outside_cause"])
+    proof = ", ".join(f"#{number}" for number in entry["proof"])
+    issues = cast("str", item["url"]).rpartition("/")[0]
+    return (
+        "The factory loop does not work on this issue: its cause is outside this repository.\n\n"
+        f"- Cause: {entry['cause']}\n"
+        f"- Proof: {proof}\n"
+        f"- Matched: key `{entry['key']}` and error `{entry['error']}`, from `outside_causes` in "
+        "the loop's `blueprint.yaml`\n\n"
+        f"All open issues with such a cause: {issues}?q=is%3Aissue+is%3Aopen+"
+        f"label%3A%22{quote(label)}%22\n\n"
+        f"The loop clears the `{label}` label on its next intake when the entry no longer matches."
+    )
+
+
 def intake_labels(config: Config) -> tuple[tuple[str, str], ...]:
     """Pair each status the loop labels with its label name.
 
     Returns:
-        ``(status, label)`` for needs_format and below_threshold.
+        ``(status, label)`` for needs_format, below_threshold, and outside_cause.
     """
     labels = config["state_labels"]
     return (
         ("needs_format", labels["needs_format"]),
         ("below_threshold", labels["below_threshold"]),
+        ("outside_cause", labels["outside_cause"]),
     )
 
 
 def _comment_for(state: str, item: JsonObject, config: Config) -> str:
     if state == "needs_format":
         return needs_format_comment(item, config["state_labels"]["needs_format"])
+    if state == "outside_cause":
+        return outside_cause_comment(item, config["state_labels"]["outside_cause"])
     return below_threshold_comment(item, config)
 
 
