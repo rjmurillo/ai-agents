@@ -26,10 +26,6 @@ workspace = os.environ.get(
 sys.path.insert(0, workspace)
 
 from scripts.ai_review_common import write_output  # noqa: E402
-from scripts.github_core.bot_config import (  # noqa: E402
-    _strip_inline_comment,
-    _strip_quotes,
-)
 from scripts.hook_utilities.frontmatter_block import split_frontmatter  # noqa: E402
 
 # Verdicts that block merge
@@ -73,15 +69,33 @@ class ReviewResult:
     is_blocking: bool
 
 
+def read_scalar(raw: str) -> str:
+    """Read the text of one YAML value without its quotes or trailing comment.
+
+    Text after a closing quote is ignored, so a malformed line cannot hide a
+    quoted verdict. In a plain value, a ``#`` starts a comment only at the start
+    or after a space: ``a#b`` stays whole.
+
+    Returns:
+        The value without the spaces around it or inside its quotes.
+    """
+    value = raw.strip()
+    quote = value[:1]
+    if quote in {'"', "'"}:
+        inner, closing, _ = value[1:].partition(quote)
+        if closing:
+            return inner.strip()
+    return re.split(r"(?:^|\s)#", value, maxsplit=1)[0].strip()
+
+
 def parse_yaml_frontmatter(content: str) -> dict[str, str]:
     """Extract key-value pairs from YAML frontmatter without pyyaml dependency.
 
     The workflow runs this with bare ``python3``, so it stays stdlib-only. The
     block comes from ``scripts/hook_utilities/frontmatter_block.py`` and only
-    its raw text is read here, by a flat ``key: value`` parser. A trailing
-    ``# comment``, one pair of surrounding quotes, and the spaces inside them
-    are not part of the value: with them, ``"NEEDS_CHANGES"`` matched no
-    blocking verdict and passed.
+    its raw text is read here, by a flat ``key: value`` parser.
+    ``read_scalar`` drops the quotes and the comment: with them,
+    ``"NEEDS_CHANGES"`` matched no blocking verdict and passed.
     """
     block = split_frontmatter(content)
     if not block.found:
@@ -90,7 +104,7 @@ def parse_yaml_frontmatter(content: str) -> dict[str, str]:
     for line in block.raw.splitlines():
         if ":" in line and not line.startswith(" ") and not line.startswith("-"):
             key, _, value = line.partition(":")
-            result[key.strip()] = _strip_quotes(_strip_inline_comment(value)).strip()
+            result[key.strip()] = read_scalar(value)
     return result
 
 

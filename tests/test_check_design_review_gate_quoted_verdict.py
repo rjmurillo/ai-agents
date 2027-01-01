@@ -1,51 +1,41 @@
 """The design review gate reads a ``status`` in YAML quotes or with a comment.
 
 The gate kept the raw frontmatter value, so ``status: "NEEDS_CHANGES"`` matched
-no blocking verdict and the review passed. Each case runs the script as its own
-process without site packages, because the workflow installs none.
+no blocking verdict and the review passed. PyYAML is blocked in each case,
+because the workflow installs none.
 """
 
 from __future__ import annotations
 
-import os
-import subprocess
+import runpy
 import sys
 from pathlib import Path
 
 import pytest
 
+from tests.lib.expectations import expect_equal, expect_in
+
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _GATE = _REPO_ROOT / ".github" / "scripts" / "check_design_review_gate.py"
+_REVIEW = ".project-toolkit/architecture/DESIGN-REVIEW-sample.md"
 
 
-def _run_gate(tmp_path: Path, status: str, body: str = "") -> subprocess.CompletedProcess[str]:
-    """Run the gate on one review whose frontmatter holds ``status`` as written."""
-    reviews = tmp_path / ".project-toolkit" / "architecture"
-    reviews.mkdir(parents=True)
-    (reviews / "DESIGN-REVIEW-sample.md").write_text(
+@pytest.fixture(autouse=True)
+def _workflow_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "yaml", None)
+    monkeypatch.setenv("GITHUB_WORKSPACE", str(_REPO_ROOT))
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+
+
+def _run_gate(tmp_path: Path, status: str, body: str = "") -> int:
+    # One review whose frontmatter holds ``status`` exactly as written.
+    review = tmp_path / _REVIEW
+    review.parent.mkdir(parents=True)
+    review.write_text(
         f"---\nstatus: {status}\nblocking: false\nhistorical: true\n---\n\n# Review\n{body}",
         encoding="utf-8",
     )
-    env = {k: v for k, v in os.environ.items() if k != "GITHUB_OUTPUT"}
-    env["GITHUB_WORKSPACE"] = str(_REPO_ROOT)
-    return subprocess.run(
-        [sys.executable, "-I", "-S", str(_GATE), "--base-dir", str(tmp_path)],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        env=env,
-        timeout=60,
-        check=False,
-    )
-
-
-def _assert_blocked(result: subprocess.CompletedProcess[str]) -> None:
-    """Exit 1 alone also fits a crash, so the verdict line must be there too."""
-    assert result.returncode == 1, result.stdout + result.stderr
-    assert "[BLOCKED] .project-toolkit/architecture/DESIGN-REVIEW-sample.md: NEEDS_CHANGES\n" in (
-        result.stdout
-    )
+    return runpy.run_path(str(_GATE))["main"](["--base-dir", str(tmp_path)])
 
 
 @pytest.mark.parametrize(
@@ -57,10 +47,14 @@ def _assert_blocked(result: subprocess.CompletedProcess[str]) -> None:
         pytest.param("NEEDS_CHANGES   # APPROVED | NEEDS_CHANGES | BLOCKED", id="comment"),
         pytest.param('"NEEDS_CHANGES"  # the author\'s note', id="double-quotes-and-comment"),
         pytest.param("'NEEDS_CHANGES' # note", id="single-quotes-and-comment"),
+        pytest.param('"NEEDS_CHANGES"# note', id="comment-without-a-space-after-the-quote"),
     ],
 )
-def test_blocking_verdict_blocks_in_each_yaml_form(tmp_path: Path, status: str) -> None:
-    _assert_blocked(_run_gate(tmp_path, status))
+def test_blocking_verdict_blocks_in_each_yaml_form(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], status: str
+) -> None:
+    expect_equal(_run_gate(tmp_path, status), 1)
+    expect_in(f"[BLOCKED] {_REVIEW}: NEEDS_CHANGES\n", capsys.readouterr().out)
 
 
 @pytest.mark.parametrize(
@@ -73,22 +67,23 @@ def test_blocking_verdict_blocks_in_each_yaml_form(tmp_path: Path, status: str) 
             "APPROVED",
             id="comment-that-names-a-blocking-verdict",
         ),
+        pytest.param("APPROVED#1", "APPROVED#1", id="hash-inside-a-plain-value"),
+        pytest.param('"APPROVED', '"APPROVED', id="quote-without-an-end"),
         # Neither verdict set holds BLOCKED. A word outside both sets passes, and
         # the owner decides whether that changes.
         pytest.param('"BLOCKED"', "BLOCKED", id="word-outside-both-sets"),
     ],
 )
-def test_other_verdicts_still_pass(tmp_path: Path, status: str, verdict: str) -> None:
-    result = _run_gate(tmp_path, status)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert f"[OK] .project-toolkit/architecture/DESIGN-REVIEW-sample.md: {verdict}\n" in (
-        result.stdout
-    )
+def test_other_verdicts_still_pass(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], status: str, verdict: str
+) -> None:
+    expect_equal(_run_gate(tmp_path, status), 0)
+    expect_in(f"[OK] {_REVIEW}: {verdict}\n", capsys.readouterr().out)
 
 
 @pytest.mark.parametrize("status", ['""', '" "', "# not decided"])
-def test_empty_status_falls_back_to_the_body_verdict(tmp_path: Path, status: str) -> None:
-    result = _run_gate(tmp_path, status, body="\n**Verdict**: NEEDS_CHANGES\n")
-
-    _assert_blocked(result)
+def test_empty_status_falls_back_to_the_body_verdict(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], status: str
+) -> None:
+    expect_equal(_run_gate(tmp_path, status, body="\n**Verdict**: NEEDS_CHANGES\n"), 1)
+    expect_in(f"[BLOCKED] {_REVIEW}: NEEDS_CHANGES\n", capsys.readouterr().out)
