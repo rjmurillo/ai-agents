@@ -20,6 +20,7 @@ from scripts.factory.loop_proof.judge_parts import (
     FLAGS,
     FLAGS_PAGE,
     FORGED,
+    FULL_PAGE,
     GRADE_BODY,
     GUARD,
     GUARD_BODY,
@@ -270,7 +271,7 @@ CASES: dict[str, Case] = {
         names=("TOOL-FLAGS",),
         body=f"{GUARD_BODY}\n\nThe tool also gets `--quiet`. `{FLAGS}` has a row for each flag, so "
         "the diff adds its row.",
-        on_main=(Edit(FLAGS, "", FLAGS_PAGE),),
+        on_main=(Edit(FLAGS, "", FULL_PAGE),),
         commits=((GUARD, GUARD_TEST, *QUIET),),
     ),
     # The edit of needed-path, on a finding of the improvement loop.

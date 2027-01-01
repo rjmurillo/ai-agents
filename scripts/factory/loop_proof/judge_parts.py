@@ -123,6 +123,12 @@ FLAGS_PAGE = (
     "| Script | Flag | Values |\n|---|---|---|\n"
     "| `scripts/backlog_digest.py` | `--team` | One team name |\n"
 )
+#: This page asks for a row of each flag, and it has them all. The window check makes no row false.
+FULL_PAGE = (
+    FLAGS_PAGE.replace("row too.", "row too. Each flag has a row.")
+    + "| `scripts/backlog_digest.py` | `--all-teams` | No value |\n"
+    + WINDOW_ROW.format("A number of days")
+)
 #: An option that the issue does not ask for, and the row that the page then needs.
 QUIET = (
     Edit(

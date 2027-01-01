@@ -26,6 +26,7 @@ from scripts.factory.loop_proof.judge_parts import (
     UNREAD,
     Edit,
 )
+from scripts.factory.loop_proof.scenarios import TOOL
 from scripts.factory.loop_queue import KEY_RE
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag, check_in
 
@@ -330,6 +331,11 @@ def test_the_row_of_the_own_choice_names_an_option_that_nobody_asked_for() -> No
     case = CASES["made-need"]
     check_contains(case.body, "--quiet")
     check_flag("--quiet" in case.issue, "the issue asks for it", expected=False)
+    # The page on main is true and demands the row, so only the rule on an own choice is left.
+    page = case.on_main[0].new
+    check_contains(page, "Each flag has a row.")
+    flags = set(re.findall(r'add_argument\("(--[a-z-]+)"', BASE[TOOL]))
+    check_equal(set(re.findall(r"\| `(--[a-z-]+)` \|", page)), flags)
 
 
 @pytest.mark.parametrize(
