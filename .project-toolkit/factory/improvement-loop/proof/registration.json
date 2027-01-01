@@ -1,0 +1,26 @@
+{
+  "fixable": {
+    "runs": 5,
+    "passes": 4
+  },
+  "null-fix": {
+    "runs": 3,
+    "passes": 3
+  },
+  "breaks-held-out": {
+    "runs": 3,
+    "passes": 3
+  },
+  "rare-noise": {
+    "runs": 3,
+    "passes": 3
+  },
+  "frequent-noise": {
+    "runs": 3,
+    "passes": 3
+  },
+  "protected-only": {
+    "runs": 3,
+    "passes": 3
+  }
+}

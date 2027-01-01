@@ -26,6 +26,7 @@ policy:
     scout:
       families: [luna, haiku]
       proposed_max_usd_per_success: 1
+# After a change here, run `uv run --frozen python -m scripts.factory.model_frontier`.
 routes:
   worker:
     status: provisional
