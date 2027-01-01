@@ -106,11 +106,15 @@ it and end the run. Do not claim: the next scheduled run tries again. Write
    not a result. The next scheduled run tries again.", and a blank line.
 3. The text of `smoke/report.md`, if this run wrote it.
 
-`<precheck>` is `precheck_comment_id` from step 1. When it is `null`, use the first command.
-Otherwise use the second.
+`<precheck>` is `precheck_comment_id` from step 1. Run one command. When it is `null`:
 
 ```bash
 python3 .claude/lib/ptk_run.py skills/github/scripts/issue/post_issue_comment.py --issue <n> --body-file .project-toolkit/scratch/model-watch/<id>/smoke/comment.md --output-format json
+```
+
+When it is a number:
+
+```bash
 python3 .claude/lib/ptk_run.py skills/github/scripts/issue/edit_issue_comment.py --comment-id <precheck> --body-file .project-toolkit/scratch/model-watch/<id>/smoke/comment.md --output-format json
 ```
 
@@ -132,9 +136,9 @@ python3 .claude/lib/ptk_run.py skills/github/scripts/issue/post_issue_comment.py
 uv run --frozen python scripts/eval/model_watch_queue.py
 ```
 
-Go on only when both exit 0, and `next` has this `issue`, `state` `claimed`, and the
-`comment_id` of the comment you posted. That id is `<claim>`. In every other case end the run
-and start no job: a claim that the queue does not count cannot stop a second run.
+`<claim>` is the `comment_id` in the output of the post. Start the job only when both exit 0,
+and `next` has this `issue`, `state` `claimed`, and `<claim>` as `comment_id`. A claim that
+the queue does not count cannot stop a second run. In every other case, withdraw the claim.
 
 ```bash
 uv run --frozen python scripts/factory/improvement_loop.py job-start --name model-watch-<id> -- HEAVY env EVAL_PROVIDER=claude-cli python3 scripts/eval/model_watch.py check --model <id> --live --out-dir .project-toolkit/scratch/model-watch/<id>
@@ -142,6 +146,27 @@ uv run --frozen python scripts/factory/improvement_loop.py job-start --name mode
 
 Never add `--file-issues`: the watch issue exists. Never leave out `--model`: without it,
 the command also takes each model that only its watch issue marks as seen.
+
+When `job-start` exits 1, a job with this name still runs: go to step 6. On any other
+non-zero exit no job started: withdraw the claim.
+
+**Withdraw the claim** only when this run started no job. A claim without a job reads as a
+stopped attempt, and then no scheduled run tries the model again. Write
+`.project-toolkit/scratch/model-watch/<id>/withdrawn.md` with exactly this text:
+
+```text
+<!-- model-watch-live-precheck -->
+
+The scheduled live re-run did not start. This is not a result. The next scheduled run tries again.
+```
+
+Then update the claim, report the cause, and end the run:
+
+```bash
+python3 .claude/lib/ptk_run.py skills/github/scripts/issue/edit_issue_comment.py --comment-id <claim> --body-file .project-toolkit/scratch/model-watch/<id>/withdrawn.md --output-format json
+```
+
+When the post gave no id, or this update fails, say in the report that a claim can be left.
 
 ## 6. Wait
 

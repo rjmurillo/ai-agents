@@ -100,6 +100,14 @@ def test_the_checkout_is_checked_before_it_moves() -> None:
     expect_equal(order, sorted(order))
 
 
+def test_a_block_never_holds_two_commands_that_write_a_comment() -> None:
+    """A session can run a whole block, so each alternative needs its own."""
+    text = JOB.read_text(encoding="utf-8")
+    blocks = re.findall(r"^ *```bash\n(.*?)^ *```", text, flags=re.DOTALL | re.MULTILINE)
+    for block in blocks:
+        expect(block.count("_issue_comment.py") <= 1, block)
+
+
 def test_an_update_names_its_comment_and_never_searches_for_a_marker() -> None:
     """A marker search also finds a stranger's comment, so the job goes by comment id."""
     found = [
@@ -112,6 +120,7 @@ def test_an_update_names_its_comment_and_never_searches_for_a_marker() -> None:
             ("post_issue_comment.py", "comment.md", False),
             ("edit_issue_comment.py", "comment.md", True),
             ("post_issue_comment.py", "claim.md", False),
+            ("edit_issue_comment.py", "withdrawn.md", True),
             ("edit_issue_comment.py", "result.md", True),
         ],
     )
@@ -131,9 +140,12 @@ def test_the_job_writes_the_markers_and_the_claim_text_that_the_queue_reads() ->
     expect_in(f"`{mwq.PRECHECK_MARKER}`", text)
     expect_equal(text.count(f"`{mwq.RERUN_MARKER}`"), 1)
     claims = re.findall(r"^```text\n(.*?)^```", text, flags=re.DOTALL | re.MULTILINE)
-    expect_equal(len(claims), 1)
+    expect_equal(len(claims), 2)
     expect(claims[0].startswith(f"{mwq.RERUN_MARKER}\n\n"), claims[0])
     expect(mwq.is_claim({"body": claims[0]}), claims[0])
+    withdrawn = {"id": 1, "body": claims[1], "author_association": "OWNER"}
+    item = mwq.describe({"number": 7}, MODEL, [withdrawn])
+    expect_equal((item["state"], item["precheck_comment_id"]), ("open", 1))
     rows = re.findall(r"^\| .*\| (The scheduled live re-run .*) \|$", text, re.MULTILINE)
     expect_equal(len(rows), 4)
     for row in rows:

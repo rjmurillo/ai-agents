@@ -282,6 +282,7 @@ second copy exists. Each run does this:
 | No open watch issue | One queue read. No checkout change, no model call. |
 | Open issue, no attempt yet | A `--live --smoke` check, then a claim comment, then the full run of the oldest model. |
 | The smoke check fails | A comment with the cause. No claim, so the next run tries again. |
+| The full run cannot start after the claim | The run withdraws its claim, so the next run tries again. |
 | The full run fails | The claim comment says FAILED or stopped. No scheduled run tries that model again. |
 | Open issue with an attempt | Nothing. |
 | A claim from a run that ended early | It waits for that job or posts its result. It never starts the job again. |
