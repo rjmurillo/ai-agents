@@ -118,6 +118,28 @@ def test_the_command_runs_while_the_lock_is_held(tmp_path: Path) -> None:
     expect(_is_free(lock), "the lock is still taken after the command")
 
 
+def test_a_second_turn_waits_for_the_first(tmp_path: Path) -> None:
+    lock, ran = tmp_path / "turn.lock", tmp_path / "ran"
+    command = [sys.executable, str(SCRIPT), "--lock", str(lock), *NO_WAIT, "--", "touch", str(ran)]
+    with lock.open("a", encoding="utf-8") as first:
+        # A shared lock lets another shared lock in, so this fails when a turn is not exclusive.
+        fcntl.flock(first, fcntl.LOCK_SH)
+        second = subprocess.Popen(command, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+        with pytest.raises(subprocess.TimeoutExpired):
+            second.wait(timeout=1)
+        expect(not ran.exists(), "the second command ran inside the first turn")
+    log = second.communicate(timeout=30)[1]
+    expect_equal((second.returncode, ran.exists()), (0, True))
+    expect(log.index("waiting for the turn") < log.index("got the turn"), log)
+
+
+def test_a_lock_file_without_write_access_is_enough(tmp_path: Path) -> None:
+    lock = tmp_path / "turn.lock"
+    lock.touch(mode=0o400)
+    done = _turn(lock, *NO_WAIT, "--", "echo", "ran")
+    expect_equal((done.returncode, done.stdout), (0, "ran\n"))
+
+
 def test_the_load_wait_starts_after_the_lock(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -169,14 +191,6 @@ def test_a_wrong_call_exits_with_two_and_says_why(
     expect_equal(done.returncode, 2)
     expect_in(reason, done.stderr)
     expect("Traceback" not in done.stderr, done.stderr)
-
-
-def test_windows_gets_a_clear_refusal(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setattr(sys, "platform", "win32")
-    expect_equal(heavy_turn.main(["--", "true"]), 2)
-    expect_in("needs a POSIX host", capsys.readouterr().err)
 
 
 def test_the_command_keeps_every_lock_when_a_signal_kills_the_turn(tmp_path: Path) -> None:

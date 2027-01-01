@@ -93,7 +93,8 @@ def run_turn(command: Sequence[str], lock: Path, max_load: float, load_wait: flo
         The exit code of the command, or 128 plus the signal that stopped it.
     """
     lock.parent.mkdir(parents=True, exist_ok=True)
-    with lock.open("a", encoding="utf-8") as held:
+    # A sandbox can mount the lock read-only. A lock needs no write access, as with ``flock``.
+    with os.fdopen(os.open(lock, os.O_RDONLY | os.O_CREAT, 0o600)) as held:
         _say("waiting for the turn")
         fcntl.flock(held, fcntl.LOCK_EX)
         _say("got the turn")
