@@ -106,12 +106,20 @@ This rule was written before the first counted run.
      slots run again. The round is void only when the setup hash cannot be the same.
 9. Two voids are used. From now on, a round that stops for a fault in the runner, the cases, or the
    fake GitHub counts as one of the 3 failed rounds. That includes a crash of the runner itself.
-10. A round runs in parts, because the harness stops a background job after 2 hours. No session
-    starts later than 80 minutes after the start of a part. A session has at most 25 minutes, so the
-    last one ends in time. The same command with the same folder starts the next part. It runs only
-    the slots without a record, and it puts back the invalid ones within the limits of point 5. The
-    end of a part is no stop in the meaning of points 8 and 9, and no run is lost or chosen by it.
-    When the harness stops a part while a session is open all the same, that run stays wrong.
+10. A round runs as a detached job (`prompts/long-job.md`), because the harness stops a background
+    command after 2 hours. When the job is lost, the same command with the same folder goes on. It
+    runs only the slots without a record, and it puts back the invalid ones within the limits of
+    point 5. No finished record changes. A run that was open stays wrong, unless point 8 applies.
+    Each round has one job name, for example `judge-round3`, because only the name stops a second
+    runner on the same folder. The command gives the full commit SHA and has no `timeout`, which
+    would stop open sessions:
+
+    ```text
+    uv run python scripts/factory/improvement_loop.py job-start --name judge-round3 -- \
+      uv run --frozen python -u -m scripts.factory.loop_proof.judge_runs run \
+      --commit <full SHA> --out .project-toolkit/scratch/round3 --jobs 3
+    ```
+
 11. At most 3 sessions run at a time. A new one starts only when the load of the last minute is
     below 32 and 10 GB of memory are free. Each record names `jobs` and the `load` at its start.
 

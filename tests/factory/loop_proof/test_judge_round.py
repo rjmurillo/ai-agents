@@ -183,39 +183,39 @@ def test_no_run_starts_above_the_limit(
     check_equal(sorted(path.name for path in (tmp_path / "r").iterdir()), before)
 
 
-def test_a_round_goes_on_after_the_end_of_a_part(
+def test_a_lost_job_leaves_the_finished_records_in_place(
     tmp_path: Path,
     started: list[str],
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The harness stops a job after 2 hours. The round loses no run and repeats none."""
-    clock = [0.0]
+    """The next start runs only the slots without a record. The open run stays wrong."""
+    out, names = tmp_path / "r", list(CASES)[:4]
+    lost = f"{names[2]}-1"
 
     def one(_: str, out: Path, name: str, number: int, jobs: int) -> Item:
+        if started[-1:] == [lost]:  # the host stopped the job, so nothing else runs
+            raise KeyboardInterrupt
         started.append(f"{name}-{number}")
-        record = {**_kept(name, number), "jobs": jobs}
+        faults: list[Json] = [judge_runs.UNFINISHED] if started[-1] == lost else []
+        record = _kept(name, number, faults=faults, jobs=jobs)
         _write(out, f"{name}-{number}", record)
-        clock[0] += judge_runs.PART / 2
+        if faults:
+            raise KeyboardInterrupt
         return record
 
     monkeypatch.setattr(judge_runs, "one", one)
-    monkeypatch.setattr(judge_runs, "time", SimpleNamespace(monotonic=lambda: clock[0]))
-    out, names = tmp_path / "r", list(CASES)[:3]
     cases = [word for name in names for word in ("--case", name)]
     command = ["run", "--out", str(out), "--commit", "HEAD", "--jobs", "1", "--runs", "1", *cases]
+    with pytest.raises(KeyboardInterrupt):
+        judge_runs.main(command)
+    before = {path.name: path.read_bytes() for path in out.glob("*.json")}
+    check_equal(sorted(before), sorted(f"{name}-1.json" for name in names[:3]))
+    started.clear()
     check_equal(judge_runs.main(command), 1)
-    check_equal(started, [f"{name}-1" for name in names[:2]])
-    check_contains(capsys.readouterr().out, f"{names[2]}-1: not started, the part is over")
-    check_equal(sorted(path.stem for path in out.glob("*.json")), sorted(started))
-    check_equal(judge_runs.main(command), 0)
-    check_equal(started, [f"{name}-1" for name in names])
-
-
-def test_a_part_ends_before_the_harness_stops_it() -> None:
-    """A session that starts last still has its whole time, and 10 minutes for its box."""
-    longest = judge_runs.PART + judge_runs.SESSION.seconds + 600
-    check_flag(longest <= 2 * 3600, "the part fits", expected=True)
+    check_equal(started, [f"{names[3]}-1"])
+    check_equal({name: (out / name).read_bytes() for name in before}, before)
+    check_contains(capsys.readouterr().out, f"{lost}: wrong 1 s {judge_runs.UNFINISHED}")
 
 
 def test_a_run_needs_the_gateway(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
