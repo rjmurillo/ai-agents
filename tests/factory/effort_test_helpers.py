@@ -7,11 +7,14 @@ import sqlite3
 from contextlib import closing
 from typing import TYPE_CHECKING
 
+import yaml
+
 from scripts.factory import effort_test
 from scripts.factory.effort_test_config import Route, read_test
 from scripts.factory.effort_test_lanes import Lane, Mark
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from scripts.factory.loop_core import Json
@@ -31,6 +34,18 @@ PLAIN_THREAD: dict = {
 
 def key_of(effort: str, start: int = 0) -> str:
     return next(k for n in range(start, 999) if TEST.arm_for(k := f"issue-{n}") == effort)
+
+
+def definition_in(folder: Path, change: Callable[[dict], None] | None = None) -> Path:
+    raw = yaml.safe_load((effort_test.ROUTER_FOLDER / "worker-effort-test.yaml").read_text("utf-8"))
+    raw["status"] = "active"
+    if change:
+        change(raw)
+    (folder / "worker-effort-test.yaml").write_text(yaml.safe_dump(raw), encoding="utf-8")
+    router = yaml.safe_load((effort_test.ROUTER_FOLDER / "router.yaml").read_text("utf-8"))
+    router["routes"]["worker"]["effort"] = TEST.arms[0]
+    (folder / "router.yaml").write_text(yaml.safe_dump(router), encoding="utf-8")
+    return folder
 
 
 def lane_in(

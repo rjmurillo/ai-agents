@@ -1,4 +1,4 @@
-"""Tests for the worker effort test: the assignment, its definition, and the command line."""
+"""Tests for the worker effort test: the assignment and its definition."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from scripts.factory.effort_test_config import Route, lane_key, read_test
 from scripts.factory.effort_test_lanes import Mark, find_mark
 from scripts.factory.effort_test_report import arm as count_arm
 from scripts.factory.effort_test_report import verdict
-from tests.factory.effort_test_helpers import FACTORY, TEST, answer, database, key_of, link
+from tests.factory.effort_test_helpers import FACTORY, TEST, database, definition_in, key_of
 from tests.lib.expectations import expect, expect_equal, expect_in
 
 if TYPE_CHECKING:
@@ -113,18 +113,6 @@ def test_text_that_a_shell_could_read_is_not_a_key(text: str) -> None:
 # The definition
 
 
-def _definition(folder: Path, change: Callable[[dict], None] | None = None) -> Path:
-    raw = yaml.safe_load((effort_test.ROUTER_FOLDER / "worker-effort-test.yaml").read_text("utf-8"))
-    raw["status"] = "active"
-    if change:
-        change(raw)
-    (folder / "worker-effort-test.yaml").write_text(yaml.safe_dump(raw), encoding="utf-8")
-    router = yaml.safe_load((effort_test.ROUTER_FOLDER / "router.yaml").read_text("utf-8"))
-    router["routes"]["worker"]["effort"] = TEST.arms[0]
-    (folder / "router.yaml").write_text(yaml.safe_dump(router), encoding="utf-8")
-    return folder
-
-
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
@@ -137,14 +125,14 @@ def test_a_definition_that_cannot_be_used_is_refused(
     tmp_path: Path, change: Callable[[dict], None], reason: str
 ) -> None:
     with pytest.raises(ValueError, match=reason):
-        read_test(_definition(tmp_path, change))
+        read_test(definition_in(tmp_path, change))
 
 
 @pytest.mark.parametrize("text", ["id: x\n", "id: [\n", ""])
 def test_a_broken_definition_exits_with_two(
     tmp_path: Path, text: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    folder = _definition(tmp_path)
+    folder = definition_in(tmp_path)
     (folder / "worker-effort-test.yaml").write_text(text, encoding="utf-8")
     monkeypatch.setattr(effort_test, "ROUTER_FOLDER", folder)
     expect_equal(effort_test.main(["assign", "--project", "p", "--key", "issue-1"]), 2)
@@ -168,7 +156,7 @@ def test_the_list_prices_are_the_ones_of_the_frontier_page() -> None:
 
 
 def test_a_stopped_test_still_reads_after_the_worker_route_changed(tmp_path: Path) -> None:
-    folder = _definition(tmp_path, lambda raw: raw.update(status="stopped"))
+    folder = definition_in(tmp_path, lambda raw: raw.update(status="stopped"))
     router = yaml.safe_load((folder / "router.yaml").read_text("utf-8"))
     router["routes"]["worker"]["effort"] = "medium"
     (folder / "router.yaml").write_text(yaml.safe_dump(router), encoding="utf-8")
@@ -190,126 +178,3 @@ def test_every_program_and_the_definition_are_in_the_config_version() -> None:
     wanted = {path.relative_to(root).as_posix() for path in files}
     expect_equal(len(wanted), 7)
     expect_equal(wanted - set(CONFIG_PATHS), set())
-
-
-# The command line
-
-
-def test_the_commands_run_on_a_database(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    line = str(effort_test.assign(TEST, key_of("medium"))["brief_line"])
-    source = [
-        "--database",
-        str(database(tmp_path / "db", [{"messages": [line], "efforts": ["medium"]}])),
-    ]
-    source += ["--project", "p"]
-    expect_equal(effort_test.main(["query", *source]), 0)
-    expect_equal(json.loads(capsys.readouterr().out)["params"]["sessions"], ["session-0"])
-    usage = tmp_path / "usage.json"
-    usage.write_text(answer(["session-0", TEST.model, 1, 0, 1_000_000, 0, 0]), encoding="utf-8")
-    expect_equal(effort_test.main(["report", *source, "--usage", str(usage)]), 0)
-    report = capsys.readouterr().out
-    expect_in("20.00 to 20.00", report)
-    expect_in(f"Test {TEST.id}, read at 20", report)
-
-
-def test_assign_stops_the_treatment_by_itself(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setattr(effort_test, "ROUTER_FOLDER", _definition(tmp_path))
-    line = str(effort_test.assign(TEST, key_of("medium"))["brief_line"])
-    at, end = "2027-01-02T01:00:00Z", "2027-01-03T00:00:00Z"
-    for closed, wanted in ((9, "medium"), (10, None)):
-        links = [link(n, "created", at, closedAt=end) for n in range(closed)]
-        path = str(database(tmp_path / str(closed), [{"messages": [line], "links": links}]))
-        call = ["assign", "--database", path, "--project", "p", "--key", key_of("medium")]
-        expect_equal(effort_test.main(call), 0)
-        got = json.loads(capsys.readouterr().out)
-        expect_equal(got["arm"], wanted)
-    expect_equal(got["model_selection"]["options"], {"effort": "high"})
-    expect_equal(find_mark(got["brief_line"]), Mark(TEST.id, None, "stopped", key_of("medium")))
-
-
-@pytest.mark.parametrize(
-    "arguments",
-    [
-        ["assign", "--project", "p", "--key", "Fix it"],
-        ["assign", "--database", "no-such-file", "--project", "p", "--key", "issue-1"],
-        ["report", "--database", "no-such-file", "--project", "p"],
-    ],
-)
-def test_a_bad_input_exits_with_two(
-    arguments: list[str], capsys: pytest.CaptureFixture[str]
-) -> None:
-    expect_equal(effort_test.main(arguments), 2)
-    expect_in("effort_test: ", capsys.readouterr().err)
-
-
-@pytest.mark.parametrize("call", [["assign", "--key", "issue-1"], ["report"], ["query"]])
-def test_an_unknown_project_exits_with_two(
-    tmp_path: Path, call: list[str], capsys: pytest.CaptureFixture[str]
-) -> None:
-    path = str(database(tmp_path / "db", [{}]))
-    expect_equal(effort_test.main([*call, "--database", path, "--project", "typo"]), 2)
-    expect_in("no thread of the project 'typo'", capsys.readouterr().err)
-
-
-@pytest.mark.parametrize("text", ["", "[]", '{"rows": []}', '{"columns": ["model"], "rows": [[]]}'])
-def test_a_bad_usage_file_exits_with_two(
-    tmp_path: Path, text: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    usage = tmp_path / "usage.json"
-    usage.write_text(text, encoding="utf-8")
-    path = str(database(tmp_path / "db", [{}]))
-    call = ["report", "--database", path, "--project", "p", "--usage", str(usage)]
-    expect_equal(effort_test.main(call), 2)
-    expect_in("effort_test: ", capsys.readouterr().err)
-
-
-def test_a_wrong_database_path_makes_no_file(tmp_path: Path) -> None:
-    path = tmp_path / "typo.sqlite"
-    expect_equal(effort_test.main(["report", "--database", str(path), "--project", "p"]), 2)
-    expect(not path.exists(), "the command made a database")
-
-
-def test_a_query_without_lanes_exits_with_two(tmp_path: Path) -> None:
-    path = str(database(tmp_path / "db", [{}]))
-    expect_equal(effort_test.main(["query", "--database", path, "--project", "p"]), 2)
-
-
-# The pages
-
-
-def test_each_command_on_the_page_parses() -> None:
-    page = FACTORY / "router/WORKER-EFFORT-TEST.md"
-    text = page.read_text(encoding="utf-8").replace("\\\n", " ")
-    calls = [
-        line.split("effort_test ")[1]
-        for line in text.splitlines()
-        if "factory.effort_test " in line
-    ]
-    expect_equal({call.split()[0] for call in calls}, {"assign", "query", "report"})
-    for call in calls:
-        effort_test.build_parser().parse_args([part.strip("<>") for part in call.split()])
-
-
-def test_the_launch_rule_and_the_ruling_name_the_test() -> None:
-    page = (FACTORY / "router/WORKER-EFFORT-TEST.md").read_text(encoding="utf-8")
-    rule = " ".join(page.split("## Launch a worker\n")[1].split("\n## ")[0].split())
-    names = ("`model_selection`", "`brief_line`", "--exclude harder", "--exclude quota")
-    fallback = "`Worker effort test: none`"
-    for phrase in (
-        *names,
-        fallback,
-        "starts with `STOP:` or `READY:`, put that line in your report",
-    ):
-        expect_in(phrase, rule)
-    for reader in ("threads.md", "dispatcher/dispatcher.md"):
-        text = (FACTORY / reader).read_text(encoding="utf-8")
-        expect_in("router/WORKER-EFFORT-TEST.md#launch-a-worker", text)
-
-
-def test_the_page_states_the_numbers_of_the_definition() -> None:
-    page = (FACTORY / "router/WORKER-EFFORT-TEST.md").read_text(encoding="utf-8")
-    expect_in(f"`{TEST.arms[0]}` (control, the current route) and `{TEST.arms[1]}`", page)
-    expect_in(f"has {TEST.stop_after} or more decided PRs", page)
-    expect_in(f"merged under {TEST.min_success_rate:.0%}", page)

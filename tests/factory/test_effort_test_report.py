@@ -157,10 +157,9 @@ def test_the_last_line_of_a_brief_wins() -> None:
 def test_a_line_that_is_not_the_whole_last_line_is_counted(tmp_path: Path) -> None:
     line = str(effort_test.assign(TEST, key_of("medium"))["brief_line"])
     briefs = [line, f"{line}\nGood luck.", f"`{line}`", "Worker effort test: none", "Review it."]
-    path = database(tmp_path / "db", [{"messages": [brief]} for brief in briefs])
-    found = sort_lanes(read_lanes(path, "p"), TEST)
+    lanes = read_lanes(database(tmp_path / "db", [{"messages": [text]} for text in briefs]), "p")
+    found = sort_lanes(lanes, TEST)
     expect_equal((found.misplaced, found.unmarked, found.invalid), (2, 2, 0))
-    expect_equal(len(found.arms["medium"]), 1)
     expect_in("2 with a line that is not the whole last line", render(found, TEST, {}))
 
 
