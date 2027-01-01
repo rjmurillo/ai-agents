@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 
 class Spend(NamedTuple):
-    """The list-price spend of an arm. ``missing`` counts the sessions that the hub log lacks."""
+    """The list-price spend of an arm. ``missing`` counts the sessions without tokens in the log."""
 
     low: float
     high: float
@@ -27,7 +27,7 @@ class Arm(NamedTuple):
     lanes: int
     off_route: int
     changed: int
-    runs: int
+    t3_runs: int
     level: Level
     merged: int
     rescued: int
@@ -53,7 +53,7 @@ class Arm(NamedTuple):
 
 def _spend(lanes: list[Lane], usage: dict[str, tuple[float, float]]) -> Spend:
     sessions = {session for lane in lanes for session in lane.sessions}
-    known = [usage[session] for session in sessions if session in usage]
+    known = [price for session in sessions if (price := usage.get(session, (0, 0)))[1] > 0]
     return Spend(
         sum(low for low, _ in known), sum(high for _, high in known), len(sessions) - len(known)
     )
@@ -82,9 +82,10 @@ def _delivery(
     """Describe one group as a run of June's rule.
 
     Returns:
-        The delivery. Its spend is None when a lane has no session, or when the hub log
-        lacks one. A rescued PR is
-        not an accepted result of the arm, so it counts as closed.
+        The delivery. A rescued PR is not an accepted result of the arm, so it counts as
+        closed. The spend is None when a lane has no session, or when the hub log has no tokens
+        for one. The frontier never has such a counted row, but ``Switch`` allows it. The window
+        and the scope are only labels.
     """
     states = [state for lane in lanes for state in lane.states]
     spent = _spend(lanes, usage)
@@ -118,7 +119,7 @@ def arm(effort: str, lanes: list[Lane], model: str, usage: dict[str, tuple[float
         lanes=len(lanes),
         off_route=sum(lane.routes[:1] != ((model, effort),) for lane in lanes if lane.routes),
         changed=sum(len(set(lane.routes)) > 1 for lane in lanes),
-        runs=sum(len(lane.routes) for lane in lanes),
+        t3_runs=sum(len(lane.routes) for lane in lanes),
         level=Level(effort, [_delivery(some, effort, model, usage) for some in _groups(lanes)]),
         merged=states.count("merged"),
         rescued=states.count("rescued"),

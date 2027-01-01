@@ -10,9 +10,9 @@ import yaml
 
 from scripts.factory import effort_test
 from scripts.factory.dispatcher_state import CONFIG_PATHS
+from scripts.factory.effort_test_arms import arm as count_arm
 from scripts.factory.effort_test_config import Route, lane_key, read_test
 from scripts.factory.effort_test_lanes import Mark, find_mark
-from scripts.factory.effort_test_report import arm as count_arm
 from scripts.factory.effort_test_report import verdict
 from tests.factory.effort_test_helpers import FACTORY, TEST, database, definition_in, key_of
 from tests.lib.expectations import expect, expect_equal, expect_in
@@ -173,8 +173,9 @@ def test_every_program_and_the_definition_are_in_the_config_version() -> None:
         *root.glob("scripts/factory/effort_test*.py"),
         *FACTORY.glob("router/*ffort-test.yaml"),
         *root.glob("scripts/factory/model_frontier_pairs.py"),
+        *root.glob("scripts/factory/model_frontier_switch.py"),
         *root.glob("scripts/factory/router_capture.py"),
     ]
     wanted = {path.relative_to(root).as_posix() for path in files}
-    expect_equal(len(wanted), 8)
+    expect_equal(len(wanted), 9)
     expect_equal(wanted - set(CONFIG_PATHS), set())

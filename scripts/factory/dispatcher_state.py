@@ -76,6 +76,7 @@ CONFIG_PATHS = (
     "scripts/factory/effort_test_lanes.py",
     "scripts/factory/effort_test_report.py",
     "scripts/factory/model_frontier_pairs.py",
+    "scripts/factory/model_frontier_switch.py",
     "scripts/factory/router_capture.py",
 )
 NOT_CONFIG = f":(exclude,glob){FACTORY}/**/*.schema.json"

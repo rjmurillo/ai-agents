@@ -5,7 +5,7 @@ from __future__ import annotations
 from fractions import Fraction
 from typing import TYPE_CHECKING, NamedTuple
 
-from scripts.factory.model_frontier_report import span, table
+from scripts.factory.model_frontier_report import span, table, unknown
 from scripts.factory.model_frontier_routes import MERGE_OUTCOME, Route
 from scripts.factory.model_frontier_rows import WINDOWS, Delivery, spend
 
@@ -57,7 +57,7 @@ class Switch(NamedTuple):
     @property
     def unpriced(self) -> int:
         """Count the runs with an unknown spend. ``spend`` adds nothing for them."""
-        return sum(run.spend_high_usd is None for level in self for run in level.runs)
+        return sum(unknown(level.runs) for level in self)
 
     @property
     def saving(self) -> float | None:
@@ -81,8 +81,11 @@ class Switch(NamedTuple):
         if self.rate_drop is not None and self.rate_drop > MAX_RATE_DROP:
             found.append("the accepted rate drops too much")
         found += [f"no merged PR at {level.name}" for level in self if not level.merged]
-        if self.unpriced:
-            found.append(f"the spend of {self.unpriced} runs is unknown")
+        found += [
+            f"the spend is unknown for {count} of {len(level.runs)} runs at {level.name}"
+            for level in self
+            if (count := unknown(level.runs))
+        ]
         if self.saving is not None and self.saving < MIN_COST_DROP:
             found.append("the saving is too small")
         return found

@@ -195,7 +195,7 @@ def render(found: Sorted, test: EffortTest, usage: dict[str, tuple[float, float]
     control, treatment = (arm(e, found.arms[e], test.model, usage) for e in test.arms)
     rows = [
         (
-            a.effort, a.lanes, a.off_route, a.changed, a.runs, a.delivered,
+            a.effort, a.lanes, a.off_route, a.changed, a.t3_runs, a.delivered,
             f"{a.merged} of {a.decided}", a.rescued, a.open, _usd(a.spend), a.spend.missing,
             _usd(a.spend, a.merged),
         )

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+from math import comb
 from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.factory import effort_test
 from scripts.factory.effort_test_lanes import Mark, find_mark
+from scripts.factory.model_frontier_pairs import MIN_DECIDED
 from tests.factory.effort_test_helpers import (
     FACTORY,
     LIVE,
@@ -19,7 +21,7 @@ from tests.factory.effort_test_helpers import (
     key_of,
     link,
 )
-from tests.lib.expectations import expect, expect_equal, expect_in
+from tests.lib.expectations import expect, expect_equal, expect_in, expect_not_in
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -58,6 +60,7 @@ def test_assign_stops_the_treatment_by_itself(
         expect_equal(effort_test.main(call), 0)
         got = json.loads(capsys.readouterr().out)
         expect_equal(got["arm"], wanted)
+        expect_not_in("switch rule", got["state"])
     expect_equal(got["model_selection"]["options"], {"effort": "high"})
     expect_equal(find_mark(got["brief_line"]), Mark(TEST.id, None, "stopped", key_of("medium")))
 
@@ -156,3 +159,17 @@ def test_the_page_states_the_numbers_of_the_definition() -> None:
     expect_in(f"`{TEST.arms[0]}` (control, the current route) and `{TEST.arms[1]}`", page)
     expect_in(f"has {LIVE.stop_after} or more decided PRs", page)
     expect_in(f"merged under {TEST.min_success_rate:.0%}", page)
+
+
+@pytest.mark.parametrize(("rate", "text"), [(0.9, "{} at a true merge"), (0.85, "{} at 85%")])
+def test_the_page_states_the_chance_of_a_second_stop(rate: float, text: str) -> None:
+    page = (FACTORY / "router/WORKER-EFFORT-TEST.md").read_text(encoding="utf-8")
+    rest = MIN_DECIDED - 10
+    chance = sum(
+        comb(rest, k) * rate**k * (1 - rate) ** (rest - k)
+        for k in range(rest + 1)
+        if 7 + k < TEST.min_success_rate * MIN_DECIDED
+    )
+    after = " ".join(page.split("### After a STOP\n")[1].split())
+    expect_in(f"`stop_after_decided_prs: {MIN_DECIDED}`", after)
+    expect_in(text.format(f"{chance:.0%}"), after)

@@ -186,7 +186,7 @@ def test_a_lane_keeps_its_arm_when_its_route_changes() -> None:
         lane_in("medium"),
     ]
     got = count_arm("medium", lanes, TEST.model, {})
-    expect_equal((got.lanes, got.off_route, got.changed, got.runs), (4, 2, 1, 4))
+    expect_equal((got.lanes, got.off_route, got.changed, got.t3_runs), (4, 2, 1, 4))
     expect_equal((got.delivered, got.merged, got.closed, got.open), (2, 1, 1, 2))
 
 
@@ -328,20 +328,41 @@ def test_one_missing_part_keeps_the_switch_rule_open(
     expect_in(f"not shown to hold: {reason}", _rule(_lanes("high"), medium, _prices(*prices)))
 
 
-@pytest.mark.parametrize("effort", ["high", "medium"])
-def test_an_unknown_spend_never_meets_the_switch_rule(effort: str) -> None:
-    prices = _prices(20, 5)
-    del prices[f"{effort}-7"]
+def test_the_saving_compares_the_high_price_with_the_low_price() -> None:
+    prices = {**_prices(20, 5), **{f"medium-{n}": (5.0, 16.0) for n in range(30)}}
     text = _rule(_lanes("high"), _lanes("medium"), prices)
-    expect_in("not shown to hold: the spend of 1 runs is unknown. ", text)
+    expect_in("the saving is too small. ", text)
+    expect_in("the saving is at least 20.00%", text)
+    prices = {**_prices(20, 5), **{f"high-{n}": (6.0, 20.0) for n in range(30)}}
+    expect_in("at least 16.67%", _rule(_lanes("high"), _lanes("medium"), prices))
+
+
+@pytest.mark.parametrize("missing", [None, (0.0, 0.0)], ids=["no session", "no tokens"])
+@pytest.mark.parametrize("effort", ["high", "medium"])
+def test_an_unknown_spend_never_meets_the_switch_rule(
+    effort: str, missing: tuple[float, float] | None
+) -> None:
+    prices = _prices(20, 5)
+    if missing is None:
+        del prices[f"{effort}-7"]
+    else:
+        prices[f"{effort}-7"] = missing
+    text = _rule(_lanes("high"), _lanes("medium"), prices)
+    expect_in(f"not shown to hold: the spend is unknown for 1 of 30 runs at {effort}. ", text)
     expect_not_in("saving", text)
 
 
 def test_a_run_without_a_session_has_an_unknown_spend() -> None:
     plain = [lane_in("medium", "merged", pr=n) for n in range(30)]
-    expect_in("the spend of 30 runs is unknown", _rule(_lanes("high"), plain, _prices(20, 5)))
+    expect_in(
+        "the spend is unknown for 30 of 30 runs at medium",
+        _rule(_lanes("high"), plain, _prices(20, 5)),
+    )
     helped = [*_lanes("medium"), lane_in("medium", routes=(MEDIUM,), pr=0)]
-    expect_in("the spend of 1 runs is unknown", _rule(_lanes("high"), helped, _prices(20, 5)))
+    expect_in(
+        "the spend is unknown for 1 of 30 runs at medium",
+        _rule(_lanes("high"), helped, _prices(20, 5)),
+    )
 
 
 def test_lanes_that_share_a_pr_are_one_run_with_the_spend_of_both() -> None:
@@ -352,6 +373,11 @@ def test_lanes_that_share_a_pr_are_one_run_with_the_spend_of_both() -> None:
     (run,) = count_arm("medium", pair, TEST.model, _prices(20, 5)).level.runs
     expect_equal((run.merged, run.closed), (1, 1))
     expect_equal((run.spend_low_usd, run.spend_high_usd), (10, 10))
+
+
+def test_a_log_without_any_tokens_is_an_unknown_spend() -> None:
+    text = _rule(_lanes("high"), _lanes("medium"), _prices(0, 0))
+    expect_in("unknown for 30 of 30 runs at high; the spend is unknown for 30", text)
 
 
 def test_an_unknown_model_or_a_cut_answer_is_refused() -> None:

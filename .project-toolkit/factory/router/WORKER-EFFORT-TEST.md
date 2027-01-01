@@ -91,17 +91,17 @@ launcher puts a `STOP` or `READY` line in its report:
 | --- | --- | --- |
 | `COLLECTING` | An arm has fewer than 30 decided PRs or 10 deliveries | Go on |
 | `STOP` | `medium` has 10 or more decided PRs and merged under 80% of them | Do the steps of [After a STOP](#after-a-stop) |
-| `READY` | Both arms have a large sample | Give Richard the report and ask for a ruling |
+| `READY` | Both arms have a large sample | Give Richard the report and ask for a ruling. Say if June's switch rule holds |
 | `STOPPED` | The definition says `status: stopped` | Nothing |
 
 Nobody has to watch for `STOP`. Each launch runs `assign`, and `assign` applies the same rule: it
-gives the class pick and records `excluded=stopped`. New workers get an arm again only when PRs that
-were open then merge and lift the rate to 80%.
+gives the class pick and records `excluded=stopped`. New workers get an arm again when PRs that
+were open then merge and lift the rate to 80%, or when June [restarts the test](#after-a-stop).
 
 **`STOP` is a safety limit, not proof.** The rule looks again after each decided PR, so a good arm
 can hit it by chance. By 30 decided PRs, that chance is 3% at a true merge rate of 95%, 20% at 90%
 and 46% at 85%, if each PR is independent. PRs of one delivery are not. When each delivery has three
-PRs with one shared result, the chances are 20%, 40% and 56%.
+PRs with one shared result, the chances are 20%, 40% and 56%. All these figures are for a limit of 10.
 Compare `medium` with `high` before you set `status: stopped`.
 
 **`STOP` does not see a lane without a PR.** When `medium` lanes stall before they open one, the test
@@ -113,9 +113,12 @@ frontier page is 45 to 90 USD per merged PR. With 10 deliveries it is wider.
 
 **The second paragraph of the report applies [June's switch rule](FRONTIER.md#the-rule-for-a-switch-to-medium).**
 That page says how the code reads the rule. Here, a run is one delivery of an arm, and a rescued PR is
-not an accepted result. The rule needs 30 deliveries per arm, so `READY` can come before it holds. It
-does not hold while the spend of a run is unknown, so give the report the `--usage` file. Lanes
-without a decided PR are not runs.
+not an accepted result. The rule needs 30 deliveries per arm, so `READY` can come before it holds. Lanes
+without a decided PR are not runs, so their spend is not in the saving. It is in the table.
+
+The rule does not hold while the spend of a run is unknown. Give the report the `--usage` file. Two
+causes can remain: the hub log has no tokens for a session, or a lane has no session. Only the first
+one is in `Sessions without spend`.
 
 No result changes the `worker` route by itself. To end the test, set `status: stopped`. Each new
 worker then takes its class pick. The report still works, also after the `worker` route changes.
@@ -129,18 +132,25 @@ git grep -ilE 'worker.effort.test|factory.effort_test'
 
 `assign` keeps new workers out of both arms now, so the sample grows only when open PRs end.
 
-1. Print the report with `--usage`.
-2. Compare the merged PRs of the decided PRs in both arms. Also compare `Lanes` with `Deliveries`.
-3. Give June, the owner of [router.yaml](router.yaml), the report. June picks one of these:
+1. Print the report with `--usage`. Compare the part of the decided PRs that merged in each arm.
+2. Give June, the owner of [router.yaml](router.yaml), the report and the row that holds:
 
-   - **`medium` is worse than `high`.** Set `status: stopped` in a PR.
-   - **`medium` is not worse, or `high` has too few decided PRs to compare.** The test can go on. In a
-     PR, set `stop_after_decided_prs` to the decided PRs of `medium` plus 10. Change the number in
-     the `STOP` row above too. New workers get an arm again after the merge.
+   | `medium` against `high` | Next step |
+   | --- | --- |
+   | It merged a smaller part | Set `status: stopped` in a PR |
+   | It merged the same part or more, and `high` has 10 or more decided PRs | June can restart the test once |
+   | `high` has fewer than 10 decided PRs | Wait for its open PRs. If it still has fewer than 10, June decides between the two steps above |
 
+3. To restart, set `stop_after_decided_prs: 30` in a PR, and change the number in the `STOP` row of the
+   first table. New workers get an arm again after the merge.
 4. Write in the PR who decided, the date, and the merged and decided PRs of both arms.
 
-The 80% limit stays. It applies again when `medium` has the new number of decided PRs.
+The 80% limit stays, and the old results still count. When `medium` has 30 decided PRs and merged
+under 80% of them, the second `STOP` ends the test: set `status: stopped`. After 7 merged of 10, that
+chance is 13% at a true merge rate of 90%, and 35% at 85%, if each PR is independent.
+
+This cut is a simple rule for 10 PRs, not proof that `medium` is worse. When the report shows `STOP`
+and June's switch rule holds too, `STOP` comes first. Tell June both.
 
 ## Limits
 
