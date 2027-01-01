@@ -135,7 +135,7 @@ def test_the_real_job_is_a_known_owner() -> None:
 def test_hook_and_owner_run_split_the_registry_without_a_gap() -> None:
     """Each row the hook skips for CI is a row the named owner selects."""
     hook = argparse.Namespace(quick=False, ci_owner="")
-    for gate in pre_pr_sequence.registered_gates():
+    for gate in pre_pr_ci_owner.registered_gates():
         if pre_pr_sequence.skip_reason(gate, hook, fast_stage_ran=True) != REASON_CI_OWNED:
             continue
         owners = pre_pr_sequence.ci_owners(gate)

@@ -43,6 +43,7 @@ _VALIDATION_DIR = REPO_ROOT / "scripts" / "validation"
 if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 import pre_pr
+import pre_pr_ci_owner
 import pre_pr_sequence
 
 from scripts.validation.pre_pr import ValidationState
@@ -198,7 +199,7 @@ QUICK_SKIPPED: frozenset[str] = frozenset(
 )
 # Heavy whole-tree gates a CI job owns (ruling 2026-11-27, ADR-135): skipped, with a
 # visible [SKIP], inside the pre-push hook. test_pre_pr_ci_owned_gates.py pins the names.
-CI_OWNED_GATES = frozenset(g.name for g in pre_pr_sequence.registered_gates() if g.ci_owned_by)
+CI_OWNED_GATES = frozenset(g.name for g in pre_pr_ci_owner.registered_gates() if g.ci_owned_by)
 FAST_STAGE_DUPLICATES = frozenset(
     {
         "Unreachable Code Detection",

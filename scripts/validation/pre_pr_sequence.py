@@ -800,7 +800,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # step "Validate Copilot agent frontmatter (issues #2491-#2497, #2500)", which
     # runs doc-interpreter-portability: verbatim CI quote; CI installs deps
     # system-wide verbatim: ``python3 scripts/validation/validate_argument_hint.py``.
-    # This local check calls validate_argument_hint() over the same default scan
+    # This gate calls validate_argument_hint() over the same default scan
     # surface.
     _CI_Gate("Argument-Hint Frontmatter", _root_only(validate_argument_hint)),
     # Deeper than the gate below, and adjacent so neither reads as covering the
@@ -953,15 +953,6 @@ def run_all_validations(
 
 # The sequence and the worker planner use the same gate type and live registry.
 Gate = _Gate
-
-
-def registered_gates() -> tuple[_Gate, ...]:
-    """Read the registry.
-
-    Returns:
-        Every gate row, in run order.
-    """
-    return _SEQUENCE
 
 
 def ci_owners(gate: _Gate) -> list[str]:
