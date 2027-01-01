@@ -225,6 +225,7 @@ def drain(
 ) -> None:
     """Add ``outcome`` and what the killed ``child`` printed to ``printed``. Never raises.
 
+    ``expired`` is ``subprocess.TimeoutExpired``, so that this module runs without ``subprocess``.
     A second ``communicate`` returns the output the first one had read, or raises ``expired``
     with it. After a signal this is best effort: a chunk read at that instant can be lost.
     """

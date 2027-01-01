@@ -100,7 +100,7 @@ PRIVATE_KEY_RE = re.compile(  # a whole block, to its end or to the end of the t
     r"(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\Z)"
 )
 _SPACE_OR_CLOSING_QUOTE_RE = re.compile(r"(?a)\s|[\"'](?=[\s,;:}\])]|\Z)")
-MIN_SECRET_CHARS = 8  # a shorter value, such as ``1``, would mask ordinary text
+MIN_SECRET_CHARS = 8  # as in the redactor: a shorter value, such as ``1``, is ordinary text
 # A value that the redactor must see first: it can be a name in the log, such as ``GITHUB_TOKEN`` or
 # ``Authorization: Bearer``, and the redactor masks what follows a name. A run of 40 or more
 # characters is a token, not a name.

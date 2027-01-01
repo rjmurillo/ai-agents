@@ -183,7 +183,7 @@ def test_an_unclosed_value_does_not_take_the_failed_job(scripts, tmp_path, opene
     [
         *("password: |", '"password":', "env:\n  password:", "token = (", "api_key = ("),
         *("token = [", "token = {", 'password: "', "password: '", "passwd:", "password: |\n"),
-        *("Authorization: Basic", "Authorization: token", "token =\n\n"),
+        *("Authorization: Basic", "Authorization: token", "token =\n\n", "- key:\n    secret:"),
         *('"\\u0070assword":', '"passwor\\u0064" :', '{\\"password\\":'),
     ],
 )
