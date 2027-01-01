@@ -21,7 +21,7 @@ if str(_REPO_ROOT) not in sys.path:
 from scripts.hook_utilities.frontmatter_block import load_frontmatter  # noqa: E402
 
 _REQUIRED_FRONTMATTER_FIELDS = {"status", "priority", "blocking", "reviewer", "date"}
-_VALID_STATUSES = {"APPROVED", "NEEDS_CHANGES", "NEEDS_ADR", "BLOCKED", "REJECTED"}
+_VALID_STATUSES = {"APPROVED", "CONCERNS", "NEEDS_CHANGES", "NEEDS_ADR", "BLOCKED", "REJECTED"}
 _VALID_PRIORITIES = {"P0", "P1", "P2"}
 _BLOCKING_STATUSES = {"NEEDS_ADR", "BLOCKED", "REJECTED"}
 

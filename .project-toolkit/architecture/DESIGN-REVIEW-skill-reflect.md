@@ -1,5 +1,5 @@
 ---
-status: "NEEDS_CHANGES"
+status: "APPROVED"
 priority: "P1"
 blocking: false
 reviewer: "architect"
