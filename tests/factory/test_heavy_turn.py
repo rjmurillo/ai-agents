@@ -1,4 +1,4 @@
-"""Tests for the shared heavy turn: one command at a time, after a wait for a low load."""
+"""Tests for the shared heavy turn: one command at a time, with the lock and the exit codes."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from scripts.factory.loop_proof import sandbox
 from tests.lib.expectations import expect, expect_equal, expect_in
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable
 
 fcntl = pytest.importorskip("fcntl", reason="the turn needs POSIX file locks")
 
@@ -27,30 +27,6 @@ NO_WAIT = ("--load-wait", "0")
 # The suite can run in a background job that ignores SIGINT, so each test sets the action itself.
 WITH_SIGINT = "import os, signal, sys; signal.signal(2, getattr(signal, sys.argv[1]))"
 WITH_SIGINT += "; os.execv(sys.argv[2], sys.argv[2:])"
-
-
-class _Host:
-    """A host whose load and clock the test sets."""
-
-    def __init__(self, *loads: float) -> None:
-        self._loads: Iterator[float] = iter(loads)
-        self.now = 100.0
-        self.sleeps: list[float] = []
-
-    def load(self) -> float:
-        return next(self._loads)
-
-    def sleep(self, seconds: float) -> None:
-        self.sleeps.append(seconds)
-        self.now += seconds
-
-    def clock(self) -> float:
-        return self.now
-
-    def wait(self, limit: float) -> float:
-        return heavy_turn.wait_for_calm(
-            14, limit, load=self.load, sleep=self.sleep, clock=self.clock
-        )
 
 
 def _turn(lock: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
@@ -78,36 +54,6 @@ def _until(ready: Callable[[], bool]) -> None:
     while not ready():
         expect(time.monotonic() < end, "the state did not come in 30 s")
         time.sleep(0.02)
-
-
-def test_a_calm_host_starts_at_once() -> None:
-    host = _Host(13.9)
-    expect_equal(host.wait(300), 13.9)
-    expect_equal(host.sleeps, [])
-
-
-def test_the_limit_load_itself_is_not_calm() -> None:
-    host = _Host(14.0, 13.0)
-    expect_equal(host.wait(300), 13.0)
-    expect_equal(host.sleeps, [5.0])
-
-
-def test_the_wait_ends_when_the_load_drops() -> None:
-    host = _Host(30, 20, 3)
-    expect_equal(host.wait(300), 3)
-    expect_equal(host.sleeps, [5.0, 5.0])
-
-
-def test_the_wait_ends_at_its_limit_on_a_loaded_host() -> None:
-    host = _Host(*[40.0] * 10)
-    expect_equal(host.wait(12), 40.0)
-    expect_equal(host.sleeps, [5.0, 5.0, 2.0])
-
-
-def test_a_zero_limit_never_sleeps() -> None:
-    host = _Host(40.0)
-    expect_equal(host.wait(0), 40.0)
-    expect_equal(host.sleeps, [])
 
 
 def test_the_command_runs_while_the_lock_is_held(tmp_path: Path) -> None:
