@@ -1308,16 +1308,12 @@ def _skipped_dependents(bodies: dict[str, object], skipped: Iterable[str]) -> di
     return {name: found[name] for name in bodies if name in found}
 
 
-# Jobs that only report the result of other jobs, from inputs act's synthetic
-# payload cannot produce. plugin-cli-smoke.yml's smoke-result job runs unless the
-# run is cancelled, so under act it reports the path filter's missing-SHA failure as its
-# own failure. Its script is unit tested, and the dry run still checks its wiring.
-# pytest.yml's pre-pr-gates job is here for its cost: a local run would pay again
-# for the gates that ADR-135 moved out of the push.
+# Jobs the full act stage skips, with the reason. plugin-cli-smoke.yml's smoke-result
+# runs unless the run is cancelled, so under act it reports the path filter's missing-SHA
+# failure as its own; its script is unit tested. A local pre-pr-gates run would pay again
+# for the gates that ADR-135 moved out of the push. The dry run still checks the wiring.
 _ACT_REPORTER_JOBS: dict[str, dict[str, str]] = {
-    ".github/workflows/pytest.yml": {
-        "pre-pr-gates": "it runs the whole-tree gates that ADR-135 moved from the push to CI.",
-    },
+    ".github/workflows/pytest.yml": {"pre-pr-gates": "ADR-135 moved its gates from push to CI."},
     ".github/workflows/plugin-cli-smoke.yml": {
         "smoke-result": (
             "it reports the results of jobs that act's synthetic pull_request "
