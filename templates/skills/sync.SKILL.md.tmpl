@@ -1,7 +1,7 @@
 ---
 name: sync
 version: 1.0.0
-description: "Does code still match the spec? Drift: REQ/DESIGN/TASK cite missing code. Not docs (technical-writing)."
+description: "Does code match the spec? Drift: REQ/DESIGN/TASK cite missing code. Not docs (technical-writing)."
 license: Apache-2.0
 allowed-tools: Task, Skill, Read, Glob, Grep, Bash(python3 scripts/sync/detect_spec_drift.py*)
 argument-hint: spec-tier-or-empty

@@ -1,7 +1,7 @@
 ---
 name: technical-writing
 version: 1.0.0
-description: "Write/edit/check docs: are they still right? Hemingway passes, \"document this API\", README scaffolds, AI-prose self-check, broken markdown fences. Not spec drift (sync)."
+description: "Write, edit, check docs: are they still right? Hemingway passes, \"document this API\", README scaffolds, AI-prose self-check, broken markdown fences. Not spec drift (sync)."
 license: MIT
 user-invocable: true
 ---
