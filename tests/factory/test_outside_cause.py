@@ -76,6 +76,20 @@ class Hub(NamedTuple):
 
 
 NETWORK_HUB = Hub()
+OVERLOADED = "Our servers are currently overloaded. Please try again later."
+OVERLOAD_HUB = Hub("codex", 502, (200,), 0, 27, OVERLOADED)
+SLOW_DOWN_HUB = OVERLOAD_HUB._replace(sample=OVERLOADED.replace("try again later", "slow down"))
+DEVIN_HUB = Hub(
+    provider="",
+    client_status=429,
+    never_sent=13,
+    failed=13,
+    sample=(
+        "All credentials for model devin/gemini-4-neon are cooling down (last error: devin "
+        "upstream error (failed_precondition): Your weekly usage quota has been exhausted.)"
+    ),
+)
+# This repository picks the model of its own workers, so this quota can have a cause here.
 QUOTA_HUB = Hub(
     provider="",
     client_status=429,
@@ -86,23 +100,6 @@ QUOTA_HUB = Hub(
         "(last error: usage_limit_reached: The usage limit has been reached)"
     ),
 )
-
-
-# The real list has no quota entry: this repository picks the model of its own workers, so a
-# used quota can have a cause here. A test config holds one, for the ``never_sent: all`` path.
-QUOTA_CONFIG: Config = {
-    **REAL_CONFIG,
-    "outside_causes": [
-        {
-            "key": "hub:error:429:none:all-credentials-for-model-*",
-            "upstream_status": "0",
-            "never_sent": "all",
-            "error": "usage_limit_reached",
-            "cause": "The accounts used up their limit.",
-            "proof": [1],
-        }
-    ],
-}
 
 
 def _tool_body(failure: str = TOOL_FAILURE) -> str:
@@ -130,8 +127,10 @@ def _status(body: str, config: Config = REAL_CONFIG, **extra: Json) -> str:
         (NETWORK_HUB.body(), NETWORK),
         (NETWORK_HUB._replace(provider="antigravity").body(), 8389),
         (_tool_body(), 8401),
+        (OVERLOAD_HUB.body(), 8697),
+        (DEVIN_HUB.body(), 8698),
     ],
-    ids=["network", "network-other-provider", "plugin"],
+    ids=["network", "network-other-provider", "plugin", "overload", "devin-quota"],
 )
 def test_a_proven_cause_is_outside_and_names_its_proof(body: str, proof: int) -> None:
     queue = loop_queue.build_queue([issue(1, body)], REAL_CONFIG)
@@ -158,6 +157,12 @@ def test_the_plugin_fixture_has_the_key_of_the_real_issue() -> None:
         NETWORK_HUB._replace(client_status=502).body(),
         NETWORK_HUB._replace(sample="Post failed: bad request").body(),
         QUOTA_HUB.body(),
+        OVERLOAD_HUB._replace(statuses=(503,)).body(),
+        OVERLOAD_HUB._replace(never_sent=1).body(),
+        SLOW_DOWN_HUB.body(),
+        DEVIN_HUB._replace(never_sent=12).body(),
+        DEVIN_HUB._replace(statuses=(429,)).body(),
+        DEVIN_HUB._replace(sample=DEVIN_HUB.sample.replace("usage quota", "sign-in")).body(),
         Hub("", 400, never_sent=40, failed=40, sample="unknown provider for model x").body(),
         Hub(statuses=(400,), client_status=400, sample="Advisor tool result content").body(),
         _tool_body("Bash|internal error. fix: run ctx_doctor."),
@@ -170,6 +175,12 @@ def test_the_plugin_fixture_has_the_key_of_the_real_issue() -> None:
         "other-status",
         "other-post-error",
         "quota-of-a-model-this-repository-picks",
+        "overload-upstream-answered",
+        "overload-some-never-sent",
+        "overload-same-key-other-text",
+        "devin-some-sent",
+        "devin-upstream-answered",
+        "devin-same-key-other-error",
         "unknown-provider",
         "advisor-content",
         "other-tool",
@@ -179,15 +190,10 @@ def test_a_near_miss_stays_ready(body: str) -> None:
     check_equal(_status(body), "ready", "status")
 
 
-def test_an_entry_for_unsent_requests_needs_all_of_them_unsent() -> None:
-    other = QUOTA_HUB.sample.replace("usage_limit_reached", "rate_limit_error")
-    for hub_row, status in (
-        (QUOTA_HUB, "outside_cause"),
-        (QUOTA_HUB._replace(never_sent=26), "ready"),
-        (QUOTA_HUB._replace(statuses=(429,)), "ready"),
-        (QUOTA_HUB._replace(sample=other), "ready"),
-    ):
-        check_equal(_status(hub_row.body(), QUOTA_CONFIG), status, repr(hub_row))
+def test_the_error_text_decides_between_two_findings_with_one_key() -> None:
+    markers = {hub_row.body().partition("\n")[0] for hub_row in (OVERLOAD_HUB, SLOW_DOWN_HUB)}
+    check_equal(len(markers), 1, "keys")
+    check_contains(markers.pop(), "hub:error:502:codex:our-servers-are-currently-overloaded-")
 
 
 # Missing field: the safe side is ready.
@@ -212,12 +218,9 @@ def test_a_missing_field_stays_ready(text: str, replacement: str) -> None:
 
 
 def test_zero_failed_requests_match_neither_all_nor_none() -> None:
-    for text, share, config in (
-        (NETWORK_HUB.body(), "0 of 16", REAL_CONFIG),
-        (QUOTA_HUB.body(), "27 of 27", QUOTA_CONFIG),
-    ):
+    for text, share in ((NETWORK_HUB.body(), "0 of 16"), (DEVIN_HUB.body(), "13 of 13")):
         check_contains(text, share)
-        check_equal(_status(text.replace(share, "0 of 0"), config), "ready", share)
+        check_equal(_status(text.replace(share, "0 of 0")), "ready", share)
 
 
 def test_a_number_too_long_to_read_stays_ready() -> None:

@@ -46,6 +46,18 @@ config:
       error: "Post "
       cause: "The model hub got no HTTP response from the provider. Its network path failed."
       proof: [8353, 8389]
+    - key: "hub:error:502:codex:our-servers-are-currently-overloaded-*"
+      upstream_status: "200"
+      never_sent: none
+      error: "Our servers are currently overloaded. Please try again later."
+      cause: "The model provider is overloaded. Only the model hub could retry the request."
+      proof: [8697]
+    - key: "hub:error:429:none:all-credentials-for-model-devin-*"
+      upstream_status: "0"
+      never_sent: all
+      error: "Your weekly usage quota has been exhausted."
+      cause: "The hub's Devin account used up its weekly quota. No factory work uses it."
+      proof: [8698]
     - key: "transcripts:tool-failure:9f757e0c5725"
       error: "ctx_execute|internal error. fix: run ctx_doctor."
       cause: "The third-party context-mode plugin drops the tool output when its store is locked."
