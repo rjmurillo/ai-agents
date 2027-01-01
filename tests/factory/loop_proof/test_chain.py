@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from scripts.factory.loop_proof import agents, process, sandbox, scenarios
+from scripts.factory.loop_proof import agents, process, registry, sandbox, scenarios
 from scripts.factory.loop_proof.chain import Chain, run
 from scripts.factory.loop_proof.sandbox import JAIL_HOME, WORKTREES, Sandbox
 from tests.factory.factory_helpers import check_contains, check_equal
@@ -77,7 +77,7 @@ def box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sandbox:
     """
     monkeypatch.setattr(agents, "gateway", lambda: GATEWAY)
     monkeypatch.setattr(sandbox, "open_gateway", lambda *_: nullcontext(SimpleNamespace(port=1)))
-    monkeypatch.setattr(sandbox.registry, "serving", lambda _: nullcontext())
+    monkeypatch.setattr(registry, "serving", lambda _: nullcontext())
     made = Sandbox(tmp_path)
     made.link.mkdir()
     return made
