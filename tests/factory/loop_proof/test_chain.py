@@ -13,7 +13,7 @@ from scripts.factory.loop_proof import agents, process, registry, sandbox, scena
 from scripts.factory.loop_proof.chain import Chain, run
 from scripts.factory.loop_proof.sandbox import JAIL_HOME, WORKTREES, Sandbox
 from tests.factory.factory_helpers import check_contains, check_equal
-from tests.factory.loop_proof.conftest import CREDENTIAL, check_no_part_of_the_credential
+from tests.factory.loop_proof.cut_checks import CREDENTIAL, check_no_part_of_the_credential
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence

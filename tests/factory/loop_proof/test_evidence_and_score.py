@@ -25,7 +25,7 @@ from scripts.factory.loop_proof.run_evidence import (
 from scripts.factory.loop_proof.sandbox import HOST_HOME
 from scripts.factory.loop_proof.score import CRASHED, FAILED, PASSED, score
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
-from tests.factory.loop_proof.conftest import CREDENTIAL, check_no_part_of_the_credential
+from tests.factory.loop_proof.cut_checks import CREDENTIAL, check_no_part_of_the_credential
 
 if TYPE_CHECKING:
     from pathlib import Path
