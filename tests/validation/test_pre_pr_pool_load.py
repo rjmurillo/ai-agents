@@ -218,6 +218,7 @@ def test_a_wait_that_may_not_grow_times_out_at_the_base_on_a_busy_host(host: _Ho
     expect_equal((host.now - began, host.load_reads), (POOL_SECONDS, 0))
 
 
+@pytest.mark.skipif(os.name != "posix", reason="worker startup requires POSIX")
 @pytest.mark.parametrize("settled", [True, False])
 def test_closing_the_pool_grows_the_limit_only_for_an_unfinished_gate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, settled: bool
