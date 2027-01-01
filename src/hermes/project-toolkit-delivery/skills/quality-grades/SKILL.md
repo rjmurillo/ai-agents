@@ -1,7 +1,7 @@
 ---
 name: quality-grades
 version: 1.0.0
-description: "Grade repo domains and layers A-F with gaps. Use for \"grade quality\"."
+description: "Grade repo domains, layers A-F with gaps. Not one class (code-qualities-assessment)."
 license: Apache-2.0
 ---
 

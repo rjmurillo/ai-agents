@@ -7,7 +7,7 @@ Improves a skill, agent file, or prompt through small patches and a held-out, pe
 - You have a skill, agent file, or prompt with a scored eval set and want a measured improvement.
 - A skill keeps failing the same way.
 - A ruling, a measured failure, or an audit changed a rule, and every file that states the rule must change with it.
-- Trigger phrases: `optimize this skill`, `make this skill better`, `compress these skills safely`, `tune this prompt against an eval`.
+- Trigger phrases: `optimize this skill`, `compress these skills safely`, `tune this prompt against an eval`.
 
 ## When not to use it
 

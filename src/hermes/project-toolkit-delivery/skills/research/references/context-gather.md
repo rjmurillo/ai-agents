@@ -12,7 +12,6 @@ Collect multi-source context before planning or implementation. Searches Serena,
 |--------|---------|
 | `gather context for` | User requests pre-work context collection |
 | `gather context before planning` | Direct request, or autoplan routing an unfamiliar topic to `research` (SPEC-005) |
-| `what do we know about` | Exploratory context retrieval |
 
 ## Quick Reference
 

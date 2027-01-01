@@ -1,6 +1,6 @@
 ---
 name: ai-agents-failure-archaeology
-description: "Settled incidents: symptom, root cause, fix. Use for `has this failed before` or why a rule exists. Do NOT use for a live failure (use ai-agents-debugging-playbook) or learnings (use retrospective)."
+description: "`has this failed before`, hit this error? Incidents, fixes, why rules exist. Do NOT use for live bugs (use ai-agents-debugging-playbook), lessons (use retrospective), decisions (use memory-search)."
 version: 1.0.0
 license: Apache-2.0
 metadata:
