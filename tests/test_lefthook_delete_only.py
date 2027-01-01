@@ -47,13 +47,11 @@ TREE_JOBS = frozenset(
     {
         "python-unreachable-statements",
         "python-unused-arguments",
-        "path-normalization",
         "branch-context-policy",
         "import-boundaries",
         "dash-prohibition",
         "security-scan",
         "pre-pr-validation",
-        "worktree-gc-report",
         "branch-config-prune-report",
         "python-lint-advisory",
         "python-type-check",

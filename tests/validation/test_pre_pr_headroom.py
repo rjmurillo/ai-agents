@@ -156,12 +156,13 @@ def test_expired_wait_reports_remaining_cap(
         ran.append(True)
     assert ran == [True]
     err = capsys.readouterr().err
+    wait = pre_pr_headroom.HEADROOM_WAIT_SECONDS
     expected_admission = (
-        "host headroom after 60s; starting."
+        f"host headroom after {wait}s; starting."
         if pressure_clears
         else "running pre-pr-validation anyway"
     )
-    expected_messages = (expected_admission, "1140s left under the 1200s Lefthook cap")
+    expected_messages = (expected_admission, f"{1200 - wait}s left under the 1200s Lefthook cap")
     missing = [message for message in expected_messages if message not in err]
     assert not missing
 

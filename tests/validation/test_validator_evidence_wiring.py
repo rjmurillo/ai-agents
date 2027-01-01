@@ -174,6 +174,7 @@ EXPECTED_RAN = {
     "validate_plugin_version_bump": None,
     "run_python_tests": None,
     "check_whole_tree_count_ratchets_blocking": None,
+    "run_whole_tree_pre_pr_gates_blocking": None,
     "npm_package_metadata": None,
     "npm_pack_size": None,
 }

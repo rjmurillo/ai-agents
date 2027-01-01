@@ -47,7 +47,6 @@ FAST_PARALLEL_GATES = frozenset(
     {
         "python-unreachable-statements",
         "python-unused-arguments",
-        "path-normalization",
         "branch-context-policy",
         "import-boundaries",
         "dash-prohibition",
@@ -80,7 +79,6 @@ EXPENSIVE_JOBS = frozenset(
 )
 EXPENSIVE_STAGE_ROSTER = EXPENSIVE_JOBS | frozenset(
     {
-        "worktree-gc-report",
         "branch-config-prune-report",
         "python-lint-advisory",
         "additions-advisory",

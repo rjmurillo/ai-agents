@@ -196,13 +196,59 @@ QUICK_SKIPPED: frozenset[str] = frozenset(
         "Agent Drift Detection",
     }
 )
-# Heavy whole-tree gates a CI job owns (owner ruling 2026-11-27): skipped, with a
+# Heavy whole-tree gates a CI job owns (ruling 2026-11-27, ADR-135): skipped, with a
 # visible [SKIP], when pre_pr runs inside the pre-push hook.
-CI_OWNED_GATES = frozenset({"Count Ratchets", "Generated Artifact Staleness"})
+CI_OWNED_GATES = frozenset(
+    {
+        "ADR Lifecycle Frontmatter (ratchet)",
+        "ADR Link Resolution",
+        "ADR Supersession Citations (ratchet)",
+        "Always-on Corpus Claims",
+        "Argument-Hint Frontmatter",
+        "Bypass Allowlist",
+        "Canonical Citation Check",
+        "Closure Manifest (advisory)",
+        "Correction Eval Cases",
+        "Count Ratchets",
+        "Documented Interpreter Portability",
+        "Duplicate Test Helper Detection",
+        "External Contract Records (external-contract)",
+        "Generated Artifact Staleness",
+        "Host-Neutral Dispatch",
+        "Index Line Endings",
+        "Instruction Bytes (per-fixture)",
+        "Legacy .agents Write Targets",
+        "Markdown Link Resolution",
+        "NL Structural Debt Ratchet",
+        "Nested Test Detection",
+        "Path Normalization",
+        "Plugin-Root Interpreter",
+        "Push Lock Path Agreement",
+        "Python Syntax (compile gate)",
+        "Rule ADR Citations (ratchet)",
+        "Rule Lossless Fixtures",
+        "Shipped Skill Routes",
+        "Skill ADR Bindings (ratchet)",
+        "Skill Contract Tests",
+        "Skill Markdown Exec Portability",
+        "Skill Markdown Portability",
+        "Skill Memory References",
+        "Skill Script Portability",
+        "Skill Shell Detection",
+        "Stale Script References",
+        "Subprocess Encoding Convention",
+        "Test Working Tree Writes",
+        "Tracked Conflict Markers",
+        "Unused Dependency Detection",
+        "Vendor Portability",
+        "Worktree Recipe Destinations",
+    }
+)
 FAST_STAGE_DUPLICATES = frozenset(
     {
         "Unreachable Code Detection",
-        "Path Normalization",
+        "Unused Argument Detection",
+        "Import Boundaries",
         "Em/en-dash Prohibition",
     }
 )

@@ -33,6 +33,14 @@
       "rationale": "Required status check on the default branch ruleset 11104075, so a promotion needs its result."
     },
     {
+      "validator": "run_whole_tree_pre_pr_gates_blocking",
+      "tier": "commit",
+      "workflow": ".github/workflows/pytest.yml",
+      "job": "Run whole-tree pre-PR gates (blocking)",
+      "when": "always",
+      "rationale": "The pre-push hook defers these gates to this job (ADR-135), so a promotion needs its result."
+    },
+    {
       "validator": "run_python_tests",
       "tier": "commit",
       "workflow": ".github/workflows/pytest.yml",

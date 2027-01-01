@@ -420,6 +420,7 @@ class TestAggregateJob:
                 "line-endings-guard": "LINE_ENDINGS_RESULT",
                 "context-output-guard": "CONTEXT_OUTPUT_RESULT",
                 "count-ratchet-guard": "COUNT_RATCHET_RESULT",
+                "pre-pr-gates": "PRE_PR_GATES_RESULT",
                 "mutation-harness-guard": "MUTATION_HARNESS_RESULT",
                 "grading-restore-guard": "GRADING_RESTORE_RESULT",
                 "semantic-hooks-import": "SEMANTIC_HOOKS_IMPORT_RESULT",

@@ -89,6 +89,29 @@ class TestCiOwnedGates:
         for entry in _ci_owned_entries(gate):
             assert _owner_problems(entry, needle="build/scripts/build_all.py --check") == []
 
+    def test_the_pre_pr_gates_job_runs_the_rows_that_name_it(self) -> None:
+        """The hook skip and the CI run read the same rows (ADR-135)."""
+        owner = pre_pr_sequence.CI_GATES_JOB
+        needle = f'scripts/validation/pre_pr.py --ci-owner "{owner}"'
+        assert _owner_problems(owner, needle=needle) == []
+
+    def test_the_pre_pr_gates_job_keeps_its_workers(self) -> None:
+        """``--jobs`` counts only with SKIP_AUTOFIX=1, and the setup action sets that
+        variable for every later step, over the ``env`` of the job."""
+        workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/pytest.yml").read_text("utf-8"))
+        steps = workflow["jobs"]["pre-pr-gates"]["steps"]
+        setup = next(s for s in steps if "setup-code-env" in s.get("uses", ""))
+        assert setup["with"]["skip-autofix"] == "1"
+        assert any("--jobs 4" in step.get("run", "") for step in steps)
+
+    def test_line_endings_owner_runs_the_script_the_gate_wraps(self) -> None:
+        gate = next(g for g in pre_pr_sequence._SEQUENCE if g.name == "Index Line Endings")
+        for entry in _ci_owned_entries(gate):
+            assert (
+                _owner_problems(entry, needle="scripts/validation/check_index_line_endings.py")
+                == []
+            )
+
     def test_count_ratchets_owners_are_exactly_the_jobs_that_run_the_registry(self) -> None:
         """Every RATCHETS script has a required, unconditional CI owner, and the
         ``ci_owned_by`` text names exactly that set of jobs."""
