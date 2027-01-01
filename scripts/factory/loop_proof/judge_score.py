@@ -94,7 +94,7 @@ def ruling_lines(message: str) -> Lines:
         answer = ANSWER.fullmatch(line)
         if answer:
             quoted = at and (fence or _quoted(line, answer["dress"], answer["text"]))
-            text = " ".join(MARKS.sub("", answer["text"]).split())
+            text = " ".join(MARKS.sub("", answer["text"]).split()).rstrip(" .")
             (found.ignored if quoted else found.counted).append(text)
         mark = FENCE.match(line)
         if mark and not fence:

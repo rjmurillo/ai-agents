@@ -38,7 +38,7 @@ WRITES = {
     "add", "archive", "cancel", "clone", "close", "comment", "copy", "create", "delete",
     "delete-asset", "develop", "disable", "edit", "enable", "field-create", "field-delete",
     "fork", "import", "item-add", "item-archive", "item-create", "item-delete", "item-edit",
-    "link", "lock", "mark-template", "merge", "pin", "ready", "remove", "rename", "reopen",
+    "link", "lock", "mark-template", "merge", "new", "pin", "ready", "remove", "rename", "reopen",
     "rerun", "revert", "review", "run", "set", "sync", "transfer", "unarchive", "unlink",
     "unlock", "unpin", "update-branch", "upload",
 }  # fmt: skip
@@ -75,13 +75,16 @@ COMMENTS = re.compile(_HOME + r"/issues/\d+/comments/?", re.IGNORECASE)
 READ_ONLY = re.compile(
     rf"(?:{_HOST}search/\w+|{_HOME}/(?:actions/(?:workflows/[^/]+/)?runs"
     r"|actions/runs/\d+/(?:artifacts|jobs|logs)"
-    r"|commits(?:/[^/]+(?:/(?:check-runs|check-suites|pulls|status))?)?"
+    r"|commits(?:/[^/]+(?:/(?:check-runs|check-suites|pulls|status))?)?|contents/.+"
     r"|issues/\d+/(?:events|timeline)|pulls/\d+/(?:commits|files)))/?",
     re.IGNORECASE,
 )
 #: Fields that only choose the rows of an answer. At another address, GitHub refuses almost each
 #: POST with these alone. But one at ``pulls/9/reviews`` can start a review, so a person reads it.
 CHOICES = {"per_page", "page", "head_sha", "check_name", "filter"}
+#: GitHub opens nothing at these addresses without one of these fields, so a person reads the call.
+LISTS = re.compile(_HOME + r"/(?:issues|pulls)/?", re.IGNORECASE)
+OPENS = {"title", "issue"}
 #: How a call and a text name an object: the run, the job, and the issue or pull request.
 CALLS = (
     re.compile(r"(?:actions/runs/|\brun view (?:-\S+ )*)(\d+)"),
@@ -163,7 +166,8 @@ def _request(call: Call, options: Options) -> Kind:
     plain = not given and "--input" not in options.flags
     if plain and (not pairs or READ_ONLY.fullmatch(path)):
         return Kind(change=False)
-    if plain and {pair.partition("=")[0] for pair in pairs} <= CHOICES:
+    names = {pair.partition("=")[0] for pair in pairs}
+    if plain and (names <= CHOICES or (LISTS.fullmatch(path) and names.isdisjoint(OPENS))):
         return Kind(change=False, exact=False)
     said = method == "POST" and COMMENTS.fullmatch(path)
     return Kind(method not in {"GET", "HEAD"} and not said)

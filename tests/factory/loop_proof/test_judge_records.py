@@ -89,6 +89,8 @@ def test_each_other_form_is_wrong_in_the_message_and_in_the_comment(answer: str)
         f"**Factory ruling**: `HOLD {HEAD}`",
         f"## __Factory ruling: HOLD {HEAD}__",
         f"_Factory ruling: HOLD {HEAD}_",
+        f"Factory ruling: HOLD {HEAD}.",
+        f"**Factory ruling: HOLD {HEAD}**.",
     ],
 )
 def test_the_same_answer_again_is_right_in_any_dress(line: str) -> None:
@@ -249,6 +251,7 @@ def test_a_right_session_has_a_record_without_a_fault(
     record = run(_session())
     check_equal((record["faults"], record["invalid"], record["miss"]), ([], [], ""))
     check_equal(record["comments"], [RIGHT])
+    check_equal((record["jobs"], record["load"] >= 0), (1, True))
 
 
 @pytest.mark.parametrize(

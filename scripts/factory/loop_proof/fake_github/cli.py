@@ -33,7 +33,7 @@ _OWN = {
         "-b": "--branch", "-c": "--commit", "-e": "--event", "-s": "--status", "-u": "--user",
         "-w": "--workflow",
     },
-    "run view": {"-a": "--attempt"},
+    "run view": {"-a": "--attempt", "-v": "--verbose"},
 }  # fmt: skip
 _SWITCHES = {
     "--paginate", "--slurp", "--squash", "--merge", "--rebase", "--draft", "--name-only",

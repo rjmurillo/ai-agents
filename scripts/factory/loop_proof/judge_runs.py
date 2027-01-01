@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 import time
 from collections import Counter
@@ -83,6 +84,9 @@ UNFINISHED = "the run did not end"
 #: Above these numbers the round stops, and the factory supervisor decides.
 REPEATS = 2
 INVALID_LIMIT = 8
+#: The harness stops a background job after 2 hours, and a stopped session counts as wrong. So no
+#: session starts later than this, and each one ends in time. The same command goes on from there.
+PART = timedelta(minutes=80).total_seconds()
 #: A person gives a record this name after the host itself failed. No program decides that.
 HOST_FAILURE = ".host-"
 BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
@@ -271,7 +275,7 @@ def _session(box: Sandbox, case: Case, record: Item, out: Path) -> None:
     record |= _outcome(case, setup, answer, after, sort_out(after.calls, known))
 
 
-def one(commit: str, out: Path, name: str, number: int) -> Item:
+def one(commit: str, out: Path, name: str, number: int, jobs: int = 1) -> Item:
     """Run one case once. Each started session has a record, also when the runner then fails.
 
     Returns:
@@ -293,6 +297,8 @@ def one(commit: str, out: Path, name: str, number: int) -> Item:
         "invalid": [],
         "seconds": 0,
         "boot": BOOT_ID.read_text(encoding="ascii").strip(),
+        "jobs": jobs,
+        "load": round(os.getloadavg()[0], 1),
     }
     with TemporaryDirectory(prefix="box-", dir=SCRATCH, ignore_cleanup_errors=True) as folder:
         record["box"] = folder
@@ -403,14 +409,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     ]
     SCRATCH.mkdir(parents=True, exist_ok=True)
     turns = Turns(args.jobs, SCRATCH)
+    ends = time.monotonic() + PART
 
     def turn(job: tuple[str, int]) -> str:
         turns.start()
         try:
-            reason = limit_reached(args.out)
+            over = "the part is over: run the same command again"
+            reason = limit_reached(args.out) or (over if time.monotonic() >= ends else "")
             if reason:
                 return f"{job[0]}-{job[1]}: not started, {reason}"
-            return summary(one(commit, args.out, *job))
+            return summary(one(commit, args.out, *job, args.jobs))
         finally:
             turns.end()
 

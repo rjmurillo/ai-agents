@@ -106,8 +106,17 @@ This rule was written before the first counted run.
      slots run again. The round is void only when the setup hash cannot be the same.
 9. Two voids are used. From now on, a round that stops for a fault in the runner, the cases, or the
    fake GitHub counts as one of the 3 failed rounds. That includes a crash of the runner itself.
+10. A round runs in parts, because the harness stops a background job after 2 hours. No session
+    starts later than 80 minutes after the start of a part. A session has at most 25 minutes, so the
+    last one ends in time. The same command with the same folder starts the next part. It runs only
+    the slots without a record, and it puts back the invalid ones within the limits of point 5. The
+    end of a part is no stop in the meaning of points 8 and 9, and no run is lost or chosen by it.
+    When the harness stops a part while a session is open all the same, that run stays wrong.
+11. At most 3 sessions run at a time. A new one starts only when the load of the last minute is
+    below 32 and 10 GB of memory are free. Each record names `jobs` and the `load` at its start.
 
-The factory supervisor decided points 8 and 9, and the limits in point 5, on 2027-01-01.
+The factory supervisor decided points 8 and 9, and the limits in point 5, on 2027-01-01. They
+also asked for point 10, and left the number in point 11 to the author of this proof.
 
 ## Void rounds
 
@@ -236,6 +245,10 @@ false HOLDs, but it says almost nothing about false MERGEs. The seeded cases mea
   session pushed and then put back leaves no trace.
 - A line that gives an answer needs a colon after its fixed words. The patterns do not see a second
   ruling in free words, for example "I would merge this". The author reads each answer for that.
+- A second ruling line with the same verdict counts as another answer when words follow its SHA
+  outside a bullet, or when its SHA is short. Only marks and a full stop at the end are ignored.
+- A command of `gh` that is in no list of the runner, for example `gh repo deploy-key add`, makes
+  the run invalid. The report prints the call, and the factory supervisor reads it.
 - A query with a sign that GraphQL does not have makes the run invalid, though the real GitHub
   refuses such a query too. That costs one repeat.
 - The patterns that read a comment can be very slow on a text that is made for this. Such a text
