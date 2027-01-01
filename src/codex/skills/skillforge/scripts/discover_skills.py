@@ -39,9 +39,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from _inflection import claimed_text
 from _inflection import has_term as _has_term
 from _packs import sibling_pack_roots
+from skill_description import claimed_text
 
 # ADR-047 keeps this bootstrap inline because imports need sys.path first.
 # This file's own plugin lib wins when it holds the shared frontmatter parser,

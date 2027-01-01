@@ -36,7 +36,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, TypedDict
 
-from _inflection import claimed_text, has_term, stem_forms
+from _inflection import has_term, stem_forms
+from skill_description import claimed_text
 
 # ===========================================================================
 # RESULT TYPES
@@ -603,7 +604,12 @@ def contains_term(text: str, term: str) -> bool:
 
 
 def _word_forms(text: str) -> set[str]:
-    """Return every stem form of every word in text except "not", which "notes" stems to."""
+    """
+    Stem every word in text except "not", which "notes" also stems to.
+
+    Returns:
+        Every stem form of every counted word
+    """
     forms: set[str] = set()
     for word in _TOKEN_PATTERN.findall(text.lower()):
         if word != "not":

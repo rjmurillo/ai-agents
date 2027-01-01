@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-_inflection.py - Shared word and description helpers for skill discovery and triage
+_inflection.py - Shared word-inflection helpers for skill discovery and triage
 
 These helpers are used by:
-- discover_skills.py (domain assignment, keywords)
+- discover_skills.py (domain assignment)
 - triage_skill_request.py (term matching and coverage)
 
 One definition keeps the matcher and the coverage count in agreement: a query
@@ -19,19 +19,6 @@ DOUBLING_CONSONANTS = frozenset("bdglmnprt")
 
 _SUFFIXES = ("ing", "es", "ed", "s")
 _MIN_STEM_LENGTH = 3
-
-
-# A description ends with what the skill is not for: "Do NOT use for X (use Y).",
-# "Not X (Y).", or "; not for X." Those words name another skill's work, so they
-# are no evidence for this one. A "not" inside a phrase ("what not to flag") stays.
-_EXCLUSION_CLAUSE = re.compile(
-    r"(?:\b(?:Do NOT|Do not|Not)\b|(?<=; )not for\b).*?(?:\.(?=[\"\s]|$)|$)", re.DOTALL
-)
-
-
-def claimed_text(description: str) -> str:
-    """Return a skill description without its exclusion clauses."""
-    return _EXCLUSION_CLAUSE.sub(" ", description)
 
 
 def has_term(text: str, term: str) -> bool:
