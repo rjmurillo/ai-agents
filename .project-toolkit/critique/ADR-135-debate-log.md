@@ -8,7 +8,7 @@
 - **Final Status**: accepted. This review set it.
 - **Claims ledger**: `.project-toolkit/critique/ADR-135-claims-ledger.md`
 - **ADR**: `.project-toolkit/architecture/ADR-135-whole-tree-gates-run-in-ci.md`
-- **Also covered**: one table row in `.project-toolkit/architecture/ADR-104-gate-tier-placement-and-budgets.md`. The `pre-pr-validation` row points to ADR-135. No rule of ADR-104 changes. One line citation into `pytest.yml` also moved by three lines. That edit came after round 2 and changes a number only, so no seat voted on it.
+- **Also covered**: one table row in `.project-toolkit/architecture/ADR-104-gate-tier-placement-and-budgets.md`. The `pre-pr-validation` row points to ADR-135. No rule of ADR-104 changes. One line citation into `pytest.yml` changed too. That edit came after round 2 and changes a number only, so no seat voted on it.
 - **Panel**: architect, critic, independent-thinker, security, analyst, high-level-advisor. The change touches executable enforcement, so the full panel ran.
 - **Limit of this review**: the session that wrote the record also ran the debate. Each seat ran in its own context on the `sonnet` model, read the working tree, and returned its review as text. Round 2 continued the context of round 1. No seat ran the tests or a CI job.
 
