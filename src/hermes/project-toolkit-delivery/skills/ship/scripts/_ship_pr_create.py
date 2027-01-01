@@ -181,7 +181,7 @@ def write_push_log(root: Path, title: str, printed: list[str]) -> tuple[str, str
         for name, text in (("stdout", stdout), ("stderr", stderr)):
             for secret in secrets:  # before the URL cut, which can split a value that holds ``@``
                 text = text.replace(secret, "***")
-            text = remote_mod.strip_userinfo(text)
+            text = remote_mod.strip_userinfo(text, for_log=True)
             text = common.mask_lines(text, lambda line: redact(line).text)
             # The second pass covers a token that is split over two lines.
             log += f"\n== {name} ==\n{redact(text, redact_assignments=False).text}"

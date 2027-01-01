@@ -159,7 +159,7 @@ Owns everything `/push-pr` did after the body is written.
   `PUSH_LOCK: held` and `STOP: push-locked` print no cause.
   A push that ran and did not succeed saves its stdout and stderr, pre-push hook included, to an owner-only scratch file, and `PUSH_LOG: <path>` names it.
   This covers every STOP after git started, a timeout and a signal included, and changes no reason or exit code. A successful push saves nothing.
-  Secrets are redacted before the write, and each stream keeps its last 20,000 lines. When no file can be saved it prints `PUSH_LOG: unavailable` and `PUSH_LOG_CAUSE: <cause>`, which is `no-redactor` or `write-failed`.
+  Secrets are redacted before the write, and each stream keeps about its last 20,000 lines. When no file can be saved it prints `PUSH_LOG: unavailable` and `PUSH_LOG_CAUSE: <cause>`, which is `no-redactor` or `write-failed`.
 - The push may use the time left in the run budget, less a 120-second reserve for the create.
   With no time beyond the reserve, it ends `STOP: push-failed`, exit 3, without starting git.
   `--background` adds 3600 seconds (`BACKGROUND_PUSH_SECONDS` in `ship_pr.py`) to the run budget and caps the push at that value. The reserve stays.

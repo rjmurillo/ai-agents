@@ -99,13 +99,16 @@ SECRET_NAME_RE = re.compile(  # variables whose values must not reach a saved lo
 MIN_SECRET_CHARS = 8  # a shorter value, such as ``1``, would mask ordinary text
 
 
-def strip_userinfo(text: str) -> str:
+def strip_userinfo(text: str, *, for_log: bool = False) -> str:
     """Drop everything between ``://`` and the last ``@`` of the same token.
 
     A token is the run of non-space characters after ``://``. Cutting to the
     last ``@`` removes a password that itself holds ``@`` or ``/``, at any
     length. A path segment holding ``@`` is over-redacted; that is the safe
     side. One pass over the text, so a long value stays linear.
+
+    The cut can take a credential's name and keep the end of its value, as in compact JSON. With
+    ``for_log``, a token whose cut part is not a plain ``user:password`` becomes ``***``.
 
     Returns:
         ``text`` with the userinfo of every URL removed.
@@ -122,7 +125,9 @@ def strip_userinfo(text: str) -> str:
         while token_end < len(text) and text[token_end] not in _ASCII_SPACE:
             token_end += 1
         token = text[token_start:token_end]
-        out.extend([text[start:token_start], token[token.rfind("@") + 1 :]])
+        userinfo, _, kept = token.rpartition("@")
+        plain = not for_log or re.fullmatch(r"[\w.~%:+-]*", userinfo)
+        out.extend([text[start:token_start], kept if plain else "***"])
         start = token_end
 
 

@@ -252,6 +252,18 @@ class TestRedaction:
             "sent Bearer\n{0}\n",
             '{{"h": "Authorization: Bearer {0}\\\\nnext"}}\n',
             "highs_x_client_secret={0}\n",
+            'password: "{0}\nplain\n{1}"\n',
+            "-----BEGIN PGP "
+            + "PRIVATE KEY BLOCK-----\n{0}\n{1}\n-----END PGP "
+            + "PRIVATE KEY BLOCK-----\n",
+            "secret: |\n  -----BEGIN OpenVPN Static key V1-----\n  {0}\n  {1}\n",
+            "secret: |\n  -----BEGIN "
+            + "PRIVATE KEY-----\n  {0}\n  -----END "
+            + "PRIVATE KEY-----\n  {1}\n",
+            'token = "a\nb" -----BEGIN '
+            + "PRIVATE KEY-----\n{0}\n{1}\n-----END "
+            + "PRIVATE KEY-----\n",
+            'token = "a\nb", password = "{0}\n{1}"\n',
         ],
     )
     def test_a_value_on_later_lines_is_removed(self, scripts, tmp_path, text):
@@ -264,9 +276,42 @@ class TestRedaction:
         monkeypatch.setattr(scripts[0]._paths, "MAX_LOG_LINES", 3)
         log = _write(scripts, tmp_path, "first\nsecond\nthird\nFAILED-JOB ruff\n", "short\n")
         _head, out, err = _sections(log)
-        verify(out.startswith("[earlier output cut]\n") and "first" not in out, out)
-        verify("FAILED-JOB ruff\n" in out, out)
+        verify_equal(out, "[earlier output cut]\nsecond\nthird\nFAILED-JOB ruff\n\n")
         verify_equal(err, "short\n\n")
+
+    def test_a_stream_at_the_limit_is_not_cut(self, scripts, tmp_path, monkeypatch):
+        monkeypatch.setattr(scripts[0]._paths, "MAX_LOG_LINES", 3)
+        log = _write(scripts, tmp_path, "first\nsecond\nthird\n")
+        verify_equal(_sections(log)[1], "first\nsecond\nthird\n\n")
+
+    @pytest.mark.parametrize("name", ["token:", "key=", "secret: {", "auth-token: Bearer"])
+    def test_a_wide_line_is_masked_in_linear_time(self, scripts, name):
+        """A slow mask holds the push lock and can lose the STOP line."""
+        text = f"{name}{' ' * 1_500}x\n"
+        start = time.process_time()
+        verify_equal(scripts[0].mask_lines(text, str), text)
+        verify(time.process_time() - start < 1, "the line pattern is not linear")
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            '{"url":"https://h/x","password":"p@zzq0rd-long"}',
+            '{"url":"https://h","password":"p@zzq0rd-long"}',
+            "https://host/x?token=ab@zzq0rd-long",
+            "https://ab/zzq0rd@host/x",
+        ],
+    )
+    def test_a_url_cut_leaves_no_part_of_a_credential(self, scripts, tmp_path, line):
+        log = _write(scripts, tmp_path, f"{line}\nFAILED-JOB ruff\n")
+        verify("zzq0rd" not in log, log)
+        verify("FAILED-JOB ruff\n" in log, log)
+
+    def test_short_and_overlapping_variable_values(self, scripts, tmp_path, monkeypatch):
+        monkeypatch.setenv("CC_TOKEN", "1")
+        monkeypatch.setenv("A_TOKEN", "abcdefgh")
+        monkeypatch.setenv("B_TOKEN", "abcdefgh-zzq9-tail")
+        log = _write(scripts, tmp_path, "a.py:113 abcdefgh-zzq9-tail\n")
+        verify("a.py:113 " in log and "zzq9" not in log, log)
 
     def test_a_variable_value_that_holds_an_at_sign_leaves_no_tail(
         self, scripts, tmp_path, monkeypatch
