@@ -78,9 +78,11 @@ class TestGateIsWholeInEachCopy:
         assert "category `statistic`" in adjunct
 
     def test_description_routes_our_own_effect_here(self, skill_dir: Path) -> None:
-        frontmatter = _read(skill_dir / "SKILL.md").split("---", 2)[1]
+        """A full session cuts each description to 70 characters, so the words come first."""
+        match = re.search(r'^description: "(.+)"$', _read(skill_dir / "SKILL.md"), re.M)
 
-        assert "our own measured cost, speed, or quality" in frontmatter
+        assert match is not None
+        assert "our own cost, speed, or quality claims" in match[1][:70]
 
 
 def test_verification_checklist_names_the_protocol() -> None:
