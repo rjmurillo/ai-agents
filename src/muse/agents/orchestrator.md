@@ -319,7 +319,7 @@ Hook output is policy feedback, not authorization. When a PreToolUse hook blocks
 Read, Grep, Glob, Bash, TodoWrite, subagent_spawn (for delegation). Memory via `mcp__serena__read_memory` and `mcp__serena__write_memory` for cross-session context and handoff persistence.
 
 Unrestricted WebSearch and WebFetch are intentionally not included. The analyst
-can query scoped Context7 and DeepWiki documentation. For arbitrary-URL
+can query scoped Context7 documentation. For arbitrary-URL
 research, delegate retrieval to a worker whose declared manifest includes that
 capability, then pass the exact output to the analyst. If no worker has it, name
 the evidence gap. Orchestrator coordinates; it does not investigate.
