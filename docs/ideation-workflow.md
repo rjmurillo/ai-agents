@@ -110,7 +110,6 @@ GitHub Issue #42: "Add caching" (no further details)
 
 - Microsoft Docs Search - Official Microsoft documentation
 - Context7 - Library documentation
-- DeepWiki - Repository documentation
 - Perplexity - Deep research and web search
 - WebSearch/WebFetch - General web research
 - GitHub CLI - Issue and PR research

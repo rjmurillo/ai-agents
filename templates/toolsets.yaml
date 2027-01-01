@@ -117,6 +117,5 @@ research:
   description: External research and documentation tools
   tools:
     - web
-    - cognitionai/deepwiki/*
     - context7/*
     - perplexity/*

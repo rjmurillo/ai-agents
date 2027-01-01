@@ -127,7 +127,7 @@ What this means for you:
 
 ### 4. Switch memory to Serena only
 
-The second memory backend and its MCP server are gone ([ADR-106](../../.project-toolkit/architecture/ADR-106-serena-only-memory-architecture.md), PR #5575, issue #5574). ADR-106 names the backend. `.mcp.json` listed three servers at v0.6.0: `serena`, `deepwiki`, and the retired one. It lists `serena` and `deepwiki` now.
+The second memory backend and its MCP server are gone ([ADR-106](../../.project-toolkit/architecture/ADR-106-serena-only-memory-architecture.md), PR #5575, issue #5574). ADR-106 names the backend. `.mcp.json` listed three servers at v0.6.0: `serena`, `deepwiki`, and the retired one. It lists only `serena` now.
 
 Memory is plain markdown under `.serena/memories/`. A memory's identity is its file path. No second backend exists to fall back to.
 
@@ -221,7 +221,7 @@ Expected:
 
 ```text
 gone
-['deepwiki', 'serena']
+['serena']
 ```
 
 `git config --get core.hooksPath` prints nothing. `lefthook check-install` exits 0 with no output. The write-target check ends with `agents-write-targets: 0 violation(s)`.
