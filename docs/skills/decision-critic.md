@@ -9,6 +9,7 @@ Stress-tests a decision before you commit to it. It pulls out the claims and ass
 - You want structured adversarial feedback, not just a second opinion.
 - You say things like `Validate my thinking on...`, `Poke holes in this decision`, `Criticize this approach`, or `Stress-test this tradeoff`.
 - You present a decision rationale and ask for criticism.
+- You want holes poked in a plan or a claim before you commit to it.
 
 ## When not to use it
 

@@ -7,8 +7,9 @@ The same runner and snapshot measure an old commit and a new one.
 ## What it counts
 
 - Issues per status: `untrusted`, `shipped`, `attempted`, `blocked`, `unmeasured`,
-  `needs_format`, `below_threshold`, `ready` (statuses `blocked`, `unmeasured` and
-  `needs_format` exist after the native-state change; before it the queue had `unparsed`).
+  `needs_format`, `below_threshold`, `outside_cause`, `ready` (statuses `blocked`,
+  `unmeasured` and `needs_format` exist after the native-state change; before it the queue
+  had `unparsed`; `outside_cause` exists after the outside-cause change).
 - Per issue: the status, the gate path (`count` or `rate`), the failed and total runs, and
   the fields a `needs_format` issue lacks.
 - `comment_derived_states`: statuses that came from a comment, that is an `attempted`

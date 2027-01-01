@@ -10,6 +10,7 @@ ERROR_SQL = """
     SELECT client_status, provider,
       replaceRegexpAll(lower(trimBoth(splitByChar('(', msg)[1])), '[0-9]+', '#') AS msg_class,
       groupUniqArray(status) AS statuses, any(msg) AS sample, count() AS n,
+      uniqExact(replaceRegexpAll(msg, '[0-9]+', '#')) AS errors,
       uniqExact(session_id) AS sessions,
       countIf(attempts = 0) AS never_sent,
       toString(min(ts)) AS first, toString(max(ts)) AS last,

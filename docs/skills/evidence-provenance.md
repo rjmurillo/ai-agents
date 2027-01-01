@@ -13,6 +13,7 @@ Decides whether two pieces of evidence are independent or the same loop twice, a
 
 - You want to report progress: follow the voice rule instead.
 - You want to pick which validator governs a change: use [`test`](test.md#validator-authority).
+- You doubt what the agent claimed in its last reply: use [`receipts`](receipts.md).
 
 ## Quick start
 

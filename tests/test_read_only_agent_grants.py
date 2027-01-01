@@ -53,8 +53,6 @@ LEGACY_ALLOWLISTS: dict[str, tuple[str, ...]] = {
         "mcp__serena__initial_instructions",
         "mcp__context7__resolve_library_id",
         "mcp__context7__get_library_docs",
-        "mcp__deepwiki__read_wiki_structure",
-        "mcp__deepwiki__read_wiki_contents",
     ),
     "security": (
         "Read",
