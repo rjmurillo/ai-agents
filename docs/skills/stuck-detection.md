@@ -8,11 +8,13 @@ Detects when an agent repeats the same topics, or retries the same failing comma
 - A long session shows less variety in responses.
 - The same command keeps failing, or a file keeps getting edited while the same test still fails.
 - Trigger phrases: `check stuck loop`, `detect repetition`, `agent looping`, `check failure loop`, `reset stuck history`.
+- You tell the agent it is going in circles.
 
 ## When not to use it
 
 - You need semantic similarity or multi-turn intent tracking. This skill uses lexical Jaccard similarity only. Use a richer evaluation tool.
 - You need cross-session coherence checks.
+- You want to query past agent event logs: use [`observability`](observability.md).
 
 ## Quick start
 

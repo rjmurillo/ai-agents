@@ -16,12 +16,14 @@ On 2026-12-08 five skills folded into it (ADR-131): `doc-accuracy`, `api-doc-aut
 - Markdown code fences are broken, so a code block swallows the text after it.
 - A codebase has no docs and you want README, ARCHITECTURE, API, and code comment scaffolds.
 - Trigger phrases: `write a tutorial`, `give this doc a Hemingway pass`, `check documentation accuracy`, `document this API`, `fix markdown fences`. Picking a stylebook and a prose self-check route here too.
+- You ask whether the docs are still right.
 
 ## When not to use it
 
 - You need a PRD or a specification: use the [`spec`](spec.md) skill instead.
 - You are recording an architecture decision: use [`adr-generator`](adr-generator.md) instead.
 - You want code style checked: use the [`test`](test.md) skill instead. The prose check covers prose only.
+- You want spec-to-code drift found: use [`sync`](sync.md).
 
 ## Quick start
 

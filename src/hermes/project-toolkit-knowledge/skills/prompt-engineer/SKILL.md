@@ -1,6 +1,6 @@
 ---
 name: prompt-engineer
-description: "Optimize system prompts and agent instructions. Use for \"optimize this prompt\"."
+description: "Improve/tighten system prompts, agent instructions; \"optimize this prompt\". Not context files (context-optimizer)."
 license: Apache-2.0
 version: 1.0.0
 ---
