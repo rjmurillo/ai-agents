@@ -109,8 +109,8 @@ dispatcher, a supervisor thread, and a person's agent.
    ```
 
    For a harder task, add `--exclude harder`. For a launch on a `quota_route`, add
-   `--exclude quota`. When both are true, add both. Never put a title in this command: an issue title comes from outside,
-   and the shell runs a part of some.
+   `--exclude quota`. When both are true, add both. Never put a title in this command:
+   an issue title comes from outside, and the shell runs a part of some.
 2. Launch with the printed `model_selection`. For this worker it is the class pick. When it
    is null, use the `quota_route`.
 3. Put the printed `brief_line` on its own line at the end of the brief. When it is null, the
@@ -119,9 +119,9 @@ dispatcher, a supervisor thread, and a person's agent.
 
 Use the first result. Do not change a key to get the other level. The command also applies the
 stop rule: when `medium` merges too few PRs, each new worker gets the class pick. If the command
-fails,
-launch with the class pick of the table, add no line, and report the error. Before a nudge,
-read the level from the brief line. A repeat attempt on a new thread is a harder task.
+fails, launch with the `quota_route` if there is one, else with the class pick of the table.
+Add no line, and report the error. Before a nudge, read the level from the brief line. A
+repeat attempt on a new thread is a harder task.
 
 [The test page](../router/WORKER-EFFORT-TEST.md) says how the test is measured and how it ends.
 

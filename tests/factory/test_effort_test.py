@@ -227,7 +227,8 @@ def test_each_command_on_a_page_parses(page: str) -> None:
 def test_the_launch_rule_and_the_ruling_name_the_test() -> None:
     page = (FACTORY / "dispatcher/dispatcher.md").read_text(encoding="utf-8")
     rule = " ".join(page.split("### Worker effort test\n")[1].split("\n### ")[0].split())
-    for phrase in ("`model_selection`", "`brief_line`", "--exclude harder", "--exclude quota"):
+    names = ("`model_selection`", "`brief_line`", "--exclude harder", "--exclude quota")
+    for phrase in (*names, "starts with `STOP:` or `READY:`, put that line in your report"):
         expect_in(phrase, rule)
     ruling = (FACTORY / "threads.md").read_text(encoding="utf-8")
     expect_in("dispatcher/dispatcher.md#worker-effort-test", ruling)
