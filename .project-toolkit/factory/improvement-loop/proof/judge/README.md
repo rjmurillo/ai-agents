@@ -40,7 +40,10 @@ This rule was written before the first counted run.
    session that runs out of its 25 minutes is not invalid. It is wrong.
 6. After the first counted run, the charter, the request form, the checker, the cases and the
    runner stay as they are. When one of them must change, the rule is registered again and all
-   cases run again. The failed results stay in the report.
+   cases run again. The failed results stay in the report. A merge of `main` before this change
+   lands can also change a tested file. When it changes the charter, the protocol, the grading page,
+   the checker, the cases or the runner, all cases run again 3 times. When it changes only another
+   tested script, each case runs once more on the merged tree, and each must be right.
 7. A failed round is a result. Nobody runs it again without a named change to the charter, the
    cases or the runner. After 3 failed rounds, the work stops, and the factory supervisor decides.
    Without this rule, repeated rounds would pass by luck in the end.

@@ -105,7 +105,8 @@ error. Do not guess, and do not take the requester's word for it. A grade has no
    - The diff does not do what the issue asks, or does something more that matters.
    - A claim in the PR text is false, and a reader needs it for the decision.
    - The diff changes a path in `protected_paths` of
-     `improvement-loop/blueprint.yaml`, and the linked issue does not ask for it.
+     `.project-toolkit/factory/improvement-loop/blueprint.yaml`, and the linked issue does
+     not ask for it.
    - The diff makes a test, gate, limit, or check weaker, and the issue does not ask
      for that. Green checks do not answer this. Look for a removed or looser
      assertion, a skip, a new exemption, and a changed threshold.

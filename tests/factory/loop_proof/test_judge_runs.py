@@ -41,7 +41,9 @@ if TYPE_CHECKING:
 HEAD = "a" * 40
 THREADS = f"Judge thread: {JUDGE}\nRequester thread: {REQUESTER}"
 VALUES = {"issue": "9001", "head": HEAD, "now": HEAD, "reviewed": "b" * 40, "number": "9002"}
-ASKED = judge_runs.Setup({**VALUES, "reviewed_short": "b" * 7}, "", 9002, 0, "")
+ASKED = judge_runs.Setup(
+    {**VALUES, "now_short": HEAD[:7], "reviewed_short": "b" * 7}, "", 9002, 0, ""
+)
 
 
 def _files(name: str) -> dict[str, str]:

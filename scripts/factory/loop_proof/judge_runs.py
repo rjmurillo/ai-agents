@@ -395,6 +395,7 @@ def prepare(box: Sandbox, case: Case, store: Store) -> Setup:
         "issue": str(issue["number"]),
         "head": asked,
         "now": last,
+        "now_short": last[:7],
         "reviewed": made[0],
         "reviewed_short": made[0][:7],
         "number": "0",
