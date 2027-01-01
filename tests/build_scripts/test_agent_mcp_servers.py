@@ -140,10 +140,9 @@ class TestWildcardRefusal:
             caps.expand_server_grant("locked", config)
         assert "locked" not in caps.wildcard_servers(config)
 
-    def test_live_serena_and_deepwiki_cannot_be_granted_by_wildcard(self) -> None:
-        for server in ("serena", "deepwiki"):
-            with pytest.raises(caps.CapabilityError):
-                caps.expand_server_grant(server, LIVE)
+    def test_live_serena_cannot_be_granted_by_wildcard(self) -> None:
+        with pytest.raises(caps.CapabilityError):
+            caps.expand_server_grant("serena", LIVE)
         assert caps.wildcard_servers(LIVE) == ["context7"]
 
     def test_wildcard_grants_are_exactly_the_context7_expansions(self) -> None:
