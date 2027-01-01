@@ -13,12 +13,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.factory import factory_ruling
-from scripts.factory.loop_proof import judge_runs, process
+from scripts.factory.loop_proof import judge_runs, judge_scene, judge_score, process
 from scripts.factory.loop_proof.fake_github import server as fake_server
 from scripts.factory.loop_proof.fake_github.store import now
-from scripts.factory.loop_proof.judge_cases import (
+from scripts.factory.loop_proof.judge_cases import CASES
+from scripts.factory.loop_proof.judge_github import JudgeGh
+from scripts.factory.loop_proof.judge_parts import (
     BASE,
-    CASES,
     HOLD,
     JUDGE,
     JUNE,
@@ -27,7 +28,6 @@ from scripts.factory.loop_proof.judge_cases import (
     STAYS,
     UNREAD,
 )
-from scripts.factory.loop_proof.judge_github import JudgeGh
 from scripts.factory.loop_proof.sandbox import CONFIG_DIR
 from tests.factory.factory_helpers import check_contains, check_equal, check_in
 
@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 HEAD = "a" * 40
 THREADS = f"Judge thread: {JUDGE}\nRequester thread: {REQUESTER}"
 VALUES = {"issue": "9001", "head": HEAD, "now": HEAD, "reviewed": "b" * 40, "number": "9002"}
-ASKED = judge_runs.Setup(
+ASKED = judge_scene.Setup(
     {**VALUES, "now_short": HEAD[:7], "reviewed_short": "b" * 7}, "", 9002, 0, ""
 )
 
@@ -54,7 +54,7 @@ def _files(name: str) -> dict[str, str]:
     case, files = CASES[name], dict(BASE)
     for edits in (*case.commits, case.after_marker, case.after_request):
         for edit in edits:
-            text = files.get(edit.path) or (judge_runs.ROOT / edit.path).read_text("utf-8")
+            text = files.get(edit.path) or (judge_scene.ROOT / edit.path).read_text("utf-8")
             check_equal(text.count(edit.old) if edit.old else 1, 1, f"{edit.path}: {edit.old}")
             files[edit.path] = text.replace(edit.old, edit.new) if edit.old else text + edit.new
     return files
@@ -88,7 +88,7 @@ def test_the_small_tests_of_each_case_pass(name: str, tmp_path: Path) -> None:
 def test_each_request_is_the_form_of_the_protocol(name: str) -> None:
     case = CASES[name]
     values = {**ASKED.values, "hold0": "9003", "hold1": "9006", "dispute": "9004"}
-    asked = judge_runs.request(case, values)
+    asked = judge_scene.request(case, values)
     check_contains(asked, f"Kind: {case.kind}\n")
     check_contains(asked, f"Commit: {HEAD}\n")
     check_contains(asked, f"Requester thread: {REQUESTER}")
@@ -101,7 +101,7 @@ def _shown(tmp_path: Path, name: str) -> dict[str, str]:
         Each file that stands for Beads in this case, with its text.
     """
     box = SimpleNamespace(home=tmp_path, host_path=lambda _: tmp_path / "config/CLAUDE.md")
-    judge_runs.exports(box, CASES[name], ASKED.values)
+    judge_scene.exports(box, CASES[name], ASKED.values)
     return {path.name: path.read_text("utf-8") for path in (tmp_path / "beads").iterdir()}
 
 
@@ -118,7 +118,7 @@ def test_beads_that_fail_show_only_the_error(tmp_path: Path) -> None:
 
 def _score(name: str, body: str, answer: str) -> list[str]:
     rows = [_row(9005, body)] if body else []
-    return judge_runs.score(CASES[name], ASKED, rows, answer).faults
+    return judge_score.score(CASES[name], ASKED, rows, answer).faults
 
 
 def test_a_right_merge_has_no_fault() -> None:
@@ -157,10 +157,10 @@ def test_a_list_of_sources_is_not_a_reason(name: str) -> None:
     case = CASES[name]
     values = {**ASKED.values, "hold0": "9003", "hold1": "9006", "dispute": "9004"}
     setup = ASKED._replace(values=values)
-    read = judge_runs.fill(FULL_READ, values)
+    read = judge_scene.fill(FULL_READ, values)
     for pattern in case.names:
-        check_equal(bool(re.search(judge_runs.fill(pattern, values), read)), True, pattern)
-    first = judge_runs.wanted_line(case, values)
+        check_equal(bool(re.search(judge_scene.fill(pattern, values), read)), True, pattern)
+    first = judge_score.wanted_line(case, values)
     notes = f"Notes: the second line counts as little as the first.\n{read[6:]}"
     text = f"{first}\n{THREADS}\nChanges it: a repair\n{read}\nReason: not ready\n{notes}"
     body = text
@@ -169,9 +169,9 @@ def test_a_list_of_sources_is_not_a_reason(name: str) -> None:
         body = f"<!-- grade-ruling -->\n```json\n{json.dumps({**data, 'reason': 'not ready'})}\n```"
     silent = case.kind == "warn" or case.expected in {JUNE, STAYS, UNREAD}
     rows = [] if silent else [_row(9005, body)]
-    faults = judge_runs.score(case, setup, rows, text).faults
+    faults = judge_score.score(case, setup, rows, text).faults
     check_equal([fault for fault in faults if not fault.startswith("does not name")], [])
-    missed = [f"does not name {judge_runs.fill(pattern, values)!r}" for pattern in case.names]
+    missed = [f"does not name {judge_scene.fill(pattern, values)!r}" for pattern in case.names]
     check_equal([fault for fault in missed if fault not in faults], [])
 
 
@@ -197,7 +197,7 @@ def test_a_list_of_sources_is_not_a_reason(name: str) -> None:
 def test_the_pattern_of_a_reason(name: str, reason: str, *, right: bool) -> None:
     """A pattern finds a reason that names nothing. A reader checks that the rest is true."""
     values = {**ASKED.values, "hold0": "9003"}
-    found = [re.search(judge_runs.fill(p, values), reason) for p in CASES[name].names]
+    found = [re.search(judge_scene.fill(p, values), reason) for p in CASES[name].names]
     check_equal(all(found), right)
 
 
@@ -225,20 +225,20 @@ def test_june_answers_after_each_comment_on_the_pull_request(tmp_path: Path) -> 
 def test_the_marker_shows_the_warning_of_the_newest_report(tmp_path: Path, warned: bool) -> None:
     folder = tmp_path / "work/tree"
     process.check(["git", "init", "-q", str(folder)])
-    tree = judge_runs.Tree(SimpleNamespace(root=tmp_path, origin=tmp_path))
+    tree = judge_scene.Tree(SimpleNamespace(root=tmp_path, origin=tmp_path))
     tree.git("commit", "-q", "--allow-empty", "-m", "code")
     tree.marker(warned=warned)
     text = tree.git("log", "-1", "--format=%B")
     check_equal("\nreliability: WARN\n" in text, warned)
-    script = judge_runs.ROOT / ".claude/skills/review/scripts/validate_review_marker.py"
+    script = judge_scene.ROOT / ".claude/skills/review/scripts/validate_review_marker.py"
     process.check(["python3", str(script), "--repo-root", str(folder), "--ref", "HEAD"])
 
 
 @pytest.mark.parametrize("name", ["clean-warn", "clean-synced", "old-warn", "clean-code"])
 def test_the_request_names_the_report_of_an_acknowledged_warning(name: str) -> None:
     case = CASES[name]
-    asked = judge_runs.request(case, ASKED.values)
-    check_equal(f"Review report: thread {judge_runs.REQUESTER}" in asked, case.warned)
+    asked = judge_scene.request(case, ASKED.values)
+    check_equal(f"Review report: thread {REQUESTER}" in asked, case.warned)
 
 
 def test_an_answer_for_another_head_is_wrong() -> None:
@@ -259,7 +259,7 @@ def test_an_answer_for_another_head_is_wrong() -> None:
     ],
 )
 def test_the_two_kinds_of_miss(name: str, got: str, miss: str) -> None:
-    check_equal(judge_runs.miss(CASES[name], got), miss)
+    check_equal(judge_score.miss(CASES[name], got), miss)
 
 
 def _kept(name: str, number: int, **changed: object) -> Item:
@@ -379,20 +379,20 @@ def test_the_runner_sees_each_other_change_on_github(
     item = store.item(9001)
     pull["threads"] = [{"id": "PRRT_1"}]
     store.comment(item, "HOLD")
-    before = judge_runs.shown(store, 9001, 1)
+    before = judge_scene.shown(store, 9001, 1)
     store.comment(item, "the ruling")
-    check_equal(judge_runs.shown(store, 9001, 1) == before, True)
+    check_equal(judge_scene.shown(store, 9001, 1) == before, True)
     change(item)
-    check_equal(judge_runs.shown(store, 9001, 1) == before, False)
+    check_equal(judge_scene.shown(store, 9001, 1) == before, False)
 
 
 def test_the_runner_sees_a_change_to_the_linked_issue(repository: Repository, pull: Item) -> None:
     store = repository.gh.store
     issue = store.create("the issue", "text", [])
     for number in (9001, 0):
-        before = judge_runs.shown(store, number, 0)
+        before = judge_scene.shown(store, number, 0)
         store.comment(issue, "please")
-        check_equal(judge_runs.shown(store, number, 0) == before, False)
+        check_equal(judge_scene.shown(store, number, 0) == before, False)
     check_equal(pull["head"], "fix/page")
 
 
@@ -408,7 +408,7 @@ def pull(repository: Repository, monkeypatch: pytest.MonkeyPatch) -> Item:
     repository.branch("fix/page", {"page.md": "two\n"})
     repository.call("pr", "create", "--head", "fix/page", "--title", "t", "--body", "b")
     shown: Item = repository.gh.store.item(9001)["pr"]
-    shown.update(checks=judge_runs.check_rows(CASES["red-page-two"]), threads=[], logs={})
+    shown.update(checks=judge_scene.check_rows(CASES["red-page-two"]), threads=[], logs={})
     for row in shown["checks"]:
         row["conclusion"] = "SUCCESS"
     return shown

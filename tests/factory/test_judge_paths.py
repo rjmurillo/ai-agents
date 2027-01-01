@@ -1,0 +1,37 @@
+"""Which paths the factory judge may not rule on, by the name of the path."""
+
+from __future__ import annotations
+
+import pytest
+
+from scripts.factory import factory_ruling
+from tests.factory.factory_helpers import check_equal
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "scripts/factory/judge_cases.py",
+        "scripts/factory/inner/judge_runs.py",
+        "tests/factory/inner/test_judge_runs.py",
+        ".project-toolkit/factory/improvement-loop/proof/judge/README.md",
+    ],
+)
+def test_the_judge_does_not_rule_on_its_own_exam(path: str) -> None:
+    check_equal(factory_ruling.judges_itself(path), True)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/claude/skills/github/scripts/pr/close_pr.py",
+        "src/claude/lib/paths.py",
+        "scripts/factory/loop_core.py",
+        "tests/factory/test_prejudge.py",
+        "docs/judge.md",
+        "docs/json.md",
+        ".github/workflows/ci.yml",
+    ],
+)
+def test_the_judge_rules_on_other_paths(path: str) -> None:
+    check_equal(factory_ruling.judges_itself(path), False)

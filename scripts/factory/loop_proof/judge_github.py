@@ -19,7 +19,7 @@ from scripts.factory.loop_proof.fake_github.graphql import Field, GraphQL
 from scripts.factory.loop_proof.fake_github.rest import Handler, Query, Rest
 from scripts.factory.loop_proof.fake_github.server import Server
 from scripts.factory.loop_proof.fake_github.store import SLUG, Item, ServiceError, Store, Value
-from scripts.factory.loop_proof.judge_cases import REQUIRED
+from scripts.factory.loop_proof.judge_parts import REQUIRED
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterable
