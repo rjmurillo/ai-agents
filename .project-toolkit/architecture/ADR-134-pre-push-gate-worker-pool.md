@@ -1,7 +1,7 @@
 ---
 id: ADR-134
 status: accepted
-date: 2026-12-26
+date: 2027-01-01
 decision-makers: []
 supersedes: []
 superseded-by: null
@@ -21,40 +21,18 @@ as decision maker, and the owner can reopen the record with a new review. The
 debate log, `.project-toolkit/critique/ADR-134-debate-log.md`, holds each vote
 and each dissent.
 
-The record was accepted on 2026-12-20 and amended on 2026-12-21. The amendment
-adds the history of the void timing sets and two runs with the CPUs limited,
-and changes no Decision item. Its review is in
-`.project-toolkit/critique/ADR-134-debate-log-2.md`. Two passages of the
-amendment and the first Negative line were corrected on 2026-12-23 after a
-review of the change; the review of that correction is in
-`.project-toolkit/critique/ADR-134-debate-log-3.md`.
+The record was accepted on 2026-12-20. Each later change has its own review,
+`.project-toolkit/critique/ADR-134-debate-log-N.md`. For the 500-line cap, the
+amendments of 2026-12-21 to 2026-12-24 are short here and name the full text.
 
-A second amendment of 2026-12-23 adds timing set 8 and a third comparison of
-one process against workers. It changes no Decision item. Its review is in
-`.project-toolkit/critique/ADR-134-debate-log-4.md`. The review of the edits
-that followed its votes is in
-`.project-toolkit/critique/ADR-134-debate-log-5.md`.
-
-A third amendment of 2026-12-24 records that set 8 is void and adds timing
-set 9 and a fourth comparison of one process against workers. It changes no
-Decision item. Its review is in
-`.project-toolkit/critique/ADR-134-debate-log-6.md`.
-
-On 2026-12-24 the full text of the amendments of 2026-12-21 and 2026-12-23
-moved, unchanged, to
-`.project-toolkit/analysis/ADR-134-amendments-2026-12-21-and-2026-12-23.md`,
-because this record passed its 500-line cap. A short form of each stays here.
-The review of the move is in
-`.project-toolkit/critique/ADR-134-debate-log-7.md`. The review of the edits
-that followed the votes of debates 6 and 7 is in
-`.project-toolkit/critique/ADR-134-debate-log-8.md`.
-
-A fourth amendment, of 2026-12-26, records that sets 9 and 10 are void and adds
-timing set 11 and two comparisons. Decision items 1 and 4 each gain one stated
-exception, and a probe met re-evaluation trigger 1. The full text of the
-amendment of set 9 moved, unchanged, to
-`.project-toolkit/analysis/ADR-134-amendment-2026-12-24-set-9.md`. The review
-of both is in `.project-toolkit/critique/ADR-134-debate-log-9.md`.
+| Date | Change | Decision items | Log N |
+|---|---|---|---|
+| 2026-12-21 | History of the void timing sets, and two runs with the CPUs limited. Two passages and the first Negative line were corrected on 2026-12-23 | none | 2, then 3 |
+| 2026-12-23 | Timing set 8 and a third comparison of one process against workers | none | 4, then 5 |
+| 2026-12-24 | Set 8 is void. Timing set 9 and a fourth comparison | none | 6, then 8 |
+| 2026-12-24 | The full text of the amendments of 2026-12-21 and 2026-12-23 moved, unchanged | none | 7, then 8 |
+| 2026-12-26 | Sets 9 and 10 are void. Timing set 11 and two comparisons. A probe met re-evaluation trigger 1. The full text of the amendment of set 9 moved, unchanged | 1 and 4, one stated exception each | 9 |
+| 2027-01-01 | The time limit of the workers grows with the host load | 4 | 10 |
 
 This record had the number ADR-133 until 2026-12-26. `origin/main` gave that
 number to another record on 2026-12-25, so this one took the next free number.
@@ -168,16 +146,25 @@ never starts more workers than the host has CPUs.
    (`pre_pr_pool_children`).
 4. **One time limit for the workers.** One deadline of 210 s
    (`pre_pr_pool_deadline.POOL_SECONDS`) covers worker startup, every wait for
-   a worker result, and shutdown. The clock starts when the pool opens, after
-   the wait for a heavy-stage slot.
+   a worker result, and shutdown. In the hook on a busy host it grows once, to
+   at most 420 s. The clock starts when the pool opens, after the slot wait.
    - Where 210 s comes from: the job declares a run budget of 240 s
      (`PRE_PR_OUTER_CAP_SECONDS` in `lefthook.yml`; ADR-104 says the job
-     "carries its own 240s cap"). The deadline is that budget less 30 s for
+     "carries its own 240s cap"). The base is that budget less 30 s for
      cleanup and the report.
-   - Lefthook's own timeout for the job is 9 minutes (540 s), and the slot
-     wait takes at most 60 s of it. So on a host a run with workers can fail
-     at 210 s where Lefthook allows more time. One of the two one-process
-     runs above took 223.5 s. A run with workers that needs that long fails.
+   - When it grows: the 210 s run out while a gate has no result, in the
+     pre-push hook on a host. The runner then reads the 1-minute load once and
+     multiplies the 210 s by the load per CPU, by at least 1 and at most 2
+     (`pre_pr_headroom.MAX_LOAD_FACTOR`). A note gives the load and the limit.
+     Worker startup never grows it, and a load that cannot be read leaves it at
+     210 s. A pooled run started directly, in CI or in a container keeps 210 s.
+   - Where the factor 2 comes from: Lefthook's own timeout for the job is 20
+     minutes (1200 s), and the slot wait takes at most 720 s of it. Of the
+     480 s left, 420 s for the pool leaves 60 s for launch, the report and a
+     late rerun. This exceeds the declared 240 s, which on a host only the
+     generated-staleness gate reads, and the hook leaves that gate to CI.
+   - A run with workers can still fail where Lefthook allows more time: a gate
+     with no result at the limit fails, and the serial run would wait for it.
    - ADR-086 Decision item 9 gives each Python subprocess invocation "an
      inner timeout shorter than Lefthook's outer job timeout". The pool is not
      one such invocation; the deadline applies the same intent to the pool as
@@ -398,6 +385,21 @@ in one process and 35.5 s with 8 workers. One at `86f9f5acf1` (2026-12-26) took
 order with the same state, reason and finding count
 (`.project-toolkit/metrics/gate-latency-w8-proofs.md`).
 
+## Amendment 2027-01-01, the limit grows with the host load
+
+PR #8707 (`7e9a567a1f`, 2027-01-01) made the flat 210 s of Decision item 4 a
+base that grows with the host load. On a loaded host of 8 CPUs, healthy gates
+did not finish in 210 s and pushes failed. Item 4 now also gives the current
+Lefthook timeout and slot wait, 1200 s and 720 s, in place of 540 s and 60 s.
+The load is read when the base runs out, because late load slows gates too.
+
+- A hung gate on a busy host can take 420 s, past the 300 s target of ADR-104.
+- A longer run holds its slot longer, so a queued push can run out of slot wait.
+- After a full 720 s slot wait and growth to 420 s, a late rerun of a gate
+  shares 60 s with launch and the report, and Lefthook can kill it.
+- That gates slow down with load per CPU is an inference. The failed pushes
+  were not replayed; PR #8707 tested the growth with the base patched to 90 s.
+
 ## Consequences
 
 ### Positive
@@ -416,8 +418,8 @@ order with the same state, reason and finding count
   The full text of the amendment of 2026-12-21 lists the commits that followed
   each timing set and the count of later fixes. The later amendments add
   fixes that followed sets 8, 9 and 10; they are not among that count.
-- A pooled run fails when its workers pass 210 s, where a serial run would
-  go on for as long as Lefthook allows.
+- A pooled run fails when a gate has no result at the limit of item 4 (210 s,
+  at most 420 s), where a serial run goes on for as long as Lefthook allows.
 - A gate that runs in the caller after a lost worker has no limit of its own.
   It can run until Lefthook kills the job, and that run reports nothing.
 - macOS and Windows contributors keep the serial time.

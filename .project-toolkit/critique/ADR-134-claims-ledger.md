@@ -57,7 +57,7 @@ Commands ran on 2026-12-20 in the working tree on top of head `d7b3cef956` (2026
 | ADR-104 says the job "carries its own 240s cap" | quote | `grep -c 'through `_run_command` and carries its own 240s cap' .project-toolkit/architecture/ADR-104-gate-tier-placement-and-budgets.md` | VERIFIED: 1 |
 | The job declares `PRE_PR_OUTER_CAP_SECONDS` 240 and a Lefthook timeout of 9m | behavior | `grep -E 'PRE_PR_OUTER_CAP_SECONDS: "240"\|timeout: 9m' lefthook.yml \| tr -s ' ' \| tr '\n' ';'` | VERIFIED: timeout: 9m; PRE_PR_OUTER_CAP_SECONDS: "240"; |
 | The `timeout: 9m` line is the line before the `pre_pr.py` run line | behavior | `grep -B1 'pre_pr.py --compact --jobs 8' lefthook.yml \| grep -c 'timeout: 9m'` | VERIFIED: 1 |
-| The slot wait is at most 60 s of a 540 s Lefthook timeout | behavior | `python3 -c "import sys;sys.path.insert(0,'scripts/validation');import pre_pr_headroom as h;print(h.LEFTHOOK_TIMEOUT_SECONDS,h.VALIDATION_RESERVE_SECONDS,h.HEADROOM_WAIT_SECONDS)"` | VERIFIED: 540 480 60 |
+| The slot wait is at most 60 s of a 540 s Lefthook timeout | behavior | `python3 -c "import sys;sys.path.insert(0,'scripts/validation');import pre_pr_headroom as h;print(h.LEFTHOOK_TIMEOUT_SECONDS,h.VALIDATION_RESERVE_SECONDS,h.HEADROOM_WAIT_SECONDS)"` | VERIFIED on 2026-12-20: 540 480 60. Superseded on 2027-01-01 by the last section |
 | ADR-086 Decision item 9 asks for an inner timeout shorter than Lefthook's outer job timeout | quote | `grep -A1 '^9\. Each Python subprocess invocation receives an inner timeout shorter than' .project-toolkit/architecture/ADR-086-lefthook-local-hook-orchestration.md \| tr -s ' ' \| tr '\n' ' '` | VERIFIED: 9. Each Python subprocess invocation receives an inner timeout shorter than Lefthook's outer job timeout. Exit code 3 and captured diagnostics are |
 | ADR-086 calls `lefthook.yml` "the outer kill boundary for the whole job" | quote | `grep -c 'provides the outer kill boundary for the whole job' .project-toolkit/architecture/ADR-086-lefthook-local-hook-orchestration.md` | VERIFIED: 1 |
 | The pool test checks `POOL_SECONDS` against both budgets | behavior | `grep -c -E 'needed = pre_pr_pool_deadline.POOL_SECONDS \+ _CLEANUP_RESERVE_SECONDS\|host = pre_pr_headroom.HEADROOM_WAIT_SECONDS \+ needed\|host <= pre_pr_headroom.LEFTHOOK_TIMEOUT_SECONDS,' tests/validation/test_pre_pr_pool_lost.py` | VERIFIED: 3 |
@@ -243,3 +243,35 @@ The 23 rows from "Status: the number ADR-133 names another record" to "Set 11: t
 | Claims ledger | VERIFIED: the 23 rows, and the rerun of all 211 rows, on 2026-12-26 |
 | Self-consistency | VERIFIED on 2026-12-26: the amendment gives Decision items 1 and 4 one stated exception each and changes no other item. Trigger 1: met by a probe at `a1d86a5b47` (2026-12-24) and answered in the amendment. Trigger 2: no gate joined `REWRITES_THE_TREE`. Trigger 3: no push failed on the pool deadline in set 11. Trigger 4: the larger warm p95 of arm B is 81.2 s. Triggers 5 and 6: no such host and no such request in the records |
 | ADR review hand-off | `.project-toolkit/critique/ADR-134-debate-log-9.md`: consensus in round 2 on 2026-12-26, both seats Accept. The 6 findings of round 1 are applied |
+
+## Amendment of 2027-01-01, the limit grows with the host load
+
+Decision item 4, one Negative line and the `## Status` list of changes follow PR #8707. The commands ran on 2027-01-01 in the working tree on top of head `7e9a567a1f` (2027-01-01), with the record, this ledger, the inventory row and `prompts/long-job.md` uncommitted. Only these rows ran; the older rows did not run again.
+
+| Claim | Kind | Command | Result |
+|---|---|---|---|
+| PR #8707 merged as `7e9a567a1f` (2027-01-01) and is on `origin/main` | path | `git merge-base --is-ancestor 7e9a567a1f origin/main && git log -1 --format='%h %cs' 7e9a567a1f` | VERIFIED: 7e9a567a1 2027-01-01 |
+| The base of the limit is 210 s | count | `grep '^POOL_SECONDS' scripts/validation/pre_pr_pool_deadline.py` | VERIFIED: POOL_SECONDS = 210.0 |
+| The factor is at most 2, so the limit is at most 420 s | count | `grep '^MAX_LOAD_FACTOR' scripts/validation/pre_pr_headroom.py` | VERIFIED: MAX_LOAD_FACTOR = 2.0 |
+| The factor is the 1-minute load per CPU, at least 1 | behavior | `grep -c 'min(MAX_LOAD_FACTOR, max(1.0, load / busy_above))' scripts/validation/pre_pr_headroom.py; grep '^DEFAULT_MAX_LOAD_PER_CPU' scripts/validation/host_headroom.py` | VERIFIED: 1; DEFAULT_MAX_LOAD_PER_CPU = 1.0 |
+| The limit grows once, in a wait for a gate | behavior | `grep -c 'if grow and not (self._load_read or self._expired):' scripts/validation/pre_pr_pool_deadline.py` | VERIFIED: 1 |
+| A shutdown with no unfinished gate does not grow the limit | behavior | `grep -c 'grow=not settled' scripts/validation/pre_pr_pool.py` | VERIFIED: 1 |
+| Worker startup never grows the limit: its failure path reads no load | behavior | `sed -n '/def startup/,/def read/p' scripts/validation/pre_pr_pool_deadline.py \| grep -c load_allowance` | VERIFIED: 0 |
+| Outside the hook, in CI and in a container the limit does not grow | behavior | `grep -c 'if os.environ.get(FAST_STAGE_RAN_ENV) != "1" or os.environ.get("CI") or _in_container():' scripts/validation/pre_pr_headroom.py; grep -c 'if wait_seconds() <= 0:' scripts/validation/pre_pr_headroom.py` | VERIFIED: 1; 1 |
+| A load that cannot be read leaves the limit at 210 s | behavior | `grep -c 'factor, shown = 1.0, "unavailable"' scripts/validation/pre_pr_headroom.py` | VERIFIED: 1 |
+| Lefthook's timeout for the job is 20 minutes, and the code holds 1200 s | behavior | `grep -A1 'name: pre-pr-validation' lefthook.yml \| tail -1 \| tr -d ' '; grep '^LEFTHOOK_TIMEOUT_SECONDS' scripts/validation/pre_pr_headroom.py` | VERIFIED: timeout:20m; LEFTHOOK_TIMEOUT_SECONDS = 1200 |
+| The slot wait takes at most 720 s, and 480 s are left | count | `grep -E '^(VALIDATION_RESERVE\|SLOT_WAIT)_SECONDS' scripts/validation/pre_pr_headroom.py` | VERIFIED: VALIDATION_RESERVE_SECONDS = 480; SLOT_WAIT_SECONDS = LEFTHOOK_TIMEOUT_SECONDS - VALIDATION_RESERVE_SECONDS |
+| On a host only the generated-staleness gate reads `PRE_PR_OUTER_CAP_SECONDS` | absence | `git grep -l PRE_PR_OUTER_CAP_SECONDS -- '*.py' '*.yml' '*.sh' ':!tests'; git grep -n 'os.environ.*_OUTER_CAP_ENV' -- scripts` | VERIFIED: `check_generated_staleness.py` is the only reader. `lefthook.yml` sets the variable, and `pre_pr_pool_deadline.py` names it in a docstring |
+| The hook leaves the generated-staleness gate to CI | behavior | `grep -c 'owns (Count Ratchets, Generated Artifact Staleness) are skipped' lefthook.yml` | VERIFIED: 1 |
+| The costs in the amendment come from the description of PR #8707 | quote | `gh pr view 8707 --json body -q .body \| grep -c -E 'can take up to 420 s to report\|720 s slot wait and exit 3\|as little as 60 s left\|did not replay the original failure'` | VERIFIED: 4 |
+| No tracked file but this history states 540 s as the Lefthook timeout of the job | absence | `git grep -l -E '\(540 s\)\|540 s Lefthook' -- '*.md' '*.py' '*.yml'` | VERIFIED: .project-toolkit/critique/ADR-134-claims-ledger.md; .project-toolkit/critique/ADR-134-debate-log.md |
+
+Exit gates of this amendment, 2027-01-01:
+
+| Gate | Result |
+|---|---|
+| Claims ledger | VERIFIED: the 15 rows above |
+| Documentation accuracy | VERIFIED: one agent checked 25 claims of the changed lines against the code and found no wrong value. Its one low finding is a note in debate log 10. It ran after the panel, not before it |
+| Self-consistency | VERIFIED: both seats compared item 4 with the other items, the costs and the two other documents |
+| Refuting seat | VERIFIED: one finding, on the result text of the `PRE_PR_OUTER_CAP_SECONDS` row, corrected |
+| ADR review hand-off | VERIFIED: `.project-toolkit/critique/ADR-134-debate-log-10.md` |
