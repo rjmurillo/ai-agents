@@ -1,7 +1,7 @@
 ---
 status: APPROVED              # APPROVED | CONCERNS | NEEDS_CHANGES | NEEDS_ADR | BLOCKED | REJECTED
 priority: P1                  # P0 | P1 | P2 (severity if not approved)
-blocking: false               # true if status is BLOCKED (needs "## Hard Block Proof") or REJECTED
+blocking: false               # true if status is NEEDS_CHANGES, BLOCKED (needs "## Hard Block Proof") or REJECTED
 reviewer: architect           # agent performing review
 date: YYYY-MM-DD              # review date (ISO 8601)
 pr-branch: feature/example    # (optional) git branch being reviewed
@@ -124,6 +124,5 @@ Suggestions for improvement or future consideration:
 | `scope` | No | free text | `Schema validation` |
 
 **CI Gate Rules:**
-- If (`status: NEEDS_CHANGES` OR `status: BLOCKED`) AND (`priority: P0` OR `priority: P1`): **merge blocked**
-- If `status: APPROVED`: **merge allowed**
-- Otherwise: **merge allowed** (advisory review, P2 or lower)
+- If `status` is `NEEDS_CHANGES`, `BLOCKED` or `REJECTED`, at any priority: **merge blocked**
+- If `status` is `APPROVED`, `CONCERNS` or `NEEDS_ADR`: **merge allowed**
