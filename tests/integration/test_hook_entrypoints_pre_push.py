@@ -29,6 +29,7 @@ import pytest
 from tests.integration.hook_repo import (
     LEFTHOOK,
     PROJECT_ROOT,
+    TYPE_CHECK_MARKER,
     HookRepo,
     build_hook_repo,
     commit_without_hooks,
@@ -109,7 +110,7 @@ def test_docs_only_push_runs_the_ref_gates_and_no_python_gate(hook_repo: HookRep
     assert result.returncode == 0, output
     assert _RAN_POLICY in output
     assert _RAN_SUPPRESSIONS in output
-    assert "report_advisory_result.py" not in output
+    assert TYPE_CHECK_MARKER not in output
     assert hook_repo.remote_ref("refs/heads/feature/docs") == hook_repo.out("rev-parse", "HEAD")
     assert hook_repo.snapshot().checkout_state() == before.checkout_state()
 
@@ -118,7 +119,7 @@ def test_python_push_runs_the_python_gate(hook_repo: HookRepo) -> None:
     result = hook_repo.git("push", "origin", "HEAD", check=False)
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "report_advisory_result.py" in result.stdout + result.stderr
+    assert f"{TYPE_CHECK_MARKER} app.py" in result.stdout + result.stderr
 
 
 def test_update_of_main_from_a_feature_checkout_is_refused(hook_repo: HookRepo) -> None:

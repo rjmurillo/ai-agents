@@ -68,18 +68,18 @@ EXEMPT: dict[str, str] = {
         "runs in the pre-commit hook over the staged change. The pytest.yml hook-replay job "
         "scans every pushed commit, which a whole-tree gate cannot do."
     ),
-    "assert_smoke_ran": (
-        "reads the JUnit report that the cli-e2e job writes. No local gate writes one."
+    "git_hook_policy:semgrep-range": (
+        "scans the changed files of a push or a pull request with the Semgrep registry rules. "
+        "The pytest.yml semgrep-changed-files job owns it, because it takes minutes."
     ),
     "explain_dispatch_closure": (
         "posts a pull request comment about a result that verify_dispatch_closure.py "
         "already decided. It needs a pull request and a write token, and it judges no file."
     ),
     "assert_smoke_ran": (
-        "Reads the JUnit report a CI smoke leg writes after running a real CLI "
-        "with credentials. A local pre_pr run has no report to read. The "
-        "lefthook plugin-load-e2e and hook-anchoring-e2e pre-push jobs run the "
-        "smoke itself (REQ-047)."
+        "Reads the JUnit report that a CI smoke leg writes after running a real CLI "
+        "or the cli-e2e job of pytest.yml writes. A local pre_pr run has no report "
+        "to read. End-to-end tests run in CI only (REQ-047)."
     ),
     "smoke_result": (
         "Reads the needs.<job>.result values of the CLI smoke workflow, which "
@@ -91,9 +91,7 @@ EXEMPT: dict[str, str] = {
     ),
     "cli_smoke_paths": (
         "CI path filter over github.event.pull_request base and head SHAs. "
-        "The same glob tuples feed the lefthook pre-push gates, and "
-        "tests/validation/test_cli_smoke_paths.py fails when lefthook.yml "
-        "differs from them (REQ-047 AC10)."
+        "It decides which CI smoke legs run, and it judges no file (REQ-047)."
     ),
     "check_zero_collection_tests": (
         "CI runs zero-collection-guard unconditionally in pytest.yml and blocks "

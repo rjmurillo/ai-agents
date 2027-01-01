@@ -198,8 +198,6 @@ from validate_python_syntax import validate_python_syntax
 # ``import evidence`` and a package ``import scripts.validation.evidence`` yield two distinct
 # ``EvidenceState`` enums, so the sequence and the runner must resolve the same one.
 from scripts.validation.evidence import (
-    REASON_ALREADY_RUN,
-    REASON_CI_OWNED,
     REASON_NOT_SELECTED,
     REASON_QUICK_MODE,
     CheckOutcome,
@@ -240,11 +238,9 @@ class _ValidationStateLike(Protocol):
         ...
 
 
-FAST_STAGE_RAN_ENV = "AI_AGENTS_PRE_PR_FAST_STAGE_RAN"
-
-#: The CI job that runs whole-tree gates instead of each developer's push
-#: (ADR-135). It calls ``pre_pr.py --ci-owner`` with this value, so the rows
-#: below are the one list of what the hook skips and what CI runs.
+#: The CI job that runs the pre-PR gates. No git hook runs them (ADR-135, amended
+#: 2027-01-01). The job calls ``pre_pr.py --ci-owner`` with this value, so the rows
+#: below are the one list of what CI runs.
 CI_GATES_JOB = "pytest.yml pre-pr-gates"
 
 
@@ -263,30 +259,21 @@ class _Gate:
     stage, and no gate in ``_SEQUENCE`` ever set it. Both are gone. A new gate
     that must be skippable uses ``skip_when_quick`` so the skip is recorded.
 
-    ``already_run_by`` names an unconditional pre-push fast-stage job that runs
-    the same whole-tree check. The piped hook cannot start pre-pr-validation
-    unless that job passed. Direct and CI callers leave
-    :data:`FAST_STAGE_RAN_ENV` unset and run the full sequence.
-
-    ``ci_owned_by`` names the CI workflow job(s) that own this heavy whole-tree
-    check. When :data:`FAST_STAGE_RAN_ENV` is ``"1"`` (pre_pr runs inside the
-    pre-push hook) the gate is recorded as SKIP with ``REASON_CI_OWNED`` and a
-    detail naming the CI job. Direct and CI callers leave the env unset and run
-    it. ``--ci-owner JOB`` runs only the gates that name ``JOB``, which is how the
-    ``pre-pr-gates`` job runs them. Unlike ``already_run_by``, no local job
-    proved the check, so the skip is not quiet under ``--compact``. A gate sets
-    at most one of the two fields.
+    ``ci_owned_by`` names the CI workflow job(s) that own this check.
+    ``--ci-owner JOB`` runs only the gates that name ``JOB``, which is how the
+    ``pre-pr-gates`` job runs them. A direct run ignores the field and runs every
+    gate. A gate with no owner asks about this machine or this clone, or proves a
+    review marker that the pre-push hook checks.
     """
 
     name: str
     run: Callable[[Path, argparse.Namespace], GateResult]
     skip_when_quick: bool = False
-    already_run_by: str = ""
     ci_owned_by: str = ""
     notes: str = field(default="", repr=False)
 
 
-#: A gate that the CI job :data:`CI_GATES_JOB` runs in place of the pre-push hook.
+#: A gate that the CI job :data:`CI_GATES_JOB` runs.
 _CI_Gate = partial(_Gate, ci_owned_by=CI_GATES_JOB)
 
 
@@ -360,18 +347,16 @@ _SEQUENCE: tuple[_Gate, ...] = (
     ),
     _CI_Gate("Nested Test Detection", _root_only(validate_no_nested_tests)),
     _CI_Gate("Duplicate Test Helper Detection", _root_only(validate_duplicate_test_helpers)),
-    _Gate("Python Duplicate Code Detection", _root_only(validate_duplicate_code)),
+    _CI_Gate("Python Duplicate Code Detection", _root_only(validate_duplicate_code)),
     _CI_Gate("Unused Dependency Detection", _root_only(validate_unused_dependencies)),
-    _Gate("Dependency Version Drift", _root_only(validate_dependency_drift)),
-    _Gate(
+    _CI_Gate("Dependency Version Drift", _root_only(validate_dependency_drift)),
+    _CI_Gate(
         "Unreachable Code Detection",
         _root_only(validate_unreachable_code),
-        already_run_by="python-unreachable-statements",
     ),
-    _Gate(
+    _CI_Gate(
         "Unused Argument Detection",
         _root_only(validate_unused_arguments),
-        already_run_by="python-unused-arguments",
     ),
     _CI_Gate("Subprocess Encoding Convention", _root_only(validate_subprocess_encoding)),
     _CI_Gate("Test Working Tree Writes", _root_only(validate_test_tree_writes)),
@@ -417,30 +402,34 @@ _SEQUENCE: tuple[_Gate, ...] = (
         "Serena Memory Worktree Scope (advisory)",
         _root_only(validate_serena_memory_worktree_scope),
     ),
-    _Gate("Session End Validation", _root_only(validate_session_end)),
+    _CI_Gate("Session End Validation", _root_only(validate_session_end)),
     # Type-check changed Python files with ratchet semantics (issue #4674).
     # Surfaces regressions at pre-PR time rather than waiting for push CI.
-    _Gate("Mypy Changed Files (ratchet)", _root_only(validate_mypy_changed_files)),
-    _Gate("Markdown Linting", _root_only(validate_markdown_lint)),
-    _Gate("Workflow YAML Validation", _root_only(validate_workflow_yaml)),
+    _Gate(
+        "Mypy Changed Files (ratchet)",
+        _root_only(validate_mypy_changed_files),
+        ci_owned_by="pytest.yml test",
+    ),
+    _CI_Gate("Markdown Linting", _root_only(validate_markdown_lint)),
+    _CI_Gate("Workflow YAML Validation", _root_only(validate_workflow_yaml)),
     # Advisory lint over the workflows that produce a pinned required context
     # (ADR-101 requirement 1). Reports a step or job `if:` that reads another
     # job's output, the event name or the actor, and a pinned context with no
     # producer or more than one. Never fails: it is P0 code the gated pull
     # request can edit, and the live corpus carries findings this gate does not
     # own. See the module docstring for what it cannot see. Issue #5245.
-    _Gate(
+    _CI_Gate(
         "Required-Context Conditions (advisory)",
         _root_only(validate_required_context_conditions),
     ),
     # Fails when the pinned @github/copilot version is missing, unparseable, or
     # known-bad (0.0.397). Issue #2630.
-    _Gate("Copilot CLI Version Pin", _root_only(validate_copilot_version_pin)),
+    _CI_Gate("Copilot CLI Version Pin", _root_only(validate_copilot_version_pin)),
     # Fails when a hand-written pkg==version literal under .github/ contradicts
     # the pyproject constraint for that package (issue #3377). Two pytest pins
     # disagreed and one sat a major below the declared floor; a review then
     # proposed aligning the correct one down.
-    _Gate("CI Dependency Pins", _root_only(validate_ci_dependency_pins)),
+    _CI_Gate("CI Dependency Pins", _root_only(validate_ci_dependency_pins)),
     # Ratcheted lifecycle gate over .project-toolkit/architecture/ADR-NNN-*.md (issue
     # #5191). Sits beside the DESIGN-REVIEW gate because both read frontmatter
     # in the same directory. Read-only: ADR-073 forbids rewriting prose.
@@ -453,7 +442,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # Fails when a workflow's `# ADR-NNN Exception:` marker cites an ADR that does
     # not exist or that a later record retired (issue #5199). ADR-055 prescribed a
     # marker nothing read, and the retired spellings outlived their records.
-    _Gate("ADR Exception Markers", _root_only(validate_adr_exception_markers)),
+    _CI_Gate("ADR Exception Markers", _root_only(validate_adr_exception_markers)),
     # Resolves a skill's declared `metadata.adr` against that ADR's own status
     # (issue #5665). Sits with the other two ADR gates because it reads the same
     # frontmatter, but its subject is the consumer rather than the record: this
@@ -477,55 +466,57 @@ _SEQUENCE: tuple[_Gate, ...] = (
     _CI_Gate(
         "ADR Supersession Citations (ratchet)", _root_only(validate_adr_supersession_citations)
     ),
-    _Gate("Design Review Frontmatter", _root_only(validate_design_review_frontmatter)),
+    _CI_Gate("Design Review Frontmatter", _root_only(validate_design_review_frontmatter)),
     # PR #1887 retrospective, Layer 2.
-    _Gate("Build Command Exit Gates", _root_only(validate_build_gates)),
+    _CI_Gate("Build Command Exit Gates", _root_only(validate_build_gates)),
     # Fails when live docs command a removed script (issue #2916), the
     # PowerShell-to-Python migration regression behind issues #2914 and #2915.
     _CI_Gate("Stale Script References", _root_only(validate_stale_script_refs)),
     # Every skill and agent needs a docs/ page and a README row, in the sibling
     # section order. PR #7416 and PR #7424 shipped skills with no page.
-    _Gate(
+    _CI_Gate(
         "Agent and Skill Reference Pages (docs/skills, docs/agents)",
         _root_only(validate_agent_skill_docs),
     ),
     # Advisory for changed skill facts without a page edit (agent-skill-docs MUST 2).
-    _Gate("Skill Page Freshness (advisory)", _root_only(validate_skill_page_freshness)),
-    _Gate("Skill Reference Review Dates (advisory)", _root_only(validate_skill_reference_review)),
+    _CI_Gate("Skill Page Freshness (advisory)", _root_only(validate_skill_page_freshness)),
+    _CI_Gate(
+        "Skill Reference Review Dates (advisory)", _root_only(validate_skill_reference_review)
+    ),
     # A changed skill or agent source (SKILL.md, skill template, agent template, or rendered
     # agent) needs its page edited or named in a Docs-Reviewed: trailer (rule agent-skill-docs
     # MUST 2). PR #7572 left docs/skills/ship.md stale, and the fact check above did not flag it.
-    _Gate("Agent and Skill Doc Review", _root_only(validate_agent_skill_doc_review)),
+    _CI_Gate("Agent and Skill Doc Review", _root_only(validate_agent_skill_doc_review)),
     # Fails when a line ADDED since the base ref cites a path-and-line
     # location that HEAD contradicts: file untracked, line out of range, or
     # the named anchor content living elsewhere. Automates the manual
     # git-grep gate canonical-source-mirror.md prescribes; mechanically
     # checkable claims were reaching paid AI review rounds instead (PR #5336
     # existed solely to repair four such citations; issue #5337).
-    _Gate("Citation Freshness (added lines)", _root_only(validate_citation_freshness)),
+    _CI_Gate("Citation Freshness (added lines)", _root_only(validate_citation_freshness)),
     # Fails when a citation on an UNCHANGED line points into a file this
     # branch modified, renamed, or deleted, and the citation held at the
     # merge base but fails at HEAD. The added-lines gate above cannot see
     # these; a post-PR reviewer caught them by hand (PR #6689, PR #6584).
-    _Gate("Citation Freshness (reverse pass)", _root_only(validate_citation_reverse_pass)),
+    _CI_Gate("Citation Freshness (reverse pass)", _root_only(validate_citation_reverse_pass)),
     # Fails when a line ADDED since the base ref states a tree-state count
     # ("109 skills in `.claude/skills/`", "9,765 tracked files") with no commit
     # SHA, ISO date, or version tag on the line. A count is a measurement of
     # one commit; unanchored, a later reader cannot tell "still true" from
     # "was true once" (issue #5771).
-    _Gate("Measurement Anchoring (added lines)", _root_only(validate_measurement_anchoring)),
+    _CI_Gate("Measurement Anchoring (added lines)", _root_only(validate_measurement_anchoring)),
     # Warns when a line ADDED since the base ref leaves a date or version out of
     # step: Last Updated against Next Review, one URL or tool with two years or
     # versions in a skill tree, or an as-of date older than a date added beside
     # it. PR #7428 bumped one citation and left two stale; PR #6925 bumped Last
     # Updated and left Next Review behind. Advisory: it returns a typed outcome.
-    _Gate("Doc Date Drift (advisory, added lines)", _root_only(validate_doc_date_drift)),
+    _CI_Gate("Doc Date Drift (advisory, added lines)", _root_only(validate_doc_date_drift)),
     # Fails when a Python line ADDED since the base ref decodes text with the
     # platform locale (subprocess text mode or read_text/write_text/open with no
     # encoding) or creates a test symlink with no Windows skip. Cursor Bugbot
     # raised 85 such findings on PRs #6110 to #7380 that no gate here caught
     # (evals/third-party-review-gap/README.md).
-    _Gate("IO Portability (added lines)", _root_only(validate_io_portability)),
+    _CI_Gate("IO Portability (added lines)", _root_only(validate_io_portability)),
     # Fails when a live doc tells a contributor to run a script with third-party
     # imports under a bare `python3`, which dies with ModuleNotFoundError on a
     # clean checkout. Issue #3791.
@@ -535,7 +526,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # Fails when a staleness-deferral exemption in build_all.py cites a CLOSED
     # tracking issue, the orphan signature that hid stale mirrors before #2780.
     # Issue #2770.
-    _Gate("Orphaned Build Deferrals", _run_orphaned_build_deferrals),
+    _CI_Gate("Orphaned Build Deferrals", _run_orphaned_build_deferrals),
     # The gate above reads deferral comments inside build_all.py's source. This
     # one asks the separate question CI asks: is the generated tree stale
     # against its inputs. Runs build/scripts/build_all.py --check (ADR-109 B5:
@@ -552,65 +543,64 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # ADR-108: a template-owned .claude/skills/<name>/SKILL.md that drifted
     # from templates/skills/<name>.SKILL.md.tmpl. Runs generate_skills.py
     # --validate, which never writes.
-    _Gate("Skill Template Drift", _root_only(validate_skill_template_drift)),
-    _Gate("Agent Template Drift", _root_only(validate_agent_template_drift)),
-    _Gate("Rule Template Drift", _root_only(validate_rule_template_drift)),
+    _CI_Gate("Skill Template Drift", _root_only(validate_skill_template_drift)),
+    _CI_Gate("Agent Template Drift", _root_only(validate_agent_template_drift)),
+    _CI_Gate("Rule Template Drift", _root_only(validate_rule_template_drift)),
     # Issue #6440: the hand-copied rule fixtures that test_rule_templates_lossless.py
     # compares against. build_all.py never refreshes them. On failure the gate
     # prints the cp command per stale fixture. A direct pre_pr.py run shows it early.
     _CI_Gate("Rule Lossless Fixtures", _root_only(validate_rule_lossless_fixtures)),
-    _Gate("Hook Template Drift", _root_only(validate_hook_template_drift)),
-    _Gate("Spec ID Uniqueness", _root_only(validate_spec_id_uniqueness)),  # Issue #2068
-    _Gate("Traceability", _root_only(validate_traceability)),
+    _CI_Gate("Hook Template Drift", _root_only(validate_hook_template_drift)),
+    _CI_Gate("Spec ID Uniqueness", _root_only(validate_spec_id_uniqueness)),  # Issue #2068
+    _CI_Gate("Traceability", _root_only(validate_traceability)),
     # Issue #5636, decision D17: a SKIP_ toggle or continue-on-error step with no
     # allowlist entry, or an expired one, fails here (CI, and a direct run).
     _CI_Gate("Bypass Allowlist", _root_only(validate_bypass_allowlist)),
     # Issue #5636, ADR-113 decision 8: a malformed promotion exceptions file or
     # a lapsed record fails here, not at the next release.
-    _Gate("Promotion Exceptions", _root_only(validate_promotion_exceptions)),
+    _CI_Gate("Promotion Exceptions", _root_only(validate_promotion_exceptions)),
     # The gates below run the validators that pull-request workflows run and
     # this sequence did not (issue #5676): a branch cleared every local gate and
     # then failed `Validate Generated Files` or `Validate PR`, both required.
     # tests/validation/test_pre_pr_covers_workflow_validators.py reads every
     # pull-request workflow and fails when one runs a validator that neither a
     # gate here nor that test's exemption table accounts for.
-    _Gate("Agent Registry", _root_only(validate_agent_registry)),
-    _Gate(
+    _CI_Gate("Agent Registry", _root_only(validate_agent_registry)),
+    _CI_Gate(
         "Plugin Frontmatter Self-Containment",
         _root_only(validate_plugin_frontmatter_self_containment),
     ),
-    _Gate("Python3 Entrypoints", _root_only(validate_python3_entrypoints)),
-    _Gate("GitHub Actions SHA Pinning", _root_only(validate_sha_pinning)),
-    _Gate("ADR Number Uniqueness", _root_only(validate_adr_uniqueness)),
-    _Gate("Agent-Skill Discriminator", _root_only(validate_agent_skill_discriminator)),
-    _Gate("Hook Contracts", _root_only(validate_hook_contracts)),
-    _Gate("Passive Context Budget", _root_only(validate_passive_context_budget)),
-    _Gate("Skillbook Validation", _root_only(validate_skillbook)),
+    _CI_Gate("Python3 Entrypoints", _root_only(validate_python3_entrypoints)),
+    _CI_Gate("GitHub Actions SHA Pinning", _root_only(validate_sha_pinning)),
+    _CI_Gate("ADR Number Uniqueness", _root_only(validate_adr_uniqueness)),
+    _CI_Gate("Agent-Skill Discriminator", _root_only(validate_agent_skill_discriminator)),
+    _CI_Gate("Hook Contracts", _root_only(validate_hook_contracts)),
+    _CI_Gate("Passive Context Budget", _root_only(validate_passive_context_budget)),
+    _CI_Gate("Skillbook Validation", _root_only(validate_skillbook)),
     # The aggregate skill description budget, which pytest asserts in the
     # pre-push test job. It took seconds to run and cost a rejected push when
     # pre_pr skipped it (issue #6426).
-    _Gate("Skill Description Budget", _root_only(validate_skill_description_budget)),
-    _Gate("Agent Description Budget", _root_only(validate_agent_description_budget)),
+    _CI_Gate("Skill Description Budget", _root_only(validate_skill_description_budget)),
+    _CI_Gate("Agent Description Budget", _root_only(validate_agent_description_budget)),
     # Module boundaries in pyproject.toml [tool.importlinter]. The pytest.yml
     # step and the pre-push import-boundaries job run the same command.
-    _Gate(
+    _CI_Gate(
         "Import Boundaries",
         _root_only(validate_import_boundaries),
-        already_run_by="import-boundaries",
     ),
     # Advisory: the typed dependency closure of every pinned required context
     # (ADR-101 Phase 1, issue #5245). Prints the summary and any unresolved edge,
     # never fails; the job that binds runs from the default branch.
     _CI_Gate("Closure Manifest (advisory)", _root_only(validate_closure_manifest)),
-    _Gate("Placeholder Identity", _root_only(validate_placeholder_identity)),
+    _CI_Gate("Placeholder Identity", _root_only(validate_placeholder_identity)),
     _CI_Gate("Tracked Conflict Markers", _root_only(validate_tracked_conflict_markers)),
-    _Gate("Security Suppressions Diff", _root_only(validate_security_suppressions_diff)),
+    _CI_Gate("Security Suppressions Diff", _root_only(validate_security_suppressions_diff)),
     # ADR-127 decision 9: a gated skill rewrite needs eval results whose
     # identities match HEAD and whose per-run labels recompute to PASS. Blocks
     # only gated changes; every other prompt edit stays advisory (ADR-057).
-    _Gate("Skill Rewrite Evidence (ADR-127)", _root_only(validate_skill_rewrite_evidence)),
+    _CI_Gate("Skill Rewrite Evidence (ADR-127)", _root_only(validate_skill_rewrite_evidence)),
     _CI_Gate("Correction Eval Cases", _root_only(validate_correction_cases)),
-    _Gate("Memory Placement", _root_only(validate_memory_placement)),
+    _CI_Gate("Memory Placement", _root_only(validate_memory_placement)),
     # The eight gates below are the eight validators the CI job
     # "Validate Vendor Portability" runs. They are kept together, and
     # tests/validation/test_pre_pr_covers_vendor_portability.py reads that
@@ -630,7 +620,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # Codex and Muse skills name each host's tool, never a bare Task( (#7226).
     _CI_Gate("Host-Neutral Dispatch", _root_only(validate_host_neutral_dispatch)),
     # A SKILL.md resolver must not be able to select an out-of-repo copy.
-    _Gate("Skill Resolver Anchoring", _root_only(validate_skill_resolver_anchoring)),
+    _CI_Gate("Skill Resolver Anchoring", _root_only(validate_skill_resolver_anchoring)),
     # A plugin-root skill invocation must be bare `python3` with a
     # stdlib-only target; `uv run python` has no lock file to resolve in a
     # vendored install (issue #5949).
@@ -638,7 +628,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # ADR-107 invariants 6 (allowed-tools set) and 8 (Exit Codes table) hold
     # between the committed Claude skill and its Copilot CLI projection for the
     # push-pr and security-scan pilots. Issue #5687.
-    _Gate("Projection Invariants (ADR-107)", _root_only(validate_projection_invariants)),
+    _CI_Gate("Projection Invariants (ADR-107)", _root_only(validate_projection_invariants)),
     # A documented exit code with no test binding it is prose, and prose
     # does not go red.
     _CI_Gate("Skill Contract Tests", _root_only(validate_skill_contract_tests)),
@@ -648,7 +638,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
     _CI_Gate("Skill Shell Detection", _root_only(validate_skill_shells)),
     # Fails when a multi-member leading-token skill family lacks a well-formed
     # route to a real sibling. Issue #3484.
-    _Gate("Skill SKIP Clause Routing", _root_only(validate_skill_skip_clauses)),
+    _CI_Gate("Skill SKIP Clause Routing", _root_only(validate_skill_skip_clauses)),
     # Fails when a skill or agent instruction commands read_memory or
     # edit_memory on a name that resolves to no tracked memory. Issue #4897:
     # pr-comment-responder's BLOCKING Phase 0 named an unscoped memory, so the
@@ -660,35 +650,35 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # the directory it sits in. Placed after the skill-validator cluster, not
     # inside it: Skill Memory References pins that it runs immediately after
     # Skill SKIP Clause Routing.
-    _Gate("Commands Retired (ADR-064)", _root_only(validate_commands_retired)),
+    _CI_Gate("Commands Retired (ADR-064)", _root_only(validate_commands_retired)),
     # Fails when a doc or docstring repeats an ownership claim ADR-109 retired
     # (agent trees called hand-maintained, flat src/claude paths, PowerShell
     # test docs). Issue #5788: no other gate reads prose, so the claims
     # outlived the migration by weeks.
-    _Gate(
+    _CI_Gate(
         "Retired Ownership Claims (ADR-109)",
         _root_only(validate_retired_ownership_claims),
     ),
     # Builds envelopes with the real skill-output producers and asks
     # scripts/validate_skill_output.py to accept each, then proves the validator
     # still rejects a malformed one. Until issue #5299 no gate ran that validator.
-    _Gate("Skill Output Envelope", _root_only(validate_skill_output_envelopes)),
+    _CI_Gate("Skill Output Envelope", _root_only(validate_skill_output_envelopes)),
     # Block new test files colocated in customer-shipped skill dirs. Issue #4838.
-    _Gate("Colocated Skill Tests", _root_only(validate_colocated_skill_tests)),
+    _CI_Gate("Colocated Skill Tests", _root_only(validate_colocated_skill_tests)),
     # Ratchet (issue #3457). Fails when a rule or skill has no activation
     # scenario and is not baselined, or when a scenario points at a deleted
     # artifact. Fail-closed on any config or structural fault so an unmeasured
     # artifact never reads as clean.
-    _Gate("Rule Activation Coverage", _root_only(validate_rule_activation_coverage)),
+    _CI_Gate("Rule Activation Coverage", _root_only(validate_rule_activation_coverage)),
     # The same workflow's route-change step: a new or changed autoplan route
     # needs an edited scenario in autoplan.json. Issue #6291.
-    _Gate("Route Scenario Coverage", _root_only(validate_route_scenario_coverage)),
+    _CI_Gate("Route Scenario Coverage", _root_only(validate_route_scenario_coverage)),
     # Copilot shipped skills must not route to an excluded skill name
     # (templates/platforms/copilot-cli.yaml).
-    _Gate("Copilot Routing Exclusions", _run_copilot_routing_exclusions),
-    _Gate("Sync Registry Provenance", _root_only(validate_sync_registry)),  # Issue #1909
+    _CI_Gate("Copilot Routing Exclusions", _run_copilot_routing_exclusions),
+    _CI_Gate("Sync Registry Provenance", _root_only(validate_sync_registry)),  # Issue #1909
     # docs/agent-catalog.md vs templates/agents/ (issue #1904).
-    _Gate("Agent Catalog Drift", _root_only(validate_agent_catalog)),
+    _CI_Gate("Agent Catalog Drift", _root_only(validate_agent_catalog)),
     # Fails when a routing table in a shipped tree points at a skill that tree
     # does not ship. Issue #2026 coordination drift.
     _CI_Gate("Shipped Skill Routes", _root_only(validate_shipped_skill_routes)),
@@ -697,103 +687,99 @@ _SEQUENCE: tuple[_Gate, ...] = (
     _CI_Gate("Canonical Citation Check", _root_only(validate_canonical_citations)),
     # Fails when a backtick path citation in .claude/skills/review/resources/pr-quality.md
     # points to a file that no longer exists. Issue #1966.
-    _Gate("Orchestrator Citation Check", _root_only(validate_orchestrator_citations)),
-    # Branch-wide em/en-dash check (issue #1923, REQ-006-AC7). Deferred to the
-    # unconditional `dash-prohibition` fast-stage job (issue #5086) so the
-    # repository's most-flagged defect class fails a push in seconds rather
-    # than after pytest. Direct and CI callers leave FAST_STAGE_RAN_ENV unset
-    # and still run it here.
-    _Gate(
+    _CI_Gate("Orchestrator Citation Check", _root_only(validate_orchestrator_citations)),
+    # Branch-wide em/en-dash check (issue #1923, REQ-006-AC7). The pre-commit
+    # `staged-dash-policy` job catches the same defect in the staged files.
+    _CI_Gate(
         "Em/en-dash Prohibition",
         _root_only(validate_dash_prohibition),
-        already_run_by="dash-prohibition",
     ),
     # Advisory (issue #1920). Catches the PR #1897 round-7 loop (linked issue
     # claims one model tier, committed agent frontmatter ships another) locally
     # instead of after each push.
-    _Gate("Spec Contradiction Check", _root_only(validate_spec_contradiction)),
+    _CI_Gate("Spec Contradiction Check", _root_only(validate_spec_contradiction)),
     # ADR-080, warn mode (issue #3073). Advisory gate wrapping
     # check_model_pins.py --mode warn. Surfaces unpinned or mismatched model
     # references locally; warn mode never blocks (enforcement stays in CI), but a
     # config error (exit 2) still fails.
-    _Gate("Model Pin Governance (warn)", _root_only(validate_model_pins)),
+    _CI_Gate("Model Pin Governance (warn)", _root_only(validate_model_pins)),
     # Advisory: prose that drifts from code changed in the same diff
     # (doc_accuracy.py --same-pr, phase 1 only). Findings print, never block.
     # Measured 2026-11-19 on this branch vs origin/main (34 changed files): 5.4s wall.
-    _Gate("Doc Accuracy Same-PR (advisory)", _root_only(validate_doc_accuracy_same_pr)),
+    _CI_Gate("Doc Accuracy Same-PR (advisory)", _root_only(validate_doc_accuracy_same_pr)),
     # Advisory warning when every tracking issue on an active execution plan is
     # closed, so stale plans do not silently refill .project-toolkit/plans/active/.
     # Issue #3426.
-    _Gate("Active Plan Closeout Advisory", _root_only(validate_active_plan_closeout)),
-    _Gate("YAML Style Validation", _root_only(validate_yaml_style), skip_when_quick=True),
+    _CI_Gate("Active Plan Closeout Advisory", _root_only(validate_active_plan_closeout)),
+    _CI_Gate("YAML Style Validation", _root_only(validate_yaml_style), skip_when_quick=True),
     _CI_Gate("Path Normalization", _root_only(validate_path_normalization), skip_when_quick=True),
-    _Gate("Agent Drift Detection", _root_only(validate_agent_drift), skip_when_quick=True),
+    _CI_Gate("Agent Drift Detection", _root_only(validate_agent_drift), skip_when_quick=True),
     # Changed-together sibling check; cheap, always on.
-    _Gate(
+    _CI_Gate(
         "Agent Content Parity (.claude/agents vs src/claude)",
         _root_only(validate_agent_content_parity),
     ),
     # Compares the three hand-written agent sources, not the generated trees.
     # ADR-107 M3, issue #5688; contract in GENERATOR-FILES.md.
-    _Gate("Agent Source Parity", _root_only(validate_agent_source_parity)),
+    _CI_Gate("Agent Source Parity", _root_only(validate_agent_source_parity)),
     # The predicate table in GENERATOR-FILES.md: legal values, gate scripts that
     # exist, none rows with an issue and a live expiry, and the none count
     # ratchet. ADR-107 M1, issue #5686.
-    _Gate("Equivalence Predicates", _root_only(validate_equivalence_predicates)),
+    _CI_Gate("Equivalence Predicates", _root_only(validate_equivalence_predicates)),
     # The Claude Code plugin loader registers every .md under .claude/agents/ as
     # a dispatchable subagent, frontmatter or not. Issue #4813 answered the same
     # five files by narrowing our own validator globs, which taught CI to look
     # away and left the loader untouched. This gate fails instead. Issue #5493.
-    _Gate(
+    _CI_Gate(
         "Agent Tree Frontmatter (.claude/agents)",
         _root_only(validate_agent_tree_frontmatter),
     ),
     # A worker's "you CANNOT delegate" prose must match a tool grant that
     # withholds Agent; Claude Code lets subagents spawn subagents otherwise.
     # Issue #5184; contract is MUST 9 in templates/rules/claude-agents.md.
-    _Gate("Agent Delegation (src/claude/agents)", _root_only(validate_agent_delegation)),
+    _CI_Gate("Agent Delegation (src/claude/agents)", _root_only(validate_agent_delegation)),
     # ADR-065: every agent declares the signal a router retries on, and the
     # router agents carry no supervisor vocabulary. Issue #7639; contract is the
     # Success Criterion section of templates/rules/claude-agents.md.
-    _Gate(
+    _CI_Gate(
         "Agent Success Criterion (src/claude/agents)",
         _root_only(validate_agent_success_criterion),
     ),
-    _Gate("Router Vocabulary (orchestrator)", _root_only(validate_orchestrator_vocabulary)),
+    _CI_Gate("Router Vocabulary (orchestrator)", _root_only(validate_orchestrator_vocabulary)),
     # A loose file directly under .claude/skills/ registers as a skill named after
     # the file (issue #5503, CLAUDE.md registered as skill "CLAUDE").
-    _Gate(
+    _CI_Gate(
         "Skill Tree Layout (.claude/skills)",
         _root_only(validate_skill_tree_layout),
     ),
     # GP-003 and claude-agents.md MUST 2: every SKILL.md in every shipped tree
     # carries name, description, a top-level SemVer version, and a license.
     # The validator had no caller before this row.
-    _Gate("Skill Frontmatter (all skill trees)", _root_only(validate_skill_frontmatter)),
+    _CI_Gate("Skill Frontmatter (all skill trees)", _root_only(validate_skill_frontmatter)),
     # Vendored installs cannot resolve this repository's issue or PR numbers, and
     # the numbers can collide with the consumer's own issues.
-    _Gate(
+    _CI_Gate(
         "Template Repo References (templates/skills, templates/agents)",
         _root_only(validate_template_repo_refs),
     ),
     # The skill loader rewrites a bare $<digit> in a shell fence into the
     # invocation arguments, e.g. awk substr($0, 10) (issue #6743).
-    _Gate(
+    _CI_Gate(
         "Skill Shell Placeholders (.claude/skills)",
         _root_only(validate_skill_shell_placeholders),
     ),
     # Each root host marketplace file must name a real plugin tree whose manifest
     # name matches the listing (ADR-115 Decision 11).
-    _Gate("Host Marketplaces", _root_only(validate_host_marketplaces)),
+    _CI_Gate("Host Marketplaces", _root_only(validate_host_marketplaces)),
     # A source change requires a plugin.json bump (issue #2118).
-    _Gate("Plugin Version Bump", _root_only(validate_plugin_version_bump)),
+    _CI_Gate("Plugin Version Bump", _root_only(validate_plugin_version_bump)),
     # Claude and Copilot plugin hooks.json must anchor to the plugin root. Bare
     # paths regressed Copilot CLI in #2205, and the same trap exists on Claude.
-    _Gate("Hook Anchoring (Claude + Copilot)", _root_only(validate_hook_anchoring)),
+    _CI_Gate("Hook Anchoring (Claude + Copilot)", _root_only(validate_hook_anchoring)),
     # Copilot agent frontmatter must parse as YAML (#2491 through #2496): an
     # unquoted description embedding colon-bearing examples makes Copilot fail to
     # load the agent.
-    _Gate("Copilot Agent Frontmatter", _root_only(validate_copilot_agent_frontmatter)),
+    _CI_Gate("Copilot Agent Frontmatter", _root_only(validate_copilot_agent_frontmatter)),
     # Argument-hint frontmatter must be a bracket-safe string scalar: adjacent
     # optional groups (e.g. ``[a] [b]``) make Copilot CLI parse separate flow
     # nodes. Canonical CI source: .github/workflows/validate-generated-agents.yml,
@@ -823,7 +809,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # Always-on non-regression ratchet (issue #3419) on the summed bytes of
     # language-universal .github/instructions/*.instructions.md files, so the
     # always-on corpus cannot grow silently on a new all-language rule.
-    _Gate("Instruction Budget (always-on)", _root_only(validate_instruction_budget)),
+    _CI_Gate("Instruction Budget (always-on)", _root_only(validate_instruction_budget)),
     # Per-fixture activated-bytes ratchet (issue #5400): the bytes each of six
     # scripted routing scenarios loads, including skill and agent capability
     # dependencies. The gate above sees only always-on bytes per language. The
@@ -840,11 +826,11 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # This one reads .claude/rules/ and refuses applyTo:, globs:, or
     # alwaysApply:, the source-side leak that put 25,527 bytes of code-only rule
     # into every doc-only session. Issue #4871.
-    _Gate("Rule Scope Declarations (paths:)", _root_only(validate_rule_scope_declarations)),
+    _CI_Gate("Rule Scope Declarations (paths:)", _root_only(validate_rule_scope_declarations)),
     # Refuses a broken capability edge before it reaches review: a dependency
     # that names no owner, two owners for one policy, a cycle, or a consumer
     # that copied the policy it claims to depend on (ADR-110, issue #5396).
-    _Gate(
+    _CI_Gate(
         "Capability Graph (metadata.capability)",
         _root_only(validate_capability_graph_declarations),
     ),
@@ -863,7 +849,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # role, a role/invoker contradiction, a missing explicit-only rationale,
     # or a deprecated skill with no resolvable retirement key (REQ-038,
     # issue #5384).
-    _Gate(
+    _CI_Gate(
         "Skill Routing Roles (metadata.routing)",
         _root_only(validate_skill_routing_roles_declarations),
     ),
@@ -871,7 +857,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # or doubly produced artifact, and lifecycle skills whose declared data
     # does not connect in LIFECYCLE_ORDER or disagrees with their Handoff
     # line (ADR-123).
-    _Gate(
+    _CI_Gate(
         "Skill Artifact Flow (metadata.inputs/outputs)",
         _root_only(validate_skill_artifact_flow_declarations),
     ),
@@ -879,7 +865,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # through the autoplan resolver to that skill, never to a sibling or to
     # `none`. Born from adr-generator advertising "write an ADR" with no
     # intents, so autoplan never selected it.
-    _Gate(
+    _CI_Gate(
         "Skill Trigger Phrase Resolution (ratchet)",
         _root_only(validate_skill_trigger_resolution),
     ),
@@ -890,13 +876,13 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # instructions/ tree and .claude/rules/, not a directory's own AGENTS.md
     # or CLAUDE.md. `.github/AGENTS.md` regrew from 5,008 to 24,932 bytes with
     # no gate catching it; this is that gate.
-    _Gate(
+    _CI_Gate(
         "Path-Local Effective Context Ratchet",
         _root_only(validate_effective_context_ratchet),
     ),
     # Fails when a shipped SKILL.md tells an agent to run raw gh pr, gh issue,
     # or gh api. Issue #7865: shipped skills did, against the AGENTS.md Never list.
-    _Gate("Skill Raw gh Instructions", _root_only(validate_skill_raw_gh)),
+    _CI_Gate("Skill Raw gh Instructions", _root_only(validate_skill_raw_gh)),
 )
 
 
@@ -915,34 +901,10 @@ def run_all_validations(
 
     The order is ``_SEQUENCE``. Read that table, not this loop.
     """
-    fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"
     for gate in _SEQUENCE:
-        reason = skip_reason(gate, args, fast_stage_ran=fast_stage_ran)
+        reason = skip_reason(gate, args)
         if reason == REASON_NOT_SELECTED:
             continue
-        if reason == REASON_ALREADY_RUN:
-            detail = (
-                f"covered by the unconditional pre-push job {gate.already_run_by}, "
-                "which blocks the push when it fails"
-            )
-            outcome = CheckOutcome.skipped(gate.name, reason=REASON_ALREADY_RUN, detail=detail)
-            if not state.hides(outcome):
-                print(f"[SKIP] {gate.name} ({detail})")
-            state.record(gate.name, outcome)
-            continue
-
-        if reason == REASON_CI_OWNED:
-            detail = (
-                f"owned by CI job {gate.ci_owned_by}; not re-run in the pre-push hook (ADR-135)"
-            )
-            outcome = CheckOutcome.skipped(gate.name, reason=REASON_CI_OWNED, detail=detail)
-            # is_quiet leaves REASON_CI_OWNED out, so hides() is False here: this
-            # skip did not prove the check locally and stays visible.
-            if not state.hides(outcome):
-                print(f"[SKIP] {gate.name} ({detail})")
-            state.record(gate.name, outcome)
-            continue
-
         run_validation(
             gate.name,
             state,
@@ -960,7 +922,7 @@ def ci_owners(gate: _Gate) -> list[str]:
     return [entry.strip() for entry in gate.ci_owned_by.split(",") if entry.strip()]
 
 
-def skip_reason(gate: _Gate, args: argparse.Namespace, *, fast_stage_ran: bool) -> str:
+def skip_reason(gate: _Gate, args: argparse.Namespace) -> str:
     """Use one skip policy for scheduling and reporting.
 
     Returns:
@@ -968,8 +930,4 @@ def skip_reason(gate: _Gate, args: argparse.Namespace, *, fast_stage_ran: bool) 
     """
     if (owner := getattr(args, "ci_owner", "")) and owner not in ci_owners(gate):
         return REASON_NOT_SELECTED
-    if fast_stage_ran and gate.already_run_by:
-        return REASON_ALREADY_RUN
-    if fast_stage_ran and gate.ci_owned_by:
-        return REASON_CI_OWNED
     return REASON_QUICK_MODE if gate.skip_when_quick and args.quick else ""

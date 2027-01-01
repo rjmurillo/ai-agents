@@ -1,9 +1,9 @@
-"""Pre-PR gates the pre-push hook defers to CI (ADR-104, amendment 2026-11-27).
+"""Pre-PR gates that a CI job owns (ADR-135, amended 2027-01-01).
 
-``_Gate.ci_owned_by`` names the CI jobs that own a gate. When the hook sets
-``AI_AGENTS_PRE_PR_FAST_STAGE_RAN=1`` the gate records a ``policy.ci_owned``
-skip instead of running. ADR-104 rule 6 says a deferral is tested on what it
-relies on, so this module checks the CI side of the claim:
+``_Gate.ci_owned_by`` names the CI jobs that run a gate. No git hook runs the
+gates, so a gate with no owner runs only when someone starts ``pre_pr.py``. ADR-104
+rule 6 says a deferral is tested on what it relies on, so this module checks the
+CI side of the claim:
 
 - positive: each named job exists, has no job-level ``if:``, feeds a
   required context, and sits in a workflow whose triggers carry no ``paths``
@@ -11,12 +11,9 @@ relies on, so this module checks the CI side of the claim:
   Count Ratchets owners are exactly the required jobs that run every
   ``checks_ratchet.RATCHETS`` script.
 - negative: ``_owner_problems`` reports each failure mode on a fixture
-  workflow, and a gate that sets both deferral fields is named.
+  workflow.
 - edge: a step-level ``if:`` or ``continue-on-error`` (an expression counts)
   does not count as an unconditional run.
-
-The hook-side behavior (which gates skip, and that the skip prints) lives in
-``test_pre_pr_sequence_registry.py``.
 """
 
 from __future__ import annotations
@@ -35,82 +32,28 @@ if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 import pre_pr_sequence
 
-# Heavy whole-tree gates a CI job owns (ruling 2026-11-27, ADR-135): skipped, with a
-# visible [SKIP], when pre_pr runs inside the pre-push hook.
-CI_OWNED_GATES = frozenset(
-    {
-        "ADR Lifecycle Frontmatter (ratchet)",
-        "ADR Link Resolution",
-        "ADR Supersession Citations (ratchet)",
-        "Always-on Corpus Claims",
-        "Argument-Hint Frontmatter",
-        "Bypass Allowlist",
-        "Canonical Citation Check",
-        "Closure Manifest (advisory)",
-        "Correction Eval Cases",
-        "Count Ratchets",
-        "Documented Interpreter Portability",
-        "Duplicate Test Helper Detection",
-        "External Contract Records (external-contract)",
-        "Generated Artifact Staleness",
-        "Host-Neutral Dispatch",
-        "Index Line Endings",
-        "Instruction Bytes (per-fixture)",
-        "Legacy .agents Write Targets",
-        "Markdown Link Resolution",
-        "NL Structural Debt Ratchet",
-        "Nested Test Detection",
-        "Path Normalization",
-        "Plugin-Root Interpreter",
-        "Push Lock Path Agreement",
-        "Python Syntax (compile gate)",
-        "Rule ADR Citations (ratchet)",
-        "Rule Lossless Fixtures",
-        "Shipped Skill Routes",
-        "Skill ADR Bindings (ratchet)",
-        "Skill Contract Tests",
-        "Skill Markdown Exec Portability",
-        "Skill Markdown Portability",
-        "Skill Memory References",
-        "Skill Script Portability",
-        "Skill Shell Detection",
-        "Stale Script References",
-        "Subprocess Encoding Convention",
-        "Test Working Tree Writes",
-        "Tracked Conflict Markers",
-        "Unused Dependency Detection",
-        "Vendor Portability",
-        "Worktree Recipe Destinations",
-    }
-)
+# The gates that no CI job runs, each with the reason. Every other gate needs an owner.
+LOCAL_GATES = {
+    "Temp-filesystem Worktrees (advisory)": "lists the worktrees of this machine",
+    "In-root Worktrees (advisory)": "lists the worktrees of this machine",
+    "Serena Memory Worktree Scope (advisory)": "compares this clone with its linked worktrees",
+    "Git Hook Health (core.hooksPath)": "reads the hooks installed in this clone",
+    "Lefthook Installed": "reads the hooks installed in this clone",
+    "Workflow Local Run": "the pull request runs its own changed workflows; pre-push runs act",
+    "Review Marker (SHA-bound /review)": "the push-ref-policy job of the pre-push hook enforces it",
+}
 
 
 class TestCiOwnedGates:
     """``ci_owned_by`` names a real, unconditional CI job for every gate that sets it."""
 
-    @staticmethod
-    def _owned() -> list[pre_pr_sequence._Gate]:
-        return [gate for gate in pre_pr_sequence._SEQUENCE if gate.ci_owned_by]
+    def test_only_the_listed_gates_have_no_ci_owner(self) -> None:
+        unowned = {gate.name for gate in pre_pr_sequence._SEQUENCE if not gate.ci_owned_by}
+        assert unowned == set(LOCAL_GATES)
 
-    def test_exactly_the_expected_gates_are_ci_owned(self) -> None:
-        assert {gate.name for gate in self._owned()} == CI_OWNED_GATES
-
-    @staticmethod
-    def _gates_with_both(gates: tuple[pre_pr_sequence._Gate, ...]) -> list[str]:
-        return [gate.name for gate in gates if gate.already_run_by and gate.ci_owned_by]
-
-    def test_no_gate_sets_both_deferral_fields(self) -> None:
-        assert self._gates_with_both(pre_pr_sequence._SEQUENCE) == []
-
-    def test_the_both_fields_check_detects_a_violation(self) -> None:
-        """Negative control: the same scan must name a gate that sets both fields."""
-        bad = pre_pr_sequence._Gate(
-            "Bad", lambda _r, _a: True, already_run_by="x", ci_owned_by="y.yml z"
-        )
-        good = pre_pr_sequence._Gate("Good", lambda _r, _a: True, ci_owned_by="y.yml z")
-        assert self._gates_with_both((good, bad)) == ["Bad"]
-
-    @pytest.mark.parametrize("gate_name", sorted(CI_OWNED_GATES))
+    @pytest.mark.parametrize(
+        "gate_name", sorted(gate.name for gate in pre_pr_sequence._SEQUENCE if gate.ci_owned_by)
+    )
     def test_every_ci_owned_by_entry_names_a_required_unconditional_job(
         self, gate_name: str
     ) -> None:
@@ -137,7 +80,7 @@ class TestCiOwnedGates:
             assert _owner_problems(entry, needle="build/scripts/build_all.py --check") == []
 
     def test_the_pre_pr_gates_job_runs_the_rows_that_name_it(self) -> None:
-        """The hook skip and the CI run read the same rows (ADR-135)."""
+        """The job that the rows name runs the rows (ADR-135)."""
         owner = pre_pr_sequence.CI_GATES_JOB
         needle = f'scripts/validation/pre_pr.py --ci-owner "{owner}"'
         assert _owner_problems(owner, needle=needle) == []

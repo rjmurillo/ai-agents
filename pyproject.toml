@@ -572,7 +572,6 @@ module = [
     "scripts.validation.portability_git",
     "scripts.validation.pr_description",
     "scripts.validation.pre_pr",
-    "scripts.validation.pre_pr_headroom",
     "scripts.validation.pre_pr_sequence",
     "scripts.validation.promotion_fetch",
     "scripts.validation.push_file_list",

@@ -21,17 +21,14 @@ from __future__ import annotations
 
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
 
 from tests.validation.staleness_gate_helpers import (
-    REPO_ROOT,
     build_all_ran,
     check_generated_staleness,
     fake_repo,
-    no_ambient_outer_cap,  # noqa: F401  (autouse fixture)
 )
 
 
@@ -44,60 +41,6 @@ class TestBoundedGracefulTermination:
         # budget is one aggregate so the worst case is the budget, not the
         # budget times the row count.
         assert check_generated_staleness._GATE_BUDGET_SECONDS > 0
-
-    def test_budget_plus_grace_fits_inside_the_lefthook_cap(self) -> None:
-        # lefthook kills the whole pre-pr-validation process tree at its cap,
-        # without the SIGINT path, so the gate's worst case (budget + grace)
-        # must leave the rest of the sequence room inside that cap. Parsed
-        # from the live lefthook.yml so a cap change breaks this loudly.
-        import yaml
-
-        config = yaml.safe_load((REPO_ROOT / "lefthook.yml").read_text())
-
-        def _jobs(node: object) -> list[dict]:
-            found: list[dict] = []
-            if isinstance(node, dict):
-                if "jobs" in node:
-                    for item in node["jobs"]:
-                        found.extend(_jobs(item))
-                if isinstance(node.get("group"), dict):
-                    found.extend(_jobs(node["group"]))
-                if "name" in node:
-                    found.append(node)
-            return found
-
-        jobs = _jobs(config.get("pre-push", {}))
-        caps = [j for j in jobs if j.get("name") == "pre-pr-validation"]
-        assert caps, "pre-pr-validation job not found in lefthook.yml"
-        timeout = caps[0]["timeout"]
-        assert isinstance(timeout, str) and timeout.endswith("m")
-        timeout_seconds = int(timeout[:-1]) * 60
-
-        from scripts.validation import pre_pr_headroom
-
-        # Generated staleness keeps its 240s clamp inside the larger reserve
-        # left after the longest headroom wait (issue #7845).
-        declared = caps[0].get("env", {}).get(check_generated_staleness._OUTER_CAP_ENV)
-        assert declared is not None, (
-            f"pre-pr-validation must declare {check_generated_staleness._OUTER_CAP_ENV}"
-        )
-        cap_seconds = float(declared)
-        expected_staleness_cap = 240
-        assert (
-            cap_seconds
-            == expected_staleness_cap
-            <= timeout_seconds - pre_pr_headroom.SLOT_WAIT_SECONDS
-        )
-
-        worst_case = (
-            check_generated_staleness._GATE_BUDGET_SECONDS
-            + check_generated_staleness._TERMINATION_GRACE_SECONDS
-        )
-        assert worst_case <= cap_seconds / 2, (
-            f"gate worst case {worst_case}s must leave at least half of the"
-            f" {cap_seconds}s staleness clamp for the rest of the"
-            f" sequence"
-        )
 
     def test_an_exhausted_budget_reports_external_without_running_the_child(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -197,44 +140,3 @@ class TestBoundedGracefulTermination:
         assert code is None
         assert fake.terminated, "non-POSIX expiry must call terminate()"
         assert fake.signals == [], "non-POSIX expiry must not send POSIX signals"
-
-    def test_a_spent_outer_share_reports_external_without_running_the_child(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # The round-5 clamp: the gate's clock starts when the sequence
-        # reaches it, after earlier validations spent part of the same outer
-        # lefthook timer. When the declared cap leaves less than the grace
-        # window, spawning a child would invite the outer SIGKILL mid-write,
-        # so the gate must refuse to spawn at all.
-        root = fake_repo(tmp_path, build_exit=0)
-        monkeypatch.setenv(check_generated_staleness._OUTER_CAP_ENV, "1")
-
-        assert check_generated_staleness.main([str(root)]) == 3
-        assert not build_all_ran(root)
-
-    def test_an_unspent_outer_cap_leaves_the_gate_running(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # Control for the clamp test: a freshly started process under the
-        # real declared cap must behave exactly as with no clamp at all.
-        root = fake_repo(tmp_path, build_exit=0)
-        monkeypatch.setenv(check_generated_staleness._OUTER_CAP_ENV, "900")
-        monkeypatch.setattr(check_generated_staleness, "_PROCESS_START", time.monotonic())
-
-        assert check_generated_staleness.main([str(root)]) == 0
-        assert build_all_ran(root)
-
-    def test_a_malformed_outer_cap_warns_and_disables_the_clamp(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        # A typo in the hook configuration must not block every contributor's
-        # push: the clamp only tightens an already-bounded gate, so the
-        # failure mode is a loud warning plus the unclamped budget.
-        root = fake_repo(tmp_path, build_exit=0)
-        monkeypatch.setenv(check_generated_staleness._OUTER_CAP_ENV, "banana")
-
-        assert check_generated_staleness.main([str(root)]) == 0
-        assert "[WARN]" in capsys.readouterr().err

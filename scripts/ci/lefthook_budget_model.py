@@ -64,12 +64,7 @@ CONTAINER_UNCLAMPED_JOBS = frozenset(
         "repair-packed-refs",
         "mutation-safety",
         "push-ref-staleness",
-        "pre-pr-validation",
-        "python-unreachable-statements",
-        "python-unused-arguments",
-        "import-boundaries",
         "branch-config-prune-report",
-        "python-lint-advisory",
     }
 )
 

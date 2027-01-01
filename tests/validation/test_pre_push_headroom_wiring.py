@@ -65,13 +65,6 @@ def _pre_push_jobs() -> list[dict[str, Any]]:
     return walk(config["pre-push"]["jobs"])
 
 
-def _lefthook_job_timeout(name: str) -> str:
-    for job in _pre_push_jobs():
-        if job.get("name") == name:
-            return str(job["timeout"])
-    raise AssertionError(f"lefthook.yml pre-push has no job named {name}")
-
-
 def _seconds(duration: str) -> int:
     assert duration.endswith("m"), duration
     return int(duration[:-1]) * 60
@@ -246,7 +239,6 @@ def test_an_ordinary_partition_failure_prints_no_load_note(
 
 def test_semgrep_wait_leaves_most_of_its_budget_for_the_scan() -> None:
     assert 0 < policy.SEMGREP_HEADROOM_WAIT_SECONDS <= policy.SEMGREP_TIMEOUT_SECONDS / 2
-    assert policy.SEMGREP_TIMEOUT_SECONDS < _seconds(_lefthook_job_timeout("security-scan"))
 
 
 def test_semgrep_does_not_wait_in_a_container_or_ci(monkeypatch: pytest.MonkeyPatch) -> None:

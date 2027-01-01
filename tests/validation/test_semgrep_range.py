@@ -105,3 +105,21 @@ def test_a_shallow_clone_is_refused(repo, scanned, tmp_path) -> None:
     expect_equal(_scan(shallow, "--base", "HEAD") != 0, True)
 
     expect_equal(scanned, [])
+
+
+@pytest.mark.parametrize("spent", [0, 1], ids=["inside", "past"])
+def test_the_scan_stops_at_its_own_deadline(repo, scanned, monkeypatch, capsys, spent) -> None:
+    """The range scan has a shorter budget than a push, and its message names it."""
+    _commit(repo, "new.py", "safe = 1\n")
+    clock = iter([0.0])
+    late = policy.SEMGREP_RANGE_TIMEOUT_SECONDS - 1 + spent
+    monkeypatch.setattr(policy.time, "monotonic", lambda: next(clock, late))
+
+    expect_equal(_scan(repo, "--base", "HEAD^"), spent)
+
+    expect_equal(scanned, [] if spent else ["new.py"])
+    if spent:
+        expect_in(
+            f"exceeded its {policy.SEMGREP_RANGE_TIMEOUT_SECONDS}s budget",
+            capsys.readouterr().err,
+        )

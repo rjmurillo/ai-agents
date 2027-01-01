@@ -27,7 +27,6 @@ import pre_pr_sequence
 
 from scripts.validation import run_workflow_local_test
 from scripts.validation.evidence import (
-    REASON_CI_OWNED,
     REASON_NOT_SELECTED,
     CheckOutcome,
     EvidenceState,
@@ -41,7 +40,6 @@ Install = Callable[..., list[str]]
 @pytest.fixture
 def install(monkeypatch: pytest.MonkeyPatch) -> Install:
     """Replace the registry with fake gates and return the list of gates that ran."""
-    monkeypatch.delenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, raising=False)
     monkeypatch.delenv("QUICK_MODE", raising=False)
     ran: list[str] = []
 
@@ -104,15 +102,6 @@ def test_the_owner_policy_drops_only_the_skip_exceptions() -> None:
     assert pre_pr_ci_owner.owner_policy("", base) is base
 
 
-def test_the_hook_marker_cannot_turn_the_owner_run_green(
-    install: Install, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    ran = install()
-    monkeypatch.setenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, "1")
-    assert pre_pr.main(["--ci-owner", OWNER]) == 2
-    assert ran == []
-
-
 def test_an_unknown_owner_is_a_usage_error(install: Install) -> None:
     ran = install()
     with pytest.raises(SystemExit) as error:
@@ -125,20 +114,15 @@ def test_the_real_job_is_a_known_owner() -> None:
     assert pre_pr_sequence.CI_GATES_JOB in pre_pr_ci_owner.known_owners()
 
 
-def test_hook_and_owner_run_split_the_registry_without_a_gap() -> None:
-    """Each row the hook skips for CI is a row the named owner selects."""
-    hook = argparse.Namespace(quick=False, ci_owner="")
-    for gate in pre_pr_sequence._SEQUENCE:
-        if pre_pr_sequence.skip_reason(gate, hook, fast_stage_ran=True) != REASON_CI_OWNED:
-            continue
-        owners = pre_pr_sequence.ci_owners(gate)
-        assert owners, gate.name
-        for owner in owners:
+def test_each_named_owner_selects_its_gate_and_no_other_owner_does() -> None:
+    owned = [gate for gate in pre_pr_sequence._SEQUENCE if gate.ci_owned_by]
+    assert owned
+    for gate in owned:
+        for owner in pre_pr_sequence.ci_owners(gate):
             args = argparse.Namespace(quick=False, ci_owner=owner)
-            assert pre_pr_sequence.skip_reason(gate, args, fast_stage_ran=False) == ""
+            assert pre_pr_sequence.skip_reason(gate, args) == ""
         other = argparse.Namespace(quick=False, ci_owner="no.yml such")
-        reason = pre_pr_sequence.skip_reason(gate, other, fast_stage_ran=False)
-        assert reason == REASON_NOT_SELECTED
+        assert pre_pr_sequence.skip_reason(gate, other) == REASON_NOT_SELECTED
 
 
 def test_a_local_full_act_run_does_not_repeat_the_moved_gates() -> None:

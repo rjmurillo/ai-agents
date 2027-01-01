@@ -532,13 +532,17 @@ SEMGREP_COMMAND_LENGTH_LIMIT = 24_000
 # Lefthook owns the outer deadline; these child-process budgets must finish first.
 DEFAULT_SUBPROCESS_TIMEOUT_SECONDS = 90
 SEMGREP_TIMEOUT_SECONDS = 840
+# The CI scan of one change (`semgrep-range`). It must end before the limit of the
+# `semgrep-changed-files` job in pytest.yml, so the log names the cause and the job is
+# not killed without one. tests/ci/test_security_scan_budget_matches_adr.py compares them.
+SEMGREP_RANGE_TIMEOUT_SECONDS = 480
 # Issue #6708: semgrep-core's Eio_linux backend calls io_uring_queue_init, which
 # charges locked memory. Under concurrent pushes with `ulimit -l 8192` it fails
 # with "Cannot allocate memory". The posix backend does not use io_uring and
 # passed every time it was tried. Linux only: io_uring is a Linux API, and the
 # Windows semgrep-core build has the posix backend disabled, so setting it there
-# fails with "Invalid argument". Only the local semgrep-push hook runs this path;
-# the remote semgrep check is server-side and reads no local env.
+# fails with "Invalid argument". `semgrep-push` and the CI `semgrep-range` job run this
+# path; the hosted semgrep check is server-side and reads no local env.
 
 
 def _semgrep_env(platform: str) -> dict[str, str]:
@@ -4704,17 +4708,21 @@ def scan_range(base: str, head: str, repo_root: Path) -> int:
     if integrity != 0:
         return integrity
     update = _range_update(base, head, repo_root)
-    return 2 if update is None else _scan_under_one_deadline([update], repo_root)
+    if update is None:
+        return 2
+    return _scan_under_one_deadline([update], repo_root, SEMGREP_RANGE_TIMEOUT_SECONDS)
 
 
-def _scan_under_one_deadline(updates: Sequence[PushUpdate], repo_root: Path) -> int:
+def _scan_under_one_deadline(
+    updates: Sequence[PushUpdate], repo_root: Path, limit: float = SEMGREP_TIMEOUT_SECONDS
+) -> int:
     """Scan every update inside the one job budget `scan_pushed_heads` describes."""
     try:
         headroom = _headroom_settings()
     except ValueError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
-    budget = _container_clamped(SEMGREP_TIMEOUT_SECONDS)
+    budget = _container_clamped(limit)
     deadline = time.monotonic() + budget
     # Issue #6609: one host-wide slot for the whole job, taken at the first
     # head with something to scan, so a push with no scannable file never
@@ -5326,7 +5334,7 @@ def _semgrep_command(
     # prefix, so "python.lang.compatibility.python36" suppresses nothing.
     # tests/test_lefthook_integration.py proves both halves against the
     # installed semgrep binary (issue #4725).
-    # Scope: this covers the local semgrep-push hook only. The remote
+    # Scope: this covers `semgrep-push` and the CI `semgrep-range` job. The hosted
     # semgrep-cloud-platform/scan check runs a server-side ruleset that reads
     # no repo-local flag or config file, so nothing here can turn it green.
     # See .agents/governance/GOTCHAS.md, "The semgrep check in CI cannot be
@@ -8704,13 +8712,44 @@ def _select_pushed_workflows(paths: Sequence[str], repo_root: Path) -> list[str]
     return [path for path in existing if _normalize_ratchet_path(path) in changed]
 
 
+# A pull request trigger with one of these can leave a pull request out.
+PULL_REQUEST_FILTERS = frozenset({"branches", "branches-ignore", "paths", "paths-ignore"})
+
+
+def _runs_on_every_pull_request(workflow: Path) -> bool:
+    """Return True when a pull request that changes ``workflow`` always runs it.
+
+    A branch or path filter can leave the workflow out, and ``pull_request_target`` runs
+    the version on the base branch, so neither counts. An unreadable file does not count.
+    """
+    try:
+        document = yaml.safe_load(workflow.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return False
+    # YAML 1.1 reads the bare key ``on`` as True.
+    triggers = document.get("on", document.get(True)) if isinstance(document, dict) else None
+    if not isinstance(triggers, dict):
+        return triggers == "pull_request" or (
+            isinstance(triggers, list) and "pull_request" in triggers
+        )
+    if "pull_request" not in triggers:
+        return False
+    config = triggers["pull_request"] or {}
+    if not isinstance(config, dict) or PULL_REQUEST_FILTERS & config.keys():
+        return False
+    return "types" not in config or "synchronize" in config["types"]
+
+
 def run_workflow_local(paths: Sequence[str], repo_root: Path) -> int:
-    selected = _select_pushed_workflows(paths, repo_root)
+    pushed = _select_pushed_workflows(paths, repo_root)
+    selected = [path for path in pushed if not _runs_on_every_pull_request(repo_root / path)]
+    if len(selected) < len(pushed):
+        print(f"workflow-local: the pull request runs {len(pushed) - len(selected)} workflow(s)")
     if not selected:
         print(
             "workflow-local: no workflow files changed versus "
             f"{_workflow_local_base_ref()}; skipping act "
-            "(imported or unchanged workflows excluded)",
+            "(imported, unchanged, and pull request workflows excluded)",
         )
         return 0
     command = [

@@ -1,9 +1,8 @@
 """The ``--ci-owner`` mode of ``pre_pr.py``: run the gates one CI job owns.
 
-The pre-push hook skips every gate whose registry row names a CI job in
-``ci_owned_by`` (ADR-135). The CI job calls ``pre_pr.py --ci-owner`` with its
-own name, so the same rows select what it runs. A gate that names that job
-cannot leave the hook without entering it.
+No git hook runs the pre-PR gates (ADR-135). A gate row names the CI job that
+owns it in ``ci_owned_by``, and that job calls ``pre_pr.py --ci-owner`` with its
+own name. So the registry is the one list of what the job runs.
 """
 
 from __future__ import annotations
@@ -40,8 +39,8 @@ def add_ci_owner_argument(parser: argparse.ArgumentParser) -> None:
 def owner_policy(ci_owner: str, base: GatePolicy) -> GatePolicy:
     """Return ``base`` without its SKIP exceptions in an owner run.
 
-    The hook may skip a gate because CI proves it. CI is the last place that
-    runs it, so a skip here means nothing ran the check, and it must block.
+    CI is the only place that always runs the gate, so a skip here means nothing
+    ran the check, and it must block.
     """
     if not ci_owner:
         return base

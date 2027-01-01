@@ -45,21 +45,12 @@ REF_GUARD_JOBS = frozenset(
 # Listing every job means a new one fails a test until someone classifies it.
 TREE_JOBS = frozenset(
     {
-        "python-unreachable-statements",
-        "python-unused-arguments",
         "branch-context-policy",
-        "import-boundaries",
-        "dash-prohibition",
-        "security-scan",
-        "pre-pr-validation",
         "branch-config-prune-report",
-        "python-lint-advisory",
         "python-type-check",
         "additions-advisory",
         "bot-cascade-advisory",
         "workflow-local-run",
-        "hook-anchoring-e2e",
-        "plugin-load-e2e",
     }
 )
 GUARD_TAG_ARGS = ["--tag", "ref-guard"]
@@ -276,4 +267,4 @@ def test_real_lefthook_without_the_tag_runs_the_tree_jobs(tmp_path: Path) -> Non
 
     assert returncode == 0
     assert REF_GUARD_JOBS < ran
-    assert "pre-pr-validation" in ran
+    assert "branch-context-policy" in ran

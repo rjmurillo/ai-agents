@@ -52,7 +52,6 @@ def _recorded_skips(monkeypatch: pytest.MonkeyPatch, *, quick: bool) -> list[tup
 
     gates = (pre_pr_sequence.Gate("Slow Gate", _passes, skip_when_quick=True),)
     monkeypatch.setattr(pre_pr_sequence, "_SEQUENCE", gates)
-    monkeypatch.delenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, raising=False)
     args = argparse.Namespace(quick=quick)
     pre_pr_sequence.run_all_validations(REPO_ROOT, args, ValidationState(), run)
     return calls
@@ -62,14 +61,14 @@ def test_a_quick_skip_returns_the_quick_mode_reason() -> None:
     gate = pre_pr_sequence.Gate("Slow Gate", _passes, skip_when_quick=True)
     args = argparse.Namespace(quick=True)
 
-    expect_equal(pre_pr_sequence.skip_reason(gate, args, fast_stage_ran=False), REASON_QUICK_MODE)
+    expect_equal(pre_pr_sequence.skip_reason(gate, args), REASON_QUICK_MODE)
 
 
 def test_a_gate_that_nothing_skips_has_an_empty_reason() -> None:
     gate = pre_pr_sequence.Gate("Slow Gate", _passes, skip_when_quick=True)
     args = argparse.Namespace(quick=False)
 
-    expect_equal(pre_pr_sequence.skip_reason(gate, args, fast_stage_ran=True), "")
+    expect_equal(pre_pr_sequence.skip_reason(gate, args), "")
 
 
 def test_the_loop_passes_a_quick_skip_to_the_runner(monkeypatch: pytest.MonkeyPatch) -> None:

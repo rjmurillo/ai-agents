@@ -13,8 +13,8 @@ true live here:
   ``checks_tooling.validate_markdown_lint``) while other gates read them. A gate in
   ``REWRITES_THE_TREE`` that will run has the same effect. In both cases the run stays serial and
   says so. The count is also held to the CPUs this process may use.
-- which gates start. Only a gate the loop will run: not one the pre-push hook defers
-  (``already_run_by``, ``ci_owned_by``) and not one ``--quick`` skips. That rule is
+- which gates start. Only a gate the loop will run: not one that ``--ci-owner`` leaves out
+  and not one ``--quick`` skips. That rule is
   ``pre_pr_sequence.skip_reason``, the function the loop reads for every row. A started gate the
   loop never reads would run for nothing, and a gate that was not started runs in the loop, so a
   wrong answer there costs time and never a verdict. ``test_pre_pr_jobs.py`` runs the loop and
@@ -92,7 +92,7 @@ POOL_ROW = "Gate Worker Pool"
 #: Gates that rewrite tracked files while they run, so no other gate may read
 #: the tree at the same time. ``build_all.py --check`` regenerates the generated
 #: trees and restores them when it ends (``check_generated_staleness.py``).
-#: The pre-push hook defers that gate to CI, so the hook still uses workers.
+#: Another CI job owns that gate, so the ``--ci-owner`` run still uses workers.
 REWRITES_THE_TREE = frozenset({"Generated Artifact Staleness"})
 
 
@@ -226,11 +226,10 @@ def started_gates(
     """
     use = use or PoolUse()
     table = gates(registry)
-    fast_stage_ran = os.environ.get(pre_pr_sequence.FAST_STAGE_RAN_ENV) == "1"
     will_run = {
         index: gate
         for index, gate in enumerate(table)
-        if not pre_pr_sequence.skip_reason(gate, args, fast_stage_ran=fast_stage_ran)
+        if not pre_pr_sequence.skip_reason(gate, args)
     }
     jobs = requested_jobs(args)
     rewriters = sorted({gate.name for gate in will_run.values()} & REWRITES_THE_TREE)

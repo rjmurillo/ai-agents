@@ -45,7 +45,6 @@ from tests.validation.staleness_gate_helpers import (
     build_all_ran,
     check_generated_staleness,
     fake_repo,
-    no_ambient_outer_cap,  # noqa: F401  (autouse fixture)
     stub,
 )
 

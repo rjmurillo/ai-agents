@@ -4,13 +4,21 @@
 
 **Status**: Active
 **Version**: 2.0
-**Last Updated**: 2026-10-23
+**Last Updated**: 2027-01-01
 
 ## Overview
 
-Shift-left validation catches defects on the developer's machine instead of in
-CI review cycles. This document describes the local runner, the git hooks that
-invoke it, and which checks CI repeats.
+Local hooks are a fast feedback loop. CI is the gate. A contributor can skip a hook,
+so a check that only a hook runs is not enforced. This document describes the hooks,
+the on-demand local runner, and the CI job that owns each check.
+
+| Work | Local | CI |
+|---|---|---|
+| Format and style | Fix the staged files and stage them again | Check, blocking |
+| Lint and types | Changed files only | Whole tree or changed-file ratchet, blocking |
+| Secret scan | Staged changes | Every commit in the change, blocking |
+| Unit tests | On demand, affected tests only | Full suite, blocking |
+| Integration, end-to-end, builds, security scans | Not in a hook | Blocking |
 
 ADR-042 replaced the PowerShell validation runner with Python. Every command
 below is the current one; the PowerShell entry points named in version 1.0 of
@@ -20,7 +28,8 @@ this document (`Validate-PrePR.ps1`, `Validate-Session.ps1`,
 
 ## Unified Validation Runner
 
-`scripts/validation/pre_pr.py` runs the full local gate sequence.
+`scripts/validation/pre_pr.py` runs the gate sequence. No hook calls it. CI runs it as the
+`pre-pr-gates` job. A local run is optional.
 
 ```bash
 # Full validation
@@ -33,8 +42,7 @@ uv run --frozen python scripts/validation/pre_pr.py --quick
 `--quick`, `--markdown-lint-only`, `--compact`, `--jobs`, and `--summary-json` are
 the flags. The runner reads every argument it declares.
 
-The pre-push `pre-pr-validation` job uses `--compact`. It hides stdout
-for a pass or a skip because the fast stage already ran the gate. For
+`--compact` hides stdout for a pass or a skip. For
 other results the runner prints the gate's name, output and verdict.
 Stderr stays visible. In serial mode a child process can write directly
 to the terminal before the header. After 30 s a timer prints `[SLOW]`
@@ -79,12 +87,9 @@ unfinished waits as interrupted and stops the pool.
 Each worker uses `spawn` and inherits the environment at launch, including
 citation and review enforcement settings. Workers set `SKIP_AUTOFIX=1`.
 Startup, result waits and shutdown share a 210 s deadline. It also counts
-the caller's base-ref work before the pool starts. In the hook on a host, a
-deadline that passes in a wait for a gate grows once with the 1-minute load
-per CPU, to at most 420 s, and a note gives the load. Each submission has at
+the caller's base-ref work before the pool starts. Each submission has at
 most 30 s to start. A timeout while a gate has no result fails validation.
-A push that fails this way can be pushed again: the deadline counts one run.
-With the CPUs limited to 2, the job took 108.8 s at `84762e298d` (2026-12-21
+With the CPUs limited to 2, the former pre-push job took 108.8 s at `84762e298d` (2026-12-21
 UTC, `.project-toolkit/metrics/gate-latency-w8-proofs.md`). A failure on the
 deadline at a start load under 16.0 is a re-evaluation trigger of ADR-134,
 which also gives the way back to the serial run.
@@ -124,8 +129,7 @@ can run without the lock and prints a note. Each worker sets
 two gates that start pytest in two workers share no `pytest-current` link.
 The record of each path that the pooled gates write, with its lock or atomic
 write, is `.project-toolkit/metrics/gate-latency-w8-shared-writes.md`.
-The pre-push `pre-pr-validation` job passes `--jobs 8`; the paired measurement
-of that hook is `.project-toolkit/metrics/gate-latency-w8.md`.
+The paired measurement of `--jobs 8` is `.project-toolkit/metrics/gate-latency-w8.md`.
 
 `--quick` skips YAML Style Validation, Path Normalization, and Agent Drift
 Detection. Measured 2026-08-19, those three gates and Planning Artifacts
@@ -325,54 +329,40 @@ evidence-kind distinction that makes only backend evidence able to support
 
 ### Pre-commit hook
 
-Lefthook filters staged files and runs the pre-commit jobs declared in
-`lefthook.yml` (47 jobs at `0e98cb2d12`, 2026-10-23). Consult that file for the current
-list rather than maintaining a second checklist here.
+Lefthook filters the staged files and runs the pre-commit jobs in `lefthook.yml` (49 jobs,
+2027-01-01). The stages run in this order:
+
+1. Guards for the repository state and the branch.
+2. Fixers, one after the other: Markdown, then `python-autofix`, then `python-format-fix`.
+   Each one stages the files it fixed.
+3. Checks on the staged files, in parallel. `secret-scan` is one of them.
+4. Generators and memory jobs, only when their source files are staged.
 
 ### Pre-push hook
 
-`lefthook.yml` declares 22 pre-push jobs (2027-01-01), staged so
-cheap gates fail before expensive ones start (issue #5066). The hook is `piped: true`, so a failing
-job or group skips everything after it. Stage order:
+`lefthook.yml` declares 13 pre-push jobs (2027-01-01). The hook is `piped: true`, so a
+failing job or group skips everything after it:
 
-1. Singleton guards: `repair-packed-refs`, `mutation-safety`,
-   `push-ref-staleness`.
-2. Fast stage, stdin half: a piped group of cheap ref-payload policies.
-3. Fast stage, parallel half: policy gates. `count-ratchets` was the slowest
-   job here (40.2s at p50 on 2026-10-23, see Latency baseline) until its
-   removal on 2026-11-27.
-4. `security-scan` (semgrep), a serialized stdin consumer. Measured 6.7s for a
-   7-file push.
-5. Expensive stage: `pre-pr-validation`, mypy,
-   `workflow-local-run`, the CLI e2e smokes, and the advisory reporters.
+1. Guards: `repo-health`, `repair-packed-refs`, `mutation-safety`, `push-ref-staleness`.
+2. Ref policies that read stdin: `push-ref-policy`, `security-suppression-policy`,
+   `placeholder-identity`.
+3. A parallel group: `python-type-check` on the changed files, the branch checks, the
+   advisory reporters, and `workflow-local-run`. The last one runs only for a changed
+   workflow that no pull request runs, because CI cannot prove that workflow before merge.
 
-Pre-push no longer runs pytest or the zero-collection check (ADR-104
-amendment, 2026-11-26); CI `pytest.yml` gates both. It also no longer runs the
-`count-ratchets` and `plugin-scanner` jobs (removed 2026-11-27, owner ruling:
-CI is the test authority). CI owns the ten ratchets in `checks_ratchet.py`
-`RATCHETS` through required jobs (`pytest.yml` `count-ratchet-guard` and
-`test`, `pr-validation.yml` `validate-pr`). CI owns the scanner through
-`plugin-scanner.yml` job `scan`, which runs on every pull request but is not a
-required context, so a low score does not block a merge. Run them on demand
-with `uv run python scripts/validation/git_hook_policy.py count-ratchets` and
-`uv run python scripts/validation/check_plugin_scanner_score.py`. Measured
-2026-11-27: 30.3s and 56.5s wall.
+No hook runs tests, a whole-tree scan, Semgrep, or the `pre_pr.py` sequence. Run them on
+demand:
 
-Inside the hook, `pre_pr.py` skips the 42 gates that CI owns (2027-01-01, ADR-135:
-`ci_owned_by`, skip reason `policy.ci_owned`). Each one scans the whole tree. The job
-`pre-pr-gates` in `pytest.yml` runs 39 of them, and `Run Python Tests` needs that job, so
-a failure blocks the merge. To run the same set before you push, use
-`uv run python scripts/validation/pre_pr.py --ci-owner "pytest.yml pre-pr-gates"`.
+| Check | Command | CI job in `pytest.yml` |
+|---|---|---|
+| Gate sequence | `uv run python scripts/validation/pre_pr.py` | `pre-pr-gates` |
+| Semgrep on a change | `uv run python scripts/validation/git_hook_policy.py semgrep-range --base origin/main` | `semgrep-changed-files` |
+| Count ratchets | `uv run python scripts/validation/git_hook_policy.py count-ratchets` | `count-ratchet-guard`, `test` |
+| Affected tests | `uv run python scripts/validation/git_hook_policy.py pytest` | `test` |
+| The pre-commit hook on a branch | `uv run python scripts/ci/replay_pre_commit.py --base origin/main` | `hook-replay` |
 
-The figures below are historical. On a 4-CPU container, `python-tests` took 475s across four serial partitions
-(bulk 257.9s, mutation 166.6s, safe-push 36.9s, pr-autofix 8.8s) in an earlier
-measurement. On the 48-CPU host in the Latency baseline below, `python-tests`
-took 53s at p50 and `pre-pr-validation` took 220s. Which job dominates depends
-on the host, so read the baseline before choosing what to reduce.
-
-A job's standalone wall clock does not predict its wall clock inside the hook.
-See `.claude/rules/ci-scripts.md` MUST-16 for the measured gap and why timeouts
-must be sized against a real push.
+A job's standalone wall clock does not predict its wall clock inside the hook. See
+MUST-16 in `references/rule-ci-scripts.md` of the `ai-agents-validation-and-qa` skill.
 
 ### Failed hook output
 
@@ -391,8 +381,7 @@ lefthook_runner: pre-commit FAILED (exit 1)
 
 The job's own output comes first and keeps its file and line. A passing hook
 prints nothing. The report lists every failed job. A job rerun skips the jobs that
-ran before it, and `pre-pr-validation` assumes the fast-stage jobs passed, so run
-the `rerun hook` line before you push. A pre-push rerun starts with
+ran before it, so run the `rerun hook` line before you push. A pre-push rerun starts with
 `printf` because the hook reads its ref lines from stdin; without them the rerun
 runs no job and exits 0. The report drops credentials from a remote URL
 argument (`https://user:token@host` prints as `https://host`). Output streams as
@@ -406,15 +395,25 @@ lines on stdout and stderr. The report for one failed job adds 4 lines:
 | pre-commit, `python-format` | 13 | 17 | no, then yes | no, then yes |
 | pre-push, `pre-pr-validation` | 1007 | 76, then the report | no, then yes | no, then yes |
 
-The before count for `pre-pr-validation` held 231 PASS, 110 RUNNING, and 17 SKIP
+The pre-push jobs in this table left the hook on 2027-01-01. The before count for
+`pre-pr-validation` held 231 PASS, 110 RUNNING, and 17 SKIP
 lines, and the failing gate's file and line sat at line 97. The pre-push
 `python-tests` job, since removed, printed its whole pytest log on a failure
 (69459 lines in one run at the same SHA).
 
 ### CI pipeline
 
-The `pre-pr-gates` job in `pytest.yml` runs the `pre_pr.py` gates that carry its name in
-`ci_owned_by` (39 gates, 2027-01-01, ADR-135). No workflow runs the full sequence.
+These jobs in `pytest.yml` own the work that hooks can skip. `Run Python Tests` needs
+each of them, and it is a required check, so a failure blocks the merge:
+
+| Job | What it runs |
+|---|---|
+| `pre-pr-gates` | The 128 gates of `pre_pr.py` that name this job in `ci_owned_by` (2027-01-01) |
+| `hook-replay` | The real pre-commit hook over every file in the change, then a secret scan of each commit |
+| `semgrep-changed-files` | Semgrep on the changed files |
+| `cli-e2e` | The hook-anchoring and plugin-load tests against the pinned CLIs |
+| `test` | The full test suite |
+
 Dedicated workflows also repeat individual validators:
 
 | Local gate | CI workflow |
@@ -431,19 +430,13 @@ Dedicated workflows also repeat individual validators:
 | Hook Anchoring | `hook-contract-check.yml` |
 | Memory index count ratchet | `pr-validation.yml` |
 
-The Job ownership table below lists every check with no CI step found. The
-checks earlier versions of this section called out still have none:
-`security-scan` (semgrep, pre-push), and `memory-index`
-(`scripts/validation/memory_index.py`) and `memory-tier`
-(`scripts/validate_memory_tier.py`), both pre-commit since issue #5626 deleted
-`memory-validation.yml`. A local bypass is the only place they are enforced.
-CI runs the unindexed-memory count ratchet, not those two validators. Mypy has a
-CI form: `Run Python Tests` runs `scripts/ci/mypy_ratchet.py` on changed
-Python files, which is narrower than the pre-push `python-type-check` job.
+`hook-replay` takes its job list from `lefthook.yml`, so a job added to the pre-commit hook
+is a job CI runs. Mypy has a narrower CI form: `Run Python Tests` runs
+`scripts/ci/mypy_ratchet.py` on changed Python files.
 
 ### Job ownership table
 
-Each row is one pre-commit or pre-push job in `lefthook.yml` (2027-01-01): 48 pre-commit jobs and 22 pre-push jobs. The `commit-msg` job
+Each row is one pre-commit or pre-push job in `lefthook.yml` (2027-01-01): 49 pre-commit jobs and 13 pre-push jobs. The `commit-msg` job
 (`commit-message-policy`) and the `pre-merge-commit` jobs are not rows. The Hook
 column names the owner. A job has one owner unless the Also runs at column says
 otherwise.
@@ -469,6 +462,9 @@ The same call lists a `pull_request` rule, a `non_fast_forward` rule, and a
 the subcommand when the script is `git_hook_policy.py`, returned no workflow
 step that runs the check. It does not rule out coverage by a pytest test.
 
+"`hook-replay`" means the `pytest.yml` job of that name runs the same hook job over the
+files of the change. `Run Python Tests` needs it, so it is required.
+
 Scope is read from the job: `glob`, `staged files`, `push files`, `push range
 (stdin)`, or `unscoped`. An unscoped job runs on every invocation of its hook.
 The Security column marks jobs that handle secrets, suppressions, or security
@@ -480,33 +476,34 @@ a security gate.
 | pre-commit | `repo-health` | unscoped | core.bare and shared git config sanity | pre-push | no | Local state, no CI analogue |
 | pre-commit | `repair-packed-refs` | unscoped | Repairs packed-refs damage in the local clone (writes) | pre-push | no | Local state, no CI analogue |
 | pre-commit | `branch-policy` | unscoped | Blocks a commit on main or master | - | no | Required: ruleset 11104075 pull_request rule on the default branch |
-| pre-commit | `branch-context-policy` | unscoped | Blocks when the branch contradicts today's session log | pre-push | no | None found |
+| pre-commit | `branch-context-policy` | unscoped | Blocks when the branch contradicts today's session log | pre-push | no | Local state, no CI analogue |
 | pre-commit | `push-lock-commit-guard` | unscoped | Push lock guard before a commit | - | no | Local state, no CI analogue |
-| pre-commit | `markdown-autofix` | glob | Autofixes staged Markdown (writes) | - | no | None found |
-| pre-commit | `markdown-check` | glob | Lints staged Markdown | - | no | None found |
-| pre-commit | `root-hygiene-policy` | staged files | Root directory hygiene for staged paths | - | no | None found |
-| pre-commit | `session-policy` | glob | Staged session log shape | - | no | None found |
-| pre-commit | `staged-dash-policy` | glob | Em and en dash scan of staged files | - | no | None found (branch-wide twin runs at pre-push as dash-prohibition) |
+| pre-commit | `markdown-autofix` | glob | Autofixes staged Markdown (writes) | - | no | Required: Run Python Tests, job `hook-replay` |
+| pre-commit | `markdown-check` | glob | Lints staged Markdown and checks its links when autofix is off | - | no | Required: Run Python Tests, job `hook-replay` |
+| pre-commit | `markdown-links` | glob | Relative links and headings in staged Markdown | - | no | Required: Run Python Tests, job `hook-replay` |
+| pre-commit | `root-hygiene-policy` | staged files | Root directory hygiene for staged paths | - | no | Required: Run Python Tests, job `hook-replay` |
+| pre-commit | `session-policy` | glob | Staged session log shape | - | no | Required: Run Python Tests, job `hook-replay` |
+| pre-commit | `staged-dash-policy` | glob | Em and en dash scan of staged files | - | no | Required: Run Python Tests, job `hook-replay` |
+| pre-commit | `secret-scan` | staged files | Gitleaks on the staged changes | - | yes | Required: Run Python Tests, job `hook-replay`, step that scans each commit in the change |
 | pre-commit | `action-pin-policy` | glob | Staged workflow action SHA pins | - | adjacent | Required: Validate Generated Files, step Validate GitHub Actions SHA Pinning |
-| pre-commit | `root-scratch-policy` | staged files | Blocks a new scratch file at the repo root | - | no | None found |
+| pre-commit | `root-scratch-policy` | staged files | Blocks a new scratch file at the repo root | - | no | Required: Run Python Tests, job `hook-replay` |
 | pre-commit | `conflict-marker-policy` | staged files | Conflict markers in staged files | - | no | Required: Validate PR, step Check for conflict markers (tracked files only) |
-| pre-commit | `python-autofix` | glob | Ruff autofix on staged Python (writes) | - | no | None found |
+| pre-commit | `python-autofix` | glob | Ruff autofix on staged Python (writes) | - | no | Required: Run Python Tests, job `hook-replay` |
+| pre-commit | `python-format-fix` | glob | Formats staged Python and Markdown code blocks (writes) | - | no | Required: Run Python Tests, job `hook-replay` |
 | pre-commit | `python-check` | glob | Ruff check on staged Python | - | no | Required: Run Python Tests, step Run ruff ratchet (changed Python files) |
-| pre-commit | `python-quality-advisory` | glob | Advisory ruff PLE, PLW, and D check on staged Python | - | no | None found |
+| pre-commit | `python-quality-advisory` | glob | Advisory ruff PLE, PLW, and D check on staged Python | - | no | Required: Run Python Tests, job `hook-replay` (advisory, so it reports and does not block) |
 | pre-commit | `python-format` | glob | Ruff format check on staged Python | - | no | Required: Run Python Tests, step Run ruff format check (whole tree) |
 | pre-commit | `workflow-validation` | glob | validate_workflows.py on staged workflows | - | no | Required: Validate PR, step Validate workflow YAML (whole tree) |
-| pre-commit | `actionlint` | glob | actionlint on staged workflows | - | no | None found. pr-validation.yml records that actionlint stays out of CI on purpose |
+| pre-commit | `actionlint` | glob | actionlint on staged workflows | - | no | Required: Run Python Tests, job `hook-replay` |
 | pre-commit | `yaml-advisory` | glob | yamllint on staged YAML, advisory | - | no | CI, not required: yaml-lint.yml |
-| pre-commit | `skillforge` | glob | Skillforge policy on staged skills | - | no | None found |
-| pre-commit | `skill-size` | glob | Skill size budget, staged only | - | no | None found |
-| pre-commit | `colocated-skill-tests` | glob | No new colocated skill tests, staged only | - | no | None found |
-| pre-commit | `agents-write-targets` | glob | No writes to legacy .agents paths | - | no | CI, not required: validate-vendor-portability.yml |
-| pre-commit | `infrastructure-advisory` | glob | Flags infrastructure files that need security review, advisory | - | adjacent | None found |
-| pre-commit | `adr-review-policy` | glob | ADR edits need the review record | - | no | None found |
+| pre-commit | `skillforge` | glob | Skillforge policy on staged skills | - | no | Required: Run Python Tests, job `hook-replay` |
+| pre-commit | `skill-size` | glob | Skill size budget, staged only | - | no | Required: Run Python Tests, job `hook-replay` |
+| pre-commit | `colocated-skill-tests` | glob | No new colocated skill tests, staged only | - | no | Required: Run Python Tests, job `hook-replay` |
+| pre-commit | `infrastructure-advisory` | glob | Flags infrastructure files that need security review, advisory | - | adjacent | Required: Run Python Tests, job `hook-replay` (advisory, so it reports and does not block) |
+| pre-commit | `adr-review-policy` | glob | ADR edits need the review record | - | no | Required: Run Python Tests, job `hook-replay` |
 | pre-commit | `taste-advisory` | glob | Taste lint report, blocks only if the lint cannot run | - | no | Required: Validate PR, step Run taste-lint error-count ratchet (count form) |
 | pre-commit | `security-suppressions-staged` | glob | Security suppression markers in staged changes | pre-merge-commit | yes | Required: Run Python Tests, step Check security suppressions in diff (pull request, issue 4061) |
-| pre-commit | `subprocess-encoding` | glob | Subprocess encoding convention | - | no | Required: Run Python Tests, step Run subprocess encoding count ratchet (whole tree), count form |
-| pre-commit | `structured-cardinality-policy` | glob | Prose count claims in staged JSON and YAML files | - | no | None found |
+| pre-commit | `structured-cardinality-policy` | glob | Prose count claims in staged JSON and YAML files | - | no | Required: Run Python Tests, job `hook-replay` |
 | pre-commit | `generate-mcp-config` | glob | Regenerates MCP config (writes) | - | no | Not mapped to one step. Required: Validate Generated Files requires job Build-all Staleness, step Build-all staleness check (REQ-003-005), which runs build_all.py --check |
 | pre-commit | `stage-mcp-config` | glob | Stages regenerated MCP config | - | no | Not applicable, git staging |
 | pre-commit | `generate-agents` | glob | Regenerates agent files (writes) | - | no | Not mapped to one step. Required: Validate Generated Files requires job Build-all Staleness, step Build-all staleness check (REQ-003-005), which runs build_all.py --check |
@@ -514,17 +511,17 @@ a security gate.
 | pre-commit | `stage-generated-agents` | glob | Stages regenerated agent files | - | no | Not applicable, git staging |
 | pre-commit | `memory-token-update` | glob | Updates memory index token counts (writes) | - | no | Required: Validate PR, step Run memory-index token ratchet (check form) |
 | pre-commit | `stage-memory-index` | glob | Stages the regenerated memory index | - | no | Not applicable, git staging |
-| pre-commit | `memory-size` | glob | Memory file size limits | - | no | None found |
-| pre-commit | `memory-index` | glob | Memory index consistency, orphan ratchet | - | no | None found |
+| pre-commit | `memory-size` | glob | Memory file size limits | - | no | Required: Run Python Tests, job `hook-replay` |
+| pre-commit | `memory-index` | glob | Memory index consistency, orphan ratchet | - | no | Required: Run Python Tests, job `hook-replay` |
 | pre-commit | `memory-token-counts` | glob | Memory index token counts are current | - | no | Required: Validate PR, step Run memory-index token ratchet (count form) |
-| pre-commit | `memory-tier` | glob | Memory tier validation | - | no | None found |
-| pre-commit | `memory-cross-reference` | glob | Memory cross references (writes) | - | no | None found |
+| pre-commit | `memory-tier` | glob | Memory tier validation | - | no | Required: Run Python Tests, job `hook-replay` |
+| pre-commit | `memory-cross-reference` | glob | Memory cross references (writes) | - | no | Required: Run Python Tests, job `hook-replay` |
 | pre-commit | `stage-memory-cross-references` | glob | Stages memory cross reference edits | - | no | Not applicable, git staging |
 | pre-commit | `memory-placement` | glob | Memory file placement | - | no | Required: Validate PR, step Run memory-placement check |
-| pre-commit | `memory-skill-format` | glob | Skill format validation, staged only | - | no | None found |
-| pre-commit | `extract-session-episodes` | glob | Extracts episodes from staged session logs | - | no | None found |
+| pre-commit | `memory-skill-format` | glob | Skill format validation, staged only | - | no | Required: Run Python Tests, job `hook-replay` |
+| pre-commit | `extract-session-episodes` | glob | Extracts episodes from staged session logs | - | no | Required: Run Python Tests, job `hook-replay` |
 | pre-commit | `context-output-check` | staged files | Context output manifest is complete | pre-merge-commit | no | Required: Run Python Tests, step Check complete context-output manifest (blocking) |
-| pre-commit | `github-bash-policy` | glob | Bash in GitHub skill scripts | - | no | None found |
+| pre-commit | `github-bash-policy` | glob | Bash in GitHub skill scripts | - | no | Required: Run Python Tests, job `hook-replay` |
 | pre-push | `repo-health` | unscoped | core.bare and shared git config sanity | pre-commit | no | Local state, no CI analogue |
 | pre-push | `repair-packed-refs` | unscoped | Repairs packed-refs damage in the local clone (writes) | pre-commit | no | Local state, no CI analogue |
 | pre-push | `mutation-safety` | unscoped | Mutation workspace check | - | no | Local state, no CI analogue |
@@ -532,20 +529,11 @@ a security gate.
 | pre-push | `push-ref-policy` | push range (stdin) | Pushed ref policy, including a non-fast-forward check | - | no | Required: ruleset 11104075 non_fast_forward rule |
 | pre-push | `security-suppression-policy` | push range (stdin) | Security suppression markers in the pushed range | - | yes | Required: Run Python Tests, step Check security suppressions in diff (pull request, issue 4061) |
 | pre-push | `placeholder-identity` | push range (stdin) | Placeholder author identity in pushed commits | - | no | CI, not required: placeholder-identity-check.yml |
-| pre-push | `python-unreachable-statements` | unscoped | No statement after return, raise, continue, break | - | no | None found |
-| pre-push | `python-unused-arguments` | unscoped | ruff ARG (unused argument) findings equal the baseline, and the baseline gains no line the merge base lacks | - | no | Required: Run Python Tests, step Run unused-argument gate (whole tree) |
-| pre-push | `branch-context-policy` | unscoped | Blocks when the branch contradicts today's session log | pre-commit | no | None found |
-| pre-push | `import-boundaries` | unscoped | import-linter contracts in pyproject.toml | - | no | Required: Run Python Tests, step Check import boundaries (lint-imports) |
-| pre-push | `dash-prohibition` | unscoped | Em and en dash scan of the whole branch | - | no | None found |
-| pre-push | `security-scan` | push range (stdin) | Semgrep on every pushed head | - | yes | None found |
-| pre-push | `pre-pr-validation` | unscoped | Runs pre_pr.py, 139 gates in _SEQUENCE (2027-01-01), and skips the 42 that CI owns | - | adjacent | Required: Run Python Tests, job `pre-pr-gates`, runs 39 of those 42. The other 3 name their own CI jobs. The gates that stay in the hook have no aggregate CI job |
+| pre-push | `branch-context-policy` | unscoped | Blocks when the branch contradicts today's session log | pre-commit | no | Local state, no CI analogue |
 | pre-push | `branch-config-prune-report` | unscoped | Reports stale branch sections in .git/config, advisory | - | no | Local state, no CI analogue |
-| pre-push | `python-lint-advisory` | push files | Ruff on pushed Python, advisory | - | no | Required: Run Python Tests, step Run ruff ratchet (changed Python files) |
 | pre-push | `python-type-check` | push files | Mypy on pushed Python | - | no | Required: Run Python Tests, step Run mypy ratchet (changed Python files) |
-| pre-push | `workflow-local-run` | push files | Runs changed workflows locally with act | - | no | None found |
+| pre-push | `workflow-local-run` | push files | Runs with act each changed workflow that no pull request runs | - | no | Not applicable, CI cannot run these workflows before merge |
 | pre-push | `additions-advisory` | unscoped | Branch additions against origin/main, advisory | - | no | None found |
-| pre-push | `hook-anchoring-e2e` | push range (stdin) | Hook anchoring CLI smoke on hook file changes | - | no | CI, not required: plugin-cli-smoke.yml (shares globs via cli_smoke_paths.py) |
-| pre-push | `plugin-load-e2e` | push range (stdin) | Plugin load CLI smoke on plugin file changes | - | no | CI, not required: plugin-cli-smoke.yml (shares globs via cli_smoke_paths.py) |
 | pre-push | `bot-cascade-advisory` | unscoped | Bot review cascade on the open PR, needs gh, advisory | - | no | None found |
 
 ### Checks that run at more than one boundary
@@ -559,21 +547,14 @@ another clone or worktree, so neither hook can rely on the other having run.
 `branch-context-policy` also reads the session log, which can change between
 the commit and the push.
 
-`pre-push` job `pre-pr-validation` runs `pre_pr.py`, which holds 139 gates in
-`_SEQUENCE` (`pre_pr_sequence.py`, 2027-01-01). Four gates (2027-01-01) carry
-`already_run_by` and skip when the matching unconditional pre-push job passed:
-`python-unreachable-statements`, `python-unused-arguments`, `import-boundaries`, and
-`dash-prohibition`. 42 gates (2027-01-01) carry `ci_owned_by` and skip inside the hook
-with a visible `[SKIP]`, because a named CI job owns them (ADR-135). The `Review Axis Drift` gate and
-the `review-axis-drift` job were retired on 2026-11-19 with the generated
-review-axis prompts. `Colocated Skill Tests` wraps the script behind the pre-commit job
+No hook runs `pre_pr.py`. Its `_SEQUENCE` holds 139 gates (`pre_pr_sequence.py`, 2027-01-01):
+128 name the CI job `pre-pr-gates`, 4 name another CI job, and 7 read local state and have no CI owner. `Colocated Skill Tests` wraps the script behind the pre-commit job
 `colocated-skill-tests`. That repeat is not removed by this change.
 
 A required CI check repeats a local job, or a count form of it, when the CI
-counterpart cell says `Required`. The repeat is deliberate: CI is the backstop for pushes that skip
-local hooks, such as web edits and bot branches. Moving a local check to CI is
-a separate decision per job and needs a PR that shows the CI check blocking a
-failing case first.
+counterpart cell says `Required`. The repeat is deliberate: CI is the gate, and a
+contributor can skip a hook. Before you remove a check from a hook, name the CI job that
+runs it. If no job does, add the check to CI in the same change.
 
 ### Latency baseline
 
@@ -827,13 +808,11 @@ and compare the p95 column to the table above.
 ```text
 1. Make changes
 2. Commit (pre-commit hook runs per-file checks)
-3. Push (pre-push hook runs branch-wide validation)
+3. Push (pre-push hook runs ref guards and a type check of the changed files)
 4. Open the PR (CI runs the workflows above)
 ```
 
-Running `pre_pr.py` by hand before pushing is optional; the pre-push hook runs
-the same sequence. Run it by hand when you want the failure in seconds rather
-than after the test suite.
+Running `pre_pr.py` by hand is optional. CI runs the same gates in `pre-pr-gates`.
 
 ## Workflow Validation
 
@@ -871,8 +850,8 @@ for its full contract, exit codes, and error table.
 
 ### run_workflow_local_test.py
 
-`scripts/validation/run_workflow_local_test.py` is the pre-push gate for
-changed workflows. It runs three ordered stages and short-circuits on the
+`scripts/validation/run_workflow_local_test.py` tests workflows on your machine. The
+pre-push hook calls it only for a changed workflow that no pull request runs. It runs three ordered stages and short-circuits on the
 first failure:
 
 1. `actionlint`: static analysis.

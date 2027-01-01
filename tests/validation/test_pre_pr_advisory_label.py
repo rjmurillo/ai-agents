@@ -118,7 +118,7 @@ class TestAdvisoryLabel:
 
         assert (
             "pre_pr validations passed with 1 advisory finding(s), not blocking "
-            "(push outcome depends on sibling hook jobs)."
+            "(the other CI jobs decide the rest)."
         ) in out
 
     def test_the_evidence_line_says_advisory(self, capsys: pytest.CaptureFixture[str]) -> None:

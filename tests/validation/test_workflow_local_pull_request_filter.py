@@ -1,0 +1,79 @@
+"""``workflow-local`` runs ``act`` only for a workflow that no pull request proves.
+
+The fake stands in for the ``act`` runner only, so the real git range and the real
+YAML trigger code run.
+"""
+
+from __future__ import annotations
+
+import subprocess
+
+import pytest
+
+from scripts.validation import git_hook_policy as policy
+from tests.lib.expectations import expect_equal, expect_in
+
+WORKFLOW = ".github/workflows/changed.yml"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("on: pull_request\n", True),
+        ("on: [push, pull_request]\n", True),
+        ("on:\n  pull_request:\n", True),
+        ("on:\n  pull_request:\n    types: [opened, synchronize]\n", True),
+        ("on: push\n", False),
+        ("on: [push]\n", False),
+        ("on:\n  schedule:\n    - cron: '0 0 * * *'\n", False),
+        ("on:\n  pull_request_target:\n", False),
+        ("on:\n  pull_request:\n    types: [labeled]\n", False),
+        ("on:\n  pull_request:\n    paths: ['src/**']\n", False),
+        ("on:\n  pull_request:\n    paths-ignore: ['docs/**']\n", False),
+        ("on:\n  pull_request:\n    branches: [release]\n", False),
+        ("on:\n  pull_request: [opened]\n", False),
+        ("name: no trigger\n", False),
+        ("- a list\n", False),
+        ("on: [unclosed\n", False),
+    ],
+)
+def test_only_an_unfiltered_pull_request_trigger_counts(tmp_path, text, expected) -> None:
+    workflow = tmp_path / "w.yml"
+    workflow.write_text(text, encoding="utf-8")
+
+    expect_equal(policy._runs_on_every_pull_request(workflow), expected)
+
+
+def test_a_deleted_workflow_does_not_count(tmp_path) -> None:
+    expect_equal(policy._runs_on_every_pull_request(tmp_path / "absent.yml"), False)
+
+
+@pytest.fixture
+def act_calls(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """Select every path as pushed, and record each ``act`` runner call."""
+    calls: list[list[str]] = []
+
+    def fake(command, _root, **_kwargs) -> subprocess.CompletedProcess[str]:
+        calls.append([str(part) for part in command])
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(policy, "_select_pushed_workflows", lambda paths, _root: list(paths))
+    monkeypatch.setattr(policy, "_run_command", fake)
+    return calls
+
+
+@pytest.mark.parametrize(
+    ("trigger", "runs"), [("pull_request", 0), ("schedule", 1)], ids=["ci-runs-it", "ci-cannot"]
+)
+def test_act_runs_only_when_no_pull_request_does(
+    tmp_path, act_calls, capsys, trigger, runs
+) -> None:
+    path = tmp_path / WORKFLOW
+    path.parent.mkdir(parents=True)
+    path.write_text(f"on:\n  {trigger}:\n", encoding="utf-8")
+
+    expect_equal(policy.run_workflow_local([WORKFLOW], tmp_path), 0)
+
+    expect_equal(len(act_calls), runs)
+    if not runs:
+        expect_in("the pull request runs 1 workflow(s)", capsys.readouterr().out)

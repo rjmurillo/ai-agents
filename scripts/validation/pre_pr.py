@@ -190,7 +190,6 @@ from validate_python_syntax import validate_python_syntax
 # False. Tests import the package path, so production code must too. Same
 # convention as ``scripts.validation.models``.
 from scripts.validation.evidence import (
-    REASON_ALREADY_RUN,
     REASON_QUICK_MODE,
     REASON_SCRIPT_ABSENT,
     REASON_TIMEOUT,
@@ -204,7 +203,6 @@ from scripts.validation.evidence import (
     exit_code_for,
     pre_pr_policy,
 )
-from scripts.validation.pre_pr_headroom import headroom_stage
 from scripts.validation.pre_pr_pool_deadline import PoolTimeoutError
 from scripts.validation.pre_pr_pooled_gate import TimesItself
 
@@ -344,7 +342,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--compact",
         action="store_true",
-        help="Print only the gates that did not pass (the pre-push hook uses this)",
+        help="Print only the gates that did not pass",
     )
     parser.add_argument(
         "--jobs",
@@ -353,7 +351,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help=(
             "Run the gates in N worker processes, at most one per CPU, and report them "
-            "in sequence order (the pre-push hook uses this). Needs SKIP_AUTOFIX=1. Default 1."
+            "in sequence order. Needs SKIP_AUTOFIX=1. Default 1."
         ),
     )
     add_ci_owner_argument(parser)
@@ -409,12 +407,6 @@ def _print_summary(summary: AggregateOutcome, state: ValidationState) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     """Entry point. Returns ADR-035 exit code."""
-    # Issue #6725: in the pre-push hook, wait for host headroom first.
-    with headroom_stage():
-        return _main(argv)
-
-
-def _main(argv: list[str] | None) -> int:
     # A redirected or piped log must track the run, not lag behind an 8 KiB buffer.
     enable_line_buffering()
     parser = build_parser()
@@ -436,9 +428,8 @@ def _main(argv: list[str] | None) -> int:
 
     if args.markdown_lint_only:
         lint_ok = validate_markdown_lint(repo_root, args.markdown_files)
-        # The link check runs on the non-autofix pass only (lefthook's
-        # markdown-check job sets SKIP_AUTOFIX=1), so the autofix job that
-        # stages fixes never fails on a link it cannot repair.
+        # The link check runs on the non-autofix pass only. On the autofix pass the
+        # hook makes it in its own job (markdown-links), beside the other readers.
         check_links = bool(args.markdown_files) and os.environ.get("SKIP_AUTOFIX") == "1"
         links_ok = validate_staged_md_links(repo_root, args.markdown_files) if check_links else True
         return 0 if lint_ok and links_ok else 1
@@ -482,11 +473,8 @@ def _main(argv: list[str] | None) -> int:
 
     _print_result_line(summary)
     print()
-    # When running as a lefthook job (SKIP_AUTOFIX=1), pre_pr.py is one parallel
-    # job among several. Printing success guidance is false: this job only
-    # validated its own subset and has no visibility into sibling jobs
-    # (mypy, e2e smokes) that may still be running or may have failed.
-    # Issue #4506.
+    # A check-only run (SKIP_AUTOFIX=1) is one CI job among several. It cannot see
+    # the others, so it must not claim that the change is ready (issue #4506).
     print_pass_guidance(summary, os.environ.get("SKIP_AUTOFIX") == "1")
     print()
     return 0

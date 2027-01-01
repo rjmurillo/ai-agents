@@ -101,45 +101,35 @@ class TestWorkerCount:
 
 class TestGatesThatRewriteTheTree:
     @staticmethod
-    def test_each_one_is_a_gate_that_the_hook_defers() -> None:
+    def test_the_pre_pr_gates_job_runs_none_of_them() -> None:
         by_name = {gate.name: gate for gate in pre_pr_jobs.gates()}
 
         expect(pre_pr_jobs.REWRITES_THE_TREE, "pre_pr_jobs.REWRITES_THE_TREE")
         for name in pre_pr_jobs.REWRITES_THE_TREE:
             # A renamed gate would leave this set naming nothing.
             expect(name in by_name, "name in by_name")
-            expect(
-                by_name[name].already_run_by or by_name[name].ci_owned_by,
-                "by_name[name].already_run_by or by_name[name].ci_owned_by",
-            )
+            owners = pre_pr_sequence.ci_owners(by_name[name])
+            expect(owners, "owners")
+            expect(pre_pr_sequence.CI_GATES_JOB not in owners, f"{name} makes the CI run serial")
 
     @staticmethod
-    @pytest.mark.parametrize(("in_the_hook", "workers"), [(False, 1), (True, 8)])
+    @pytest.mark.parametrize(("ci_owner", "workers"), [("", 1), (pre_pr_sequence.CI_GATES_JOB, 8)])
     def test_a_run_in_which_one_will_run_stays_serial_and_says_so(
         recording_pool: _RecordingPool,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
         *,
-        in_the_hook: bool,
+        ci_owner: str,
         workers: int,
     ) -> None:
         monkeypatch.setenv("SKIP_AUTOFIX", "1")
-        if in_the_hook:
-            # The hook defers the gate to CI, so the hook keeps its workers.
-            monkeypatch.setenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, "1")
 
-        _drive(jobs=8)
+        _drive(jobs=8, ci_owner=ci_owner)
 
         expect_equal(recording_pool.opened, [workers])
-        expect(
-            bool(recording_pool.started) is in_the_hook,
-            "bool(recording_pool.started) is in_the_hook",
-        )
+        expect_equal(bool(recording_pool.started), bool(ci_owner))
         note = "Generated Artifact Staleness rewrites files while it runs"
-        expect(
-            (note in capsys.readouterr().err) is not in_the_hook,
-            "(note in capsys.readouterr().err) is not in_the_hook",
-        )
+        expect_equal(note in capsys.readouterr().err, not ci_owner)
 
     @staticmethod
     def test_one_on_two_rows_still_keeps_the_run_serial(

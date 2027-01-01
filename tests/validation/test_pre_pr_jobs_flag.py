@@ -18,18 +18,15 @@ Coverage:
 from __future__ import annotations
 
 import contextlib
-import re
 from operator import is_
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-import yaml
 
 from scripts.validation import pre_pr
 from scripts.validation.pre_pr_state import ValidationState
 from tests.lib.expectations import expect, expect_equal
-from tests.validation.lefthook_jobs import YamlValue, each_job
 
 if TYPE_CHECKING:
     import argparse
@@ -152,33 +149,6 @@ class TestMainJoinsThePoolToTheLoop:
         monkeypatch.delenv("PRE_PR_SUMMARY_JSON", raising=False)
 
         expect_equal(pre_pr.main([]), 1)
-
-
-class TestLefthookPassesJobs:
-    @staticmethod
-    def _job() -> dict[str, YamlValue]:
-        document = yaml.safe_load((REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
-        found = [
-            job
-            for job in each_job(document["pre-push"]["jobs"])
-            if job.get("name") == "pre-pr-validation"
-        ]
-        expect_equal(len(found), 1)
-        return found[0]
-
-    def test_the_pre_push_job_passes_jobs_above_one(self) -> None:
-        match = re.search(r"pre_pr\.py\b.*--jobs (\d+)\b", str(self._job()["run"]))
-
-        if match is None:
-            pytest.fail("Expected a value for match, got None")
-        expect(int(match.group(1)) > 1, "int(match.group(1)) > 1")
-
-    def test_the_pre_push_job_sets_the_skip_autofix_that_jobs_needs(self) -> None:
-        env = self._job()["env"]
-
-        if not isinstance(env, dict):
-            pytest.fail("Expected env to be a dict")
-        expect_equal(env["SKIP_AUTOFIX"], "1")
 
 
 class TestReadingStarted:

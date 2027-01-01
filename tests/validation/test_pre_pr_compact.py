@@ -16,19 +16,14 @@ Coverage:
 
 from __future__ import annotations
 
-import argparse
-import re
 import sys
 import time
 from pathlib import Path
 
 import pytest
-import yaml
 
-from scripts.validation import pre_pr, pre_pr_state
+from scripts.validation import pre_pr
 from scripts.validation.evidence import (
-    REASON_ALREADY_RUN,
-    REASON_CI_OWNED,
     REASON_SCRIPT_ABSENT,
     CheckOutcome,
 )
@@ -38,7 +33,6 @@ _VALIDATION_DIR = Path(__file__).resolve().parents[2] / "scripts" / "validation"
 if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 
-import pre_pr_sequence
 
 LINT_FINDING = "docs/probe.md:3 error MD040/fenced-code-language"
 
@@ -51,11 +45,6 @@ def _passing() -> bool:
 def _failing() -> CheckOutcome:
     print(LINT_FINDING)
     return CheckOutcome.failed("Markdown Linting", reason="legacy.boolean_contract", detail="bad")
-
-
-def _already_run() -> CheckOutcome:
-    print("nothing to scan")
-    return CheckOutcome.skipped("Lint", reason=REASON_ALREADY_RUN, detail="ran in the fast stage")
 
 
 def _script_absent() -> CheckOutcome:
@@ -87,17 +76,6 @@ def test_compact_passing_gate_prints_nothing_but_is_recorded(
     assert capsys.readouterr().out == ""
     assert state.passed == 1
     assert state.total == 1
-
-
-def test_compact_already_run_skip_prints_nothing_but_is_recorded(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    state = ValidationState(compact=True)
-
-    pre_pr.run_validation("Lint", state, _already_run)
-
-    assert capsys.readouterr().out == ""
-    assert state.skipped == 1
 
 
 def test_compact_keeps_a_skip_that_means_the_validator_did_not_run(
@@ -155,7 +133,7 @@ def test_compact_summary_lists_only_rows_that_did_not_pass(
 ) -> None:
     state = ValidationState(compact=True)
     pre_pr.run_validation("Syntax", state, _passing)
-    pre_pr.run_validation("Lint", state, _already_run)
+    pre_pr.run_validation("Lint", state, _passing)
     pre_pr.run_validation("Markdown Linting", state, _failing)
     capsys.readouterr()
     summary = pre_pr.aggregate("pre_pr", state.outcomes(), pre_pr._POLICY, 1.0)
@@ -170,79 +148,11 @@ def test_compact_summary_lists_only_rows_that_did_not_pass(
     assert "Lint\n" not in detailed
 
 
-def test_sequence_skip_for_an_already_run_gate_is_silent_under_compact(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    gate = next(g for g in pre_pr_sequence._SEQUENCE if g.already_run_by)
-    monkeypatch.setenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, "1")
-    monkeypatch.setattr(pre_pr_sequence, "_SEQUENCE", (gate,))
-    args = argparse.Namespace(quick=False, compact=True)
-    state = ValidationState(compact=True)
-
-    pre_pr_sequence.run_all_validations(Path("."), args, state, pre_pr.run_validation)
-
-    assert capsys.readouterr().out == ""
-    assert state.skipped == 1
-
-
-def test_sequence_skip_for_an_already_run_gate_still_prints_by_default(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    gate = next(g for g in pre_pr_sequence._SEQUENCE if g.already_run_by)
-    monkeypatch.setenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, "1")
-    monkeypatch.setattr(pre_pr_sequence, "_SEQUENCE", (gate,))
-    args = argparse.Namespace(quick=False)
-    state = ValidationState()
-
-    pre_pr_sequence.run_all_validations(Path("."), args, state, pre_pr.run_validation)
-
-    assert f"[SKIP] {gate.name}" in capsys.readouterr().out
-
-
-def test_sequence_skip_for_a_ci_owned_gate_stays_visible_under_compact(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A CI-owned skip proved nothing locally, so compact mode must not hide it."""
-    gate = next(g for g in pre_pr_sequence._SEQUENCE if g.ci_owned_by)
-    monkeypatch.setenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, "1")
-    monkeypatch.setattr(pre_pr_sequence, "_SEQUENCE", (gate,))
-    args = argparse.Namespace(quick=False, compact=True)
-    state = ValidationState(compact=True)
-
-    pre_pr_sequence.run_all_validations(Path("."), args, state, pre_pr.run_validation)
-
-    assert f"[SKIP] {gate.name}" in capsys.readouterr().out
-    assert state.skipped == 1
-
-
-def test_a_ci_owned_skip_is_not_quiet() -> None:
-    outcome = CheckOutcome.skipped("Gate", reason=REASON_CI_OWNED, detail="owned by CI")
-
-    assert pre_pr_state.is_quiet(outcome) is False
-    assert ValidationState(compact=True).hides(outcome) is False
-
-
 def test_compact_flag_parses_and_defaults_off() -> None:
     parser = pre_pr.build_parser()
 
     assert parser.parse_args(["--compact"]).compact is True
     assert parser.parse_args([]).compact is False
-
-
-def test_pre_push_pre_pr_job_runs_compact() -> None:
-    config = yaml.safe_load(
-        (Path(__file__).resolve().parents[2] / "lefthook.yml").read_text(encoding="utf-8")
-    )
-    jobs = list(config["pre-push"]["jobs"])
-    while jobs:
-        job = jobs.pop()
-        if "group" in job:
-            jobs.extend(job["group"]["jobs"])
-        elif job.get("name") == "pre-pr-validation":
-            assert re.search(r"pre_pr\.py --compact(\s|$)", job["run"])
-            break
-    else:
-        pytest.fail("pre-pr-validation is missing from the pre-push hook")
 
 
 def test_held_output_is_released_when_a_gate_exits_the_process(

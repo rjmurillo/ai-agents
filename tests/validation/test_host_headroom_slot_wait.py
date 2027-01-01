@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, TypedDict, Unpack
 
 import pytest
 
-from scripts.validation import git_hook_policy, host_headroom, pre_pr_headroom, slot_holder
+from scripts.validation import git_hook_policy, host_headroom, slot_holder
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -86,24 +86,6 @@ def host(tmp_path: Path, request: pytest.FixtureRequest) -> Callable[..., _Host]
         return made
 
     return make
-
-
-def _in_the_hook(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("CI", raising=False)
-    monkeypatch.setenv(pre_pr_headroom.FAST_STAGE_RAN_ENV, "1")
-    monkeypatch.setattr(pre_pr_headroom, "_in_container", lambda: False)
-
-
-def test_pre_pr_waits_for_a_slot_that_frees_after_the_pressure_wait(
-    host: Callable[..., _Host], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _in_the_hook(monkeypatch)
-    frees_at = 300.0
-    busy = host(frees_at)
-    monkeypatch.setattr(pre_pr_headroom, "_heavy_stage_slot", busy.slot)
-    with pre_pr_headroom.headroom_stage() as waited:
-        expect_equal((type(waited), waited), (bool, True))
-    expect(frees_at <= busy.now <= frees_at + 10, f"granted at {busy.now}, freed at {frees_at}")
 
 
 def _patch_semgrep(monkeypatch: pytest.MonkeyPatch, busy: _Host, container_cap: float) -> list[str]:
