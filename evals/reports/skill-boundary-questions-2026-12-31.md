@@ -16,8 +16,8 @@ it loaded for 23 of 32 close questions, up from 6.
 | 134 older questions | Sonnet 5.6 | 325 of 402 | 326 of 402 |
 | Real chat, 32 close questions | Opus 5.6 | 6 of 32 | 23 of 32 |
 
-Questions that fell: `r17` 6 to 5, `w05` 3 to 2, `w11` 4 to 3. None of these 61 fell by 2 or more runs of 6, so no pair was taken back. One older question
-was lost on Sonnet; see "Older questions".
+Questions that fell: `r17` 6 to 5, `w05` 3 to 2, `w11` 4 to 3. None of these 61 fell by 2 or more runs of 6, so no pair was taken back. Sonnet
+lost 4 older questions by majority and gained 3; see "Older questions".
 
 ## Why the exclusions did not work before
 
@@ -73,14 +73,25 @@ got 3 runs, and the majority answer per question went to `score.py`.
   numbers above use the newest runs for those rows and the full run for the others.
 - G4 passes with the final text. `pr`, `skillopt`, and `ai-agents-failure-archaeology` each
   score 1 lower over both models, which is the most that G4 allows.
-- One question was lost: on Sonnet, `ai-agents-failure-archaeology:paraphrase` fell from 3
-  of 3 to 0 of 3. `memory-search` loads there now. The close questions for that pair, `w03`
-  and `h-w03`, both rose from 3 to 6 of 6.
+- Sonnet lost 4 questions by the majority of 3 runs:
+
+  | Question | Before | After | Loads now |
+  |---|---|---|---|
+  | `ai-agents-failure-archaeology:paraphrase` | 3 of 3 | 0 of 3 | `memory-search` |
+  | `pr:maintainer-close` | 3 of 3 | 1 of 3 | `github` |
+  | `skillopt:verbatim` | 3 of 3 | 1 of 3 | no skill |
+  | `pr:takeover-paraphrase` | 2 of 3 | 1 of 3 | no skill |
+
+- Sonnet gained 3, each from 1 to 3 of 3: `code-qualities-assessment:paraphrase`,
+  `pr:respond-pr-review-paraphrase`, and `prompt-engineer:verbatim`.
+- Opus lost none and gained 2: `curating-memories:close` (0 to 3) and
+  `prompt-engineer:close` (1 to 3).
+- The close questions for `ai-agents-failure-archaeology` against `memory-search`, `w03` and
+  `h-w03`, both rose from 3 to 6 of 6.
 - The last edit narrowed the `context-optimizer` exclusion to "skill edits". The 9 older
   questions for `context-optimizer`, `skillforge`, and `prompt-engineer` ran 3 times again.
   The edit is past the 70 character cut, so the shortened listing did not change and the
   close questions did not run again.
-- On Sonnet, `pr:maintainer-close` fell from 3 to 1 of 3, and `github` loads in its place.
 - After the first repair, one full Sonnet run scored 110 of 134. The old text scored 110,
   108, and 107.
 - `debug` and `receipts` have no row in the older set, so that check does not cover them.
