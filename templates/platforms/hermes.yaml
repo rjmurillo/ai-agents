@@ -106,5 +106,6 @@ artifacts:
       review/resources/review-reference-notes.md: "Hermes omits the script reference notes to preserve space in the delivery pack (ADR-115 Decision 6, #7591)."
       pr/references/takeover-upstream-sync.md: "Provenance note for maintainers of the takeover fork; its slot in the full delivery pack goes to lib/github_core/baseline_freshness.py (issue #7896)."
       github/references/copilot-prompts.md: "Low-traffic guide to @copilot directives, linked only from the skill's reference table. Kept out of Hermes to preserve delivery pack headroom (ADR-115 Decision 6, #7897)."
+      ai-agents-external-claims/references/measured-effect-claims.md: "Protocol for claims about our own measured effects. The delivery pack sits at its 399-file budget, so Hermes leaves it out (ADR-115 Decision 6, #7591)."
       github/EXTENSIONS.md: "List of evaluated gh extensions that no file of the skill links to. Kept out of Hermes to preserve delivery pack headroom (ADR-115 Decision 6, #7897)."
       retrospective/scripts/copilot_journal.py: "Needs the skill-doctor parser, which Hermes does not ship, so --journal always reports unavailable there."

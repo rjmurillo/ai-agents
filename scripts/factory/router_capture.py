@@ -184,6 +184,16 @@ def head_receipts(connection: sqlite3.Connection, run: Run, before: str) -> Head
     return {"merges": merges}
 
 
+def is_factory_link(link: SourceLink) -> bool:
+    """Tell whether a PR link names the public repository of the factory.
+
+    Returns:
+        True for a PR of ``rjmurillo/ai-agents`` on GitHub.
+    """
+    repository = str(link.get("repository", "")).lower()
+    return link.get("host") == "github.com" and repository == "rjmurillo/ai-agents"
+
+
 def pull_links(payload: str | None, before: str) -> list[PullLink]:
     """Read explicit ai-agents PR links from a thread snapshot.
 
@@ -202,8 +212,7 @@ def pull_links(payload: str | None, before: str) -> list[PullLink]:
             },
         }
         for link in links
-        if link.get("host") == "github.com"
-        and str(link.get("repository", "")).lower() == "rjmurillo/ai-agents"
+        if is_factory_link(link)
         and (link.get("linkedAt") or before) < before
         and isinstance(link.get("number"), int)
         for snapshot in [link.get("snapshot") or {}]

@@ -2,7 +2,7 @@
 name: ai-agents-external-claims
 version: 1.0.0
 license: Apache-2.0
-description: "Verify claims against primary sources. Use for `verify an external claim`. Do NOT use for experiments (use ai-agents-research-methodology)."
+description: "Vet outside facts and our cost, speed, quality claims. Use for `verify an external claim`. Do NOT use to experiment (use ai-agents-research-methodology)."
 ---
 
 # ai-agents External Claims
@@ -26,7 +26,9 @@ This repo runs verification-based governance: a claim is true when a primary sou
 
 Audience: a zero-context contributor (human or model) holding an external claim and deciding whether it may enter a durable artifact.
 
-This skill is the discipline for verifying claims that originate OUTSIDE the repo. For proving an idea that originates inside the repo (hypothesis, probe, eval baseline), use `ai-agents-research-methodology` (in the ai-agents repository). For what counts as test evidence for code, use `ai-agents-validation-and-qa` (in the ai-agents repository). This skill hardens the general-purpose gstack `claim-verification-before-ingest` pattern into the repo's own artifact-ingest path.
+This skill verifies claims that originate OUTSIDE the repo. One class we originate ourselves also passes through it: a **measured effect** (cost, speed, or quality) of something we built, stated in a post, PR, ADR, or pitch. To prove an idea that starts inside the repo (hypothesis, probe, eval baseline), use `ai-agents-research-methodology` (in the ai-agents repository).
+
+A measured-effect claim ships only with at least 5 paired trials per arm, an interval, a pass rate, and a published protocol. A general claim needs an independent task set. Take any cost from the bill, not from the tool's own counter. An interval that crosses zero reads `no measured effect`.
 
 ## Triggers
 
@@ -34,6 +36,7 @@ This skill is the discipline for verifying claims that originate OUTSIDE the rep
 - `check a vendor number`
 - `is this stat real`
 - `validate a third-party citation`
+- `ship a measured effect claim`
 
 ## Scope Boundaries
 
@@ -54,6 +57,7 @@ Any of these conditions in a claim about to enter a durable artifact:
 - **Stake-holding author**: vendor self-promotion, a founder pitch, an advocacy post quoting a competitor's unfavorable stat. The author benefits from the framing, so the framing is suspect until the primary source confirms it.
 - **Stat-of-a-stat chain**: source A cites source B citing source C. The deeper the chain, the higher the drift risk. Follow it to the origin.
 - **Downstream commitment**: the claim will land in an ADR, a retro, a Serena memory, a PR body, or an external artifact where "I will verify it later" does not survive the round trip.
+- **Our own measured effect**: we say our work changed cost, speed, or quality.
 
 The `research` skill also invokes this skill at its claim gate, before each durable write. See Adjunct Mode below.
 
@@ -127,6 +131,10 @@ the artifact will state any of these:
 | `legal` | A legal, regulatory, or standards assertion |
 | `project-status` | A third-party project's maintenance, security, or performance |
 | `comparative` | One external tool or service compared with another |
+
+Activate too when the artifact states a measured effect of our own work. Its
+numbers come from this repository, but the skip below does not apply.
+Use category `statistic`.
 
 Skip when every fact comes from this repository, its tests, or its versioned
 internal documents, and no sentence leans on an outside source. A skip still
@@ -319,18 +327,16 @@ gate above shows the plugin-root invocation.
 
 ## Verification
 
-Before a claim from an external source enters a durable artifact:
+Before a claim enters a durable artifact:
 
 - [ ] The exact assertion and its single authoritative primary source are named.
 - [ ] The claim was fetched from and compared against that primary source, with version or date recorded.
 - [ ] Any stat-of-a-stat chain was followed to its origin, and any repo cross-claim is quoted verbatim with its path.
-- [ ] Stake-holding sources are flagged, and self-favorable claims are confirmed against a neutral source.
+- [ ] Stake-holding sources are flagged, and their self-favorable claims are confirmed against a neutral source.
 - [ ] Every external number and attribution is cited inline or removed; no unrun verification is named as a caveat.
 - [ ] In research adjunct mode, the claim ledger passed `claim_ledger.py` against the draft before the write, and again against the written file.
 
 ## Provenance
-
-A request called for a stewardship and knowledge-transfer skill library for this repo. Fourteen domain knowledge-packs plus `agent-harness-reference` shipped as the `ai-agents-*` skill set. This skill adds the one named domain that set did not cover: verifying external and third-party claims against authoritative primary sources before ingest.
 
 Grounding sources, verified against the working tree:
 
@@ -341,5 +347,3 @@ Grounding sources, verified against the working tree:
 | Flag-with-a-hypothesis provenance discipline | `.claude/rules/voice.md`, "Ownership: See Something, Say Something" | `grep -n "See Something" .claude/rules/voice.md` |
 | Verbatim-quote requirement for mirrored claims (FM-9) | `.agents/governance/FAILURE-MODES.md` (enforced by `.claude/rules/canonical-source-mirror.md`) | `grep -n -e "character-for-character" -e "verbatim" .agents/governance/FAILURE-MODES.md` |
 | Vendor docs are not runtime truth | `.claude/skills/ai-agents-research-methodology/SKILL.md` | `grep -n -e "vendor docs" .claude/skills/ai-agents-research-methodology/SKILL.md` |
-
-Note on grounding: the "walk the gate, or file conservative" wording adapts a discipline the maintainer applies at the account level; the repo's own on-tree anchors for it are `avoiding-manufactured-work` and the voice.md Ownership rule cited above, not a named section in `.claude/rules/voice.md`.

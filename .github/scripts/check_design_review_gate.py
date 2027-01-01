@@ -33,6 +33,7 @@ BLOCKING_VERDICTS = frozenset(
     {
         "NEEDS_CHANGES",
         "FAIL",
+        "BLOCKED",
         "REJECTED",
     }
 )
@@ -47,6 +48,12 @@ PASSING_VERDICTS = frozenset(
         "WARNING",
         "COMPLETE",
     }
+)
+
+# CI cannot start a skill, so the gate names the work and lets the review pass
+NEEDS_ADR_NEXT_STEP = (
+    "NEEDS_ADR does not block. Next: run adr-generator, then adr-review, "
+    "update the review, and continue."
 )
 
 # Patterns for markdown header fields
@@ -171,6 +178,8 @@ def run_gate(
         status = "BLOCKED" if r.is_blocking else "OK"
         relative = os.path.relpath(r.file_path, base_dir)
         output.write(f"  [{status}] {relative}: {r.verdict or 'NO_VERDICT'}\n")
+        if r.verdict == "NEEDS_ADR":
+            output.write(f"    {NEEDS_ADR_NEXT_STEP}\n")
 
     write_output("gate_result", "FAIL" if blocking else "PASS")
     write_output("blocking_count", str(len(blocking)))

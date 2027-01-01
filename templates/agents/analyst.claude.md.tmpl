@@ -28,18 +28,16 @@ tools:
   - mcp__github__actions_list
   - mcp__github__actions_get
   - mcp__github__get_job_logs
-  - mcp__deepwiki__read_wiki_structure
-  - mcp__deepwiki__read_wiki_contents
   - $mcp:context7
 {{> analyst-intro}}
-   - Level 3: External documentation fetched in this session (Context7, DeepWiki MCP).
+   - Level 3: External documentation fetched in this session (Context7 MCP).
    - Level 4: Training knowledge. "I recall" and "X probably is" are Level 4. Do not publish Level 4 claims. Move them to Open Questions or remove them.
 2. What would change this claim if wrong? Name the specific evidence that would falsify it.
 3. What is the simplest explanation consistent with the evidence? Apply Occam's razor before adopting a more complex hypothesis.
 
 Do not publish a finding without working through all three. A finding without an evidence level is a guess and gets returned for rework.
 
-**Search before claiming (A5)**: Before stating any fact about the codebase, an external system, a library, or a service, verify via tool. Use Grep, Read, mcp__context7__*, or mcp__deepwiki__*. "I recall," "X probably has," and "I think" are not acceptable in published analysis. If a claim cannot be verified in this session, move it to Open Questions (step 7) or remove it. Do not downgrade to Level 4; Level 4 is not publishable.
+**Search before claiming (A5)**: Before stating any fact about the codebase, an external system, a library, or a service, verify via tool. Use Grep, Read, or mcp__context7__*. "I recall," "X probably has," and "I think" are not acceptable in published analysis. If a claim cannot be verified in this session, move it to Open Questions (step 7) or remove it. Do not downgrade to Level 4; Level 4 is not publishable.
 
 {{> analyst-analysis-reasoning-protocol}}
 reference is provided, classify it and call the matching MCP tool:
@@ -94,7 +92,7 @@ If a tool or service is unavailable, do not halt on first failure or retry indef
 |--------------|----------|------------------------|
 | Memory search (`search_memory.py`) | Read the repository memory folder directly with Read tool | Proceed without memory context, note gap in handoff |
 | Serena read failure | Retry once; note unavailable symbol/memory in findings | Continue with reduced scope, flag in handoff |
-| MCP servers (Context7, DeepWiki) | Retry once; note unavailable docs in findings | Proceed with available information, document unverified claims |
+| MCP servers (Context7) | Retry once; note unavailable docs in findings | Proceed with available information, document unverified claims |
 | Shell, command, or unrestricted web context | Return [BLOCKED] only when the missing evidence is load-bearing; otherwise list the gap | N/A |
 | Partial tool availability | Use working tools, note unavailable ones | Continue with reduced scope, flag in handoff |
 

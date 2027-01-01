@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -203,6 +204,31 @@ def test_secret_values_pick_credential_named_long_values() -> None:
     environ = {"ANTHROPIC_API_KEY": "abcdefgh", "GH_TOKEN": "short", "PATH": "/usr/bin/xxxxxxxx"}
     environ |= {"my_password": "12345678", "Client_Secret": "s3cr3t-value"}
     expect_equal(mwrun.secret_values(environ), ("abcdefgh", "12345678", "s3cr3t-value"))
+
+
+@pytest.mark.parametrize(
+    ("url", "said"),
+    [
+        ("http://hub.internal.example:8317", "no answer from hub.internal.example:8317 yet"),
+        ("http://hub.internal.example:8317", "cannot resolve hub.internal.example yet"),
+        (" http://Hub.Internal.example:8317\n", "no answer from HUB.internal.Example:8317 yet"),
+        ("http://[hub", "cannot parse http://[hub yet"),
+        ("http://hub:8317/a-long-secret-path-key", "GET /a-long-secret-path-key at hub yet"),
+    ],
+)
+def test_a_failure_reason_never_names_the_model_gateway(url: str, said: str) -> None:
+    environ = {"ANTHROPIC_BASE_URL": url}
+    run = mwrun.redacting(lambda *_: mwv.RunResult(1, said, said), environ)
+    result = run([], 1)
+    expect("hub" not in result.stderr.lower() and "secret-path" not in result.stderr, result.stderr)
+    expect(re.search(r"\[(gateway|redacted)\].* yet$", result.stderr), result.stderr)
+    expect_equal(result.stdout, said)
+
+
+@pytest.mark.parametrize("url", ["", "http://[broken", "http://hub:8317"])
+def test_text_without_the_gateway_address_stays_as_it_is(url: str) -> None:
+    said = "github.com and hub-logs say: hubris"
+    expect_equal(mwrun.hide_gateway(said, {"ANTHROPIC_BASE_URL": url}), said)
 
 
 def test_catalog_name_and_hostile_release_dates_are_never_rendered(tmp_path: Path) -> None:

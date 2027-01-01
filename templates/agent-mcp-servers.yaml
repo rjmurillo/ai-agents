@@ -25,8 +25,8 @@
 #
 # Every entry is printed in the agent file and in the parent agent listing each
 # session, and the per-fixture instruction-byte ceilings cap that growth. Only a
-# read-only docs server (Context7) is granted by wildcard. Serena, GitHub, and
-# DeepWiki have write tools, so agents keep the explicit read-tool grants they held
+# read-only docs server (Context7) is granted by wildcard. Serena and
+# GitHub have write tools, so agents keep the explicit read-tool grants they held
 # on origin/main (`mcp__<server>__<tool>`): a wildcard would grant any future write
 # tool. A bespoke corporate server is
 # unreachable until it is added here.
@@ -47,11 +47,6 @@ servers:
   # grant any future Serena executor. `explicit_only` records that.
   serena:
     explicit_only: "write tools exist, so agents list read tools one by one"
-  # Hosted service: runs no local command and writes no local file. Not granted by
-  # wildcard, because private mode exposes about 15 Devin write tools.
-  # analyst keeps its two explicit read tools.
-  deepwiki:
-    remote_only: "DeepWiki is a hosted service. It runs no local command and writes no local file."
   # Read-only server (resolve-library-id, query-docs): all variants.
   context7:
     claude_ai: [Context7]

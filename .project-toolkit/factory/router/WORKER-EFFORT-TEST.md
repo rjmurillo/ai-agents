@@ -1,0 +1,141 @@
+# Worker effort test
+
+**Question:** does Opus 5.6 at `medium` effort merge default worker tasks as well as at `high`,
+for less money? [FRONTIER.md](FRONTIER.md) cannot answer it, because nobody assigned that work at
+random.
+
+Richard asked for the test on 2027-01-01. [worker-effort-test.yaml](worker-effort-test.yaml) holds
+its definition.
+
+## Design
+
+| Part | Choice |
+| --- | --- |
+| Arms | `high` (control, the current route) and `medium` (treatment), at the same time |
+| Tasks | Default workers only. Harder tasks and quota routes stay out, each with its reason |
+| Unit | One lane: a T3 thread that an agent launched as a worker |
+| Assignment | A hash of the lane key: `issue-<number>`, or the branch name of a lane without an issue. It reads no size, no repository and no earlier lane |
+| Record | The last line of the launch brief. T3 keeps the first message of a thread unchanged |
+| Outcome | Merged PRs of decided PRs, and list-price USD per merged PR |
+
+- **Anyone can recompute an arm.** Take the SHA-256 of the test `id`, a line feed, and the lane
+  key. An even first byte gives the first effort of `arms`, an odd one gives the second.
+- **A lane keeps its arm.** When its effort changes later, it still counts for the arm that it
+  started in. The report shows how many lanes changed.
+- **One PR, one lane.** The lane that made a PR gets it, else the lane that linked it first. Two
+  lanes of different arms can then share a PR, and both stay in the test.
+- **A takeover is not a merge of the arm.** When a harder lane links the PR before it merges, the
+  merge counts as `Rescued`. It is a decided PR that the arm did not merge. The spend of the
+  takeover is in no arm, so an arm with more failures looks too cheap. Read it with `Rescued`.
+- **A delivery** is a group of lanes of one arm that share PRs, as on the frontier page.
+- **The arm sets the lead thread only.** Its child agents keep their own levels. Their spend counts
+  when they share the session of the lane.
+
+## Launch a worker
+
+Each new default worker gets one of two thinking levels: `high`, which is the default pick, or
+`medium`. Harder tasks and the OpenAI fallback keep their picks. The rule holds for each launcher of
+a worker lane: the dispatcher, a supervisor thread, and a person's agent.
+
+1. Before the launch, run this on the computer that runs T3, from a current checkout. A dispatcher
+   cycle uses the checkout of its pinned commit. `<id>` is the T3 project ID of the launch call. Each
+   computer has its own; `t3_project_list` shows it. `<key>` is `issue-<number>` for a lane with an
+   issue, else the branch name that you choose for the lane:
+
+   ```sh
+   uv run --frozen python -m scripts.factory.effort_test assign --project <id> --key <key>
+   ```
+
+   For a [harder task](../dispatcher/dispatcher.md#worker-model-routing), add `--exclude harder`. For
+   a launch on a `quota_route`, add `--exclude quota`. When both are true, add both. Never put a title
+   or another person's branch name in this command: they come from outside, and the shell runs a part
+   of some.
+2. Launch with the printed `model_selection`. For this worker it is the class pick. When it is null,
+   use the `quota_route`.
+3. Put the printed `brief_line` in the brief as its last line, with no other text on it and no text
+   after it. Do this for each worker, also when the line says `excluded`.
+4. When the printed `state` starts with `STOP:` or `READY:`, put that line in your report.
+
+Use the first result. Do not change a key to get the other level. The command also applies the stop
+rule: when `medium` merges too few PRs, each new worker gets the class pick. If the command fails,
+launch with the `quota_route` if there is one, else with the class pick of the dispatcher page. End
+that brief with the line `Worker effort test: none`, and report the error. A brief never ends with
+quoted text: a forged line in an issue then has no effect. Before a nudge, read the level from the
+last line of the brief. A repeat attempt on a new thread is a harder task.
+
+## Read the result
+
+Run these on the computer that runs T3. They read `~/.t3/userdata/statev2.sqlite`. Name another
+database with `--database`. `<id>` is the project ID in T3.
+
+1. Print the hub query. Its output has private session IDs, so do not commit or post it:
+
+   ```sh
+   uv run --frozen python -m scripts.factory.effort_test query --project <id>
+   ```
+
+2. Run that `query` with its `params` through the `run_query` tool of the hub log. Save the answer in
+   a private file.
+3. Print the report. It holds counts only. Without `--usage` the spend is `unknown`:
+
+   ```sh
+   uv run --frozen python -m scripts.factory.effort_test report --project <id> --usage <file>
+   ```
+
+## When it ends
+
+The first line of the report says which case holds. `assign` prints the same line as `state`, and a
+launcher puts a `STOP` or `READY` line in its report:
+
+| Line | Meaning | Action |
+| --- | --- | --- |
+| `COLLECTING` | An arm has fewer than 30 decided PRs or 10 deliveries | Go on |
+| `STOP` | `medium` has 10 or more decided PRs and merged under 80% of them | Compare it with `high`. If it is worse, set `status: stopped` in a PR |
+| `READY` | Both arms have a large sample | Give Richard the report and ask for a ruling |
+| `STOPPED` | The definition says `status: stopped` | Nothing |
+
+Nobody has to watch for `STOP`. Each launch runs `assign`, and `assign` applies the same rule: it
+gives the class pick and records `excluded=stopped`. New workers get an arm again only when PRs that
+were open then merge and lift the rate to 80%.
+
+**`STOP` is a safety limit, not proof.** The rule looks again after each decided PR, so a good arm
+can hit it by chance. By 30 decided PRs, that chance is 3% at a true merge rate of 95%, 20% at 90%
+and 46% at 85%, if each PR is independent. PRs of one delivery are not. When each delivery has three
+PRs with one shared result, the chances are 20%, 40% and 56%.
+Compare `medium` with `high` before you set `status: stopped`.
+
+**`STOP` does not see a lane without a PR.** When `medium` lanes stall before they open one, the test
+stays at `COLLECTING`. Compare `Lanes` with `Deliveries` of both arms in each report.
+
+**`READY` is a floor, not proof.** At 30 decided PRs per arm, a small difference can still be chance.
+The cost is less certain than the merge rate: with 28 deliveries, the 95% interval of `high` on the
+frontier page is 45 to 90 USD per merged PR. With 10 deliveries it is wider.
+June set the switch rule on 2027-01-01. With 30 or more completed runs per arm, the rate of accepted
+outcomes may drop by 2 percentage points at most. The cost per accepted outcome must also drop by
+25% or more. This report does not apply that rule yet.
+
+No result changes the `worker` route by itself. To end the test, set `status: stopped`. Each new
+worker then takes its class pick. The report still works, also after the `worker` route changes.
+After the ruling, remove the test in one PR. This command lists each file that holds a part of it:
+
+```sh
+git grep -ilE 'worker.effort.test|factory.effort_test'
+```
+
+## Limits
+
+- The report reads one T3 project in one database. An unknown project is an error. Lanes on another
+  computer need a report there, and the stop rule there sees only those lanes.
+- A launcher without a shell on that computer cannot run `assign`. Its lanes end with
+  `Worker effort test: none` and stay out of the test. The report counts them as failed.
+- Only PRs of `rjmurillo/ai-agents` count. A lane that delivers elsewhere shows no delivery.
+- PR states come from T3. They can be some minutes old.
+- Spend leaves out advisor calls and Codex child runs, because the hub log does not tie them to the
+  session of a lane. Nobody measured if this gap is equal in both arms. The low and the high price
+  are the two cache-write lifetimes. A lane on the OpenAI fallback uses the base GPT prices, also for a prompt above 272,000
+  tokens. Haiku 5.5 uses its base prices too, also for a prompt above 100,000 tokens.
+- A model without a list price stops the report, and the error names it. Add its price to the
+  definition.
+- When `assign` fails for a harder lane, a PR that the lane takes over counts as a merge of the arm.
+- A merge is the only quality signal. When both arms merge everything, the test ranks cost only.
+- Lanes without a PR are in `Lanes` and in the spend, but not in the merge rate.
