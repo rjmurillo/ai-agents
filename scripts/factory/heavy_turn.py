@@ -45,8 +45,9 @@ if sys.platform != "win32":
     import fcntl
 
 LOCK = Path.home() / ".cache/ai-agents/factory-heavy-turn.lock"
-# Lanes of this factory hold a push until the load is under this value. It is a limit for one
-# turn on the whole host, so it is higher than the limit per CPU of ``host_headroom``.
+# Lanes of this factory hold a push until the load is under this value. It is an absolute load,
+# chosen for the factory host with 8 CPUs. ``host_headroom`` uses a stricter limit per CPU, which
+# is a load of 8 there. Use ``--max-load`` on a host of another size.
 MAX_LOAD = 14.0
 LOAD_WAIT_SECONDS = 300.0
 POLL_SECONDS = 5.0
@@ -55,12 +56,11 @@ SIGNAL_BASE = 128
 
 
 def _say(text: str) -> None:
-    line = f"heavy_turn: {time.strftime('%H:%M:%S')} {text}"
-    try:
-        print(line, file=sys.stderr, flush=True)
-    except OSError:
-        # A log that takes no more text must not stop the command or change its exit code.
-        os.dup2(os.open(os.devnull, os.O_WRONLY), 2)
+    line = f"heavy_turn: {time.strftime('%H:%M:%S')} {text}\n"
+    # A log that takes no text must not stop the command or change its exit code. The write has
+    # no buffer, so a lost line leaves nothing behind, and the command keeps its own stderr.
+    with suppress(OSError):
+        os.write(2, line.encode())
 
 
 def one_minute_load() -> float:

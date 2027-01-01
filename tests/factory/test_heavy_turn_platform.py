@@ -16,8 +16,8 @@ if TYPE_CHECKING:
 
 @pytest.mark.windows_path
 def test_windows_gets_a_clear_refusal(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(sys, "platform", "win32")
     expect_equal(heavy_turn.main(["--lock", str(tmp_path / "turn.lock"), "--", "true"]), 2)
-    expect_in("needs a POSIX host", capsys.readouterr().err)
+    expect_in("needs a POSIX host", capfd.readouterr().err)

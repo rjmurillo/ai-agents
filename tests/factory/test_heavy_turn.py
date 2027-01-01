@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import signal
 import subprocess
 import sys
@@ -169,8 +170,9 @@ def test_the_short_call_uses_the_lock_of_the_sandboxes(monkeypatch: pytest.Monke
 
 
 def test_the_load_is_the_one_of_the_last_minute(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("os.getloadavg", lambda: (1.0, 2.0, 3.0))
-    expect_equal(heavy_turn.one_minute_load(), 1.0)
+    monkeypatch.setattr("os.getloadavg", lambda: (20.0, 2.0, 3.0))
+    expect_equal(heavy_turn.one_minute_load(), 20.0)
+    expect_equal(heavy_turn.wait_for_calm(14, 0), 20.0)
 
 
 def test_a_full_log_does_not_change_the_result(tmp_path: Path) -> None:
@@ -184,6 +186,36 @@ def test_a_full_log_does_not_change_the_result(tmp_path: Path) -> None:
             check=False,
         )
     expect_equal((done.returncode, done.stdout), (7, b"ran\n"))
+
+
+def test_a_log_that_recovers_gets_the_stderr_of_the_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reader, writer = os.pipe()
+    os.set_blocking(reader, False)
+    os.set_blocking(writer, False)
+
+    def drain(*_: float) -> float:
+        os.read(reader, 1 << 24)
+        return 0.0
+
+    monkeypatch.setattr(heavy_turn, "wait_for_calm", drain)
+    saved = os.dup(2)
+    os.dup2(writer, 2)
+    try:
+        with pytest.raises(BlockingIOError):
+            while True:
+                os.write(writer, b"x" * 4096)
+        command = ["sh", "-c", "echo trouble >&2; exit 7"]
+        code = heavy_turn.run_turn(command, tmp_path / "turn.lock", 14, 300)
+    finally:
+        os.dup2(saved, 2)
+    log = os.read(reader, 65536).decode()
+    for descriptor in (saved, reader, writer):
+        os.close(descriptor)
+    expect_equal(code, 7)
+    expect("got the turn" not in log, "the log was not full before the wait")
+    expect(log.index("start, load") < log.index("trouble\n") < log.index("end, exit 7"), log)
 
 
 def test_a_loaded_host_still_runs_the_command(tmp_path: Path) -> None:
