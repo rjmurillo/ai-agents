@@ -146,6 +146,7 @@ class TestCiOwnedGates:
         """``--jobs`` counts only with SKIP_AUTOFIX=1, and the setup action sets that
         variable for every later step, over the ``env`` of the job."""
         workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/pytest.yml").read_text("utf-8"))
+        assert "needs" not in workflow["jobs"]["pre-pr-gates"]
         steps = workflow["jobs"]["pre-pr-gates"]["steps"]
         setup = next(s for s in steps if "setup-code-env" in s.get("uses", ""))
         assert setup["with"]["skip-autofix"] == "1"

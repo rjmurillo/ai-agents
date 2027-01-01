@@ -16,7 +16,7 @@ worktree, so a reader must measure again and cannot open them.
 | 22 pre-push jobs, 48 pre-commit jobs | Count | Loaded `lefthook.yml` and walked the groups | VERIFIED |
 | `Run Python Tests` fails when `pre-pr-gates` fails | Behavior | Read `test-result` in `pytest.yml`: `needs` and `--check PRE_PR_GATES_RESULT success`; `test_pre_pr_ci_owned_gates.py` | VERIFIED by test, no failing CI run observed |
 | `--ci-owner` exits 2 on a typed SKIP and on an unknown owner | Behavior | `tests/validation/test_pre_pr_ci_owner.py` | VERIFIED |
-| All 39 gates pass in CI inside 10 minutes | Behavior | Needs a pull request run | NOT RUN at the time of this ledger |
+| All 39 gates pass in CI inside 10 minutes | Behavior | Needs a pull request run | NOT RUN at the time of this ledger. The pull request holds the CI evidence, and the merge needs it |
 | An owner run on the loaded host finishes inside the pool limit | Behavior | `pre_pr.py --ci-owner "pytest.yml pre-pr-gates" --jobs 4`, load 32 | FALSE. 32 PASS, 7 FAIL with `reason=timeout` at 210 s, 0 SKIP. The record states it |
 | Each moved gate costs more than 1 CPU second | Count | The per-gate log of the first row | VERIFIED for 39 gates, lowest 1.02 (Correction Eval Cases). Path Normalization ran as its own job (14.6). Count Ratchets and Generated Artifact Staleness were already skipped and moved on 2026-11-27 |
 | The load wait was 60 s and is 10 s | Count | `git show c1f25aba8:scripts/validation/pre_pr_headroom.py`; the working tree | VERIFIED |

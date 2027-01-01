@@ -556,14 +556,14 @@ _SEQUENCE: tuple[_Gate, ...] = (
     _Gate("Agent Template Drift", _root_only(validate_agent_template_drift)),
     _Gate("Rule Template Drift", _root_only(validate_rule_template_drift)),
     # Issue #6440: the hand-copied rule fixtures that test_rule_templates_lossless.py
-    # compares against. build_all.py never refreshes them, so a rule edit failed
-    # only in CI. On failure the gate prints the cp command per stale fixture.
+    # compares against. build_all.py never refreshes them. On failure the gate
+    # prints the cp command per stale fixture. A direct pre_pr.py run shows it early.
     _CI_Gate("Rule Lossless Fixtures", _root_only(validate_rule_lossless_fixtures)),
     _Gate("Hook Template Drift", _root_only(validate_hook_template_drift)),
     _Gate("Spec ID Uniqueness", _root_only(validate_spec_id_uniqueness)),  # Issue #2068
     _Gate("Traceability", _root_only(validate_traceability)),
     # Issue #5636, decision D17: a SKIP_ toggle or continue-on-error step with no
-    # allowlist entry, or an expired one, fails here before it fails in CI.
+    # allowlist entry, or an expired one, fails here (CI, and a direct run).
     _CI_Gate("Bypass Allowlist", _root_only(validate_bypass_allowlist)),
     # Issue #5636, ADR-113 decision 8: a malformed promotion exceptions file or
     # a lapsed record fails here, not at the next release.
@@ -832,8 +832,8 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # Pins the always-on membership in model-context-doctrine.md to the generated
     # trees. The budget gate above checks a ceiling; this gate checks which rules
     # the doctrine doc lists and rejects byte figures there, so a membership
-    # change surfaces locally in under 0.5 seconds instead of 17 minutes later
-    # in CI. Issue #4285.
+    # change fails in pre-pr-gates, or earlier in a direct pre_pr.py run.
+    # Issue #4285.
     _CI_Gate("Always-on Corpus Claims", _root_only(validate_always_on_corpus_claims)),
     # The two gates above read the generated .github/instructions/ tree, where a
     # rule scoped with a key Claude Code ignores still looks correctly scoped.

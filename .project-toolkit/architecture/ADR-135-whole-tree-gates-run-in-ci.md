@@ -25,8 +25,9 @@ This record extends the
 ADR-104 amendment of 2026-11-27. ADR-104 is at its limit of 1000 lines. It says
 that its next amendment first moves the amendments of 2026-11-26 and 2026-11-27
 to a successor record. This record does not do that move. It holds the new
-decision, and one table row in ADR-104 points here. The rules of ADR-104 do not
-change. Two of its statements are now history: rule 9 lists `worktree-gc-report`
+decision, and one table row in ADR-104 points here. For the gates of `pre_pr.py`,
+Decision 1 replaces the test of the 2026-11-27 amendment, which did not look at
+cost. The other rules of ADR-104 do not change. Two of its statements are now history: rule 9 lists `worktree-gc-report`
 as a pre-push reporter, and the 2026-11-26 amendment keeps the Python syntax
 gate and Rule Lossless Fixtures in the hook as fast feedback.
 
@@ -64,8 +65,8 @@ Three facts make this cost a throughput problem:
 
 ## Decision
 
-1. **A gate runs in CI, not in the pre-push hook, when it reads the whole tree
-   and costs more than 1 CPU second on the factory host.** Each such gate names
+1. **A gate of `pre_pr.py` runs in CI, not in the pre-push hook, when it reads the
+   whole tree and costs more than 1 CPU second on the factory host.** Each such gate names
    its CI job in `_Gate.ci_owned_by` (`scripts/validation/pre_pr_sequence.py`). Inside the hook it records a
    visible SKIP with the reason `policy.ci_owned`. On 2027-01-01 that is 42 of
    139 gates; 2 had an owner before this record. A gate at 1 CPU second or less
@@ -106,9 +107,12 @@ A direct `pre_pr.py` run sets no marker, so it still runs every gate.
 - A gate that looks at the changed files only, because its cost follows the
   diff.
 - A gate at or below the limit of Decision 1.
-- Two advisories about local state: `Serena Memory Worktree Scope` (4.8 CPU
-  seconds, 2027-01-01), which reads the worktrees of this machine, and the next
-  one.
+- The fast-stage jobs `python-unused-arguments`, `import-boundaries`, and
+  `python-unreachable-statements`, at 1.8 to 2.9 CPU seconds each (2027-01-01).
+  They are hook jobs and not gates of `pre_pr.py`, and this record did not study
+  them. CI also runs the first two, so they are the next candidates to move.
+- `Serena Memory Worktree Scope` (4.8 CPU seconds, 2027-01-01), an advisory that
+  reads the worktrees of this machine.
 - `Active Plan Closeout Advisory` (7.5 CPU seconds, 2027-01-01). It asks the
   GitHub API about local plan files, and CI would add a token and a network
   dependency to a required check.
@@ -134,8 +138,10 @@ stale worktrees would be seen.
 
 ### Why Change Now
 
-The host now serves many lanes at once, so the local signal costs more than it
-returns. No gate failed in the measured run. The output of the GC report
+The host now serves many lanes at once, and every push pays for the local signal.
+How often a moved gate stopped a bad push is not known. No gate failed in the one
+measured run, and one run does not show a rate. The third trigger below measures
+it from now on. The output of the GC report
 did not reach the developer: the hook prints only the output of failed jobs, and
 this job could not fail. The host held 119 worktrees on 2027-01-01 with the
 report in place, against the 132 that issue #4193 recorded without it. Those are
@@ -167,8 +173,8 @@ pool. One run on 2027-01-01 at a load of 32 did: 32 gates passed and 7 reported
 ### Positive
 
 - `pre-pr-validation` in hook mode uses 57 CPU seconds, not 431, in 32.2 seconds
-  of wall time (`--jobs 8`, load 15, 2027-01-01). Those two runs had the
-  headroom waits turned off.
+  of wall time (`--jobs 8`, load 15, 2027-01-01). The 431 is the sum of 134 gates
+  timed one by one, and the 57 is one whole hook run. The headroom waits were off.
 - The two removed jobs save another 51.7 CPU seconds a push.
 - A push waits at most 10 seconds for load, not 60, while it holds the shared
   lock.
@@ -218,9 +224,12 @@ pool. One run on 2027-01-01 at a load of 32 did: 32 gates passed and 7 reported
 
 - The gates of `pre-pr-gates` take more than 150 seconds on a pull request. The
   worker pool stops at 210 seconds, long before the 10 minute cap of the job.
-- Pushes report `reason=timeout` more often than before the shorter load wait.
+- A push reports `reason=timeout` at a load where the old wait of 60 seconds would
+  have helped. No rate from before the change exists. The lane that sees it reports
+  it, as for each failed push.
 - More than 1 in 10 pull requests in a month need a second push only because a
-  moved gate failed. Then move the gate that fails most back to the hook.
+  moved gate failed. Whoever reviews this record counts them from the
+  `pre-pr-gates` runs in `pytest.yml`. Then move the gate that fails most back.
 - `test_pre_pr_ci_owned_gates.py` reports that an owner job has a job-level
   `if:`, a `paths` filter, or no required check.
 

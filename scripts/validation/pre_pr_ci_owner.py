@@ -2,8 +2,8 @@
 
 The pre-push hook skips every gate whose registry row names a CI job in
 ``ci_owned_by`` (ADR-135). The CI job calls ``pre_pr.py --ci-owner`` with its
-own name, so the same rows select what it runs. A gate cannot leave the hook
-without entering the CI job.
+own name, so the same rows select what it runs. A gate that names that job
+cannot leave the hook without entering it.
 """
 
 from __future__ import annotations
