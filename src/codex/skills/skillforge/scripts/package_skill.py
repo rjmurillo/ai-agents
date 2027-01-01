@@ -81,26 +81,17 @@ except ImportError:
 _TOP_LEVEL_KEY = re.compile(r"^([A-Za-z0-9_][A-Za-z0-9_.-]*)[ \t]*:", re.MULTILINE)
 
 
-def upload_note(skill_text: str) -> str | None:
-    """Name the frontmatter fields that a claude.ai or Skills API upload rejects.
-
-    Returns:
-        The note to print, or None when an upload accepts every field.
-    """
-    raw = split_frontmatter(skill_text).raw or ""
+def print_upload_note(skill_md: Path) -> None:
+    """Name on stderr the frontmatter fields that a claude.ai or Skills API upload rejects."""
+    raw = split_frontmatter(skill_md.read_text(encoding="utf-8")).raw or ""
     rejected = sorted(set(_TOP_LEVEL_KEY.findall(raw)) - _constants.UPLOAD_PROPERTIES)
-    if not rejected:
-        return None
-    return (
-        f"Note: Claude Code reads this skill, but claude.ai uploads and the Skills API reject "
-        f"these frontmatter fields: {', '.join(rejected)}. Remove them from the copy you upload."
-    )
-
-
-def _print_upload_note(skill_md: Path) -> None:
-    note = upload_note(skill_md.read_text(encoding="utf-8"))
-    if note:
-        print(note, file=sys.stderr)
+    if rejected:
+        print(
+            f"Note: Claude Code reads this skill, but claude.ai uploads and the Skills API reject "
+            f"these frontmatter fields: {', '.join(rejected)}. Remove them from the copy you "
+            f"upload.",
+            file=sys.stderr,
+        )
 
 
 def package_skill(skill_path, output_dir=None) -> PackageResult:
@@ -140,7 +131,7 @@ def package_skill(skill_path, output_dir=None) -> PackageResult:
     if not valid:
         return PackageResult(False, f"Validation failed: {message}")
     print(f"✅ {message}\n")
-    _print_upload_note(skill_md)
+    print_upload_note(skill_md)
 
     # Determine output location
     skill_name = skill_path.name
