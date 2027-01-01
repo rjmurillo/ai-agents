@@ -84,7 +84,7 @@
     "id": "w10",
     "source": "written",
     "skill": "skillforge",
-    "runner_up": "skillforge",
+    "runner_up": "skillopt",
     "kind": "written",
     "query": "make the github skill better",
     "paper_pick": "skillopt"
@@ -282,7 +282,7 @@
     "id": "r12",
     "source": "history, reworded",
     "skill": "github",
-    "runner_up": "github",
+    "runner_up": "pr",
     "kind": "real",
     "query": "how do PRs 1200 and 1215 differ? close 1215 if it's just a duplicate",
     "paper_pick": "pr"
@@ -318,7 +318,7 @@
     "id": "r16",
     "source": "history, reworded",
     "skill": "github",
-    "runner_up": "github",
+    "runner_up": "ai-agents-debugging-playbook",
     "kind": "real",
     "query": "see how the pytest run on main went for commit 584366d1b",
     "paper_pick": "ai-agents-debugging-playbook"
@@ -336,7 +336,7 @@
     "id": "r18",
     "source": "history, reworded",
     "skill": "github",
-    "runner_up": "github",
+    "runner_up": "plan",
     "kind": "real",
     "query": "go through the open issues and come up with a plan of attack",
     "paper_pick": "plan"

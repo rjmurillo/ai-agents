@@ -12,11 +12,12 @@ it loaded for 23 of 32 close questions, up from 6.
 | 40 questions | Sonnet 5.6 | 49 of 120 | 78 of 120 |
 | 21 unseen | Opus 5.6 | 34 of 63 | 49 of 63 |
 | 21 unseen | Sonnet 5.6 | 24 of 63 | 43 of 63 |
-| 134 older questions | Opus 5.6 | 360 of 402 | 365 of 402 |
-| 134 older questions | Sonnet 5.6 | 325 of 402 | 328 of 402 |
+| 134 older questions | Opus 5.6 | 360 of 402 | 363 of 402 |
+| 134 older questions | Sonnet 5.6 | 325 of 402 | 327 of 402 |
 | Real chat, 32 close questions | Opus 5.6 | 6 of 32 | 23 of 32 |
 
-Questions that fell: `r17` 6 to 5, `w05` 3 to 2, `w11` 4 to 3. None fell by 2 or more runs of 6, so no pair was taken back.
+Questions that fell: `r17` 6 to 5, `w05` 3 to 2, `w11` 4 to 3. None of these 61 fell by 2 or more runs of 6, so no pair was taken back. One older question
+was lost on Sonnet; see "Older questions".
 
 ## Why the exclusions did not work before
 
@@ -70,6 +71,12 @@ got 3 runs, and the majority answer per question went to `score.py`.
   the words "threat model". `pr` had lost the question form "is a reviewer or bot claim
   true". After each repair the changed skills and their neighbors ran 3 times again. The
   numbers above use the newest runs for those rows and the full run for the others.
+- G4 passes with the final text. `pr`, `skillopt`, and `ai-agents-failure-archaeology` each
+  score 1 lower over both models, which is the most that G4 allows.
+- One question was lost: on Sonnet, `ai-agents-failure-archaeology:paraphrase` fell from 3
+  of 3 to 0 of 3. `memory-search` loads there now. The close questions for that pair, `w03`
+  and `h-w03`, both rose from 3 to 6 of 6.
+- On Sonnet, `pr:maintainer-close` fell from 3 to 1 of 3, and `github` loads in its place.
 - After the first repair, one full Sonnet run scored 110 of 134. The old text scored 110,
   108, and 107.
 - `debug` and `receipts` have no row in the older set, so that check does not cover them.
@@ -103,9 +110,11 @@ uses the newest chat for those eight.
 ## Limits
 
 - The real questions come from local session files. The prompt text in the request log was
-  not reachable (the password store was locked), so only request counts were read there.
+  not reachable from this session, so only request counts were read there.
 - Real questions are reworded in this public repository. The runs above used the
   reworded text.
+- In `questions.json`, `runner_up` repeated the owner on `w10`, `r12`, `r16`, and `r18`. A later
+  review found this, and the field now holds the paper pick. No score reads that field.
 - One author wrote the questions, the paraphrases, and the edits.
 - The descriptions were changed after results on the older questions were seen. The
   paraphrases are the only set that no edit was fitted to.
@@ -114,7 +123,8 @@ uses the newest chat for those eight.
 - `evals/skill-description-routing/observe_listing.py` counts a cut entry as shown. It
   does not detect the 70 character cut.
 
-Every run is in `skill-boundary-questions-2026-12-31/runs.jsonl`.
+`skill-boundary-questions-2026-12-31/runs.jsonl` holds every run behind the tables. It does
+not hold the runs of the earlier texts that a repair replaced, such as the 95 of 134 run.
 
 ## Rule fixed before the description edits
 
