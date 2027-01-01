@@ -1,4 +1,4 @@
-"""Scratch-directory guards for the ship scripts.
+"""Scratch-directory guards for the ship scripts, and the mask of a saved log.
 
 Every file a ship script writes or reads in the consumer's scratch directory
 goes through these helpers. A symlinked component, or a scratch directory

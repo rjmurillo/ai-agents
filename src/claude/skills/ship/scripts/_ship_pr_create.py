@@ -174,13 +174,14 @@ def write_push_log(root: Path, title: str, printed: list[str]) -> tuple[str, str
     outcome, stdout, stderr = printed
     log = f"{title}: {outcome}"
     named = (v for k, v in common.child_env().items() if remote_mod.SECRET_NAME_RE.search(k))
-    secrets = sorted(filter(remote_mod.SECRET_VALUE_RE.match, named), key=len, reverse=True)
+    secrets = sorted((v for v in named if len(v) >= remote_mod.MIN_SECRET_CHARS), key=len)[::-1]
     script = common.skill_script("github", "issue", "redact_secrets.py")
     try:
         redact = runpy.run_path(str(script))["redact_ci_sink"]
         for name, text in (("stdout", stdout), ("stderr", stderr)):
             for secret in secrets:  # before the URL cut, which can split a value that holds ``@``
-                text = text.replace(secret, "***")
+                is_name = remote_mod.NAME_LIKE_RE.search(secret)
+                text = text.replace(secret, remote_mod.NAME_MARK if is_name else "***")
             text = remote_mod.PRIVATE_KEY_RE.sub("[redacted: private-key]", text)
             text = remote_mod.strip_userinfo(text, for_log=True)
             log += f"\n== {name} ==\n{common.mask_lines(text, redact)}"

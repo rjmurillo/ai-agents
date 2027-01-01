@@ -100,12 +100,11 @@ PRIVATE_KEY_RE = re.compile(  # a whole block, to its end or to the end of the t
     r"(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\Z)"
 )
 _SPACE_OR_CLOSING_QUOTE_RE = re.compile(r"(?a)\s|[\"'](?=[\s,;:}\])]|\Z)")
-# A shorter value, such as ``1``, would mask ordinary text. A credential's own name, such as
-# ``password``, would mask the name that the redactor needs.
-SECRET_VALUE_RE = re.compile(
-    r"(?is)(?!(?:password|authorization"
-    r"|(?:client|access|refresh|api|private)[-_]?(?:secret|token|key))\Z).{8}"
-)
+MIN_SECRET_CHARS = 8  # a shorter value, such as ``1``, would mask ordinary text
+# A value such as ``GITHUB_TOKEN`` can be a name in the log. Its mark must still be a name to the
+# redactor, which then masks what follows. ``authorization`` is the name that masks the most.
+NAME_LIKE_RE = re.compile(r"(?i)(?:key|secret|token|password|passwd|authorization)\Z")
+NAME_MARK = "***authorization"
 
 
 def strip_userinfo(text: str, *, for_log: bool = False) -> str:
