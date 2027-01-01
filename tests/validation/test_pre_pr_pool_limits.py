@@ -17,8 +17,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from scripts.validation import pre_pr_headroom, pre_pr_pool_deadline, pre_pr_pool_stop
 from scripts.validation import pre_pr_pool as pool
-from scripts.validation import pre_pr_pool_deadline, pre_pr_pool_stop
 from scripts.validation import pre_pr_pool_worker as worker
 from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
@@ -199,6 +199,7 @@ def test_each_pool_reads_the_callers_marker_policy(
 def test_timeout_keeps_completed_findings_and_duration(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    monkeypatch.delenv(pre_pr_headroom.FAST_STAGE_RAN_ENV, raising=False)
     monkeypatch.setattr(pre_pr_pool_deadline, "POOL_SECONDS", 0.0)
     deadline = pre_pr_pool_deadline.PoolDeadline()
     stalled: Future[worker.GateRun] = Future()

@@ -27,7 +27,7 @@ import pytest
 
 from scripts.validation import host_headroom, pre_pr_headroom, pre_pr_pool, pre_pr_pool_deadline
 from scripts.validation.pre_pr_pool_deadline import POOL_SECONDS, PoolDeadline, PoolTimeoutError
-from tests.lib.expectations import expect_equal
+from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
 
 if TYPE_CHECKING:
@@ -73,7 +73,7 @@ class _Gate(Future[str]):
 
 @pytest.fixture
 def host(monkeypatch: pytest.MonkeyPatch) -> _Host:
-    """The pre-push hook on a host with 8 CPUs."""
+    # The pre-push hook on a host with 8 CPUs.
     fake = _Host()
     monkeypatch.setattr(pre_pr_pool_deadline, "time", fake)
     monkeypatch.setattr(host_headroom, "load_average", fake.load_average)
@@ -123,7 +123,7 @@ def test_a_gate_past_the_base_limit_passes_on_a_busy_host(
 
     expect_equal(deadline.read(_Gate(host, POOL_SECONDS + 100), "Slow Gate"), _RESULT)
 
-    expect_equal(deadline.expired, False)
+    expect(not deadline.expired, "The grown limit expired")
     expect_equal(
         capsys.readouterr().err,
         "NOTE: --jobs: the 210 s limit ran out in the wait for Slow Gate; 1-minute load 12.0, "
@@ -156,7 +156,7 @@ def test_a_gate_that_ends_as_its_wait_runs_out_keeps_its_result(host: _Host, loa
     gate: Future[str] = Future()
 
     def wait(timeout: float | None = None) -> str:
-        """Time out once, with the result set just after the wait gave up."""
+        # Time out once, with the result set just after the wait gave up.
         if gate.done():
             return _RESULT
         host.now += timeout or 0.0
@@ -166,7 +166,7 @@ def test_a_gate_that_ends_as_its_wait_runs_out_keeps_its_result(host: _Host, loa
     deadline = PoolDeadline()
 
     expect_equal(deadline.read(Mock(result=wait), "Gate"), _RESULT)
-    expect_equal(deadline.expired, False)
+    expect(not deadline.expired, "A finished gate expired the limit")
 
 
 def test_load_that_arrives_after_the_start_counts(host: _Host) -> None:

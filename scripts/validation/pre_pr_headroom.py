@@ -77,19 +77,24 @@ def wait_seconds() -> float:
 
 
 def load_allowance(limit: float, waiting_for: str) -> float:
-    """Seconds to add to a ``limit`` that ran out, for the 1-minute load per CPU.
+    """Grow a ``limit`` that ran out by the 1-minute load per CPU.
 
-    Zero on an idle host and wherever ``wait_seconds`` is zero. Prints the load
-    and the new limit, which holds once the caller adds the result. Load average
-    also counts this run's own gates and tasks that wait on I/O. Here that only
-    lengthens a capped limit. The heavy-stage load settings do not apply.
+    Prints the load and the new limit, which holds once the caller adds the
+    result. Load average also counts this run's own gates and tasks that wait on
+    I/O. Here that only lengthens a capped limit. The heavy-stage load settings
+    do not apply.
+
+    Returns:
+        The seconds to add: zero on an idle host and wherever ``wait_seconds``
+        is zero.
     """
     if wait_seconds() <= 0:
         return 0.0
     load = host_headroom.load_average()
     busy_above = host_headroom.default_max_load()
-    factor = 1.0 if load is None else min(MAX_LOAD_FACTOR, max(1.0, load / busy_above))
-    shown = "unavailable" if load is None else f"{load:.1f}"
+    factor, shown = 1.0, "unavailable"
+    if load is not None:
+        factor, shown = min(MAX_LOAD_FACTOR, max(1.0, load / busy_above)), f"{load:.1f}"
     print(
         f"NOTE: --jobs: the {limit:.0f} s limit ran out in the wait for {waiting_for}; 1-minute "
         f"load {shown}, busy above {busy_above:.0f}; the limit is now {limit * factor:.0f} s.",
