@@ -37,6 +37,9 @@ path from `protected_paths`, mark the finding attempted as below. Its one
 comment, posted only after the claim check passes, carries the reason (history only). Stop work on this finding. Take
 the next ready finding, or go to record with outcome `no-pr` when no ready
 finding is left.
+When you proved that the cause is outside this repository, the cycle report may propose an
+entry for `outside_causes`. Never add one: the path gate protects `blueprint.yaml`. The
+finding still counts as worked.
 
 Mark attempted: first pass the claim check in `prompts/claim-check.md`. When it fails,
 stop and end the run with no record. Then run

@@ -1,7 +1,7 @@
 ---
 name: memory-search
 version: 0.1.0
-description: "Recall memory under a token budget: `search memory`, `what do we know about X`, `recall prior context`. Do NOT use for writes (use memory)."
+description: "`what did we decide`, `what do we know about X`, `search memory`. Do NOT use for writes (use memory) or past errors."
 license: Apache-2.0
 metadata:
   adr: ADR-038, ADR-063, ADR-103, ADR-106
@@ -83,7 +83,7 @@ Resolve it relative to the installed skill when the launcher is unavailable.
 
 ## Progressive Disclosure
 
-Start with a short result list. Open only matching records and follow relevant
+Start with a short result list to save tokens. Open only matching records. Follow relevant
 citations. For indexed Markdown, use the filename or index to find the entry.
 A prompt hook can surface a lead. Check it against the current task before use.
 

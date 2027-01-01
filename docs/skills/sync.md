@@ -10,11 +10,13 @@ Scans your REQ, DESIGN, and TASK specs for references to code that no longer exi
 - You hand-edited code (a refactor, hotfix, or rename) and want to know which specs now point at missing paths.
 - You say `detect spec drift`, `sync the specs`, or `did my refactor break a spec`.
 - You want to find drift while you still remember why you changed the code, not later at `/review`.
+- You ask whether the code still does what the specs say.
 
 ## When not to use it
 
 - You want to write a spec: use [`spec`](spec.md) instead.
 - You want specs rewritten for you: this skill does not do that. It reports and never edits.
+- You want prose docs checked: use [`technical-writing`](technical-writing.md).
 
 ## Quick start
 

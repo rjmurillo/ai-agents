@@ -28,7 +28,6 @@ SHIPPED_ROOTS = (".claude", "src/claude", "src/copilot-cli", "src/codex")
 BODY_ROOTS = (*SHIPPED_ROOTS, "src/cursor", "src/hermes/project-toolkit-authoring")
 TRIGGERS = (
     "optimize this skill",
-    "make this skill better",
     "compress these skills safely",
     "tune this prompt against an eval",
 )
