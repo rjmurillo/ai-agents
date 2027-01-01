@@ -1546,21 +1546,17 @@ _ACT_PATHS_FILTER_BASE_PATTERN = re.compile(
     r"to be set in the event payload"
 )
 
-# Canonical source, ``.github/workflows/pytest.yml``, quoted verbatim:
+# Canonical source: ``.github/workflows/pytest.yml`` (the drift test below checks each name):
 #
-#   line 23:  name: Python Tests
-#   line 200: name: Check whole-tree count ratchets (blocking)
-#   line 223: BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
-#   line 243: - name: Fetch the base ref
-#   line 244: run: git fetch origin "$BASE_REF"
-#   job test-result: name: Run Python Tests
-#   job test-result: - name: Require test, coverage, and repository guard success
+#   workflow: name: Python Tests
+#   both jobs: BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
+#   both jobs: "Fetch the base ref" runs git fetch origin "$BASE_REF"
+#   job test-result: "Run Python Tests", "Require test, coverage, and repository ..."
 #
 # act's synthetic push payload resolves ``BASE_REF`` to ``master``, which this
 # repository's remote does not have, so ``Fetch the base ref`` fails before any
 # ratchet or gate runs. GitHub populates the real default branch, so CI never fetches
-# ``master``. The job ``Run whole-tree pre-PR gates (blocking)`` has the same fetch
-# step and ``BASE_REF``. ``Run Python Tests`` lists both jobs in ``needs`` and
+# ``master``. ``Run Python Tests`` lists both jobs (the label below) in ``needs`` and
 # runs on a failed dependency, so its ``Require ...`` step fails as a
 # consequence. A drift test, ``test_the_act_rule_names_match_pytest_yml``, reads
 # the workflow and fails when any quoted name changes.

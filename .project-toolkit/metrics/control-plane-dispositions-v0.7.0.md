@@ -321,10 +321,10 @@ different owners and states.
 - Consumers: `lefthook.yml` pre-push hook, `pre_pr.py` (direct invocation),
   CI
 - Evidence: `run_all_validations` in `scripts/validation/pre_pr_sequence.py` reads `fast_stage_ran` and skips with `continue`.
-  `lefthook.yml:691` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
-  `tests/validation/test_pre_pr_sequence_registry.py:202-208` defines `FAST_STAGE_DUPLICATES`.
+  `lefthook.yml:684` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
+  `tests/validation/test_pre_pr_sequence_registry.py:247-254` defines `FAST_STAGE_DUPLICATES`.
   The set names Unreachable Code Detection, Path Normalization, and Em/en-dash Prohibition; Planning Artifacts was deleted on 2026-12-25; Count Ratchets moved to `CI_OWNED_GATES` on 2026-11-27 (ADR-104), and CI owns it.
-  `tests/validation/test_pre_pr_sequence_registry.py:303-329` defines `TestFastStageDeferral`.
+  `tests/validation/test_pre_pr_sequence_registry.py:349-375` defines `TestFastStageDeferral`.
 - **Current outcome protected**: the three fast-stage lefthook jobs
   (`python-unreachable-statements`, `path-normalization`,
   `dash-prohibition`) do not re-run a second

@@ -281,52 +281,6 @@ jobs:
           validator: check_whole_tree_count_ratchets_blocking
           job-status: ${{ job.status }}
 
-  pre-pr-gates:
-    name: Run whole-tree pre-PR gates (blocking)
-    # ADR-135. The pre-push hook skips the gates whose ci_owned_by names this
-    # job in scripts/validation/pre_pr_sequence.py, and this job runs those same
-    # rows. A skipped gate fails the job, because the hook did not run it either.
-    # The gates read the whole tree, so there is no `needs:` and no `if:`.
-    # `test-result` needs this job, so "Run Python Tests" fails with it.
-    runs-on: ubuntu-26.04-arm
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    env:
-      BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
-    steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
-        with:
-          egress-policy: audit
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Setup code environment
-        uses: ./.github/actions/setup-code-env
-        with:
-          gh-token: ${{ secrets.GITHUB_TOKEN }}
-          enable-git-hooks: false
-          # The action writes SKIP_AUTOFIX for later steps, over the job's own value.
-          # Without "1" here, pre_pr.py ignores --jobs and runs one gate at a time.
-          skip-autofix: '1'
-
-      - name: Fetch the base ref
-        run: git fetch origin "$BASE_REF"
-
-      - name: Run the gates this job owns (whole tree)
-        run: uv run --frozen --extra dev python3 scripts/validation/pre_pr.py --ci-owner "pytest.yml pre-pr-gates" --jobs 4
-
-      # ADR-113 decision 2: persist this job's typed result for the promotion gate.
-      - name: Upload promotion evidence
-        if: always()
-        uses: ./.github/actions/upload-validator-evidence
-        with:
-          validator: run_whole_tree_pre_pr_gates_blocking
-          job-status: ${{ job.status }}
-
   mutation-harness-guard:
     name: Run mutation harnesses (blocking)
     # Issue #5538. tests/mutation/mutation_harness_*.py prove a guard test
@@ -1362,3 +1316,49 @@ jobs:
           path: artifacts/
           if-no-files-found: ignore
           retention-days: 7
+
+  pre-pr-gates:
+    name: Run whole-tree pre-PR gates (blocking)
+    # ADR-135. The pre-push hook skips the gates whose ci_owned_by names this
+    # job in scripts/validation/pre_pr_sequence.py, and this job runs those same
+    # rows. A skipped gate fails the job, because the hook did not run it either.
+    # The gates read the whole tree, so there is no `needs:` and no `if:`.
+    # `test-result` needs this job, so "Run Python Tests" fails with it.
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup code environment
+        uses: ./.github/actions/setup-code-env
+        with:
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+          enable-git-hooks: false
+          # The action writes SKIP_AUTOFIX for later steps, over the job's own value.
+          # Without "1" here, pre_pr.py ignores --jobs and runs one gate at a time.
+          skip-autofix: '1'
+
+      - name: Fetch the base ref
+        run: git fetch origin "$BASE_REF"
+
+      - name: Run the gates this job owns (whole tree)
+        run: uv run --frozen --extra dev python3 scripts/validation/pre_pr.py --ci-owner "pytest.yml pre-pr-gates" --jobs 4
+
+      # ADR-113 decision 2: persist this job's typed result for the promotion gate.
+      - name: Upload promotion evidence
+        if: always()
+        uses: ./.github/actions/upload-validator-evidence
+        with:
+          validator: run_whole_tree_pre_pr_gates_blocking
+          job-status: ${{ job.status }}

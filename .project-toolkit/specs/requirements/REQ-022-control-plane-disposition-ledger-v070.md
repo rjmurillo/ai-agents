@@ -70,8 +70,8 @@ apply here too. This cohort also made a directly observed finding, in
 ancestry back to PR #5418 (`4e33c4baa`): the `FAST_STAGE_RAN_ENV` skip
 mechanism. `run_all_validations` in `scripts/validation/pre_pr_sequence.py` reads
 `fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"`.
-`lefthook.yml:691` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
-`tests/validation/test_pre_pr_sequence_registry.py:202-208` defines
+`lefthook.yml:684` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
+`tests/validation/test_pre_pr_sequence_registry.py:247-254` defines
 `FAST_STAGE_DUPLICATES`, three gate names (Count Ratchets moved to
 `CI_OWNED_GATES` on 2026-11-27, ADR-104; Planning Artifacts was deleted on
 2026-12-25). This is a first-hand production
@@ -247,7 +247,7 @@ not a running system.
       recorded, THE SYSTEM SHALL classify it `KEEP`.
       Evidence citations: the fast-stage skip loop in
       `scripts/validation/pre_pr_sequence.py`,
-      `lefthook.yml:691`, and
+      `lefthook.yml:684`, and
       `tests/validation/test_pre_pr_sequence_registry.py:202-330`.
       THE SYSTEM SHALL NOT propose a deletion PR for this mechanism SO
       THAT the already-fixed finding is recorded rather than re-solved
