@@ -8,7 +8,6 @@ Stdlib only, Python 3.10 floor. ``_ship_common`` loads this file by path and re-
 from __future__ import annotations
 
 import re
-import string
 
 # ADR-127 decision 3 item 4: a remote URL must match an allowed scheme list.
 # git also accepts transports such as ext::, file://, and git://; none of
@@ -91,7 +90,7 @@ def classify_host(host: str) -> str:
 
 # A token ends only at ASCII whitespace. Unicode spaces and control
 # characters stay inside it, so a password holding one is still cut.
-_ASCII_SPACE = frozenset(string.whitespace)
+_SPACE_RE = re.compile(r"(?a)\s")
 
 SECRET_NAME_RE = re.compile(  # variables whose values must not reach a saved log
     r"(?i)token|secret|passw|passphrase|key|auth|cookie|credential|connection|dsn|(^|_)pat$|pass$|_pwd$"
@@ -100,7 +99,7 @@ PRIVATE_KEY_RE = re.compile(  # a whole block, to its end or to the end of the t
     r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?"
     r"(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\Z)"
 )
-_CLOSING_QUOTE_RE = re.compile(r"[\"'](?=[,;:}\])]|\Z)")
+_SPACE_OR_CLOSING_QUOTE_RE = re.compile(r"(?a)\s|[\"'](?=[\s,;:}\])]|\Z)")
 MIN_SECRET_CHARS = 8  # a shorter value, such as ``1``, would mask ordinary text
 
 
@@ -121,17 +120,15 @@ def strip_userinfo(text: str, *, for_log: bool = False) -> str:
     """
     out: list[str] = []
     start = 0
+    end_re = _SPACE_OR_CLOSING_QUOTE_RE if for_log else _SPACE_RE
     while True:
         marker = text.find("://", start)
         if marker < 0:
             out.append(text[start:])
             return "".join(out)
         token_start = marker + 3
-        token_end = token_start
-        while token_end < len(text) and text[token_end] not in _ASCII_SPACE:
-            token_end += 1
-        if for_log and (quote := _CLOSING_QUOTE_RE.search(text, token_start, token_end)):
-            token_end = quote.start()
+        end = end_re.search(text, token_start)
+        token_end = end.start() if end else len(text)
         token = text[token_start:token_end]
         userinfo, _, kept = token.rpartition("@")
         plain = not for_log or re.fullmatch(r"[\w.~%:+-]*", userinfo)

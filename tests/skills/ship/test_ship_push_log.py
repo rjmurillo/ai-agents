@@ -313,6 +313,15 @@ class TestRedaction:
         verify("zzq0rd" not in log, log)
         verify("FAILED-JOB ruff\n" in log, log)
 
+    @pytest.mark.parametrize("for_log", [False, True])
+    def test_many_urls_on_one_line_are_cut_in_linear_time(self, scripts, for_log):
+        """Compact JSON from a hook holds no space, so each URL must not reread the rest."""
+        text = '{"u":"https://h.io/r"},' * 4_000
+        start = time.process_time()
+        cut = scripts[3].create_mod.remote_mod.strip_userinfo(text, for_log=for_log)
+        verify(time.process_time() - start < 1, "the URL cut is not linear")
+        verify_equal(cut, text)
+
     def test_short_and_overlapping_variable_values(self, scripts, tmp_path, monkeypatch):
         monkeypatch.setenv("CC_TOKEN", "1")
         monkeypatch.setenv("A_TOKEN", "abcdefgh")
@@ -327,7 +336,14 @@ class TestRedaction:
         log = _write(scripts, tmp_path, "postgres://db/x?q=p@zzq0rd-long\n")
         verify("zzq0rd" not in log, log)
 
-    @pytest.mark.parametrize("name", ["SOME_API_KEY", "SMTP_PASS", "MYSQL_PWD"])
+    @pytest.mark.parametrize(
+        "name",
+        [
+            *("SOME_API_KEY", "SMTP_PASS", "MYSQL_PWD", "CI_TOKEN", "APP_SECRET", "DB_PASSWD"),
+            *("SSH_PASSPHRASE", "BASIC_AUTH", "SESSION_COOKIE", "AWS_CREDENTIAL"),
+            *("DB_CONNECTION", "SENTRY_DSN", "AZURE_DEVOPS_EXT_PAT", "PAT"),
+        ],
+    )
     def test_the_value_of_a_credential_variable_is_removed(
         self, scripts, tmp_path, monkeypatch, name
     ):
