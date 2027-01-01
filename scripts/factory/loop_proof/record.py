@@ -7,7 +7,7 @@ from collections import Counter
 from typing import TYPE_CHECKING
 
 from scripts.factory.loop_proof import agents
-from scripts.factory.loop_proof.sandbox import HOST_HOME
+from scripts.factory.loop_proof.sandbox import HOST_HOME, REMOVED
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -28,7 +28,7 @@ def redact(text: str) -> str:
         The text that may be committed.
     """
     for value in agents.gateway().values():
-        text = text.replace(value, "[removed]")
+        text = text.replace(value, REMOVED)
     return text.replace(str(HOST_HOME), "~")
 
 
@@ -48,10 +48,13 @@ def usage(chain: Chain) -> dict[str, dict[str, float]]:
     return {model: dict(counts) for model, counts in totals.items()}
 
 
+# A cut through a private value leaves a part that ``redact`` cannot find, so ``redact`` is first.
+
+
 def _steps(chain: Chain) -> list[Item]:
     rows = []
     for row in chain.log:
-        cut: Item = {name: row[name][-KEPT:] for name in ("out", "err") if name in row}
+        cut: Item = {name: redact(row[name])[-KEPT:] for name in ("out", "err") if name in row}
         rows.append({name: value for name, value in (row | cut).items() if name != "tokens"})
     return rows
 
@@ -64,8 +67,8 @@ def _items(chain: Chain) -> list[Item]:
             "title": item["title"],
             "state": item["state"],
             "labels": item["labels"],
-            "body": item["body"][: KEPT * 2],
-            "comments": [comment["body"][: KEPT * 2] for comment in item["comments"]],
+            "body": redact(item["body"])[: KEPT * 2],
+            "comments": [redact(comment["body"])[: KEPT * 2] for comment in item["comments"]],
         }
         for item in chain.box.store().items()
     ]

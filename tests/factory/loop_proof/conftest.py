@@ -16,12 +16,19 @@ from scripts.factory.loop_proof.fake_github import gh_client
 from scripts.factory.loop_proof.fake_github.cli import Call, Gh
 from scripts.factory.loop_proof.fake_github.server import SOCKET_NAME, Server
 from scripts.factory.loop_proof.fake_github.store import Store
+from tests.factory.factory_helpers import check_equal
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
 SKILL = Path(__file__).parents[3] / ".claude/skills/github/scripts/pr"
 IDENTITY = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+TOKEN = "NOT-A-REAL-VALUE-ABCDEFGHIJKL"
+
+
+def check_no_part_of_the_token(text: str) -> None:
+    parts = {TOKEN[start : start + 5] for start in range(len(TOKEN) - 4)}
+    check_equal({part for part in parts if part in text}, set())
 
 
 class Repository:
