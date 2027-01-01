@@ -9,7 +9,7 @@ cycle as a job. A job does not stop with the command that started it.
    `<command>`. On a host that several lanes share, the queue is
    `python3 scripts/factory/heavy_turn.py -- <command>`. It takes the lock itself, so put no
    `flock` on that same lock file around it. Put a time limit inside the turn:
-   `-- timeout <seconds> <command>`. End the name with the short commit SHA, such as
+   `-- timeout -k 30 <seconds> <command>`. End the name with the short commit SHA, such as
    `gate-1a2b3c4`: a result counts only for the commit that the job ran on. Exit 1 means that
    a job with this name still runs: start no second one, go to step 2.
 2. Wait for it: run `uv run python scripts/factory/improvement_loop.py job-wait --name

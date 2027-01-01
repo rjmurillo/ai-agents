@@ -4,17 +4,18 @@ from __future__ import annotations
 
 import os
 import signal
-import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple, NoReturn
 
 import pytest
 
 from scripts.factory import heavy_turn
 from scripts.factory.loop_proof import sandbox
 from tests.lib.expectations import expect, expect_equal, expect_in
+from tests.lib.python_process import run_python
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -27,17 +28,30 @@ NO_WAIT = ("--load-wait", "0")
 # The suite can run in a background job that ignores SIGINT, so each test sets the action itself.
 WITH_SIGINT = "import os, signal, sys; signal.signal(2, getattr(signal, sys.argv[1]))"
 WITH_SIGINT += "; os.execv(sys.argv[2], sys.argv[2:])"
+WITH_A_FULL_LOG = "import os, sys; os.dup2(os.open('/dev/full', os.O_WRONLY), 2)"
+WITH_A_FULL_LOG += "; os.execv(sys.argv[1], sys.argv[1:])"
+# It ends when its folder is gone too, so a failed test leaves no process behind.
+UNTIL_GO = (
+    "import pathlib, sys, time\n"
+    "begun, go = map(pathlib.Path, sys.argv[1:3])\n"
+    "begun.touch()\n"
+    "while go.parent.exists() and not go.exists(): time.sleep(0.02)"
+)
 
 
-def _turn(lock: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, str(SCRIPT), "--lock", str(lock), *arguments],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
-        check=False,
-    )
+class _Ended(NamedTuple):
+    returncode: int
+    stdout: str
+    stderr: str
+
+
+def _python(*arguments: str) -> _Ended:
+    done = run_python(*arguments)
+    return _Ended(done.returncode, done.stdout, done.stderr)
+
+
+def _turn(lock: Path, *arguments: str) -> _Ended:
+    return _python(str(SCRIPT), "--lock", str(lock), *arguments)
 
 
 def _is_free(lock: Path) -> bool:
@@ -71,17 +85,16 @@ def test_the_command_runs_while_the_lock_is_held(tmp_path: Path) -> None:
 
 def test_a_second_turn_waits_for_the_first(tmp_path: Path) -> None:
     lock, ran = tmp_path / "turn.lock", tmp_path / "ran"
-    command = [sys.executable, str(SCRIPT), "--lock", str(lock), *NO_WAIT, "--", "touch", str(ran)]
-    with lock.open("a", encoding="utf-8") as first:
+    with ThreadPoolExecutor() as pool, lock.open("a", encoding="utf-8") as first:
         # A shared lock lets another shared lock in, so this fails when a turn is not exclusive.
         fcntl.flock(first, fcntl.LOCK_SH)
-        second = subprocess.Popen(command, stderr=subprocess.PIPE, text=True, encoding="utf-8")
-        with pytest.raises(subprocess.TimeoutExpired):
-            second.wait(timeout=1)
+        second = pool.submit(_turn, lock, *NO_WAIT, "--", "touch", str(ran))
+        with pytest.raises(TimeoutError):
+            second.result(timeout=1)
         expect(not ran.exists(), "the second command ran inside the first turn")
-    log = second.communicate(timeout=30)[1]
-    expect_equal((second.returncode, ran.exists()), (0, True))
-    expect(log.index("waiting for the turn") < log.index("got the turn"), log)
+    done = second.result()
+    expect_equal((done.returncode, ran.exists()), (0, True))
+    expect(done.stderr.index("waiting for the") < done.stderr.index("got the turn"), done.stderr)
 
 
 def test_a_lock_file_without_write_access_is_enough(tmp_path: Path) -> None:
@@ -107,10 +120,10 @@ def test_the_load_wait_starts_after_the_lock(
 
 
 def test_the_short_call_uses_the_lock_of_the_sandboxes(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[tuple[object, ...]] = []
+    calls: list[tuple[list[str], Path, float, float]] = []
 
-    def turn(*call: object) -> int:
-        calls.append(call)
+    def turn(command: list[str], lock: Path, max_load: float, load_wait: float) -> int:
+        calls.append((command, lock, max_load, load_wait))
         return 0
 
     monkeypatch.setattr(heavy_turn, "run_turn", turn)
@@ -126,15 +139,13 @@ def test_the_load_is_the_one_of_the_last_minute(monkeypatch: pytest.MonkeyPatch)
 
 def test_a_full_log_does_not_change_the_result(tmp_path: Path) -> None:
     command = [sys.executable, str(SCRIPT), "--lock", str(tmp_path / "turn.lock"), *NO_WAIT]
-    with Path("/dev/full").open("w", encoding="utf-8") as full:
-        done = subprocess.run(
-            [*command, "--", "sh", "-c", "echo ran; exit 7"],
-            stdout=subprocess.PIPE,
-            stderr=full,
-            timeout=60,
-            check=False,
-        )
-    expect_equal((done.returncode, done.stdout), (7, b"ran\n"))
+    done = _python("-c", WITH_A_FULL_LOG, *command, "--", "sh", "-c", "echo ran; exit 7")
+    expect_equal(done, (7, "ran\n", ""))
+
+
+def _fill(pipe: int) -> NoReturn:
+    while True:
+        os.write(pipe, b"x" * 4096)
 
 
 def test_a_log_that_recovers_gets_the_stderr_of_the_command(
@@ -153,8 +164,7 @@ def test_a_log_that_recovers_gets_the_stderr_of_the_command(
     os.dup2(writer, 2)
     try:
         with pytest.raises(BlockingIOError):
-            while True:
-                os.write(writer, b"x" * 4096)
+            _fill(writer)
         command = ["sh", "-c", "echo trouble >&2; exit 7"]
         code = heavy_turn.run_turn(command, tmp_path / "turn.lock", 14, 300)
     finally:
@@ -213,45 +223,48 @@ def test_the_command_keeps_every_lock_when_a_signal_kills_the_turn(
 ) -> None:
     # A loop job gives its command a second lock, and reads that lock to see if it still runs.
     turn, job, begun, go = (tmp_path / name for name in ("turn", "job", "begun", "go"))
-    code = (
-        "import pathlib, sys, time\n"
-        "begun, go = map(pathlib.Path, sys.argv[1:])\n"
-        "begun.touch()\n"
-        "while go.parent.exists() and not go.exists(): time.sleep(0.02)"
-    )
     command = [sys.executable, "-c", WITH_SIGINT, "SIG_DFL"]
     command += [sys.executable, str(SCRIPT), "--lock", str(turn), *NO_WAIT, "--"]
-    command += [sys.executable, "-c", code, str(begun), str(go)]
+    command += [sys.executable, "-c", UNTIL_GO, str(begun), str(go)]
     with job.open("a", encoding="utf-8") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
-        started = subprocess.Popen(command, pass_fds=(held.fileno(),))
+        fcntl.fcntl(held, fcntl.F_SETFD, 0)
+        started = os.posix_spawn(command[0], command, os.environ)
     _until(begun.exists)
-    started.send_signal(sent)
-    expect_equal(started.wait(timeout=30), -sent)
+    os.kill(started, sent)
+    ended = os.WEXITED | os.WNOHANG | os.WNOWAIT
+    _until(lambda: os.waitid(os.P_PID, started, ended) is not None)
+    expect_equal(os.waitstatus_to_exitcode(os.waitpid(started, 0)[1]), -sent)
     expect_equal((_is_free(turn), _is_free(job)), (False, False))
     go.touch()
     _until(lambda: _is_free(turn) and _is_free(job))
 
 
 def test_a_background_job_still_ignores_the_interrupt(tmp_path: Path) -> None:
-    command = [sys.executable, "-c", WITH_SIGINT, "SIG_IGN", sys.executable, str(SCRIPT)]
-    command += ["--lock", str(tmp_path / "turn.lock"), *NO_WAIT, "--"]
-    command += ["sh", "-c", "kill -INT $$; echo alive"]
-    done = subprocess.run(command, stdout=subprocess.PIPE, timeout=60, check=False)
-    expect_equal((done.returncode, done.stdout), (0, b"alive\n"))
+    command = [sys.executable, str(SCRIPT), "--lock", str(tmp_path / "turn.lock"), *NO_WAIT]
+    command += ["--", "sh", "-c", "kill -INT $$; echo alive"]
+    done = _python("-c", WITH_SIGINT, "SIG_IGN", *command)
+    expect_equal((done.returncode, done.stdout), (0, "alive\n"))
+
+
+def test_the_command_starts_with_the_usual_signals(tmp_path: Path) -> None:
+    # Python ignores SIGPIPE. With that, `yes` reports a broken pipe, and a gate can fail on it.
+    script = "trap - PIPE; kill -PIPE $$; echo ignored"
+    done = _turn(tmp_path / "turn.lock", *NO_WAIT, "--", "sh", "-c", script)
+    expect_equal((done.returncode, done.stdout), (128 + signal.SIGPIPE, ""))
 
 
 def test_a_job_that_only_waits_in_the_queue_does_not_delay_the_start(tmp_path: Path) -> None:
     # A wait on `pgrep -f pre_pr.py` counted this kind of process and never ended.
-    waiter = [sys.executable, "-c", "input()", "scripts/validation/pre_pr.py"]
-    with subprocess.Popen(waiter, stdin=subprocess.PIPE) as queued:
-        try:
-            lock = tmp_path / "turn.lock"
-            done = _turn(lock, "--max-load", "1e9", "--load-wait", "50", "--", "echo", "ran")
-            expect(queued.poll() is None, "the waiting job ended before the turn")
-        finally:
-            queued.kill()
-    expect_equal((done.returncode, done.stdout), (0, "ran\n"))
+    # This one ends only when the command of the turn ran.
+    begun, go = tmp_path / "begun", tmp_path / "go"
+    waiter = ("-c", UNTIL_GO, str(begun), str(go), "scripts/validation/pre_pr.py")
+    calm = ("--max-load", "1e9", "--load-wait", "30")
+    with ThreadPoolExecutor() as pool:
+        queued = pool.submit(_python, *waiter)
+        _until(begun.exists)
+        done = _turn(tmp_path / "turn.lock", *calm, "--", "touch", str(go))
+    expect_equal((done.returncode, queued.result().returncode), (0, 0))
     expect_in("(calm)", done.stderr)
 
 

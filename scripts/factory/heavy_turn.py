@@ -12,7 +12,7 @@ lane that waits outside the queue has no place in it.
 The load wait has a limit. At the limit the command starts at any load, because the lanes
 behind it wait too. Put a time limit for the command itself inside the turn, after ``--``:
 
-    python3 scripts/factory/heavy_turn.py -- timeout 3600 uv run pytest tests/factory
+    python3 scripts/factory/heavy_turn.py -- timeout -k 30 3600 uv run pytest tests/factory
 
 This program takes the lock itself. Do not put ``flock`` on the same file around it: the
 two then wait for each other with no end.
@@ -32,7 +32,6 @@ from __future__ import annotations
 import argparse
 import os
 import signal
-import subprocess
 import sys
 import time
 from contextlib import suppress
@@ -110,8 +109,11 @@ def run_turn(command: Sequence[str], lock: Path, max_load: float, load_wait: flo
         load = wait_for_calm(max_load, load_wait)
         state = "calm" if load < max_load else f"still loaded after {load_wait:g} s"
         _say(f"start, load {load:.1f} ({state})")
-        os.set_inheritable(held.fileno(), True)
-        code = subprocess.run(command, check=False, close_fds=False).returncode
+        fcntl.fcntl(held, fcntl.F_SETFD, 0)  # Without the close flag, the command gets it too.
+        # Python ignores these two signals, and a new program would keep that.
+        usual = (signal.SIGPIPE, signal.SIGXFSZ)
+        child = os.posix_spawnp(command[0], [*command], os.environ, setsigdef=usual)
+        code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
         code = code if code >= 0 else SIGNAL_BASE - code
         _say(f"end, exit {code}")
     return code
@@ -155,9 +157,4 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    # On an interrupt, Python kills the command. That can be a ``timeout``, and the program that it
-    # limits then keeps the lock with no end. So stop as ``flock`` does, and let the command handle
-    # its own interrupt. A caller that ignores the signal, such as a background job, keeps that.
-    if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
-        signal.signal(signal.SIGINT, signal.SIG_DFL)
     raise SystemExit(main())
