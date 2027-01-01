@@ -1004,6 +1004,9 @@ jobs:
       - context-output-guard
       - count-ratchet-guard
       - pre-pr-gates
+      - hook-replay
+      - semgrep-changed-files
+      - cli-e2e
       - mutation-harness-guard
       - grading-restore-guard
       - semantic-hooks-import
@@ -1039,6 +1042,9 @@ jobs:
           CONTEXT_OUTPUT_RESULT: ${{ needs.context-output-guard.result }}
           COUNT_RATCHET_RESULT: ${{ needs.count-ratchet-guard.result }}
           PRE_PR_GATES_RESULT: ${{ needs.pre-pr-gates.result }}
+          HOOK_REPLAY_RESULT: ${{ needs.hook-replay.result }}
+          SEMGREP_RESULT: ${{ needs.semgrep-changed-files.result }}
+          CLI_E2E_RESULT: ${{ needs.cli-e2e.result }}
           MUTATION_HARNESS_RESULT: ${{ needs.mutation-harness-guard.result }}
           GRADING_RESTORE_RESULT: ${{ needs.grading-restore-guard.result }}
           SEMANTIC_HOOKS_IMPORT_RESULT: ${{ needs.semantic-hooks-import.result }}
@@ -1051,6 +1057,9 @@ jobs:
           --check CONTEXT_OUTPUT_RESULT success "context-output-guard failed or was cancelled: {value}"
           --check COUNT_RATCHET_RESULT success "count-ratchet-guard failed or was cancelled: {value}"
           --check PRE_PR_GATES_RESULT success "pre-pr-gates failed or was cancelled: {value}"
+          --check HOOK_REPLAY_RESULT success "hook-replay failed or was cancelled: {value}"
+          --check SEMGREP_RESULT success "semgrep-changed-files failed or was cancelled: {value}"
+          --check CLI_E2E_RESULT success "cli-e2e failed or was cancelled: {value}"
           --check MUTATION_HARNESS_RESULT success "mutation-harness-guard failed or was cancelled: {value}"
           --check GRADING_RESTORE_RESULT success "grading-restore-guard failed or was cancelled: {value}"
           --check SEMANTIC_HOOKS_IMPORT_RESULT success "semantic-hooks-import failed or was cancelled: {value}"
@@ -1349,6 +1358,12 @@ jobs:
           # Without "1" here, pre_pr.py ignores --jobs and runs one gate at a time.
           skip-autofix: '1'
 
+      - name: Install locked scanner dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install actionlint (pinned)
+        run: python3 scripts/ci/install_pinned_tools.py actionlint
+
       - name: Fetch the base ref
         run: git fetch origin "$BASE_REF"
 
@@ -1361,4 +1376,170 @@ jobs:
         uses: ./.github/actions/upload-validator-evidence
         with:
           validator: run_whole_tree_pre_pr_gates_blocking
+          job-status: ${{ job.status }}
+
+  hook-replay:
+    name: Replay pre-commit and scan secrets (blocking)
+    # A contributor can skip the local hooks, so this job runs them again. It stages
+    # the change on its merge base and runs the real hook, so lefthook.yml is the one
+    # list of pre-commit checks. It fails when a fixer still had a file to fix.
+    # `test-result` needs this job, so "Run Python Tests" fails with it.
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      # The same per-event base as the mypy ratchet in the `test` job.
+      CHANGE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.merge_group.base_sha || github.event.before || 'HEAD~1' }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup code environment
+        uses: ./.github/actions/setup-code-env
+        with:
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+          enable-git-hooks: false
+
+      - name: Install actionlint and gitleaks (pinned)
+        run: python3 scripts/ci/install_pinned_tools.py
+
+      - name: Scan every commit for secrets
+        run: uv run --frozen python scripts/validation/secret_scan.py --base "$CHANGE_BASE"
+
+      - name: Replay the pre-commit hook
+        if: ${{ !cancelled() }}
+        run: >-
+          uv run --frozen python scripts/ci/replay_pre_commit.py --base "$CHANGE_BASE"
+          --require-tool actionlint --require-tool shellcheck --require-tool gitleaks
+
+      # ADR-113 decision 2: persist this job's typed result for the promotion gate.
+      - name: Upload promotion evidence
+        if: always()
+        uses: ./.github/actions/upload-validator-evidence
+        with:
+          validator: replay_pre_commit_and_scan_secrets_blocking
+          job-status: ${{ job.status }}
+
+  semgrep-changed-files:
+    name: Semgrep the changed files (blocking)
+    # The scan the pre-push hook ran before 2027-01-01, with the same rules and flags.
+    # The hosted semgrep-cloud-platform/scan check uses a different server-side ruleset
+    # and is not a required check, so it does not replace this job.
+    # `test-result` needs this job, so "Run Python Tests" fails with it.
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      CHANGE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.merge_group.base_sha || github.event.before || 'HEAD~1' }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup code environment
+        uses: ./.github/actions/setup-code-env
+        with:
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+          enable-git-hooks: false
+
+      - name: Scan the changed files
+        run: >-
+          uv run --frozen --extra dev python scripts/validation/git_hook_policy.py
+          semgrep-range --base "$CHANGE_BASE"
+
+      # ADR-113 decision 2: persist this job's typed result for the promotion gate.
+      - name: Upload promotion evidence
+        if: always()
+        uses: ./.github/actions/upload-validator-evidence
+        with:
+          validator: semgrep_changed_files_blocking
+          job-status: ${{ job.status }}
+
+  cli-e2e:
+    name: Run CLI end-to-end tests (blocking)
+    # The two suites the pre-push hook ran before 2027-01-01, with the same marker
+    # filter. They start the real pinned Claude and Codex CLIs, and they send no model
+    # request, so the job needs no credential and runs on a fork too. The Copilot cases
+    # and the other CLIs stay in plugin-cli-smoke.yml.
+    # `test-result` needs this job, so "Run Python Tests" fails with it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup code environment
+        uses: ./.github/actions/setup-code-env
+        with:
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+          enable-git-hooks: false
+
+      # npm ci installs the committed lockfile and checks every tarball hash.
+      - name: Install the pinned Claude CLI
+        working-directory: .github/cli-smoke/claude
+        run: |
+          npm ci
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Install the pinned Codex CLI
+        working-directory: .github/cli-smoke/codex
+        run: |
+          npm ci
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Run the CLI end-to-end tests
+        env:
+          RUN_CLI_E2E: '1'
+        run: >-
+          uv run --frozen --extra dev pytest
+          tests/e2e/test_cli_hook_e2e.py tests/e2e/test_plugin_load_smoke.py
+          -m "not copilot" -n auto --junitxml=cli-e2e-report.xml
+
+      # A missing CLI turns each of these tests into a skip, and a skip looks like a
+      # pass in the pytest summary.
+      - name: Check that the real-CLI tests ran
+        if: always()
+        run: >-
+          python3 -I scripts/validation/assert_smoke_ran.py cli-e2e-report.xml
+          --smoke-substr test_claude_plugin_ --expected-count 2
+          --require-pass test_claude_plugin_dir_hook_resolves
+          --require-pass test_claude_plugin_loads_expected_skills
+
+      - name: Check that the real-Codex tests ran
+        if: always()
+        run: >-
+          python3 -I scripts/validation/assert_smoke_ran.py cli-e2e-report.xml
+          --smoke-substr test_codex_ --expected-count 2
+          --require-pass test_codex_plugin_loads_expected_skills
+          --require-pass test_codex_agents_install_and_load
+
+      # ADR-113 decision 2: persist this job's typed result for the promotion gate.
+      - name: Upload promotion evidence
+        if: always()
+        uses: ./.github/actions/upload-validator-evidence
+        with:
+          validator: run_cli_end_to_end_tests_blocking
           job-status: ${{ job.status }}

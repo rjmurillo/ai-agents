@@ -64,6 +64,13 @@ EXEMPT: dict[str, str] = {
         "is the gate runner itself. The pytest.yml pre-pr-gates job runs it with "
         "--ci-owner to run the gates the pre-push hook defers to CI (ADR-135)."
     ),
+    "secret_scan": (
+        "runs in the pre-commit hook over the staged change. The pytest.yml hook-replay job "
+        "scans every pushed commit, which a whole-tree gate cannot do."
+    ),
+    "assert_smoke_ran": (
+        "reads the JUnit report that the cli-e2e job writes. No local gate writes one."
+    ),
     "explain_dispatch_closure": (
         "posts a pull request comment about a result that verify_dispatch_closure.py "
         "already decided. It needs a pull request and a write token, and it judges no file."

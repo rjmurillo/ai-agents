@@ -193,9 +193,8 @@ jobs:
       # This job is the right host because it is a required check that reports
       # status on every PR regardless of touched paths.
       #
-      # actionlint stays out on purpose. It is not in the runner image, so adding
-      # it means adding a download-and-trust step, which is a supply-chain
-      # decision worth making on its own rather than smuggling into this one.
+      # actionlint runs in the `hook-replay` job of pytest.yml, which installs the
+      # pinned release and replays the pre-commit hook over the changed files.
       # This script runs in under a second across all the workflows and covers
       # YAML syntax, duplicate keys, structure, and action SHA pinning.
       #

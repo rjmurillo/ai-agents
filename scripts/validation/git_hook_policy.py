@@ -3894,6 +3894,25 @@ def _report_suppression_violations(
     return 1
 
 
+def _range_update(base: str, head: str, repo_root: Path) -> PushUpdate | None:
+    """Describe ``base..head`` as one pushed ref, or print why a revision is unknown."""
+    head_sha = _resolve_commit(repo_root, head)
+    if head_sha is None:
+        print(f"ERROR: could not resolve head revision: {head}", file=sys.stderr)
+        return None
+    base_sha = _merge_base(repo_root, base, head_sha) or _resolve_commit(repo_root, base)
+    if base_sha is None:
+        print(f"ERROR: could not resolve base revision: {base}", file=sys.stderr)
+        return None
+    return PushUpdate(
+        source=PushRef("HEAD", head_sha, "HEAD", base_sha),
+        base=base_sha,
+        head=head_sha,
+        range_spec=f"{base_sha}..{head_sha}",
+        destination_branch=None,
+    )
+
+
 def check_range_suppressions(base: str, head: str, repo_root: Path) -> int:
     """CI backstop for the no-net-new suppression policy.
 
@@ -3911,21 +3930,9 @@ def check_range_suppressions(base: str, head: str, repo_root: Path) -> int:
     integrity = _check_history_integrity(repo_root)
     if integrity != 0:
         return integrity
-    head_sha = _resolve_commit(repo_root, head)
-    if head_sha is None:
-        print(f"ERROR: could not resolve head revision: {head}", file=sys.stderr)
+    update = _range_update(base, head, repo_root)
+    if update is None:
         return 2
-    base_sha = _merge_base(repo_root, base, head_sha) or _resolve_commit(repo_root, base)
-    if base_sha is None:
-        print(f"ERROR: could not resolve base revision: {base}", file=sys.stderr)
-        return 2
-    update = PushUpdate(
-        source=PushRef("HEAD", head_sha, "HEAD", base_sha),
-        base=base_sha,
-        head=head_sha,
-        range_spec=f"{base_sha}..{head_sha}",
-        destination_branch=None,
-    )
     return _report_suppression_violations([update], repo_root)
 
 
@@ -4683,6 +4690,25 @@ def scan_pushed_heads(stream: TextIO, repo_root: Path) -> int:
     updates = _push_updates(stream, repo_root)
     if updates is None:
         return 2
+    return _scan_under_one_deadline(updates, repo_root)
+
+
+def scan_range(base: str, head: str, repo_root: Path) -> int:
+    """Semgrep the files a change touches, for CI.
+
+    This is the scan `scan_pushed_heads` makes, with the change named by revisions
+    and not by the ref lines git sends a hook. The history check comes first for the
+    reason `check_range_suppressions` gives: a shallow clone widens the range.
+    """
+    integrity = _check_history_integrity(repo_root)
+    if integrity != 0:
+        return integrity
+    update = _range_update(base, head, repo_root)
+    return 2 if update is None else _scan_under_one_deadline([update], repo_root)
+
+
+def _scan_under_one_deadline(updates: Sequence[PushUpdate], repo_root: Path) -> int:
+    """Scan every update inside the one job budget `scan_pushed_heads` describes."""
     try:
         headroom = _headroom_settings()
     except ValueError as error:
@@ -9440,6 +9466,10 @@ def _handle_semgrep_push(args: argparse.Namespace) -> int:
     return scan_pushed_heads(sys.stdin, _repo_root(args))
 
 
+def _handle_semgrep_range(args: argparse.Namespace) -> int:
+    return scan_range(args.base, args.head, _repo_root(args))
+
+
 def _handle_suppressions_push(args: argparse.Namespace) -> int:
     return check_pushed_suppressions(sys.stdin, _repo_root(args))
 
@@ -9542,6 +9572,12 @@ def build_parser() -> argparse.ArgumentParser:
     suppression_range.add_argument("--base", required=True)
     suppression_range.add_argument("--head", default="HEAD")
     suppression_range.set_defaults(handler=_handle_suppressions_range)
+    semgrep_range = subparsers.add_parser(
+        "semgrep-range", help="CI: run the Semgrep scan over the files a change touches"
+    )
+    semgrep_range.add_argument("--base", required=True)
+    semgrep_range.add_argument("--head", default="HEAD")
+    semgrep_range.set_defaults(handler=_handle_semgrep_range)
     suppression_diff = subparsers.add_parser(
         "security-suppressions-diff",
         help="CI backstop: check HEAD..base_ref range for new security suppressions",
