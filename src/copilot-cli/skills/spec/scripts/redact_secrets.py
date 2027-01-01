@@ -42,10 +42,10 @@ if TYPE_CHECKING:
 _PRIVATE_KEY = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)", re.DOTALL
 )
+_BEARER_TOKEN = re.compile(r"\bBearer\s+[A-Za-z0-9._\-+/=~]{8,}", re.IGNORECASE)
 
 # Ordered: multi-line and specific token shapes first, broad shapes last, so a
 # specific match is not pre-empted by the generic hex rule.
-_BEARER_TOKEN = re.compile(r"\bBearer\s+[A-Za-z0-9._\-+/=~]{8,}", re.IGNORECASE)
 _RULES: list[tuple[str, re.Pattern[str]]] = [
     ("private-key", _PRIVATE_KEY),
     ("github-token", re.compile(r"\b(?:ghp|ghs|gho|ghu|ghr)_[A-Za-z0-9]{36,}\b")),
@@ -135,8 +135,9 @@ _CREDENTIAL_ASSIGNMENT = re.compile(rf"(?i)((?<![A-Za-z0-9_\\ \t-]){_CREDENTIAL_
 _CREDENTIAL_ASSIGNMENT_AT_CURSOR = re.compile(rf"(?i)({_CREDENTIAL_PREFIX_BODY})")
 # In escaped text, such as a JSON string in a log, a line break is a backslash and a letter.
 _ESCAPED_BREAK = r"\\(?:[nrt]|u000[9ad])"
-# Any backslash starts one, so a name after another escape or in a Windows path counts too.
-_ESCAPED_LINE = re.compile(r"\\[^\r\n]*")
+# Any backslash starts one, so a name after another escape or in a Windows path counts too. The
+# mask of a URL also starts one, because it can hide the only backslash of the line.
+_ESCAPED_LINE = re.compile(r"(?:\\|\*{6})[^\r\n]*")
 _ESCAPED_SPACE = rf"(?:\s|(?<!\\)\\*{_ESCAPED_BREAK})"
 _ESCAPED_LINE_GAP = f"{_ESCAPED_SPACE}*"
 _AFTER_ESCAPED_BREAK = r"(?i:(?<=\\[nrt])|(?<=\\u000[9ad]))"
@@ -230,11 +231,12 @@ _URL_BEFORE_VALUE = re.compile(
 # The rest of a value with no quotes. Text that can be the name of a next field is not a part of
 # it, because the rules for names must still find that name.
 _URL_VALUE_REST = re.compile(r"[^\s,;&?#|)}\]\"'\\:=]+(?=[\s,;&?#|)}\]\"'\\]|\Z)")
-# A credential name. Its value can go on after the end of the string or of the line if it starts
-# with a quote, a bracket, the mark of a YAML block, or a line break.
+# A credential name, and the scheme of an authorization header if there is one. The value can go on
+# after the end of the string or of the line if it starts with a quote, a bracket, the mark of a
+# YAML block, or a line break.
 _URL_OPEN_CREDENTIAL = re.compile(
     rf"(?i){_CREDENTIAL_KEY_BASE}{_CREDENTIAL_KEY_QUOTE}{_ESCAPED_LINE_GAP}[:=]{_ESCAPED_LINE_GAP}"
-    r"(?P<value>\\*[\"']|[\[{(|>\r\n])?"
+    rf"(?:(?:bearer|token|basic){_ESCAPED_SPACE}+)?(?P<value>\\*[\"']|[\[{{(|>\r\n])?"
 )
 # The end of any other value. The quotes and brackets that close the strings around it are not a
 # part of it, but `it'\''s` goes on after its quotes.
@@ -246,8 +248,12 @@ _URL_CLOSED_VALUE = re.compile(
 )
 # A scan for a closing bracket can read the whole text and find none. After this many, a value
 # in brackets stops at its line end with no scan, so the time stays linear. The scans for the
-# closing quote of a value after a URL can together read this many times the length of their line.
+# closing quotes of the values after the URLs of a line can together read this many times the
+# length of the line after its first `@`.
 _MAX_FAILED_SCANS = 8
+# The pattern for a closing quote holds the quote, and a long one takes long to compile. JSON that
+# is escaped seven times has quotes of this length.
+_MAX_QUOTE_LENGTH = 128
 _YAML_BLOCK_HEADER = re.compile(r"[|>](?:(?:[+-][1-9]?)|(?:[1-9][+-]?))?\s*(?:#.*)?")
 
 
@@ -477,7 +483,7 @@ def _url_next_value(
     The scan steps over each string that closes before the ``@``. If that is not sure, the value
     starts in that string. A value with no quotes starts at ``start`` if a name is right before it
     (``named``), or else right after the closed string and its separator. No value goes on after
-    ``line_end``. Without ``can_scan``, a value in quotes goes on to there.
+    ``line_end``. A value in quotes goes on to there without ``can_scan`` or with a very long quote.
 
     Returns:
         The start and end of the value, without its quotes.
@@ -496,7 +502,7 @@ def _url_next_value(
             position, quote = opening.end(), opening["quote"]
         if quote is None:
             continue
-        if not can_scan:
+        if not can_scan or len(quote) > _MAX_QUOTE_LENGTH:
             return position, line_end
         is_sure = True
         for closing in _url_value_end(quote).finditer(text, position, line_end):
@@ -553,31 +559,22 @@ def _url_open_names(text: str) -> list[tuple[int, int]]:
     return names
 
 
-def _url_end_before_name(
-    text: str, names: list[tuple[int, int]], at: int, end: int, *, can_scan: bool
-) -> int:
+def _url_end_before_name(names: list[tuple[int, int]], at: int, end: int) -> int:
     """Find where a mask must end, so that the rules for names still find a name after ``at``.
 
-    Only a name with a value that goes on after ``end`` counts. Those rules find some names only
-    after a backslash, such as the one of an escaped line break. So with a backslash before the
-    name, the mask ends at the first name after ``at``, or at the last backslashes before it. It
-    also does without ``can_scan``, because the walk over the names is then too long.
+    Only a name with a value that goes on after ``end`` counts. The mask hides the other names with
+    their values. The next search starts after the mask, so each name is read once.
 
     Returns:
         ``end``, if there is no such name.
     """
-    start = bisect_left(names, (at, 0))
-    first = name_at = names[start][0] if start < len(names) else end
-    if can_scan:
-        later = (names[index] for index in range(start, len(names)))
-        name_at = next((begin for begin, stop in later if begin >= end or stop > end), end)
-    if first >= end or name_at >= end:
-        return end
-    if can_scan and "\\" not in text[at:name_at]:
-        return name_at
-    before = text[at:first]
-    escape = before.rfind("\\")
-    return first if escape < 0 else at + len(before[: escape + 1].rstrip("\\"))
+    for index in range(bisect_left(names, (at, 0)), len(names)):
+        begin, stop = names[index]
+        if begin >= end:
+            break
+        if stop > end:
+            return begin
+    return end
 
 
 def _url_can_have_login(text: str, scheme: re.Match[str]) -> bool:
@@ -596,12 +593,12 @@ def _url_can_have_login(text: str, scheme: re.Match[str]) -> bool:
 def _url_credentials(text: str, *, keep_names: bool) -> Iterator[tuple[int, int]]:
     """Find the user and password of each URL.
 
-    A raw password can hold any character, so a login goes on to the next ``@``. It stops before
-    that only where the string that holds the URL ends. The ``@`` is then in the value of a later
-    field. That value is found too, and so is the text after the host and port of the URL, because
-    the rules for names know only some names, and a caller can turn them off. Text with no quotes
-    does not show if it is a host or the start of a login. The mask then goes on to the ``@``, and
-    to the end of the value if a credential name comes before it.
+    A raw password can hold any character but white space, so a login goes on to the next ``@``. It
+    stops before that only where the string that holds the URL ends. The ``@`` is then in the value
+    of a later field. That value is found too, and so is the text after the host and port of the
+    URL, because the rules for names know only some names, and a caller can turn them off. Text with
+    no quotes does not show if it is a host or the start of a login. The mask then goes on to the
+    ``@``, and to the end of the value if a credential name comes before it.
 
     A mask on a credential name after the ``@`` hides that name from the rules for names. If they
     run next (``keep_names``), a value stops before a name whose own value goes on after it.
@@ -609,7 +606,7 @@ def _url_credentials(text: str, *, keep_names: bool) -> Iterator[tuple[int, int]
     Yields:
         The start and end of each login and value. They can overlap.
     """
-    at = line_start = line_end = -1
+    at = first_at = line_end = -1
     names: list[tuple[int, int]] | None = None if keep_names else []
     masked_to = value_masked_to = scanned = 0
     for scheme in _URL_SCHEME.finditer(text):
@@ -634,8 +631,8 @@ def _url_credentials(text: str, *, keep_names: bool) -> Iterator[tuple[int, int]
         if after is None or at < value_masked_to:
             continue
         if line_end < at:
-            line_start, line_end, scanned = at, _next_match(_LINE_END, text, at, line_end), 0
-        can_scan = scanned <= _MAX_FAILED_SCANS * (line_end - line_start)
+            first_at, line_end, scanned = at, _next_match(_LINE_END, text, at, line_end), 0
+        can_scan = scanned <= _MAX_FAILED_SCANS * (line_end - first_at)
         value_start, value_end = _url_next_value(
             text, after, at, line_end, named=url is None, can_scan=can_scan
         )
@@ -643,7 +640,7 @@ def _url_credentials(text: str, *, keep_names: bool) -> Iterator[tuple[int, int]
         value_masked_to = at + 1
         if value_start < at:
             names = _url_open_names(text) if names is None else names
-            value_end = _url_end_before_name(text, names, at, value_end, can_scan=can_scan)
+            value_end = _url_end_before_name(names, at, value_end)
             value_masked_to = max(value_masked_to, value_end)
             yield value_start, value_end
 
@@ -692,16 +689,18 @@ def redact_ci_sink(
     out, authorization_count = _AUTHORIZATION_WRAPPER.subn(r"\1***", out)
     reasons.extend(["authorization-header"] * authorization_count)
     cursor, url_parts = 0, []
-    # A mask on the first part of a private key or of a bearer token would hide it from its own
-    # rule, so it joins the mask that it overlaps. That rule still masks it on its own.
-    tokens = {
-        token.span() for rule in (_PRIVATE_KEY, _BEARER_TOKEN) for token in rule.finditer(out)
-    }
-    for start, end in _merge_spans(
-        [*_url_credentials(out, keep_names=redact_assignments), *tokens],
-        lambda start, end: end > start,
-    ):
-        if (start, end) in tokens:
+    # A mask on the first part of one of these would hide it from its own rule, so the mask then
+    # covers all of it. The rules for names find a header on their own.
+    shapes = [_PRIVATE_KEY, _BEARER_TOKEN]
+    if not redact_assignments:
+        shapes.append(_ESCAPED_AUTHORIZATION)
+    tokens = [token.span() for shape in shapes for token in shape.finditer(out)]
+    urls = [
+        span for span in _url_credentials(out, keep_names=redact_assignments) if span[0] < span[1]
+    ]
+    url_starts = sorted(start for start, _ in urls)
+    for start, end in _merge_spans([*urls, *tokens], lambda *_: True):
+        if bisect_left(url_starts, start) == bisect_left(url_starts, end):
             continue
         url_parts += [out[cursor:start], "******"]
         reasons.append("url-credential")

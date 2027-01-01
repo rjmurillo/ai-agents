@@ -76,6 +76,70 @@ def test_an_address_that_is_not_a_login_keeps_the_next_name(start: str) -> None:
     expect(cleaned, f'{start}password{quote}:"***"')
 
 
+@pytest.mark.parametrize("break_", ["\n", "\r\n"])
+@pytest.mark.parametrize("names_on", [True, False])
+def test_a_header_with_its_token_on_the_next_line_is_masked(break_: str, names_on: bool) -> None:
+    start = '{"url":"https://host","note":"ci@corp.io\\n'
+
+    for scheme in ("Basic", "token"):
+        text = f'{start}Authorization: {scheme}{break_}{OTHER}"}}'
+        expect_masked(_clean(text, names_on=names_on))
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        '"note":"ci@corp.io\\nok"',
+        '"path":"ci@C:\\\\x"',
+        '"password":"ci@b\\"c"',
+        '"pwd":"ci@b\\\\"',
+    ],
+)
+@pytest.mark.parametrize(
+    "after",
+    [
+        f'"headers":["Proxy-Authorization: Basic {OTHER}"]}}',
+        f'"Authorization":"Bearer 12|x{OTHER}"}}',
+        f'"cmd":"curl -H \'X-Api-Key: token {OTHER}\'"}}',
+        f'"n":1}} token=Basic {OTHER}',
+    ],
+)
+def test_a_mask_on_the_only_backslash_keeps_the_scan_for_names(before: str, after: str) -> None:
+    """The scan for a name in escaped text starts at a backslash on its line."""
+    expect_masked(_clean(f'{{"url":"https://host",{before},{after}'))
+
+
+def test_a_name_whose_value_ends_in_the_string_does_not_end_the_mask() -> None:
+    text = f'"https://host","ci!@b\\npassword={OTHER} {VALUE}"'
+
+    expect(_clean(text), '"https://host","******"')
+
+
+def test_a_name_after_the_string_does_not_move_the_end_of_the_mask() -> None:
+    text = f'{{"url":"https://host","note":"ci@b","id":"7","password":"{SECRET}"}}'
+
+    expect(_clean(text), '{"url":"https://host","note":"******","id":"7","password":"***"}')
+
+
+def test_a_very_long_quote_masks_up_to_the_line_end() -> None:
+    quote = "\\" * 200 + '"'
+
+    cleaned = _clean(f'"https://host",{quote}{SECRET}{quote},"{VALUE}"\nok', names_on=False)
+
+    expect(cleaned, f'"https://host",{quote}******\nok')
+
+
+@pytest.mark.parametrize("start", ["Bearer ", "Bearer abcdefgh", "ci.user@Bearer "])
+@pytest.mark.parametrize("names_on", [True, False])
+def test_shapes_that_overlap_with_no_url_keep_their_reasons(start: str, names_on: bool) -> None:
+    key = f"-----BEGIN PRIVATE KEY-----\n{VALUE}\n-----END PRIVATE KEY-----"
+
+    result = redact_ci_sink(f"{start}{key} ok", redact_assignments=names_on)
+
+    expect("private-key" in result.reasons and "url-credential" not in result.reasons, True)
+    expect("ci.user" in result.text, False)
+
+
 def test_a_private_key_keeps_its_own_reason() -> None:
     key = f"-----BEGIN PRIVATE KEY-----\n{VALUE}\n-----END PRIVATE KEY-----"
 
