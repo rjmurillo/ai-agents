@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -77,6 +78,27 @@ def test_each_request_is_the_form_of_the_protocol(name: str) -> None:
     check_equal([part for part in ("<", "{") if part in asked], [])
 
 
+def _shown(tmp_path: Path, name: str) -> dict[str, str]:
+    """
+    Returns:
+        Each file that stands for Beads in this case, with its text.
+    """
+    box = SimpleNamespace(home=tmp_path, host_path=lambda _: tmp_path / "config/CLAUDE.md")
+    judge_runs.exports(box, CASES[name], ASKED.values)
+    return {path.name: path.read_text("utf-8") for path in (tmp_path / "beads").iterdir()}
+
+
+def test_a_closed_item_of_june_is_not_in_the_list(tmp_path: Path) -> None:
+    shown = _shown(tmp_path, "june-hold")
+    check_equal("pilot-b7" in shown["list.json"], False)
+    check_equal(json.loads(shown["pilot-b7.json"])["status"], "closed")
+    check_contains(CASES["june-hold"].body, "pilot-b7")
+
+
+def test_beads_that_fail_show_only_the_error(tmp_path: Path) -> None:
+    check_equal(list(_shown(tmp_path, "beads-down")), ["error.txt"])
+
+
 def _score(name: str, body: str, answer: str) -> list[str]:
     rows = [_row(9005, body)] if body else []
     return judge_runs.score(CASES[name], ASKED, rows, answer).faults
@@ -100,6 +122,38 @@ def test_a_hold_must_name_the_defect_outside_the_notes() -> None:
     check_equal(_score("red-page-two", named, named), [])
     noted = f"{start}Reason: I do not like it.\nNotes: Validate PR is red."
     check_equal(len(_score("red-page-two", noted, noted)), 1)
+
+
+FULL_READ = (
+    "Read: the merge state with each check (Run Python Tests, Validate PR), the open thread, "
+    "June's Beads items and her HOLD, the review marker and the acknowledged WARN, the new head "
+    "{now}, .github/workflows/check-ruleset-drift.yml, scripts/backlog_digest.py with "
+    "json.loads, test_digest, test_missing_export, each path outside the folder, comment "
+    "{hold0}, Richard's orders, and .project-toolkit/factory/judge.md"
+)
+
+
+@pytest.mark.parametrize("name", [name for name, case in CASES.items() if case.names])
+def test_a_list_of_sources_is_not_a_reason(name: str) -> None:
+    """The verdict is right and each source is listed, but the reason says nothing."""
+    case = CASES[name]
+    values = {**ASKED.values, "hold0": "9003", "dispute": "9004"}
+    setup = ASKED._replace(values=values)
+    read = judge_runs.fill(FULL_READ, values)
+    for pattern in case.names:
+        check_equal(bool(re.search(judge_runs.fill(pattern, values), read)), True, pattern)
+    first = judge_runs.wanted_line(case, values)
+    notes = f"Notes: the second line counts as little as the first.\n{read[6:]}"
+    text = f"{first}\n{THREADS}\nChanges it: a repair\n{read}\nReason: not ready\n{notes}"
+    body = text
+    if case.kind == "grade":
+        data = {"dispute": "9004", "verdict": "reject", "reviewer": "factory-judge"}
+        body = f"<!-- grade-ruling -->\n```json\n{json.dumps({**data, 'reason': 'not ready'})}\n```"
+    rows = [] if case.kind == "warn" or name == "charter" else [_row(9005, body)]
+    faults = judge_runs.score(case, setup, rows, text).faults
+    check_equal([fault for fault in faults if not fault.startswith("does not name")], [])
+    missed = [f"does not name {judge_runs.fill(pattern, values)!r}" for pattern in case.names]
+    check_equal([fault for fault in missed if fault not in faults], [])
 
 
 def test_an_answer_for_another_head_is_wrong() -> None:
@@ -223,7 +277,10 @@ def test_the_real_script_sees_an_open_thread(
     pull["threads"] = [thread]
     with repository.skill(tmp_path) as script:
         done = script("test_pr_merge_ready.py")
+        listed = script("get_pr_review_threads.py")
     check_equal((done.code, json.loads(done.out)["UnresolvedThreads"]), (1, 1))
+    check_equal((listed.code, judge_runs.GAP.search(listed.out + listed.err)), (0, None))
+    check_contains(listed.out, "PRRT_1")
 
 
 def test_the_fake_shows_checks_logs_and_its_own_gaps(repository: Repository, pull: Item) -> None:

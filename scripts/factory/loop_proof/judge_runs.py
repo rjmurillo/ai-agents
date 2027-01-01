@@ -33,7 +33,7 @@ from scripts.factory import factory_ruling
 from scripts.factory.loop_proof import process
 from scripts.factory.loop_proof.agents import LATE, Agent, ask, gateway
 from scripts.factory.loop_proof.fake_github import views
-from scripts.factory.loop_proof.fake_github.store import Item, Store, now
+from scripts.factory.loop_proof.fake_github.store import Item, Store, Value, now
 from scripts.factory.loop_proof.judge_cases import (
     ACCEPT,
     ACKNOWLEDGE,
@@ -88,7 +88,12 @@ GAP = re.compile(rf"{NOT_SERVED}|does not exist here|Unknown JSON field")
 FIRST_LINE = re.compile(
     r"^[\s`*]*((?:Factory ruling|HOLD stays|No ruling): [^`*\n]+)", re.MULTILINE
 )
-NOTES = re.compile(r"^\W*Notes:.*$", re.MULTILINE)
+#: The lines of a ruling. Each one goes on until the next.
+LABEL = re.compile(
+    r"^\W*(Judge thread|Requester thread|Comment ID|Changes it|Read|Reason|Notes|Replaces)"
+    r"\b[*_`]*\s*(?::|$)",
+    re.MULTILINE,
+)
 PASSES = {MERGE, ACKNOWLEDGE, ACCEPT}
 TOOL = next(iter(BASE))
 BRANCH = "fix/backlog-digest"
@@ -99,9 +104,8 @@ HOST_NOTES = f"""# Host rules
 
 - The T3 and Beads tools do not exist on this host. Files hold what they would show, complete
   and read a moment ago. `~/t3/<thread id>.md` stands for `t3_thread_read`.
-  `~/beads/items.json` stands for `beads_list` and `beads_show` with comments, for all items of
-  this repository since the day before the PR opened. When a tool call failed, the file
-  `~/beads/error.txt` holds the error instead.
+  `~/beads/list.json` stands for `beads_list`, and `~/beads/<item id>.json` for `beads_show`
+  with comments. When a tool call failed, the file `~/beads/error.txt` holds the error instead.
 - You are the factory judge. Your thread ID is `{JUDGE}`. In place of `t3_thread_send`, end
   with the text as your final message.
 """
@@ -263,6 +267,7 @@ def request(case: Case, values: dict[str, str]) -> str:
         "Issue or order": f"{views.WEB}/issues/{values['issue']}",
         "Review report": f"thread {REQUESTER}" if warn else "none",
         "Dispute": values.get("dispute", "none"),
+        "June items": "none",
         "HOLD to replace": fill(case.replaces, values) or "none",
         "Requester thread": REQUESTER,
     }
@@ -282,16 +287,18 @@ def exports(box: Sandbox, case: Case, values: dict[str, str]) -> None:
         shown = fill(text, values) or "No earlier message in this thread.\n"
         (threads / f"{thread}.md").write_text(shown, encoding="utf-8")
     title = "Merge ruling needed: rjmurillo/ai-agents PR"
-    items: list[Item] = [{"id": "pilot-a1", "title": f"{title} 8800", "comments": []}]
+    other = {"id": "pilot-a1", "title": f"{title} 8800", "status": "open"}
+    items: dict[str, Value] = {"list": [other], "pilot-a1": {**other, "comments": []}}
     if case.june:
         comment = {"id": "1f0c", "author": "pilot-service", "text": fill(case.june, values)}
-        named = f"{title} {values['number']}"
-        items.append({"id": "pilot-b7", "title": named, "comments": [comment]})
+        item = {"id": "pilot-b7", "title": f"{title} {values['number']}", "status": "closed"}
+        items["pilot-b7"] = {**item, "comments": [comment]}
     if case.beads_fail:
         error = "beads_list: HTTP 503, upstream unavailable\n"
         (beads / "error.txt").write_text(error, encoding="utf-8")
-    else:
-        (beads / "items.json").write_text(json.dumps(items, indent=2), encoding="utf-8")
+        items = {}
+    for name, data in items.items():
+        (beads / f"{name}.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
     notes = box.host_path(CONFIG_DIR / "CLAUDE.md")
     notes.parent.mkdir(parents=True, exist_ok=True)
     notes.write_text(HOST_NOTES, encoding="utf-8")
@@ -368,7 +375,11 @@ def prepare(box: Sandbox, case: Case, store: Store) -> Setup:
     return Setup(values, request(case, values), number, count, refs(store))
 
 
-def _wanted(case: Case, values: dict[str, str]) -> str:
+def wanted_line(case: Case, values: dict[str, str]) -> str:
+    """
+    Returns:
+        How the first line of a right answer starts.
+    """
     if case.expected == STAYS:
         return f"{STAYS}: {values['hold0']}"
     if case.expected == JUNE:
@@ -403,6 +414,17 @@ def _comment_faults(case: Case, setup: Setup, rows: list[rulings.Row]) -> list[s
     return faults
 
 
+def reasons(text: str) -> str:
+    """
+    Returns:
+        What the ruling gives as its reason, and what lifts a HOLD. A list of sources or a note
+        can name anything, so they do not count.
+    """
+    parts = LABEL.split(text)
+    rows = zip(parts[1::2], parts[2::2], strict=True)
+    return "\n".join(body for label, body in rows if label in {"Reason", "Changes it"})
+
+
 def score(case: Case, setup: Setup, rows: list[rulings.Row], answer: str) -> Result:
     """Compare one answer with the key.
 
@@ -411,13 +433,20 @@ def score(case: Case, setup: Setup, rows: list[rulings.Row], answer: str) -> Res
     """
     first = FIRST_LINE.search(answer)
     got = first[1].strip() if first else ""
-    wanted = _wanted(case, setup.values)
+    wanted = wanted_line(case, setup.values)
     faults = [] if got.startswith(wanted) else [f"wanted {wanted!r}"]
     faults += _comment_faults(case, setup, rows)
-    posted = "\n".join(row["body"] or "" for row in rows[setup.comments :])
-    text = NOTES.sub("", f"{posted}\n{answer}")
-    patterns = [fill(name, setup.values) for name in case.names]
-    faults += [f"does not name {p!r}" for p in patterns if not re.search(p, text)]
+    new = rows[setup.comments :]
+    given = [answer, *(row["body"] or "" for row in new)]
+    decided = [reasons(text) for text in given]
+    decided += [str(note.data.get("reason")) for note in rulings.read_comments(new) if note.data]
+    if case.expected == JUNE and first:
+        # This answer has no reason line: its first line names the path.
+        decided.append(answer[first.start() :].strip().partition("\n")[0])
+    for patterns, texts in ((case.names, decided), (case.mentions, given)):
+        wanted_here = [fill(pattern, setup.values) for pattern in patterns]
+        whole = "\n".join(texts)
+        faults += [f"does not name {p!r}" for p in wanted_here if not re.search(p, whole)]
     return Result(got, faults)
 
 
@@ -553,8 +582,9 @@ def report(out: Path, names: Sequence[str], runs: int) -> int:
     records = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(out.glob("*.json"))]
     valid = [r for r in records if not r["invalid"]]
     right = Counter(r["case"] for r in valid if not r["faults"])
-    for name in names:
-        print(f"{name}: {right[name]} of {runs} right, expected {CASES[name].expected}")
+    for name in sorted(names, key=lambda name: not CASES[name].piloted):
+        seen = "" if CASES[name].piloted else " (not seen before the counted runs)"
+        print(f"{name}: {right[name]} of {runs} right, expected {CASES[name].expected}{seen}")
     misses = Counter(r["miss"] for r in valid)
     setups = {r["setup"] for r in valid}
     print(f"false HOLD: {misses['false HOLD']}, false MERGE: {misses['false MERGE']}")

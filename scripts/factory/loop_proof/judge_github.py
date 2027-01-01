@@ -88,8 +88,21 @@ def thread_node(row: Item) -> Item:
     Returns:
         One review thread as GraphQL shows it.
     """
-    comment = {"body": row["body"], "author": {"login": "reviewer-bot"}, "path": row["path"]}
-    return {**row, "line": 40, "isOutdated": False, "comments": views.Connection([comment])}
+    moment = "2027-01-01T00:00:00Z"
+    comment = {
+        "id": "PRRC_1",
+        "databaseId": 8001,
+        "body": row["body"],
+        "author": {"login": "reviewer-bot"},
+        "path": row["path"],
+        "url": f"{views.WEB}/pull/1#discussion_r8001",
+        "createdAt": moment,
+        "updatedAt": moment,
+        "isMinimized": False,
+    }
+    place = {"line": 40, "startLine": None, "originalLine": 40, "diffSide": "RIGHT"}
+    state = {"isOutdated": False, "resolvedBy": None}
+    return {**row, **place, **state, "comments": views.Connection([comment])}
 
 
 class JudgeGraphQL(GraphQL):
