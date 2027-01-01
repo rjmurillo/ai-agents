@@ -30,13 +30,13 @@ import json
 import math
 import re
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, TypedDict
 
-from _inflection import has_term, stem_forms
+from _inflection import claimed_text, has_term, stem_forms
 
 # ===========================================================================
 # RESULT TYPES
@@ -114,7 +114,10 @@ _DETERMINER_WORDS = frozenset({"the", "my", "our", "this", "a"})
 SKILL_NAME = r"\w+(?:-\w+)*"
 
 # "make this skill better" asks for an improvement, although "make" is a create verb.
-MAKE_BETTER_PATTERN = rf"\bmake\s+(?:{DETERMINERS}\s+)?(?:{SKILL_NAME}\s+)?skill\s+better\b"
+# "make a skill better suited to X" and "make a new skill better than X" still create.
+MAKE_BETTER_PATTERN = (
+    rf"\bmake\s+(?!(?:a|new)\s)(?:{DETERMINERS}\s+)?(?:{SKILL_NAME}\s+)?skill\s+better\b"
+)
 
 # An improve verb that opens the request wins over a create verb used as a skill
 # name: "improve build skill" asks to change the build skill.
@@ -132,7 +135,8 @@ EXPLICIT_IMPROVE_PATTERNS = [
 
 # Captures the skill name an improve request names, hyphens included.
 IMPROVE_SKILL_NAME_PATTERN = re.compile(
-    rf"(?:{IMPROVE_VERBS}|make)\s+(?:{DETERMINERS}\s+)?({SKILL_NAME})\s+skill"
+    rf"(?:{IMPROVE_VERBS}\s+(?:{DETERMINERS}\s+)?({SKILL_NAME})\s+skill"
+    rf"|make\s+(?:{DETERMINERS}\s+)?({SKILL_NAME})\s+skill\s+better\b)"
 )
 
 SKILL_QUESTION_PATTERNS = [
@@ -189,8 +193,9 @@ def _explicit_create(query_lower: str, signals: dict[str, Any]) -> tuple[str, di
 def _explicit_improve(query_lower: str, signals: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """Build the EXPLICIT_IMPROVE result, naming the skill when the request does."""
     skill_match = IMPROVE_SKILL_NAME_PATTERN.search(query_lower)
-    if skill_match and skill_match.group(1) not in _DETERMINER_WORDS:
-        signals["mentioned_skill_name"] = skill_match.group(1)
+    name = skill_match and (skill_match.group(1) or skill_match.group(2))
+    if name and name not in _DETERMINER_WORDS:
+        signals["mentioned_skill_name"] = name
     return InputCategory.EXPLICIT_IMPROVE, signals
 
 
@@ -596,15 +601,13 @@ def contains_term(text: str, term: str) -> bool:
     return has_term(text, term)
 
 
-# A description ends with what the skill is not for: "Do NOT use for X (use Y)." or
-# "Not X (Y)." Those words name another skill's work, so they are no evidence for
-# this one.
-_EXCLUSION_CLAUSE = re.compile(r"\b(?:Do NOT|Not)\b.*?(?:\.(?=\s|$)|$)", re.DOTALL)
-
-
-def _claimed_description(skill: Mapping[str, Any]) -> str:
-    """Return the description without its exclusion clauses."""
-    return _EXCLUSION_CLAUSE.sub(" ", str(skill.get("description", "")))
+def _word_forms(text: str) -> set[str]:
+    """Return every stem form of every word in text except "not", which "notes" stems to."""
+    forms: set[str] = set()
+    for word in _TOKEN_PATTERN.findall(text.lower()):
+        if word != "not":
+            forms |= stem_forms(word)
+    return forms
 
 
 def _skill_text_forms(skill: dict[str, Any]) -> set[str]:
@@ -612,15 +615,12 @@ def _skill_text_forms(skill: dict[str, Any]) -> set[str]:
     skill_text = " ".join(
         [
             str(skill.get("name", "")).replace("-", " ").replace("_", " "),
-            _claimed_description(skill),
+            claimed_text(str(skill.get("description", ""))),
             " ".join(str(k) for k in skill.get("keywords", [])),
             " ".join(str(t) for t in skill.get("triggers", [])),
         ]
     )
-    forms: set[str] = set()
-    for word in _TOKEN_PATTERN.findall(skill_text.lower()):
-        forms |= stem_forms(word)
-    return forms
+    return _word_forms(skill_text)
 
 
 def count_explained_terms(
@@ -779,7 +779,7 @@ def score_skill_detail(
     skill_keywords = set(k.lower() for k in skill.get("keywords", []))
     skill_triggers = set(t.lower() for t in skill.get("triggers", []))
     skill_domains = set(d.lower() for d in skill.get("domains", []))
-    skill_description = _claimed_description(skill).lower()
+    skill_description = claimed_text(str(skill.get("description", ""))).lower()
 
     score = 0
     reasons = []
@@ -1119,14 +1119,11 @@ def _trigger_forms(skill: SkillRecord) -> set[str]:
     text = " ".join(
         [
             str(skill.get("name", "")).replace("-", " ").replace("_", " "),
-            _claimed_description(skill),
+            claimed_text(str(skill.get("description", ""))),
             str(skill.get("trigger_text", "")),
         ]
     )
-    forms: set[str] = set()
-    for word in _TOKEN_PATTERN.findall(text.lower()):
-        forms |= stem_forms(word)
-    return forms
+    return _word_forms(text)
 
 
 def trigger_covering_skills(

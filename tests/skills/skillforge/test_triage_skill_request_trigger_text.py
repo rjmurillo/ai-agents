@@ -418,10 +418,37 @@ def test_make_a_skill_better_is_an_improve_request(query: str, name: str | None)
     expect_equal(signals["mentioned_skill_name"], name)
 
 
-def test_make_a_skill_stays_a_create_request() -> None:
-    category, _ = triage.classify_input("make a skill for better commit messages")
+@pytest.mark.parametrize(
+    "query",
+    [
+        "make a skill for better commit messages",
+        "make a skill better than the current linter",
+        "make a new skill better suited to Terraform",
+    ],
+)
+def test_make_a_skill_stays_a_create_request(query: str) -> None:
+    category, _ = triage.classify_input(query)
 
     expect_equal(category, triage.InputCategory.EXPLICIT_CREATE)
+
+
+def test_make_without_better_does_not_name_the_skill_to_improve() -> None:
+    _, signals = triage.classify_input("the github skill needs to make the pr skill run first")
+
+    expect_equal(signals["mentioned_skill_name"], None)
+
+
+def test_the_real_index_holds_no_evidence_from_an_exclusion_clause(
+    real_index: Mapping[str, list[triage.SkillRecord]],
+) -> None:
+    """Keywords come from the whole description line, so they must skip the clause too."""
+    skills = {skill["name"]: skill for skill in real_index["skills"]}
+
+    expect_equal(triage.count_explained_terms(["blocked", "pushes"], skills["debug"]), 0)
+    expect_equal(
+        triage.trigger_covering_skills("release notes", [skills["pipeline-validator"]]), []
+    )
+    expect_equal(triage.count_explained_terms(["github"], skills["pipeline-validator"]), 0)
 
 
 def test_make_better_targets_the_named_skill_on_the_real_index(
