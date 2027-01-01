@@ -218,10 +218,10 @@ This page reads the rule as follows. June has not confirmed the reading yet.
 - **Paired data** is both thinking levels of one model in the current window.
 - **A run** is a counted delivery of the class `worker`. It has a merged or closed PR. The Coverage
   table gives the reasons why a delivery is not counted. The `Runs` column of the first table
-  counts T3 turns of all classes, and a turn has no result to accept.
+  counts every T3 run of all classes, many per delivery, and a T3 run has no result to accept.
 - **A run is accepted** when at least one of its PRs merged. Threads with no PR are not runs here,
   because the log does not say what their result was. So lost work and its cost can be missing,
-  which helps a switch.
+  which can help a switch.
 - **The cost** is the spend of those runs per merged PR, as in the first table. The saving compares
   the high price at medium with the low price at high.
 
