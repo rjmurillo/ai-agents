@@ -7,7 +7,6 @@ This document describes the Model Context Protocol (MCP) tool ecosystem for ai-a
 | Server | Purpose | Status |
 |--------|---------|--------|
 | **Serena** | Code navigation, symbol analysis, memory management | Active |
-| **DeepWiki** | Repository documentation and AI-powered knowledge | Active |
 
 ### Configuration
 
@@ -16,8 +15,7 @@ MCP servers are configured in `.mcp.json`:
 ```json
 {
   "mcpServers": {
-    "serena": { "type": "stdio", "command": "uvx", "args": ["--from", "git+https://github.com/oraios/serena", "serena", "start-mcp-server", "--project", "${workspaceFolder:-.}", "--context", "claude-code"] },
-    "deepwiki": { "type": "http", "url": "https://mcp.deepwiki.com/mcp" }
+    "serena": { "type": "stdio", "command": "uvx", "args": ["--from", "git+https://github.com/oraios/serena", "serena", "start-mcp-server", "--project", "${workspaceFolder:-.}", "--context", "claude-code"] }
   }
 }
 ```
@@ -92,14 +90,6 @@ ToolSearch("select:mcp__serena__read_memory")
 | `mcp__serena__find_symbol` | Find code symbols |
 | `mcp__serena__get_symbols_overview` | Get symbol overview |
 | `mcp__serena__find_referencing_symbols` | Find symbol references |
-
-### DeepWiki Tools
-
-| Tool | Purpose |
-|------|---------|
-| `mcp__deepwiki__read_wiki_structure` | Get documentation topics |
-| `mcp__deepwiki__read_wiki_contents` | View documentation |
-| `mcp__deepwiki__ask_question` | AI-powered Q&A |
 
 ## Related Documents
 

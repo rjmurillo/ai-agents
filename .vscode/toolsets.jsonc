@@ -83,7 +83,6 @@
   "research": {
     "tools": [
       "web",
-      "cognitionai/deepwiki/*",
       "context7/*",
       "perplexity/*"
     ],
