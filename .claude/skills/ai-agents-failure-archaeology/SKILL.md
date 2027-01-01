@@ -1,6 +1,6 @@
 ---
 name: ai-agents-failure-archaeology
-description: "Have we hit this error before? Settled incidents, or why a rule exists. Do NOT use for live failures (use ai-agents-debugging-playbook), lessons (use retrospective), or decisions (use memory-search)."
+description: "`has this failed before`, hit this error? Incidents, fixes, why rules exist. Do NOT use for live bugs (use ai-agents-debugging-playbook), lessons (use retrospective), decisions (use memory-search)."
 version: 1.0.0
 license: Apache-2.0
 metadata:

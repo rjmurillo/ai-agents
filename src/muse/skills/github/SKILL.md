@@ -1,7 +1,7 @@
 ---
 name: github
 version: 4.0.0
-description: "Run GitHub operations (PRs, issues, labels, CI runs) via scripts, not raw gh. BLOCKING for github.com or gist URLs and \"analyze this PR\": never fetch HTML. Not babysitting (pr)."
+description: "GitHub PRs, issues, labels, merges, CI runs via scripts, not raw gh. BLOCKING for github.com or gist URLs and \"analyze this PR\": never fetch HTML. Not babysitting (pr)."
 license: Apache-2.0
 metadata:
   domains:

@@ -38,8 +38,8 @@ _PROCEDURE = _PARENT / "references" / "metrics.md"
 _TEMPLATE = _ROOT / "templates" / "skills" / "observability.SKILL.md.tmpl"
 _DESCRIPTION = (
     '"'
-    "Agent JSONL event logs: `query agent logs`, `find slow tool calls`, "
-    "`show agent errors`, `what to log`, `collect agent metrics`. "
+    "Agent JSONL event logs, agent metrics from git history: "
+    "`query agent logs`, `find slow tool calls`, `show agent errors`. "
     "Not a live loop (stuck-detection)."
     '"'
 )

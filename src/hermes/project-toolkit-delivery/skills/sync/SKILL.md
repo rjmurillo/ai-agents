@@ -1,7 +1,7 @@
 ---
 name: sync
 version: 1.0.0
-description: "Does the code still do what the specs say? REQ, DESIGN, TASK drift. Not docs (technical-writing)."
+description: "Does the code still match the spec? REQ, DESIGN, TASK drift, missing code. Not docs (technical-writing)."
 license: Apache-2.0
 argument-hint: spec-tier-or-empty
 user-invocable: true

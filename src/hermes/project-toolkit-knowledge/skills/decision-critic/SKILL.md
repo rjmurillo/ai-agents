@@ -1,7 +1,7 @@
 ---
 name: decision-critic
 version: 1.0.0
-description: "Poke holes in a plan or claim; counterarguments. Do NOT use to imagine failure (use pre-mortem) or ask the user (use decision-question)."
+description: "Stress-test a plan or claim, poke holes, counterarguments. Do NOT use to imagine failure (use pre-mortem) or ask the user (use decision-question)."
 license: Apache-2.0
 ---
 

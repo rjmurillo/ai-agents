@@ -23,14 +23,7 @@
         "write the code for this task"
       ],
       "github": [
-        "analyze this PR",
-        "create a PR"
-      ],
-      "memory-search": [
-        "search memory"
-      ],
-      "plan": [
-        "plan how to build this"
+        "analyze this PR"
       ],
       "security-scan": [
         "scan for command injection"

@@ -1,7 +1,7 @@
 ---
 name: receipts
 version: 1.0.0
-description: "Did you really run the tests, or fix it? Check your last claims. Not CI proof (evidence-provenance)."
+description: "Did you really run the tests, or fix it? Check claims. Not CI proof (evidence-provenance)."
 license: Apache-2.0
 metadata:
   routing:

@@ -1,7 +1,7 @@
 ---
 name: observability
 version: 1.0.0
-description: "Agent JSONL event logs: `query agent logs`, `find slow tool calls`, `show agent errors`, `what to log`, `collect agent metrics`. Not a live loop (stuck-detection)."
+description: "Agent JSONL event logs, agent metrics from git history: `query agent logs`, `find slow tool calls`, `show agent errors`. Not a live loop (stuck-detection)."
 license: Apache-2.0
 ---
 

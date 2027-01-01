@@ -1,7 +1,7 @@
 ---
 name: programming-advisor
 version: 1.0.0
-description: "Is there already a library or tool for this? Prior art first. Not cost models (buy-vs-build-framework)."
+description: "Is there already a library for this? \"should I build or use existing\". Not TCO (buy-vs-build-framework)."
 license: Apache-2.0
 ---
 

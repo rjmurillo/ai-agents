@@ -1,7 +1,7 @@
 ---
 name: skillopt
 version: 1.0.0
-description: "Tune a skill or prompt against a scored eval set. Do NOT use without one (use skillforge)."
+description: "`optimize this skill` or prompt against an eval set. Do NOT use without one (use skillforge)."
 license: Apache-2.0
 user-invocable: true
 ---
