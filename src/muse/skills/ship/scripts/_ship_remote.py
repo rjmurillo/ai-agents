@@ -2,7 +2,7 @@
 
 Stdlib only, Python 3.10 floor. ``_ship_common`` loads this file by path and re-exports
 ``remote_host``, ``classify_host``, ``cause_line``, and ``CHILD_ENV_DROP``; ``clean`` calls
-``strip_userinfo``.
+``strip_userinfo``. Also holds the credential patterns for the log of a failed push.
 """
 
 from __future__ import annotations
@@ -101,10 +101,13 @@ PRIVATE_KEY_RE = re.compile(  # a whole block, to its end or to the end of the t
 )
 _SPACE_OR_CLOSING_QUOTE_RE = re.compile(r"(?a)\s|[\"'](?=[\s,;:}\])]|\Z)")
 MIN_SECRET_CHARS = 8  # a shorter value, such as ``1``, would mask ordinary text
-# A value such as ``GITHUB_TOKEN`` can be a name in the log. Its mark must still be a name to the
-# redactor, which then masks what follows. ``authorization`` is the name that masks the most.
-NAME_LIKE_RE = re.compile(r"(?i)(?:key|secret|token|password|passwd|authorization)\Z")
-NAME_MARK = "***authorization"
+# A value that the redactor must see first: it can be a name in the log, such as ``GITHUB_TOKEN`` or
+# ``Authorization: Bearer``, and the redactor masks what follows a name. A run of 40 or more
+# characters is a token, not a name.
+LATE_SECRET_RE = re.compile(
+    r"(?i)[\w-]{1,39}|[\"']?[\w-]{0,39} ?(?:key|secret|token|passw(?:or)?d|authorization)"
+    r"[\"'\s:=]*(?:bearer|basic)?[\"'\s:=]*"
+)
 
 
 def strip_userinfo(text: str, *, for_log: bool = False) -> str:

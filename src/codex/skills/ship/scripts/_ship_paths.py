@@ -25,8 +25,8 @@ _HIDDEN = ":/\0/"  # stands for ``://`` while the redactor runs
 _CHUNK_RE = re.compile(
     # A credential name whose value goes on after the line: an open quote that closes after
     # lines with no space in them, or a value that starts on the next line with deeper lines.
-    r"(?=[^\n]*\n)(?=[^\n]*(?i:key|secret|token|passw|authorization|\\u00))(?=([ \t]*))[^\n]*[:=][ \t]*"
-    r"(?:([\"'])[^\"'\n]*\n(?:[ \t]*[^\s\"']*\n){0,99}[ \t]*[^\s\"']*\2"
+    r"(?=[^\n]*\n)(?=([ \t]*))[^\n]*(?i:key|secret|token|passw(?:or)?d|authorization|\\u00\w*)"
+    r"\\*[\"']?[ \t]*[:=][ \t]*(?:([\"'])[^\"'\n]*\n(?:[ \t]*[^\s\"']*\n){0,99}[ \t]*[^\s\"']*\2"
     r"(?:(?<!\\[\"'])(?=[\s,;}\])]|\Z)|[^\n]*\n?)"  # a quote inside the value takes the line
     r"|(?:[|>][-+\d]*[ \t]*(?:#[^\n]*)?|(?:[\"'(\[{\\]+[ \t]*)?(?:(?i:bearer|basic|token)[ \t]*)?)\n"
     r"(?:(?:[ \t]*\n)*[^\n]+(?:\n|\Z)(?:\1[ \t]+[^\n]+(?:\n|\Z)|[ \t]*\n)*)?)"

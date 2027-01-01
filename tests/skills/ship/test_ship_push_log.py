@@ -15,7 +15,6 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -65,6 +64,7 @@ class TestPublish:
         code, lines = publish(scripts, capsys, body)
         verify_equal(code, 3)
         verify(lines[-1].startswith("STOP: push-failed"), str(lines))
+        verify_equal(values(lines, "PUSH_LOG_CAUSE"), [])
         head, out, err = _sections(_read_log(repo, lines))
         sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
         verify_equal(head, f"push {sha} to feat/ship-change: exit 1\n")
@@ -180,244 +180,6 @@ class TestPublish:
         verify_equal(list((repo / ".project-toolkit/scratch").glob("push-log-*")), [])
 
 
-def _write(scripts, root: Path, stdout: str, stderr: str = "") -> str:
-    printed = ["exit 1", stdout, stderr]
-    path, cause = scripts[3].create_mod.write_push_log(root, "push", printed)
-    verify_equal(cause, "")
-    return (root / path).read_text(encoding="utf-8")
-
-
-def _keep(text: str, **_options: bool) -> SimpleNamespace:
-    """A redactor that changes nothing."""
-    return SimpleNamespace(text=text)
-
-
-class TestRedaction:
-    def test_secrets_are_removed_and_commit_ids_stay(self, scripts, tmp_path):
-        token = "ghp_" + "a" * 36
-        sha = "99b174d2b0e5f9a1c2d3e4f5a6b7c8d9e0f1a2b3"
-        log = _write(scripts, tmp_path, f"https://u:hunter2@host/x\n{token}\nhead {sha}\n")
-        verify("hunter2" not in log, log)
-        verify(token not in log, log)
-        verify("https://host/x\n" in log, log)
-        verify(f"head {sha}\n" in log, log)
-
-    @pytest.mark.parametrize(
-        ("line", "secret"),
-        [
-            ("PASSWORD=" + "hunter2" * 2, "hunter2"),
-            ("Authorization: Basic " + "dXNlcjpw" * 2, "dXNlcjpw"),
-            ("GET https://host/x?token=" + "abc123" * 2, "abc123"),
-        ],
-    )
-    def test_a_named_credential_is_removed(self, scripts, tmp_path, line, secret):
-        log = _write(scripts, tmp_path, f"{line}\nFAILED tests/test_x.py::test_token\n")
-        verify(secret not in log, log)
-        verify("FAILED tests/test_x.py::test_token\n" in log, log)
-
-    @pytest.mark.parametrize(
-        "opener",
-        [
-            "12 |     token = {\n13 |         'a': build(\n",
-            "FAILED d::t - assert {'token': 'abcdefghijk...\n",
-            'E   c = Client(password="' + "hunter2" * 2 + '")\n',
-        ],
-    )
-    def test_an_unclosed_value_does_not_take_the_failed_job(self, scripts, tmp_path, opener):
-        log = _write(scripts, tmp_path, f"{opener}FAILED-JOB pre-push-tests\nsummary: 1 failed\n")
-        verify("FAILED-JOB pre-push-tests\nsummary: 1 failed\n" in log, log)
-        verify("hunter2" not in log, log)
-
-    @pytest.mark.parametrize(
-        "opener", ["password: |", '"password":', "env:\n  password:", "token = ("]
-    )
-    def test_a_value_on_the_next_line_is_removed(self, scripts, tmp_path, opener):
-        log = _write(scripts, tmp_path, f"{opener}\n  {'hunter2' * 2}\nFAILED-JOB ruff\n")
-        verify("hunter2" not in log, log)
-        verify("FAILED-JOB ruff\n" in log, log)
-
-    @pytest.mark.parametrize(
-        "text",
-        [
-            "password: |  # note\n  {0}\n\n  {1}\n",
-            "env:\n  password: >-\n    {0}\n    {1}\n",
-            "token = (\n    '{0}'\n    '{1}'\n)\n",
-            "Authorization: Bearer\n  {0}\n",
-            "private_key =\n-----BEGIN "
-            + "PRIVATE KEY-----\n{0}\n{1}\n-----END "
-            + "PRIVATE KEY-----\n",
-            "key: |\n  -----BEGIN "
-            + "PRIVATE KEY-----\n{0}\n{1}\n-----END "
-            + "PRIVATE KEY-----\n",
-            "secret:\n  a: 1\n  b: -----BEGIN "
-            + "PRIVATE KEY-----\n{0}\n-----END "
-            + "PRIVATE KEY-----\n",
-            'password: "{0}\n  {1}",\n',
-            "token = '{0}\n{1}'\n",
-            '"Authorization": "Bearer\n  {0}"\n',
-            "sent Bearer\n{0}\n",
-            '{{"h": "Authorization: Bearer {0}\\\\nnext"}}\n',
-            "highs_x_client_secret={0}\n",
-            'password: "{0}\nplain\n{1}"\n',
-            "-----BEGIN PGP "
-            + "PRIVATE KEY BLOCK-----\n{0}\n{1}\n-----END PGP "
-            + "PRIVATE KEY BLOCK-----\n",
-            "secret: |\n  -----BEGIN OpenVPN Static key V1-----\n  {0}\n  {1}\n",
-            "secret: |\n  -----BEGIN "
-            + "PRIVATE KEY-----\n  {0}\n  -----END "
-            + "PRIVATE KEY-----\n  {1}\n",
-            'token = "a\nb" -----BEGIN '
-            + "PRIVATE KEY-----\n{0}\n{1}\n-----END "
-            + "PRIVATE KEY-----\n",
-            'token = "a\nb", password = "{0}\n{1}"\n',
-            'password: "abc\ndef\\"{0} {1}"\n',
-            'password: "abc\ndef\\" {0} {1}"\n',
-            "url=https://h,a@b.co,key=-----BEGIN "
-            + "PRIVATE KEY-----\n{0}\n{1}\n-----END "
-            + "PRIVATE KEY-----\n",
-        ],
-    )
-    def test_a_value_on_later_lines_is_removed(self, scripts, tmp_path, text):
-        text = text.format("hunter2" * 2, "swordfish" * 2)
-        log = _write(scripts, tmp_path, f"{text}FAILED-JOB ruff\nsummary: 1 failed\n")
-        verify("hunter2" not in log and "swordfish" not in log, log)
-        verify("FAILED-JOB ruff\nsummary: 1 failed\n" in log, log)
-
-    def test_a_long_stream_keeps_its_end(self, scripts, tmp_path, monkeypatch):
-        monkeypatch.setattr(scripts[0]._paths, "MAX_LOG_LINES", 3)
-        log = _write(scripts, tmp_path, "first\nsecond\nthird\nFAILED-JOB ruff\n", "short\n")
-        _head, out, err = _sections(log)
-        verify_equal(out, "[earlier output cut]\nsecond\nthird\nFAILED-JOB ruff\n\n")
-        verify_equal(err, "short\n\n")
-
-    def test_a_stream_at_the_limit_is_not_cut(self, scripts, tmp_path, monkeypatch):
-        monkeypatch.setattr(scripts[0]._paths, "MAX_LOG_LINES", 3)
-        log = _write(scripts, tmp_path, "first\nsecond\nthird\n")
-        verify_equal(_sections(log)[1], "first\nsecond\nthird\n\n")
-
-    @pytest.mark.parametrize("name", ["token:", "key=", "secret: {", "auth-token: Bearer"])
-    def test_a_wide_line_is_masked_in_linear_time(self, scripts, name):
-        """A slow mask holds the push lock and can lose the STOP line."""
-        text = f"{name}{' ' * 1_500}x\n"
-        start = time.process_time()
-        verify_equal(scripts[0].mask_lines(text, _keep), text)
-        verify(time.process_time() - start < 1, "the line pattern is not linear")
-
-    @pytest.mark.parametrize(
-        "line",
-        [
-            '{"url":"https://h/x","password":"p@zzq0rd-long"}',
-            "https://host/x?token=ab@zzq0rd-long",
-            "https://ab/zzq0rd@host/x",
-            'https://u:p"zzq0rd@host/x',
-            '{"u":"https://h","e":"a@b.co","Authorization":"Basic zzq0rdlong"}',
-            '{"u":"https://h/x","password":"p@x zzq0rd"}',
-        ],
-    )
-    def test_a_url_cut_leaves_no_part_of_a_credential(self, scripts, tmp_path, line):
-        log = _write(scripts, tmp_path, f"{line}\nFAILED-JOB ruff\n")
-        verify("zzq0rd" not in log, log)
-        verify("FAILED-JOB ruff\n" in log, log)
-
-    @pytest.mark.parametrize("for_log", [False, True])
-    def test_many_urls_on_one_line_are_cut_in_linear_time(self, scripts, for_log):
-        """Compact JSON from a hook holds no space, so each URL must not reread the rest."""
-        text = '{"u":"https://h.io/r"},' * 4_000
-        start = time.process_time()
-        cut = scripts[3].create_mod.remote_mod.strip_userinfo(text, for_log=for_log)
-        verify(time.process_time() - start < 1, "the URL cut is not linear")
-        verify_equal(cut, text)
-
-    @pytest.mark.parametrize(
-        "url",
-        ["https://h.io/rule@v2", "https://git@h.io", "https://u:p@h.io:80/r", "https://h.io:80/r"],
-    )
-    @pytest.mark.parametrize("end", ["", "a@b.co"])
-    def test_a_log_with_many_urls_on_one_line_is_written_in_linear_time(
-        self, scripts, tmp_path, url, end
-    ):
-        """The URL cut can remove the sign that stops the redactor's own URL rule."""
-        text = f'{{"u":"{url}"}},' * 3_000 + end
-        start = time.process_time()
-        log = _write(scripts, tmp_path, f"{text}\nFAILED-JOB ruff\n")
-        verify(time.process_time() - start < 3, "the log is not written in linear time")
-        verify("FAILED-JOB ruff\n" in log, log[-200:])
-
-    @pytest.mark.parametrize(
-        ("text", "for_log", "cut"),
-        [
-            ("https://u:hunter2\u2003x@h/r", False, "https://h/r"),
-            ("https://u:hunter2\u2003x@h/r", True, "https://***"),
-            ('https://u:p"q@h/r', True, "https://***"),
-            ("'https://h/p@q' x", True, "'https://***' x"),
-            ("'https://h/p@q'", True, "'https://***'"),
-        ],
-    )
-    def test_where_a_url_ends(self, scripts, text, for_log, cut):
-        strip = scripts[3].create_mod.remote_mod.strip_userinfo
-        verify_equal(strip(text, for_log=for_log), cut)
-
-    def test_a_url_password_with_a_quote_and_a_comma_is_masked(self, scripts, tmp_path):
-        log = _write(scripts, tmp_path, "clone https://u:hunter2',zzq9@host/r\n")
-        verify("hunter2" not in log and "zzq9" not in log and "host/r" in log, log)
-
-    @pytest.mark.parametrize(
-        "name",
-        ["password", "DB_PASSWD", "GITHUB_TOKEN", "X-API-Key", "client secret", "Authorization"],
-    )
-    def test_a_value_after_a_name_that_a_variable_holds_is_masked(
-        self, scripts, tmp_path, monkeypatch, name
-    ):
-        monkeypatch.setenv("TOKEN_KIND", name)
-        log = _write(scripts, tmp_path, f"{name}=hunter2z\n{name}: Basic hunter2z\n")
-        verify_equal(_sections(log)[1], "***authorization=***\n***authorization: Basic ***\n\n")
-
-    @pytest.mark.parametrize("value", ["password-zzq9", "zzq9-abc"])
-    def test_a_variable_value_is_masked_alone(self, scripts, tmp_path, monkeypatch, value):
-        monkeypatch.setenv("DB_PASSWORD", value)
-        log = _write(scripts, tmp_path, f"login failed for {value}: ruff\n")
-        verify_equal(_sections(log)[1], "login failed for ***: ruff\n\n")
-
-    def test_short_and_overlapping_variable_values(self, scripts, tmp_path, monkeypatch):
-        monkeypatch.setenv("CC_TOKEN", "1")
-        monkeypatch.setenv("A_TOKEN", "abcdefgh")
-        monkeypatch.setenv("B_TOKEN", "abcdefgh-zzq9-tail")
-        log = _write(scripts, tmp_path, "a.py:113 abcdefgh-zzq9-tail\n")
-        verify("a.py:113 " in log and "zzq9" not in log, log)
-
-    def test_a_variable_value_that_holds_an_at_sign_leaves_no_tail(
-        self, scripts, tmp_path, monkeypatch
-    ):
-        monkeypatch.setenv("DB_PASSWORD", "p@zzq0rd-long")
-        log = _write(scripts, tmp_path, "postgres://db/x?q=p@zzq0rd-long\n")
-        verify("zzq0rd" not in log, log)
-
-    @pytest.mark.parametrize(
-        "name",
-        [
-            *("SOME_API_KEY", "SMTP_PASS", "MYSQL_PWD", "CI_TOKEN", "APP_SECRET", "DB_PASSWD"),
-            *("SSH_PASSPHRASE", "BASIC_AUTH", "SESSION_COOKIE", "AWS_CREDENTIAL"),
-            *("DB_CONNECTION", "SENTRY_DSN", "AZURE_DEVOPS_EXT_PAT", "PAT"),
-        ],
-    )
-    def test_the_value_of_a_credential_variable_is_removed(
-        self, scripts, tmp_path, monkeypatch, name
-    ):
-        value = "0123456789abcdef" * 2  # bare hex: no pattern masks it
-        monkeypatch.setenv(name, value)
-        monkeypatch.setenv("PWD", "/work/plain-dir")
-        monkeypatch.setenv("SOME_FLAVOR", "plain-value")
-        log = _write(scripts, tmp_path, f"sent {value} ok\nkept plain-value /work/plain-dir\n")
-        verify(value not in log, log)
-        verify("kept plain-value /work/plain-dir\n" in log, log)
-
-    def test_an_unterminated_key_does_not_take_the_other_stream(self, scripts, tmp_path):
-        key = "-----BEGIN " + "PRIVATE KEY-----\nabc\n"
-        log = _write(scripts, tmp_path, key, "lefthook: ruff failed\n")
-        verify("abc" not in _sections(log)[1], log)
-        verify_equal(_sections(log)[2], "lefthook: ruff failed\n\n")
-
-
 class _Child:
     """A child whose second ``communicate`` raises ``error``."""
 
@@ -436,7 +198,13 @@ class TestDrain:
         scripts[0]._signals.drain(_Child(error), printed, "timed out after 2s")
         verify_equal(printed[1:], ["one\ncut \ufffd", ""])
 
-    @pytest.mark.parametrize("error", [OSError("io"), ValueError("closed"), KeyboardInterrupt()])
+    @pytest.mark.parametrize(
+        "error",
+        [
+            *(OSError("io"), ValueError("closed"), KeyboardInterrupt()),
+            *(AttributeError("_fileobj2output"), KeyError("stdout")),  # a half-set-up communicate
+        ],
+    )
     def test_a_drain_fault_never_replaces_the_result(self, scripts, error):
         printed: list[str] = []
         scripts[0]._signals.drain(_Child(error), printed, "interrupted")

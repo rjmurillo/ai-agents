@@ -230,7 +230,7 @@ def drain(child: subprocess.Popen[str], printed: list[str] | None, outcome: str)
         streams = child.communicate(timeout=DRAIN_SECONDS)
     except subprocess.TimeoutExpired as exc:  # holds bytes, even for a text-mode child
         streams = (exc.stdout, exc.stderr)
-    except (OSError, ValueError, KeyboardInterrupt):
+    except (Exception, KeyboardInterrupt):  # any fault of a half-closed child
         pass  # the caller's result stands
     raw = [s.decode("utf-8", "replace") if isinstance(s, bytes) else s or "" for s in streams]
     printed += [outcome, *(text.replace("\r\n", "\n") for text in raw)]
