@@ -1,0 +1,51 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/refactor-skill-routing-descriptions",
+  "completes": "20270101T035749Z-t3-refactor-skill-routing-descriptions-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 2,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 2
+  },
+  "critic_sha256": "c5e1e5053bc372a9af01d398774329877b88a1b0b26884234d0e7f6ac9e16d37",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "Autoplan hands the moved trigger to SkillForge, but SkillForge never enters its improvement path",
+      "evidence": "b60d81a98: MAKE_BETTER_PATTERN; test_make_a_skill_better_is_an_improve_request and test_make_better_targets_the_named_skill_on_the_real_index fail on the old script",
+      "file": "src/claude/skills/skillforge/scripts/triage_skill_request.py",
+      "fix": "Recognize `make [target] skill better` as an explicit improvement, extract the named target, and ask which skill only when the target is missing.",
+      "id": "S1",
+      "line": 122,
+      "outcome": "fixed",
+      "repro": "With the repository skill index, `triage_request(\"make the github skill better\")` returns `CLARIFY` even though the request names `github`. Adding the `SkillForge:` prefix returns `CREATE_NEW`",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "SkillForge uses exclusion text as positive routing evidence",
+      "evidence": "b60d81a98: _claimed_description drops exclusion clauses; test_an_excluded_topic_is_not_evidence_for_the_skill fails on the old script; triage_eval keeps 80 correct first picks as on the base",
+      "file": "src/claude/skills/skillforge/scripts/triage_skill_request.py",
+      "fix": "Keep exclusions in the displayed descriptions and omit their text from the index fields used for positive matching.",
+      "id": "S2",
+      "line": 1113,
+      "outcome": "fixed",
+      "repro": "With the repository skill index, `trigger_covering_skills(\"find blocked pushes\", skills)` returns only `debug` at 100% coverage because its description says `Not blocked pushes or CI gates`. At the base revision, the top scored match was `ai-agents-debugging-playbook`",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "e224b9b561793663c4746724a5d56eb6f2b67dbc",
+  "key": "t3/refactor-skill-routing-descriptions",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2027-01-01T04:02:45Z",
+  "verdict": "CHANGES"
+}

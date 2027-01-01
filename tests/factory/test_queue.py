@@ -243,6 +243,7 @@ def test_groups_counts_and_pr_skip() -> None:
             "unmeasured": 0,
             "needs_format": 1,
             "below_threshold": 1,
+            "outside_cause": 0,
             "ready": 1,
             "total": 4,
         },

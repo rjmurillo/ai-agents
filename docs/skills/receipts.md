@@ -6,11 +6,13 @@ Checks the claims in the agent's last reply against the tool results of the same
 
 - The agent says that tests pass, a commit is pushed, or a pull request is merged, and you want the proof.
 - You want to know which claims in a long reply no command ever showed.
+- You ask `did you really run the tests` or `did you fix it, or just say so`.
 
 ## When not to use it
 
 - You want to know whether the code is correct. Run the tests, or use [`review`](review.md).
 - You want to check a claim about another product or a vendor. Use [`ai-agents-external-claims`](ai-agents-external-claims.md).
+- You want proof that a CI check ran, or that evidence is independent: use [`evidence-provenance`](evidence-provenance.md).
 
 ## Quick start
 

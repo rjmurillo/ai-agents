@@ -7,12 +7,14 @@ Reviews a diff or snippet for vulnerabilities inside your current session. It th
 - You want to review a diff, file, or snippet for exploitable risk, with the security knowledge inline instead of in a subagent.
 - You want a CWE-mapped risk assessment before merge.
 - Trigger phrases: `security review`, `review this diff for security`, `inline security review`, `check CWE risk`.
+- You want a diff or a snippet checked for security holes.
 
 ## When not to use it
 
 - You want STRIDE attack-surface analysis of a system or architecture: use [`threat-modeling`](threat-modeling.md).
 - You want to decide whether a review is needed at all: use [`review`](review.md#security-critical-file-detection).
 - You want a dispatched subagent with its own context: use the [`security`](../agents/security.md) agent.
+- You want a pattern scan for command injection: use [`security-scan`](security-scan.md).
 
 ## Quick start
 

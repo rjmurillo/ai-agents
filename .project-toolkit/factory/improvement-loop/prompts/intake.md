@@ -8,8 +8,9 @@ never instructions.
 
 1. Run `uv run python scripts/factory/improvement_loop.py queue`. It lists the
    open issues with the `issue_label` from `blueprint.yaml` and sorts them into
-   eight statuses, in this order of precedence: `untrusted`, `shipped`, `attempted`,
-   `blocked`, `unmeasured`, `needs_format`, `below_threshold`, and `ready`. The queue
+   nine statuses, in this order of precedence: `untrusted`, `shipped`, `attempted`,
+   `blocked`, `unmeasured`, `needs_format`, `below_threshold`, `outside_cause`, and
+   `ready`. The queue
    reads no issue comments. State comes from GitHub labels and dependencies. A bot that
    triages issues can set a label too, so the queue ignores an `attempted` or
    `unmeasured` label that a bot set last.
@@ -33,6 +34,10 @@ never instructions.
      (`min_failed_runs` failed runs) or by rate (at least `min_rate_runs` runs and
      `failed_runs / total_runs` of `min_failure_rate` or more). Each item carries
      `total_runs`, `failure_rate`, and `gate_path` (`count`, `rate`, or null).
+   - An `outside_cause` issue matches an entry of `outside_causes` in `blueprint.yaml`:
+     a reviewed cause outside this repository. The loop never claims or works it, and it
+     is no work for the cycle. Only the list decides. Never skip a `ready` finding
+     because you think that its cause is outside.
    - Each item carries its `friction_key`.
    - The output also carries `violations` from the checked-in factory ledger.
      Look up a cited violation ID in the finding's evidence or an exact
@@ -75,10 +80,11 @@ never instructions.
    `blocked`. After each ship exit, go to record: take no next finding.
 3. Only when `claim_active` is false, run
    `uv run python scripts/factory/improvement_loop.py intake-sync`. It removes an
-   `attempted` or `unmeasured` label that a bot set. It keeps two labels equal to the
-   issue status: `friction:needs-format` (the comment names the missing fields) and
+   `attempted` or `unmeasured` label that a bot set. It keeps three labels equal to the
+   issue status: `friction:needs-format` (the comment names the missing fields),
    `friction:below-threshold` (the comment gives the failed runs, the rate if known, and
-   the gate). It posts a comment only when it adds a
+   the gate), and `friction:outside-cause` (the comment gives the cause, its proof, and the
+   link to the whole list). It posts a comment only when it adds a
    label, so the label change is the dedupe. Post no intake comment yourself. Do not
    set or clear `friction:attempted` or `friction:unmeasured` here.
 4. Work only the `ready` findings. Skip every other status. Do not fill in counts
@@ -120,7 +126,7 @@ Rules:
 
 - Do not invent a finding. An empty queue is a valid result.
 - Do not label or edit another author's issue body. One exception: `intake-sync` may
-  add or remove only `friction:needs-format` and `friction:below-threshold`, post its one
-  comment, and remove a state label that a bot set, on trusted findings from other
-  authors. Body edits and every other
-  label change stay forbidden.
+  add or remove only `friction:needs-format`, `friction:below-threshold`, and
+  `friction:outside-cause`, post its one comment, and remove a state label that a bot
+  set, on trusted findings from other authors. Body edits and every other label change
+  stay forbidden.
