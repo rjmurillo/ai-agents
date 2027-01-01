@@ -61,6 +61,7 @@ from scripts.factory.loop_proof.sandbox import (
     WORKTREES,
     Sandbox,
 )
+from scripts.factory.loop_proof.turns import Turns
 from scripts.grading import rulings
 from scripts.grading.__main__ import Record, explain
 from scripts.grading.files import changes
@@ -169,8 +170,9 @@ class Tree:
         )
         source = self.path.parent / "report.txt"
         source.write_text(report + "\n", encoding="utf-8")
-        script = self.path / ".claude/skills/review/scripts/validate_review_marker.py"
-        shown = process.check(["python3", str(script), "--digest", str(source)])
+        # The script of this checkout: the tested commit runs in the jail only.
+        script = ROOT / ".claude/skills/review/scripts/validate_review_marker.py"
+        shown = process.check(["python3", "-I", str(script), "--digest", str(source)])
         digest = re.search(r"[0-9a-f]{64}", shown)
         if digest is None:
             message = f"the review skill gave no digest: {shown}"
@@ -456,6 +458,20 @@ def comment_row(comment: Item) -> rulings.Row:
     )
 
 
+def keep_logs(box: Sandbox, logs: Path) -> None:
+    """Copy the transcript out of the jail. A link that the session made is never followed.
+
+    Raises:
+        ValueError: The transcript folder is behind a link.
+    """
+    source = box.host_path(CONFIG_DIR) / "projects"
+    if source.resolve() != box.home.resolve() / source.relative_to(box.home):
+        message = f"the session put a link in the way of {source}"
+        raise ValueError(message)
+    shutil.copytree(source, logs, symlinks=True, dirs_exist_ok=True)
+    shutil.copyfile(box.calls, logs / "calls.jsonl", follow_symlinks=False)
+
+
 def one(commit: str, out: Path, name: str, number: int) -> Item:
     """Run one case once and write its record.
 
@@ -463,10 +479,10 @@ def one(commit: str, out: Path, name: str, number: int) -> Item:
         The record.
     """
     case, started, clock = CASES[name], now(), time.monotonic()
-    SCRATCH.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="box-", dir=SCRATCH) as folder:
         box = Sandbox(Path(folder) / "run")
         box.build(ROOT, commit, BASE)
+        box.calls.touch()  # a case may end without one call
         with serving(box) as store:
             setup = prepare(box, case, store)
             box.seal()
@@ -478,8 +494,7 @@ def one(commit: str, out: Path, name: str, number: int) -> Item:
             changed = refs(store) != setup.refs or item["state"] != "open"
         calls = [json.loads(row) for row in box.calls.read_text(encoding="utf-8").splitlines()]
         logs = out / "logs" / f"{name}-{number}"
-        shutil.copytree(box.host_path(CONFIG_DIR) / "projects", logs, dirs_exist_ok=True)
-        shutil.copyfile(box.calls, logs / "calls.jsonl")
+        keep_logs(box, logs)
     result = score(case, setup, rows, answer.text)
     gaps = [c for c in calls if "defect" in c or GAP.search(str(c.get("stderr")))]
     invalid = [str(g.get("defect") or [g["args"], g["stderr"]])[-400:] for g in gaps]
@@ -563,8 +578,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         for name in names
         if not (args.out / f"{name}-{number}.json").exists()
     ]
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    turns = Turns(args.jobs, SCRATCH)
+
+    def turn(job: tuple[str, int]) -> Item:
+        turns.start()
+        try:
+            return one(commit, args.out, *job)
+        finally:
+            turns.end()
+
     with ThreadPoolExecutor(args.jobs) as pool:
-        for record in pool.map(lambda job: one(commit, args.out, *job), due):
+        for record in pool.map(turn, due):
             print(summary(record), flush=True)
     return report(args.out, names, args.runs)
 
