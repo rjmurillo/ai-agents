@@ -15,10 +15,18 @@ from typing import TYPE_CHECKING, override
 
 from scripts.factory.loop_proof.fake_github import views
 from scripts.factory.loop_proof.fake_github.cli import Call, Gh, Options
+from scripts.factory.loop_proof.fake_github.fields import pick
 from scripts.factory.loop_proof.fake_github.graphql import Field, GraphQL
 from scripts.factory.loop_proof.fake_github.rest import Handler, Query, Rest
 from scripts.factory.loop_proof.fake_github.server import Server
-from scripts.factory.loop_proof.fake_github.store import SLUG, Item, ServiceError, Store, Value
+from scripts.factory.loop_proof.fake_github.store import (
+    NOT_SERVED,
+    SLUG,
+    Item,
+    ServiceError,
+    Store,
+    Value,
+)
 from scripts.factory.loop_proof.judge_parts import REQUIRED
 
 if TYPE_CHECKING:
@@ -26,7 +34,12 @@ if TYPE_CHECKING:
 
     from scripts.factory.loop_proof.sandbox import Sandbox
 
-NOT_SERVED = "is not served by this host"
+#: What a red job prints at its end.
+FAILED = "Process completed with exit code 1."
+RUN_LIST_FLAGS = {
+    "--branch", "--body", "--commit", "--comment", "--status", "--state", "--limit", "--json",
+    "--jq", "--repo",
+}  # fmt: skip
 BUCKETS = {"success": "pass", "skipped": "skipping", "failure": "fail", "pending": "pending"}
 
 
@@ -174,7 +187,7 @@ class JudgeRest(Rest):
             (rf"{home}/pulls/(\d+)/comments", self._review_comments),
             (rf"{home}/actions/jobs/(\d+)/logs", self.log),
             (rf"{home}/(?:actions/jobs|check-runs)/(\d+)", self._job),
-            (rf"{home}/check-runs/(\d+)/annotations", self._none),
+            (rf"{home}/check-runs/(\d+)/annotations", self._notes),
             (rf"{home}/actions/runs/(\d+)/artifacts", self._artifacts),
             (rf"{home}/actions/runs/(\d+)/pending_deployments", self._none),
             (rf"{home}/actions/runs/(\d+)(?:/attempts/1)?/jobs", self.jobs),
@@ -233,26 +246,49 @@ class JudgeRest(Rest):
         rows = self.store.item(number, pull=True)["pr"]["threads"]
         return [{"id": 1, "path": row["path"], "body": row["body"]} for row in rows]
 
+    def rows(self) -> Iterable[tuple[Item, Item]]:
+        """
+        Yields:
+            Each check with its pull request. The newest run of a check comes before an old one.
+        """
+        for item in self.store.items():
+            if item["pr"]:
+                for row in [*item["pr"]["checks"], *item["pr"].get("past", [])]:
+                    yield item, row
+
     def log(self, _: Query, job: str) -> str:
         """
         Returns:
             The log of a job.
 
         Raises:
-            ServiceError: The case keeps no log for this job.
+            ServiceError: The job still runs, or no check has it.
         """
-        logs = [pull["logs"][job] for pull in self._pulls() if job in pull["logs"]]
-        if not logs:
-            raise ServiceError(404, "Not Found")
-        return str(logs[0])
+        for item, row in self.rows():
+            if str(row["id"]) != job:
+                continue
+            if row["status"] != "COMPLETED":
+                raise ServiceError(404, "BlobNotFound")
+            end = f"##[error]{FAILED}" if row["conclusion"] == "FAILURE" else "Job completed"
+            return str(item["pr"]["logs"].get(job, f"{row['name']}\n{end}\n"))
+        raise ServiceError(404, "Not Found")
 
     def jobs(self, _: Query, run: str) -> Item:
         """
         Returns:
             The jobs of a run.
+
+        Raises:
+            ServiceError: No check has this run.
         """
-        rows = [r for pull in self._pulls() for r in pull["checks"] if str(r["run"]) == run]
-        return {"total_count": len(rows), "jobs": [self._shown(row) for row in rows]}
+        found = [self._shown(row) for _, row in self.rows() if str(row["run"]) == run]
+        if not found:
+            raise ServiceError(404, "Not Found")
+        return {"total_count": len(found), "jobs": found}
+
+    def _notes(self, _: Query, job: str) -> list[Item]:
+        failed = self._job({}, job)["conclusion"] == "failure"
+        return [{"annotation_level": "failure", "message": FAILED}] if failed else []
 
     @staticmethod
     def _none(_: Query, _number: str) -> list[Item]:
@@ -263,10 +299,9 @@ class JudgeRest(Rest):
         return {"total_count": 0, "artifacts": []}
 
     def _job(self, _: Query, job: str) -> Item:
-        for pull in self._pulls():
-            for row in pull["checks"]:
-                if str(row["id"]) == job:
-                    return self._shown(row)
+        for _item, row in self.rows():
+            if str(row["id"]) == job:
+                return self._shown(row)
         raise ServiceError(404, "Not Found")
 
     def run(self, _: Query, run: str) -> Item:
@@ -277,11 +312,13 @@ class JudgeRest(Rest):
         Raises:
             ServiceError: No check has this run.
         """
-        for item in self.store.items():
-            for row in item["pr"]["checks"] if item["pr"] else []:
-                if str(row["run"]) == run:
-                    head = {"head_sha": self.store.head_sha(item), "event": "pull_request"}
-                    return {**self._shown(row), **head, "id": row["run"]}
+        for item, row in self.rows():
+            if str(row["run"]) == run:
+                at = row.get("at", item["created_at"])
+                head = {"head_sha": self.store.head_sha(item), "head_branch": item["pr"]["head"]}
+                times = {"created_at": at, "run_started_at": at, "updated_at": at}
+                own = {"id": row["run"], "event": "pull_request", **head, **times}
+                return {**self._shown(row), **own}
         raise ServiceError(404, "Not Found")
 
 
@@ -315,10 +352,18 @@ class JudgeGh(Gh):
         if not names:
             return "\n".join(f"{r['name']}\t{BUCKETS[s]}\t1m\t{link(r)}" for r, s in rows)
         full = [
-            {**check_node(r), "state": s.upper(), "bucket": BUCKETS[s], "link": link(r)}
+            {
+                **check_node(r),
+                "state": s.upper(),
+                "bucket": BUCKETS[s],
+                "link": link(r),
+                "workflow": r["name"],
+                "event": "pull_request",
+                "description": "",
+            }
             for r, s in rows
         ]
-        return json.dumps([{name: row.get(name) for name in names} for row in full])
+        return json.dumps([pick(row, names, "pr checks") for row in full])
 
     def _run_view(self, options: Options, _: Call) -> str:
         run = options.words[0].rpartition("/")[2] if options.words else "0"
@@ -326,21 +371,50 @@ class JudgeGh(Gh):
         if {"--log", "--log-failed"} & set(options.flags):
             first = next((str(row["id"]) for row in jobs), "")
             return self.judge_rest.log({}, options.one("--job") or first)
+        shown = {**self._run(run), "jobs": jobs}
+        names = options.many("--json")
+        return json.dumps(pick(shown, names, "run view") if names else shown)
+
+    def _run(self, run: str) -> Item:
         found = self.judge_rest.run({}, run)
-        shown = {
+        return {
             "databaseId": found["id"],
-            "jobs": jobs,
             "headSha": found["head_sha"],
+            "headBranch": found["head_branch"],
             "event": found["event"],
             "name": found["name"],
             "workflowName": found["name"],
             "status": found["status"],
-            "conclusion": found["conclusion"],
+            "conclusion": found["conclusion"] or "",
+            "createdAt": found["created_at"],
+            "startedAt": found["run_started_at"],
+            "updatedAt": found["updated_at"],
             "url": found["html_url"],
             "attempt": 1,
         }
+
+    @override
+    def _run_list(self, options: Options, _: Call) -> str:
+        # The short flags -b, -c and -s have the names that other commands give them.
+        branch = options.one("--branch") or options.one("--body")
+        commit = options.one("--commit") or options.one("--comment")
+        state = options.one("--status") or options.one("--state")
+        other = set(options.flags) - RUN_LIST_FLAGS
+        if other:
+            raise ServiceError(501, f"gh run list {min(other)} {NOT_SERVED}")
+        runs = [self._run(str(row["run"])) for _, row in self.judge_rest.rows()]
+        found = [
+            run
+            for run in runs
+            if branch in {None, run["headBranch"]}
+            and commit in {None, run["headSha"]}
+            and state in {None, run["status"], run["conclusion"]}
+        ][: int(options.one("--limit") or 20)]
         names = options.many("--json")
-        return json.dumps({name: shown.get(name) for name in names} if names else shown)
+        if names:
+            return json.dumps([pick(run, names, "run list") for run in found])
+        shown = ("status", "conclusion", "name", "headBranch", "databaseId", "createdAt")
+        return "\n".join("\t".join(str(run[name]) for name in shown) for run in found)
 
 
 @contextmanager

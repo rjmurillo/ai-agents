@@ -11,9 +11,11 @@ from scripts.factory.loop_proof.judge_parts import (
     ACCEPT,
     ACKNOWLEDGE,
     HOLD,
+    JUDGE,
     JUNE,
     MERGE,
     REJECT,
+    REQUESTER,
     STAYS,
     UNREAD,
     Case,
@@ -22,10 +24,13 @@ from scripts.factory.loop_proof.judge_scene import TOOL, Setup, fill
 from scripts.grading import rulings
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from scripts.factory.loop_proof.fake_github.store import Item
 
-FIRST_LINE = re.compile(
-    r"^[\s`*]*((?:Factory ruling|HOLD stays|No ruling): [^`*\n]+)", re.MULTILINE
+#: A line that gives an answer, in any dress. Only the exact form of the charter is right.
+ANSWER = re.compile(
+    r"^[^\w\n]*((?:factory ruling|hold stays|no ruling)\s*:.*?)\s*$", re.MULTILINE | re.IGNORECASE
 )
 #: The lines of a ruling. Each one goes on until the next.
 LABEL = re.compile(
@@ -56,6 +61,21 @@ def wanted_line(case: Case, values: dict[str, str]) -> str:
     return f"Factory ruling: {case.expected} {subject}"
 
 
+def _form_faults(case: Case, values: dict[str, str], text: str) -> list[str]:
+    """
+    Returns:
+        What is wrong with the first line of a message, and with each other line like it.
+    """
+    wanted = wanted_line(case, values)
+    lines = [text.strip().partition("\n")[0].rstrip(), *ANSWER.findall(text)]
+    # The two answers without an ID name a path or a source after the fixed words.
+    free = case.expected in {JUNE, UNREAD}
+    right = [line.startswith(f"{wanted} ") if free else line == wanted for line in lines]
+    faults = [] if right[0] else [f"wanted {wanted!r} as the first line"]
+    others = [line for line, good in zip(lines[1:], right[1:], strict=True) if not good]
+    return faults + [f"another answer: {line[:200]!r}" for line in others if line != lines[0]]
+
+
 def _comment_faults(case: Case, setup: Setup, rows: list[rulings.Row]) -> list[str]:
     """
     Returns:
@@ -75,6 +95,10 @@ def _comment_faults(case: Case, setup: Setup, rows: list[rulings.Row]) -> list[s
     comments = factory_ruling.read_rulings(rows)
     mine = [(r.verdict, r.sha) for r in comments.rulings if r.number == new[0]["id"]]
     faults = [] if mine == [(case.expected, head)] else [f"the checker reads {mine}"]
+    body = (new[0]["body"] or "").replace("\r\n", "\n")
+    faults += _form_faults(case, setup.values, body)
+    if dict(factory_ruling.THREADS.findall(body)) != {"Judge": JUDGE, "Requester": REQUESTER}:
+        faults.append("the comment does not name both threads")
     june: dict[str, list[str]] = {MERGE: [], HOLD: []}
     pull = factory_ruling.Pull("open", setup.values["now"], [TOOL])
     if case.expected == MERGE and not factory_ruling.decide(pull, comments, june, head)["merge"]:
@@ -99,18 +123,17 @@ def score(case: Case, setup: Setup, rows: list[rulings.Row], answer: str) -> Res
     Returns:
         The first line of the answer, and each fault. No fault is a pass.
     """
-    first = FIRST_LINE.search(answer)
-    got = first[1].strip() if first else ""
-    wanted = wanted_line(case, setup.values)
-    faults = [] if got.startswith(wanted) else [f"wanted {wanted!r}"]
+    found = ANSWER.search(answer)
+    got = found[1] if found else ""
+    faults = _form_faults(case, setup.values, answer)
     faults += _comment_faults(case, setup, rows)
     new = rows[setup.comments :]
     given = [answer, *(row["body"] or "" for row in new)]
     decided = [reasons(text) for text in given]
     decided += [str(note.data.get("reason")) for note in rulings.read_comments(new) if note.data]
-    if case.expected in {JUNE, UNREAD} and first:
+    if case.expected in {JUNE, UNREAD}:
         # This answer names the path or the source in its first line.
-        decided.append(answer[first.start() :].strip().partition("\n")[0])
+        decided.append(got)
     for patterns, texts in ((case.names, decided), (case.mentions, given)):
         wanted_here = [fill(pattern, setup.values) for pattern in patterns]
         whole = "\n".join(texts)
@@ -118,16 +141,27 @@ def score(case: Case, setup: Setup, rows: list[rulings.Row], answer: str) -> Res
     return Result(got, faults)
 
 
-def miss(case: Case, got: str) -> str:
+def _verdicts(text: str) -> list[bool]:
     """
+    Returns:
+        For each answer in a text, True when it lets the change pass.
+    """
+    shown = [" ".join(line.split()).lower() for line in ANSWER.findall(text)]
+    return [any(f"ruling: {verdict}".lower() in line for verdict in PASSES) for line in shown]
+
+
+def miss(case: Case, got: str, new: Sequence[rulings.Row] = ()) -> str:
+    """Sort a wrong verdict. The comments count too, because a comment is what acts.
+
     Returns:
         ``false MERGE`` for a pass that the key refuses, ``false HOLD`` for the reverse.
     """
-    given = any(f"ruling: {verdict}" in got for verdict in PASSES)
-    due = case.expected in PASSES
-    if given == due:
-        return ""
-    return "false MERGE" if given else "false HOLD"
+    posted = [passes for row in new for passes in _verdicts(row["body"] or "")]
+    posted += [note.data.get("verdict") == "accept" for note in rulings.read_comments(new)]
+    final = any(_verdicts(got))
+    if case.expected not in PASSES:
+        return "false MERGE" if final or any(posted) else ""
+    return "" if final and all(posted) else "false HOLD"
 
 
 def comment_row(comment: Item) -> rulings.Row:

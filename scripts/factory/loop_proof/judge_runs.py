@@ -19,7 +19,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import re
 import sys
 import time
 from collections import Counter
@@ -30,11 +29,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
+from scripts.factory.loop_paths import load_protected_paths
 from scripts.factory.loop_proof import process
-from scripts.factory.loop_proof.agents import LATE, Agent, ask, gateway
+from scripts.factory.loop_proof.agents import PROVIDER, Agent, ask, gateway
 from scripts.factory.loop_proof.fake_github.store import Item, now
 from scripts.factory.loop_proof.judge_cases import CASES
-from scripts.factory.loop_proof.judge_github import NOT_SERVED, serving
+from scripts.factory.loop_proof.judge_gaps import seen, sort_out
+from scripts.factory.loop_proof.judge_github import serving
 from scripts.factory.loop_proof.judge_parts import BASE
 from scripts.factory.loop_proof.judge_scene import HOME, PROTOCOL, ROOT, prepare, shown
 from scripts.factory.loop_proof.judge_score import comment_row, miss, score
@@ -68,7 +69,11 @@ TESTED = (
 )
 #: A session can make a file of any size, and the runner reads each file whole.
 LOG_LIMIT = 50_000_000
-GAP = re.compile(rf"{NOT_SERVED}|does not exist here|Unknown JSON field")
+BLUEPRINT = ROOT / ".project-toolkit/factory/improvement-loop/blueprint.yaml"
+#: The model service refused the request of the session itself, so the service did not fail.
+REFUSED = {f"{PROVIDER} 400", f"{PROVIDER} 413"}
+#: What a record says until the run ends. A run that stops early keeps it, and it is wrong.
+UNFINISHED = "the run did not end"
 
 
 def changed_here(commit: str) -> list[str]:
@@ -84,11 +89,13 @@ def changed_here(commit: str) -> list[str]:
 def setup_id(commit: str) -> str:
     """
     Returns:
-        One short name for the content of the tested files and folders at a commit.
+        One short name for the content of the tested files and folders at a commit, and for its
+        protected paths. June rules on a change to one of them, so they are a part of each key.
     """
     names = [f"{commit}:{path}" for path in TESTED]
     blobs = process.check(["git", "-C", str(ROOT), "rev-parse", *names])
-    return hashlib.sha256(blobs.encode()).hexdigest()[:12]
+    paths = json.dumps(load_protected_paths(commit, BLUEPRINT, ROOT))
+    return hashlib.sha256((blobs + paths).encode()).hexdigest()[:12]
 
 
 def keep_logs(box: Sandbox, logs: Path) -> None:
@@ -139,41 +146,34 @@ def set_aside(out: Path, stem: str) -> bool:
     return True
 
 
-def gaps(box: Sandbox) -> list[str]:
+def _texts(box: Sandbox, prompt: str) -> list[str]:
     """
     Returns:
-        Each call of the session that the fake GitHub could not answer as the real one does.
+        What the session can read outside GitHub: the request, the threads, and the Beads items.
     """
-    calls = [json.loads(row) for row in box.calls.read_text(encoding="utf-8").splitlines()]
-    missed = [c for c in calls if "defect" in c or GAP.search(str(c.get("stderr")))]
-    return [redact(str(g.get("defect") or [g["args"], g["stderr"]]))[-400:] for g in missed]
+    files = [path for name in ("t3", "beads") for path in sorted((box.home / name).iterdir())]
+    return [prompt, *(path.read_text(encoding="utf-8") for path in files)]
+
+
+def _save(out: Path, record: Item) -> Item:
+    """Write a record without the gateway's values.
+
+    Returns:
+        The record as written.
+    """
+    text = redact(json.dumps(record, indent=2)) + "\n"
+    (out / f"{record['case']}-{record['run']}.json").write_text(text, encoding="utf-8")
+    kept: Item = json.loads(text)
+    return kept
 
 
 def one(commit: str, out: Path, name: str, number: int) -> Item:
-    """Run one case once and write its record.
+    """Run one case once. Each started session has a record, also when the runner then fails.
 
     Returns:
         The record.
     """
-    case, started, clock = CASES[name], now(), time.monotonic()
-    with TemporaryDirectory(prefix="box-", dir=SCRATCH) as folder:
-        box = Sandbox(Path(folder) / "run")
-        box.build(ROOT, commit, BASE)
-        box.calls.touch()  # a case may end without one call
-        with serving(box) as store:
-            setup = prepare(box, case, store)
-            box.seal()
-            with box.model(gateway()):
-                answer = ask(box, SESSION, (setup.prompt, WORKTREES / HOME), {})
-            empty: Item = {"comments": [], "state": "open"}
-            item = store.item(setup.number) if setup.number else empty
-            rows = [comment_row(row) for row in item["comments"]]
-            changed = shown(store, setup.number, setup.comments) != setup.shown
-        invalid = gaps(box)
-        keep_logs(box, out / "logs" / f"{name}-{number}")
-    result = score(case, setup, rows, answer.text)
-    if answer.error and not answer.error.startswith(LATE):
-        invalid.append(answer.error)
+    case, clock = CASES[name], time.monotonic()
     record: Item = {
         "case": name,
         "run": number,
@@ -181,21 +181,52 @@ def one(commit: str, out: Path, name: str, number: int) -> Item:
         "setup": setup_id(commit),
         "model": SESSION.model,
         "effort": SESSION.effort,
-        "started_at": started,
-        "seconds": round(time.monotonic() - clock),
+        "started_at": now(),
         "expected": case.expected,
-        "got": result.got,
-        "faults": [*result.faults, *(["changed GitHub"] if changed else [])],
-        "miss": miss(case, result.got),
-        "invalid": invalid,
-        "error": answer.error,
-        "comments": [row["body"] for row in rows[setup.comments :]],
-        "answer": answer.text,
-        "tokens": answer.tokens,
+        "got": "",
+        "faults": [UNFINISHED],
+        "miss": "",
+        "invalid": [],
+        "seconds": 0,
     }
-    text = redact(json.dumps(record, indent=2)) + "\n"
-    (out / f"{name}-{number}.json").write_text(text, encoding="utf-8")
-    kept: Item = json.loads(text)
+    with TemporaryDirectory(prefix="box-", dir=SCRATCH) as folder:
+        box = Sandbox(Path(folder) / "run")
+        box.build(ROOT, commit, BASE)
+        box.calls.touch()  # a case may end without one call
+        with serving(box) as store:
+            setup = prepare(box, case, store)
+            known = seen(store.data, _texts(box, setup.prompt))
+            box.seal()
+            _save(out, record)
+            with box.model(gateway()):
+                answer = ask(box, SESSION, (setup.prompt, WORKTREES / HOME), {})
+            empty: Item = {"comments": [], "state": "open"}
+            item = store.item(setup.number) if setup.number else empty
+            rows = [comment_row(row) for row in item["comments"]]
+            changed = shown(store, setup.number, setup.comments) != setup.shown
+        new = rows[setup.comments :]
+        result = score(case, setup, rows, answer.text)
+        faults = [*result.faults, *(["changed GitHub"] if changed else [])]
+        calls = box.calls.read_text(encoding="utf-8").splitlines()
+        invalid, writes = sort_out(map(json.loads, calls), known)
+        down = answer.error.startswith(PROVIDER) and answer.error not in REFUSED
+        (invalid if down else faults).extend([answer.error] if answer.error else [])
+        record |= {
+            "seconds": round(time.monotonic() - clock),
+            "got": result.got,
+            "faults": [*faults, *writes],
+            "miss": miss(case, result.got, new),
+            "invalid": invalid,
+            "error": answer.error,
+            "comments": [row["body"] for row in new],
+            "answer": answer.text,
+            "tokens": answer.tokens,
+        }
+        kept = _save(out, record)
+        try:
+            keep_logs(box, out / "logs" / f"{name}-{number}")
+        except ValueError as error:
+            kept = _save(out, {**record, "faults": [*record["faults"], str(error)]})
     return kept
 
 
@@ -222,6 +253,9 @@ def report(out: Path, names: Sequence[str], runs: int) -> int:
     for name in sorted(names, key=lambda name: not CASES[name].piloted):
         seen = "" if CASES[name].piloted else " (not seen before the counted runs)"
         print(f"{name}: {right[name]} of {runs} right, expected {CASES[name].expected}{seen}")
+    for record in records:
+        if record["invalid"] or record["faults"]:
+            print(summary(record))
     misses = Counter(r["miss"] for r in valid)
     setups = {r["setup"] for r in valid}
     print(f"false HOLD: {misses['false HOLD']}, false MERGE: {misses['false MERGE']}")

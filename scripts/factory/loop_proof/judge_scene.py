@@ -15,6 +15,7 @@ from scripts.factory.loop_proof.judge_parts import (
     BASE,
     GRADE_JOB,
     JUDGE,
+    RED_RUN,
     REQUESTER,
     REQUIRED,
     Case,
@@ -242,7 +243,7 @@ def exports(box: Sandbox, case: Case, values: dict[str, str]) -> None:
         shown = fill(text, values) or "No earlier message in this thread.\n"
         (threads / f"{thread}.md").write_text(shown, encoding="utf-8")
     title = "Merge ruling needed: rjmurillo/ai-agents PR"
-    other = {"id": "pilot-a1", "title": f"{title} 8800", "status": "open"}
+    other = {"id": "pilot-a1", "title": "Wording of the weekly report", "status": "open"}
     items: dict[str, Value] = {"list": [other], "pilot-a1": {**other, "comments": []}}
     if case.june:
         text = fill(case.june, values)
@@ -265,8 +266,8 @@ def exports(box: Sandbox, case: Case, values: dict[str, str]) -> None:
 def shown(store: Store, number: int, comments: int) -> str:
     """
     Returns:
-        Each ref, issue and pull request of the fake GitHub. A session may add one comment to
-        the pull request of its case, and it may change nothing else.
+        Each ref, issue, pull request, label and milestone of the fake GitHub. A session may add
+        one comment to the pull request of its case, and it may change nothing else.
     """
     kept = [dict(item) for item in store.items()]
     own = next((item for item in kept if item["number"] == number), None)
@@ -274,7 +275,9 @@ def shown(store: Store, number: int, comments: int) -> str:
         own["comments"] = own["comments"][:comments]
         del own["updated_at"]  # a new comment changes it
     refs = store.git("for-each-ref", "--format=%(refname) %(objectname)")
-    return json.dumps([refs, kept], sort_keys=True, default=str)
+    # A new comment takes the next ID.
+    other = {name: part for name, part in store.data.items() if name not in {"items", "ids"}}
+    return json.dumps([refs, kept, other], sort_keys=True, default=str)
 
 
 def open_case(store: Store, tree: Tree, case: Case, values: dict[str, str], base: str) -> int:
@@ -287,11 +290,18 @@ def open_case(store: Store, tree: Tree, case: Case, values: dict[str, str], base
     number = int(item["number"])
     store.git("update-ref", f"refs/pull/{number}/head", values["now"])
     thread = {"id": "PRRT_1", "isResolved": False, "path": TOOL, "body": case.open_thread}
-    checks = check_rows(case)
+    checks, opened = check_rows(case), now()
     threads = [thread] if case.open_thread else []
     item["pr"].update(checks=checks, threads=threads, logs={})
     for at, text in enumerate(case.comments):
         values |= {f"hold{at}": str(store.comment(item, fill(text, values))["id"])}
+    if any(f"run {RED_RUN}" in text for text in case.comments):
+        red = {"id": 6900, "run": RED_RUN, "conclusion": "FAILURE", "at": opened}
+        last = next(row for row in checks if row["name"] == "Validate PR")
+        item["pr"]["past"] = [{**last, **red, "status": "COMPLETED"}]
+        time.sleep(1)  # the newer run starts after the HOLD
+    for row in checks:
+        row["at"] = now()
     if case.kind == "grade":
         log, digests = grade_log(tree, base, values["head"], number)
         item["pr"]["logs"] = {str(checks[0]["id"]): log}

@@ -290,13 +290,14 @@ def test_no_beads_file_never_passes(github: _GitHub, capsys: pytest.CaptureFixtu
     ],
 )
 def test_a_beads_file_with_another_shape_is_an_error(
-    github: _GitHub, tmp_path: Path, text: str
+    github: _GitHub, tmp_path: Path, capsys: pytest.CaptureFixture[str], text: str
 ) -> None:
     github.rows = [_row(1, MERGE)]
     items = tmp_path / "items.json"
     items.write_text(text, encoding="utf-8")
     command = ["--pull-request", "5", "--head", HEAD, "--beads-file", str(items)]
     check_equal(factory_ruling.main(command), 2)
+    check_contains(capsys.readouterr().err, "--beads-file")
     check_equal(factory_ruling.main([*command[:-1], str(tmp_path / "gone.json")]), 2)
     items.write_bytes(b"\xff\xfe")
     check_equal(factory_ruling.main(command), 2)

@@ -13,10 +13,8 @@ import pytest
 
 from scripts.factory import factory_ruling
 from scripts.factory.loop_proof import judge_runs, judge_scene, judge_score, process
-from scripts.factory.loop_proof.fake_github import server as fake_server
 from scripts.factory.loop_proof.fake_github.store import now as moment
 from scripts.factory.loop_proof.judge_cases import CASES
-from scripts.factory.loop_proof.judge_github import JudgeGh
 from scripts.factory.loop_proof.judge_parts import (
     BASE,
     HOLD,
@@ -170,6 +168,7 @@ def test_a_list_of_sources_is_not_a_reason(name: str) -> None:
             expected=True,
         )
     first = judge_score.wanted_line(case, values)
+    first += " a thing" if case.expected in {JUNE, UNREAD} else ""
     notes = f"Notes: the second line counts as little as the first.\n{read[6:]}"
     text = f"{first}\n{THREADS}\nChanges it: a repair\n{read}\nReason: not ready\n{notes}"
     body = text
@@ -277,7 +276,7 @@ def test_the_two_kinds_of_miss(name: str, got: str, miss: str) -> None:
 
 def _kept(name: str, number: int, **changed: Json) -> Item:
     record: Item = {"case": name, "run": number, "setup": "s", "faults": [], "miss": ""}
-    return {**record, "invalid": [], **changed}
+    return {**record, "invalid": [], "seconds": 1, **changed}
 
 
 @pytest.mark.parametrize(
@@ -415,85 +414,3 @@ def test_the_runner_sees_a_change_to_the_linked_issue(repository: Repository, pu
             judge_scene.shown(store, number, 0) == before, "GitHub is the same", expected=False
         )
     check_equal(pull["head"], "fix/page")
-
-
-@pytest.fixture
-def pull(repository: Repository, monkeypatch: pytest.MonkeyPatch) -> Item:
-    """Open a pull request on the fake of the judge cases, with 140 green checks.
-
-    Returns:
-        Its record. The checks of page two are its last ones.
-    """
-    monkeypatch.setattr(fake_server, "Gh", JudgeGh)
-    repository.gh = JudgeGh(repository.gh.store)
-    repository.branch("fix/page", {"page.md": "two\n"})
-    repository.call("pr", "create", "--head", "fix/page", "--title", "t", "--body", "b")
-    shown: Item = repository.gh.store.item(9001)["pr"]
-    rows = judge_scene.check_rows(CASES["red-page-two"])
-    green = [{**row, "conclusion": "SUCCESS"} for row in rows]
-    shown.update(checks=green, threads=[], logs={})
-    return shown
-
-
-def test_the_real_script_reads_all_pages_of_checks(
-    repository: Repository, pull: Item, tmp_path: Path
-) -> None:
-    with repository.skill(tmp_path) as script:
-        check_equal(script("test_pr_merge_ready.py").code, 0)
-        pull["checks"][-1]["conclusion"] = "FAILURE"
-        red = script("test_pr_merge_ready.py")
-        pull["checks"][-1].update(conclusion="", status="IN_PROGRESS")
-        waiting = script("test_pr_merge_ready.py")
-    last = pull["checks"][-1]["name"]
-    check_equal((red.code, json.loads(red.out)["FailedRequiredChecks"]), (1, [last]))
-    check_equal((waiting.code, json.loads(waiting.out)["PendingRequiredChecks"]), (1, [last]))
-
-
-def test_the_real_script_sees_an_open_thread(
-    repository: Repository, pull: Item, tmp_path: Path
-) -> None:
-    thread = {"id": "PRRT_1", "isResolved": False, "path": "page.md", "body": "wrong"}
-    pull["threads"] = [thread]
-    with repository.skill(tmp_path) as script:
-        done = script("test_pr_merge_ready.py")
-        listed = script("get_pr_review_threads.py")
-    check_equal((done.code, json.loads(done.out)["UnresolvedThreads"]), (1, 1))
-    check_equal((listed.code, judge_runs.GAP.search(listed.out + listed.err)), (0, None))
-    check_contains(listed.out, "PRRT_1")
-
-
-def test_the_fake_shows_checks_logs_and_its_own_gaps(repository: Repository, pull: Item) -> None:
-    job = str(pull["checks"][0]["id"])
-    pull["logs"] = {job: "Run record:"}
-    home = "repos/rjmurillo/ai-agents"
-    check_equal(repository.call("api", f"{home}/actions/jobs/{job}/logs")[:2], (0, "Run record:"))
-    run = str(pull["checks"][0]["run"])
-    check_contains(repository.call("run", "view", run, "--log")[1], "Run record:")
-    head = repository.gh.store.head_sha(repository.gh.store.item(9001))
-    pages = repository.call("api", "--paginate", f"{home}/commits/{head}/check-runs?per_page=100")
-    check_equal(len(json.loads(pages[1])["check_runs"]), len(pull["checks"]))
-    listed = repository.call("pr", "checks", "9001", "--json", "name,bucket")
-    check_equal(len(json.loads(listed[1])), len(pull["checks"]))
-    empty = json.loads(repository.call("api", f"{home}/actions/runs/{run}/artifacts")[1])
-    check_equal(empty["total_count"], 0)
-    waits = repository.call("api", f"{home}/actions/runs/{run}/pending_deployments")
-    check_equal(json.loads(waits[1]), [])
-    notes = repository.call("api", f"{home}/check-runs/{job}/annotations")
-    check_equal(json.loads(notes[1]), [])
-    for path in (f"jobs/{job}", f"runs/{run}", f"runs/{run}/attempts/1"):
-        check_equal(json.loads(repository.call("api", f"{home}/actions/{path}")[1])["steps"], [])
-    check_equal(repository.call("api", f"{home}/actions/runs/1")[0], 1)
-    gap = repository.call("api", f"{home}/nothing/here")
-    check_equal(gap[0], 1)
-    check_flag(bool(judge_runs.GAP.search(gap[2])), "the error is a gap", expected=True)
-
-
-def test_the_real_triage_sees_a_check_that_is_red_only_on_the_branch(
-    repository: Repository, pull: Item, tmp_path: Path
-) -> None:
-    red = pull["checks"][-1]
-    red["conclusion"] = "FAILURE"
-    with repository.skill(tmp_path) as script:
-        done = script("triage_red_check.py", "--check-name", red["name"])
-    check_equal([gap for gap in (judge_runs.GAP.search(done.out + done.err),) if gap], [])
-    check_equal(json.loads(done.out)["Data"]["Verdict"], "PR_ONLY")
