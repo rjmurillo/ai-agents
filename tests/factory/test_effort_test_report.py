@@ -186,7 +186,7 @@ def test_a_lane_keeps_its_arm_when_its_route_changes() -> None:
         lane_in("medium"),
     ]
     got = count_arm("medium", lanes, TEST.model, {})
-    expect_equal((got.lanes, got.off_route, got.changed, got.t3_runs), (4, 2, 1, 4))
+    expect_equal((got.lanes, got.off_route, got.changed, got.runs), (4, 2, 1, 4))
     expect_equal((got.delivered, got.merged, got.closed, got.open), (2, 1, 1, 2))
 
 
@@ -301,6 +301,12 @@ def test_the_switch_rule_holds_with_enough_runs_and_saving() -> None:
         "**June's switch rule** holds. Measured: the accepted rate drops by 0.00 points, "
         "the saving is at least 25.00%. This report changes no route.",
     )
+
+
+def test_a_higher_accepted_rate_is_a_rise() -> None:
+    high = [*_lanes("high", 29), *_lanes("high", 1, "closed", 29)]
+    text = _rule(high, _lanes("medium"), _prices(20, 5))
+    expect_in("holds. Measured: the accepted rate rises by 3.33 points, ", text)
 
 
 @pytest.mark.parametrize(

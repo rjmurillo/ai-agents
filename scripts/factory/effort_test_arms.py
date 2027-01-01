@@ -27,7 +27,7 @@ class Arm(NamedTuple):
     lanes: int
     off_route: int
     changed: int
-    t3_runs: int
+    runs: int
     level: Level
     merged: int
     rescued: int
@@ -119,7 +119,7 @@ def arm(effort: str, lanes: list[Lane], model: str, usage: dict[str, tuple[float
         lanes=len(lanes),
         off_route=sum(lane.routes[:1] != ((model, effort),) for lane in lanes if lane.routes),
         changed=sum(len(set(lane.routes)) > 1 for lane in lanes),
-        t3_runs=sum(len(lane.routes) for lane in lanes),
+        runs=sum(len(lane.routes) for lane in lanes),
         level=Level(effort, [_delivery(some, effort, model, usage) for some in _groups(lanes)]),
         merged=states.count("merged"),
         rescued=states.count("rescued"),

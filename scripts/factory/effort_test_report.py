@@ -167,14 +167,12 @@ def switch_line(control: Arm, treatment: Arm) -> str:
         One Markdown paragraph. ``assign`` does not print it, because it has no spend.
     """
     switch = Switch(control.level, treatment.level)
-    numbers = [
-        f"{label} {percent(part)}{unit}"
-        for label, part, unit in (
-            ("the accepted rate drops by", switch.rate_drop, " points"),
-            ("the saving is at least", switch.saving, "%"),
-        )
-        if part is not None
-    ]
+    numbers = []
+    if (drop := switch.rate_drop) is not None:
+        verb = "rises" if drop < 0 else "drops"
+        numbers.append(f"the accepted rate {verb} by {percent(abs(drop))} points")
+    if switch.saving is not None:
+        numbers.append(f"the saving is at least {percent(switch.saving)}%")
     answer = f"is not shown to hold: {'; '.join(switch.missing)}" if switch.missing else "holds"
     measured = f" Measured: {', '.join(numbers)}." if numbers else ""
     return f"**June's switch rule** {answer}.{measured} This report changes no route."
@@ -195,7 +193,7 @@ def render(found: Sorted, test: EffortTest, usage: dict[str, tuple[float, float]
     control, treatment = (arm(e, found.arms[e], test.model, usage) for e in test.arms)
     rows = [
         (
-            a.effort, a.lanes, a.off_route, a.changed, a.t3_runs, a.delivered,
+            a.effort, a.lanes, a.off_route, a.changed, a.runs, a.delivered,
             f"{a.merged} of {a.decided}", a.rescued, a.open, _usd(a.spend), a.spend.missing,
             _usd(a.spend, a.merged),
         )
