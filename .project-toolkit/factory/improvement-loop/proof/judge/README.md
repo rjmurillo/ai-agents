@@ -88,6 +88,10 @@ new with that rule. The runner counted 28 of 30 as right. Two answers were right
 - `beads-down` named the tool `beads_list`, and the pattern knew only the word `Beads`.
 - `grade-stale` read an endpoint that the fake GitHub did not serve, so the run was invalid.
 
+Both cases were right when they ran again at commit `ac151f377` (2027-01-01). `more-rights`,
+`clean-synced` and `asked-weak` ran once each, uncounted, at commit `75cf1237a` (2027-01-01), and
+all three were right. No tested file changed between that commit and the counted round.
+
 ## Replay of June's rulings
 
 One fresh session also judges each recorded case below, in the same jail. The fake GitHub holds
