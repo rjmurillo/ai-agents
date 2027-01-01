@@ -51,7 +51,7 @@ LEFTHOOK_TIMEOUT_SECONDS = 1200
 # still running after roughly 240s, so reserve twice that time for launch
 # overhead and validation.
 VALIDATION_RESERVE_SECONDS = 480
-# The gates left in the hook take about 32 s (ADR-135, 2027-01-01). A wait for load must not
+# The whole hook took 24 to 50 s in 5 trials (ADR-135, 2027-01-01). A wait for load must not
 # cost more than the run it protects: factory lanes hold their shared lock during a push.
 HEADROOM_WAIT_SECONDS = 10
 SLOT_WAIT_SECONDS = LEFTHOOK_TIMEOUT_SECONDS - VALIDATION_RESERVE_SECONDS
