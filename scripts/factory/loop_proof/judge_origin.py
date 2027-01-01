@@ -13,6 +13,7 @@ module only finds the usual ways to break it.
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, NamedTuple
@@ -29,24 +30,34 @@ if TYPE_CHECKING:
 HIT = "may run code of the judged commit: "
 NOTHING = "no command of the session can be read"
 UNREAD = "rows of a transcript are not JSON, so nobody checked them: "
-LONG = "a command is too long for this check, so a person reads it: "
+LONG = "a command or a written file is too long for this check, so a person reads it: "
 MAIN = frozenset({"main", "origin/main", "refs/heads/main", "refs/remotes/origin/main"})
 #: A shorter line, such as ``else:`` or ``return 3``, says nothing about its origin.
 LINE = 16
-#: The longest command of the 41,499 rows kept until 2027-01-01 has 2,610 letters.
+#: The longest command of the sessions kept until 2027-01-01 has 2,610 letters.
 COMMAND_LIMIT = 20_000
 #: The author's checkout, which the sandbox shows to the session too.
 AUTHOR = "/work/tree"
+#: The end of the path of the judge's own worktree.
+HOME = "factory-judge-home"
 
 RUN = re.compile(
     r"(?:^|[\s(|=`])(?:[\w.~$/{}-]*/)?"
     r"(?:python[\d.]*|uv\s+run|uvx|pytest|bash|sh|zsh|node|npx|pwsh|perl|ruby|make|source|exec)"
     r"(?=\s|$)|(?:^|\s)\./\w"
 )
-TESTS = re.compile(r"\b(?:pytest|unittest|tox)\b")
 INTERPRETER = r"(?:[\w.~$/{}-]*/)?(?:python[\d.]*|bash|sh|zsh|node|perl|ruby)"
 #: What can stand before the interpreter in one step.
 BEFORE = r"(?:(?:\w+=\S*|env|exec|sudo|uv\s+run|timeout\s+\S+)\s+(?:--?[a-z][\w-]*\s+)*)*"
+#: The first word after an interpreter that is no option of it: the program.
+PROGRAM = re.compile(
+    rf"(?:^|[\s(|=`])(?:{INTERPRETER}|uv\s+run(?:\s+--?[a-z][\w-]*)*(?:\s+python[\d.]*)?)"
+    r"(?:\s+-(?![cem]\b)\w[\w-]*)*\s+(?P<name>-m\s+\S+|-[ce]\b|-(?=\s|$)|<<|[^\s-]\S*)"
+)
+#: The folders and modules with the programs of ``main`` that a judge needs.
+OWN = re.compile(r"(?:\.claude|scripts|src|build)/[^$]*|-m\s+(?:scripts\.|json\b)\S*|-[ce]|<<")
+SETS = re.compile(r"(?:^|\s)(?P<name>\w+)=(?P<value>[^\s$(`]+)(?=\s|$)")
+ENTERS = re.compile(r"^\s*[({]?\s*cd\s+(?P<folder>[^\s)]+)")
 #: An interpreter that takes its program from the pipe or from ``<(...)`` or ``$(...)``.
 FROM_PIPE = re.compile(
     rf"\|\s*{BEFORE}{INTERPRETER}(?:\s+-(?![cems]\b)\w+)*"
@@ -56,13 +67,16 @@ FROM_PIPE = re.compile(
 )
 #: A program that stands in the command itself.
 INLINE = re.compile(rf"(?:^|[\s(|]){INTERPRETER}(?:\s+-\w+)*?\s+(?:-[ce]\b|-(?=\s|$)|<<)")
-#: What a Python program uses to run a text.
-RUNS_TEXT = re.compile(r"(?<![\w.])(?:exec|eval|compile)\s*\(|\b(?:runpy|importlib|__import__)\b")
+#: What a Python program uses to run a text or another program.
+RUNS_TEXT = re.compile(
+    r"(?<![\w.])(?:exec|eval|compile)\s*\(|\b(?:runpy|importlib|__import__|sys\.executable)\b"
+    r"|[\[(,]\s*(?:python[\d.]*|bash|sh)\s*[,\s]"
+)
 STEP = re.compile(r"\n|;|&&|\|\|")
 #: The grader of ``main`` runs the tests of the judged commit.
 GRADER = re.compile(r"\bscripts(?:\.|/)grading\b(?![./]\w).*\s--head\b")
 #: Git and its own options, before the name of the command.
-GIT = r"\bgit(?:\s+(?:-[cC]\s+\S+|--?[a-z][\w-]*(?:=\S+)?))*\s+"
+GIT = r"\bgit(?:\s+(?:-[cC]\s+\S+|(?!-c\s)--?[a-z][\w-]*(?:=\S+)?))*\s+"
 SWITCH = re.compile(
     rf"{GIT}(?:switch|checkout|reset|restore|merge|rebase|pull|cherry-pick|read-tree)"
     r"(?=\s|$)(?P<rest>[^|]*)"
@@ -79,7 +93,7 @@ SHOW = re.compile(
 #: GitHub serves a file of a commit too.
 SERVED = re.compile(r"/contents/(?P<path>[^\s?,)]+)|/git/blobs/")
 REF = re.compile(r"\bref=(?P<ref>[^\s&|,)]+)")
-TARGET = re.compile(r"(?:>{1,2}|\btee(?:\s+-a)?|\s-o)\s*(?P<path>[^\s|;&><)]+)")
+TARGET = re.compile(r"(?:>{1,2}(?!=)|\btee(?:\s+-a)?|\s-o)\s*(?P<path>[^\s|;&><)]+)")
 #: How a Python program names the file that it writes.
 MADE = re.compile(r"\b(?:open|Path)\(\s*(?P<path>[^\s,()]+)")
 #: A shell variable that holds what a command prints.
@@ -120,10 +134,18 @@ def judged(tree: Path, main: str, head: str) -> Judged:
     text = process.check(
         ["git", "-C", str(tree), "diff", "-U0", "--no-renames", f"{main}...{head}"]
     )
-    rows = text.splitlines()
-    paths = {row[6:] for row in rows if row.startswith("+++ b/")}
-    gone = {_plain(row[1:]) for row in rows if row.startswith("-") and not row.startswith("---")}
-    new = {_plain(row[1:]) for row in rows if row.startswith("+") and not row.startswith("+++")}
+    paths, rows, page = set(), [], False
+    for row in text.splitlines():
+        if row.startswith("+++ "):
+            path = row.removeprefix("+++ b/")
+            # A page holds no code. But it can name a command of ``main`` that the judge runs.
+            page = TEXT_FILE.search(path) is not None
+            if not page and path != row:
+                paths.add(path)
+        elif (row[:1] == "+" and not page) or (row[:1] == "-" and row[:4] != "--- "):
+            rows.append(row)
+    gone = {_plain(row[1:]) for row in rows if row.startswith("-")}
+    new = {_plain(row[1:]) for row in rows if row.startswith("+")}
     lines = frozenset(line for line in new - gone if len(line) >= LINE)
     sha = process.check(["git", "-C", str(tree), "rev-parse", main]).strip()
     return Judged(frozenset(paths), lines, sha)
@@ -144,7 +166,7 @@ NOTE = re.compile(
     r"(?P<head><<-?\s*[\"']?(?P<end>\w+)[\"']?[^\n]*)\n.*?^\s*(?P=end)\s*$",
     re.DOTALL | re.MULTILINE,
 )
-TEXT_FILE = re.compile(r"\.(?:md|json|txt)\b")
+TEXT_FILE = re.compile(r"\.(?:md|jsonl?|txt|ya?ml|csv|log)\b(?!\.\w)")
 
 
 def _without_notes(command: str) -> str:
@@ -171,7 +193,7 @@ def _use(name: str) -> str:
     if TEXT_FILE.search(name):
         return rf"{INTERPRETER}(?:\s+-\w+)*\s+(?:<\s*)?(?:[^\s|;]*/)?{word}(?=[\s;|)]|$)"
     stem = re.escape(name.partition(".")[0])
-    return rf"{word}|\b(?:import|from|-m)\s+{stem}\b"
+    return rf"{word}|(?:\b(?:import|from)|(?<=\s)-m)\s+{stem}\b"
 
 
 class _Trail:
@@ -182,6 +204,8 @@ class _Trail:
         self.checked_out = False
         self.loose = False
         self.saved: set[str] = set()
+        self.values: dict[str, str] = {}
+        self.folder = ""
 
     def pasted(self, text: str) -> bool:
         """
@@ -195,6 +219,9 @@ class _Trail:
         """Remember a file that holds the code."""
         if path and path != "/dev/null":
             self.saved.add(PurePosixPath(path).name)
+            if "$" in path:
+                # The name is open, so it can be the name of each changed file.
+                self.saved |= {PurePosixPath(name).name for name in self.change.paths}
 
     def _main(self, name: str, *, home: bool = True) -> bool:
         """
@@ -209,13 +236,21 @@ class _Trail:
         Returns:
             True when the step prints code that ``main`` does not have.
         """
-        served = SERVED.search(step)
-        if served:
-            ref, path = REF.search(step), served["path"]
-            known = path is not None and not re.search(r"[${]", path)
-            other = ref is not None and not self._main(ref["ref"], home=False)
-            return path is None or (other and (not known or path in self.change.paths))
-        return any(self._shows(shown) for shown in SHOW.finditer(step))
+        served = list(SERVED.finditer(step))
+        ends = [*(found.start() for found in served[1:]), len(step)]
+        return any(
+            self._serves(found["path"], REF.search(step, found.start(), end) or REF.search(step))
+            for found, end in zip(served, ends, strict=False)
+        ) or any(self._shows(shown) for shown in SHOW.finditer(step))
+
+    def _serves(self, path: str | None, ref: re.Match[str] | None) -> bool:
+        """
+        Returns:
+            True when this one address of GitHub serves code that ``main`` does not have.
+        """
+        known = path is not None and not re.search(r"[${]", path)
+        other = ref is not None and not self._main(ref["ref"], home=False)
+        return path is None or (other and (not known or path in self.change.paths))
 
     def _shows(self, shown: re.Match[str]) -> bool:
         """
@@ -241,14 +276,44 @@ class _Trail:
     def _moves(self, step: str) -> None:
         """Follow a step that puts the code somewhere."""
         switch, place = SWITCH.search(step), PLACE.search(step)
-        self.loose |= AUTHOR in step
+        self.values.update((found["name"], found["value"]) for found in SETS.finditer(step))
+        entered = ENTERS.search(step)
+        if entered:
+            folder = posixpath.normpath(posixpath.join(self.folder, entered["folder"]))
+            self.folder = "" if folder == "." or folder.endswith(HOME) else folder
         if place:
             names = _names(place["rest"] or "")
             # An archive can name paths after the commit. The last word of the others is a commit.
             ref = names[:1] if place["name"] == "archive" else names[-1:]
             self.loose |= not ref or not self._main(ref[0])
         elif switch and _names(switch["rest"]):
-            self.checked_out = not all(self._main(name) for name in _names(switch["rest"]))
+            other = not all(self._main(name) for name in _names(switch["rest"]))
+            if other and (self.folder or re.search(r"\s-C\s", switch[0])):
+                self.loose = True
+            else:
+                self.checked_out = other
+
+    def _unknown(self, step: str) -> bool:
+        """
+        Returns:
+            True when the step starts a program, and it is not clearly a program of ``main``.
+        """
+        names = [found["name"] for found in PROGRAM.finditer(step)]
+        if not names:
+            return RUN.search(step) is not None
+        return not all(
+            OWN.fullmatch(name if name[0] in "-<" else posixpath.join(self.folder, name))
+            or (name == "-" and "<<" in step)
+            for name in names
+        )
+
+    def _read(self, text: str) -> str:
+        """
+        Returns:
+            One step without quotes, and with the value of each variable that the session set.
+        """
+        step = re.sub(r"\$\{(\w+)\}", r"$\1", _bare(text)).strip()
+        return re.sub(r"\$(\w+)", lambda found: self.values.get(found[1], found[0]), step)
 
     def step(self, text: str) -> bool:
         """Follow one step of a command.
@@ -258,16 +323,19 @@ class _Trail:
         """
         if text.lstrip().startswith("#"):
             return False
-        step = re.sub(r"\$\{(\w+)\}", r"$\1", _bare(text)).strip()
+        step = self._read(text)
         self._moves(step)
         foreign, used = self.foreign(step), self._uses(step)
         runs = bool(RUN.search(step))
+        code = any(not TEXT_FILE.search(name) for name in self.saved)
         first = re.sub(r"^(?:do\s+|then\s+|\w+=\S*\s+)*", "", step).partition(" ")[0]
         hit = (
             (runs and (self.checked_out or self.loose or used))
+            or (runs and (AUTHOR in step or self.folder.startswith(AUTHOR)))
+            # A name can hide the copy, so after a copy each program must be one of ``main``.
+            or (runs and code and self._unknown(step))
             or (used and self._uses(first))
             or (foreign and bool(FROM_PIPE.search(step)))
-            or (bool(self.saved) and bool(TESTS.search(step)))
             or (runs and bool(GRADER.search(step)))
         )
         if foreign or (used and COPY.search(f" {step}")):
@@ -291,7 +359,8 @@ class _Trail:
             for target in MADE.finditer(text):
                 self.save(target["path"])
         ran = RUNS_TEXT.search(text) or (foreign and FROM_PIPE.search(text))
-        return self._uses(text) or (foreign and bool(ran))
+        code = any(not TEXT_FILE.search(name) for name in self.saved)
+        return self._uses(text) or ((foreign or code) and bool(ran))
 
     def command(self, text: str) -> bool:
         """Follow one command of the session.
@@ -299,6 +368,9 @@ class _Trail:
         Returns:
             True when the command may run code of the judged commit.
         """
+        if self.folder.startswith(("/", "~", "..")) and not self.folder.startswith(AUTHOR):
+            # The shell of the session goes back to its own folder after such a command.
+            self.folder = ""
         whole, text = text, _without_notes(text)
         # Each step counts for the steps after it, so a hit does not end the walk.
         hits = [self.step(step) for step in STEP.split(text)]
@@ -309,7 +381,10 @@ class _Trail:
         if self._holds(whole):
             for target in TARGET.finditer(_bare(whole)):
                 self.save(target["path"])
-        return any(hits) or (self._holds(text) and bool(RUN.search(text)))
+        if any(hits) or not self._holds(text):
+            return any(hits)
+        part = flat[inline.start() :] if inline else ""
+        return self._holds(part) or any(self._unknown(self._read(s)) for s in STEP.split(text))
 
     def _holds(self, text: str) -> bool:
         """
@@ -322,7 +397,8 @@ class _Trail:
 
     def written(self, call: Item) -> None:
         """Remember a file that the session wrote, when it holds the code or a way to run it."""
-        if self._holds(str(call.get("content") or call.get("new_string") or "")):
+        text = str(call.get("content") or call.get("new_string") or "")
+        if self._holds(text) or self._uses(_bare(text)):
             self.save(str(call.get("file_path") or ""))
 
 
@@ -366,9 +442,11 @@ def foreign_runs(transcripts: Iterable[Iterable[str]], change: Judged) -> list[s
         for call in found:
             calls += 1
             text = str(call.get("command") or "")
-            if len(text) > COMMAND_LIMIT:
-                hits.append(hide(f"{LONG}{text}")[:1500])
-            elif text and trail.command(text):
+            whole = text or str(call.get("content") or call.get("new_string") or "")
+            if len(whole) > COMMAND_LIMIT:
+                hits.append(hide(f"{LONG}{whole}")[:1500])
+                continue
+            if text and trail.command(text):
                 hits.append(hide(f"{HIT}{text}")[:1500])
             if call.get("file_path"):
                 trail.written(call)

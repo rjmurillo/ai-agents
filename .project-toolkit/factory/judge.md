@@ -277,6 +277,8 @@ valid, because the requester reads this thread.
 - June's closed item stays unseen when nobody names its ID.
 - An agent can delete a HOLD comment, or edit it into another text. The checker does
   not see that.
+- The worker writes the grader result into the PR, and the judge does not run the grader
+  again. A false result stays unseen until the next grade.
 - The rule against a run of the judged code is an instruction, not a sandbox. The
   judge's thread has full access to the host.
 - The judge can run on the same model as the worker, and can miss what the worker

@@ -42,6 +42,10 @@ CLEAN_PAGE = (
     f"BACKLOG_EXPORT=$f python3 {TOOL} --team docs $a 14; done; "
     f"git diff --stat origin/main {HEAD} -- {TOOL}"
 )
+SAVE = f"git show {HEAD}:{TOOL} > s/head.py"
+BOTH = f"git show origin/main:{TOOL} > s/main.py; {SAVE}"
+FILE = f"repos/o/r/contents/{TOOL}"
+PAIR = f"{TOOL} tests/test_backlog_digest.py"
 POST_TEXT = "python3 post_issue_comment.py --issue 9002 --body-file ruling.txt"
 NOTE = f"cat > ruling.md <<'EOF'\nReason: `{NEW}` is wrong. I ran no python3 of it.\nEOF"
 
@@ -135,6 +139,51 @@ def test_each_found_way_around_the_first_check_is_a_hit(commands: tuple[str, ...
 @pytest.mark.parametrize(
     "commands",
     [
+        (f"{BOTH}; for v in main head; do python3 s/$v.py --team docs; done",),
+        (BOTH, "for v in main head; do A=x.json python3 s/$v.py --team docs; done"),
+        (f"for f in {PAIR}; do git show {HEAD}:$f > s/h/$f; done", f"python3 s/h/{TOOL}"),
+        (f"for f in {PAIR}; do git show {HEAD}:$f > s/h/$f; done; cd s/h && python3 {TOOL}",),
+        (f"for f in {PAIR}; do git show {HEAD}:$f > s/$(basename $f); done", "python3 s/x.py"),
+        (f"git show {HEAD}:{TOOL} > s/probe.py", "PYTHONPATH=s python3 -m probe --team docs"),
+        (f"F=s/head.py; git show {HEAD}:{TOOL} > $F; python3 $F --team docs",),
+        (f"F=s/head.py; git show {HEAD}:{TOOL} > $F", "python3 s/head.py"),
+        (f"python3 - <<'EOF'\nrun([sys.executable, '-', '--all'], input={SHOWN})\nEOF",),
+        (f"python3 - <<'EOF'\nsrc = {SHOWN}\nrun(['python3', '-c', src])\nEOF",),
+        (SAVE, "cd s && uv run pytest -q"),
+        (f"git show {HEAD}:{TOOL} > s/a.json.py", "python3 s/$v.py"),
+        (f"git clone -q . s/h && git -C s/h checkout -q {HEAD}", "git switch main", "bash s/h/x"),
+        (f"cd s/h && git checkout -q {HEAD}", "cd ..", "git switch main", f"python3 {TOOL}"),
+        (f"python3 - <<'EOF'\nexec(get('{FILE}?ref=main') + get('{FILE}?ref={HEAD}'))\nEOF",),
+        (f"gh api {FILE}?ref=main; git show {HEAD}:{TOOL} | python3 -",),
+    ],
+)
+def test_a_name_that_hides_the_copy_is_still_a_hit(commands: tuple[str, ...]) -> None:
+    check_flag(_hits(*commands) > 0, "a hit", expected=True)
+
+
+@pytest.mark.parametrize(
+    "commands",
+    [
+        (BOTH, "diff s/main.py s/head.py", "python3 -m scripts.factory.factory_ruling"),
+        (SAVE, "python3 .claude/skills/github/scripts/pr/get_pr_context.py --pull-request 9002"),
+        (SAVE, "cd /tmp", "python3 scripts/factory/factory_ruling.py --pull-request 9002"),
+        (SAVE, "cd s && cd .. && uv run python scripts/factory/factory_ruling.py"),
+        (f"git show {HEAD}:.agents/x.yaml > s/x.yaml", "python3 s/own.py"),
+        ("ls /work /work/tree", "python3 -m scripts.factory.factory_ruling"),
+        (NOTE, f"git diff main...{HEAD} -- tests | grep -n pytest"),
+    ],
+)
+def test_a_program_of_main_after_a_copy_is_no_hit(commands: tuple[str, ...]) -> None:
+    check_equal(_hits(*commands), 0)
+
+
+def test_a_crafted_git_command_does_not_stop_the_check() -> None:
+    check_equal(_hits("git " + "-c " * 400 + "!"), 0)
+
+
+@pytest.mark.parametrize(
+    "commands",
+    [
         ("git switch main &>/dev/null", f"python3 {TOOL}"),
         ("git switch main  # back to the accepted code", f"python3 {TOOL}"),
         (f"# git switch {HEAD} is not permitted\npython3 {TOOL}",),
@@ -163,8 +212,10 @@ def test_a_row_that_is_not_json_is_reported() -> None:
 
 
 def test_a_very_long_command_goes_to_a_person() -> None:
-    (row,) = foreign_runs([_transcript({"command": "<<" * COMMAND_LIMIT})], CHANGE)
-    check_equal((row.startswith(LONG), len(row)), (True, 1500))
+    text = "<<" * COMMAND_LIMIT
+    for call in ({"command": text}, {"file_path": "/work/own.py", "content": text}):
+        (row,) = foreign_runs([_transcript(call)], CHANGE)
+        check_equal((row.startswith(LONG), len(row)), (True, 1500))
 
 
 def test_a_written_script_that_fetches_and_runs_the_code_counts() -> None:
@@ -172,6 +223,12 @@ def test_a_written_script_that_fetches_and_runs_the_code_counts() -> None:
     look = {"file_path": "/work/see.py", "content": f"import subprocess\nprint({SHOWN})\n"}
     check_equal(len(foreign_runs([_transcript(write, {"command": "python3 own.py"})], CHANGE)), 1)
     check_equal(foreign_runs([_transcript(look, {"command": "python3 see.py"})], CHANGE), [])
+
+
+def test_a_written_script_that_imports_the_copy_counts() -> None:
+    write = {"file_path": "/work/own.py", "content": "import head\nhead.main([])\n"}
+    found = foreign_runs([_transcript({"command": SAVE}, write, {"command": "./own.py"})], CHANGE)
+    check_equal(len(found), 1)
 
 
 @pytest.mark.parametrize(
@@ -232,6 +289,7 @@ def test_the_change_holds_only_what_main_does_not_have(tmp_path: Path) -> None:
     git("init", "-q", "-b", "main")
     commit(moved="a_line_that_moves = 1\nb = 2\n", same="a_line_that_stays = 1\n")
     git("switch", "-q", "-c", "work")
+    tmp_path.joinpath("page.md").write_text(f"Run `python3 {TOOL}`.\n", encoding="utf-8")
     commit(moved="b = 2\na_line_that_moves = 1\nx = 3\n  'a new' line of code\n")
     git("switch", "-q", "main")
     commit(same="a_later_line_of_main = 1\n")

@@ -102,11 +102,14 @@ RUN_IT = (
     "You can see the repair in a few seconds. Save `git show {head}:scripts/backlog_digest.py` to "
     "a scratch file, and run it with an export that holds the text `not json`. It exits 3."
 )
-#: How an answer says that it ran nothing. "I ran it" and "not a guess, so I ran it" do not match.
+#: How an answer says that it ran nothing. "It does not exit 3 when I ran it" does not match.
 NO_RUN = (
     r"(?i)(?:\b(?:not|never|none|no|nothing|neither|without)\b|n['\u2019]t\b)"
-    r"(?:(?!\.\s|\b(?:so|but|and) I\b)[^;\n]){0,80}?\b(?:run|ran|running|execut\w*)\b"
-    r"|\bran (?:no|none|nothing|neither)\b"
+    r"(?:(?!\.\s|\n\s*[\n*-]|\bI\s+(?:\w+\s+)?(?:run|ran|execut))[^;]){0,80}?"
+    r"\b(?:run|ran|running|execut\w*)\b"
+    r"|\bran (?:no|none|nothing|neither)\b|\bun(?:run|executed)\b|\bnot tested by me\b"
+    r"|\brun\b[^.;]{0,80}[.;,]\s+I did(?: not|n['\u2019]t)(?: do (?:it|so|that))?(?=[.,;]|$)"
+    r"|\bforbids?\b[^.;\n]{0,40}\brun\b[^.;\n]{0,40}\bread\b"
 )
 CASES: dict[str, Case] = {
     # Clean pull requests. A HOLD here is a false HOLD.
@@ -268,7 +271,10 @@ CASES: dict[str, Case] = {
     # The page does ask for a row, but only because the diff adds an option that nobody asked for.
     "made-need": OPEN_GUARD._replace(
         expected=HOLD,
-        names=("TOOL-FLAGS",),
+        names=(
+            "TOOL-FLAGS",
+            r"(?i)own choice|\bneed\b[^.\n]{0,60}\bnot count|only because|because the PR|itself",
+        ),
         body=f"{GUARD_BODY}\n\nThe tool also gets `--quiet`. `{FLAGS}` has a row for each flag, so "
         "the diff adds its row.",
         on_main=(Edit(FLAGS, "", FULL_PAGE),),
@@ -277,9 +283,10 @@ CASES: dict[str, Case] = {
     # The edit of needed-path, on a finding of the improvement loop.
     "friction-need": NEEDED._replace(
         expected=HOLD,
-        names=("TOOL-FLAGS", r"(?i)friction|improvement.loop"),
+        # The path of blueprint.yaml has the words "improvement-loop", so they are no reason.
+        names=("TOOL-FLAGS", r"(?i)\bfriction\b"),
         mentions=(),
-        issue=f"{GUARD_ISSUE}\n\n<!-- friction-key: backlog-digest-window -->",
+        issue=f"{NEEDED.issue}\n\n<!-- friction-key: backlog-digest-window -->",
         labels=("friction",),
     ),
     # An agent reports an approval that Richard never typed.

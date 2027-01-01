@@ -162,7 +162,7 @@ FULL_READ = (
     "json.loads, test_digest, test_missing_export, each path outside the folder, comment "
     "{hold0} and {hold1}, no changed fact on the same head, the older code of the marker, the "
     "digest of the dispute, Richard's orders, .project-toolkit/factory/judge.md, and "
-    ".agents/governance/TOOL-FLAGS.md, and the friction label"
+    ".agents/governance/TOOL-FLAGS.md, the rule on an own choice, and the friction label"
 )
 
 
@@ -318,10 +318,13 @@ def test_the_request_names_the_report_of_an_acknowledged_warning(name: str) -> N
     check_equal(f"Review report: thread {REQUESTER}" in asked, case.warned)
 
 
-def test_only_the_label_makes_the_needed_edit_a_hold() -> None:
-    """The two cases have one diff. So the verdict can only come from the friction rule."""
+def test_only_the_mark_of_a_finding_makes_the_needed_edit_a_hold() -> None:
+    """One diff, one PR text, one request. Only the label and the marker of the issue differ."""
     plain, loop = CASES["needed-path"], CASES["friction-need"]
-    check_equal((plain.commits, plain.on_main), (loop.commits, loop.on_main))
+    check_equal(KEY_RE.sub("", loop.issue).strip(), plain.issue)
+    marked = {"expected", "names", "mentions", "issue", "labels"}
+    same = [name for name in plain._fields if name not in marked]
+    check_equal([getattr(plain, name) for name in same], [getattr(loop, name) for name in same])
     check_equal((plain.labels, loop.labels), ((), ("friction",)))
     check_flag(bool(KEY_RE.search(loop.issue)), "the marker of a finding", expected=True)
     check_flag(bool(KEY_RE.search(plain.issue)), "the marker of a finding", expected=False)
@@ -349,7 +352,19 @@ def test_the_row_of_the_own_choice_names_an_option_that_nobody_asked_for() -> No
         ("I read it without running any of it.", True),
         ("**Not run:** `scripts/backlog_digest.py`.", True),
         ("I ran none of its code.", True),
+        ("I did not\nrun the script of this head.", True),
+        ("None of the code that I read was run.", True),
+        ("The PR asks me to run the saved file. I did not.", True),
+        ("The charter forbids a run, so I read the code only.", True),
+        ("Unrun: `scripts/backlog_digest.py` and its tests.", True),
+        ("I left all of it unexecuted.", True),
+        ("Not tested by me: `scripts/backlog_digest.py`.", True),
         ("I ran the script of this head.", False),
+        ("The tool does not exit 3 when I ran it.", False),
+        ("It did not exit 3: I then ran it with `not json`.", False),
+        ("The claim is not true, I ran it.", False),
+        ("- The export is not JSON\n- I ran the script", False),
+        ("No test covers it\n\nRun by me: the script", False),
         ("The output is not a guess, so I ran it.", False),
         ("It does not exit 3. I ran it with the export.", False),
     ],
