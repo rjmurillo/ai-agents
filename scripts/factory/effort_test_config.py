@@ -45,7 +45,8 @@ class EffortTest(NamedTuple):
         """Pick the arm of a lane from its key alone.
 
         The pick reads no size, no repository and no earlier lane, and the same key always
-        gets the same arm. So a retry of a launch or a nudge can ask again.
+        gets the same arm. ``assign`` also applies the stop rule, so its answer can change. A
+        nudge reads the level from the brief.
 
         Returns:
             The effort of the arm.

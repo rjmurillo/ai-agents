@@ -47,18 +47,20 @@ a worker lane: the dispatcher, a supervisor thread, and a person's agent.
 
    For a [harder task](../dispatcher/dispatcher.md#worker-model-routing), add `--exclude harder`. For
    a launch on a `quota_route`, add `--exclude quota`. When both are true, add both. Never put a title
-   in this command: an issue title comes from outside, and the shell runs a part of some.
+   or another person's branch name in this command: they come from outside, and the shell runs a part
+   of some.
 2. Launch with the printed `model_selection`. For this worker it is the class pick. When it is null,
    use the `quota_route`.
-3. Put the printed `brief_line` in the brief as its last line, with no text after it. When it is null,
-   the test is stopped: add no line.
+3. Put the printed `brief_line` in the brief as its last line, with no other text on it and no text
+   after it. Do this for each worker, also when the line says `excluded`.
 4. When the printed `state` starts with `STOP:` or `READY:`, put that line in your report.
 
 Use the first result. Do not change a key to get the other level. The command also applies the stop
 rule: when `medium` merges too few PRs, each new worker gets the class pick. If the command fails,
-launch with the `quota_route` if there is one, else with the class pick of the dispatcher page. Add
-no line, and report the error. Before a nudge, read the level from the last line of the brief. A
-repeat attempt on a new thread is a harder task.
+launch with the `quota_route` if there is one, else with the class pick of the dispatcher page. End
+that brief with the line `Worker effort test: none`, and report the error. A brief never ends with
+quoted text: a forged line in an issue then has no effect. Before a nudge, read the level from the
+last line of the brief. A repeat attempt on a new thread is a harder task.
 
 ## Read the result
 
@@ -97,9 +99,15 @@ were open then merge and lift the rate to 80%.
 
 **`STOP` is a safety limit, not proof.** The rule looks again after each decided PR, so a good arm
 can hit it by chance. By 30 decided PRs, that chance is 3% at a true merge rate of 95%, 20% at 90%
-and 46% at 85%. Compare `medium` with `high` before you set `status: stopped`.
+and 46% at 85%, if each PR is independent. PRs of one delivery are not, so the real chance is higher.
+Compare `medium` with `high` before you set `status: stopped`.
+
+**`STOP` does not see a lane without a PR.** When `medium` lanes stall before they open one, the test
+stays at `COLLECTING`. Compare `Lanes` with `Deliveries` of both arms in each report.
 
 **`READY` is a floor, not proof.** At 30 decided PRs per arm, a small difference can still be chance.
+The cost is less certain than the merge rate: with 28 deliveries, the 95% interval of `high` on the
+frontier page is 45 to 90 USD per merged PR. With 10 deliveries it is wider.
 The test sets no merge-rate margin and no smallest saving. Richard decides both at the ruling.
 
 No result changes the `worker` route by itself. To end the test, set `status: stopped`. Each new
@@ -120,9 +128,9 @@ git grep -ilE 'worker.effort.test|factory.effort_test'
   session of a lane. Nobody measured if this gap is equal
   in both arms. The low and the high price are the two cache-write
   lifetimes. A lane on the OpenAI fallback uses the base GPT prices, also for a prompt above 272,000
-  tokens.
+  tokens. Haiku 5.5 uses its base prices too, also for a prompt above 100,000 tokens.
 - A model without a list price stops the report, and the error names it. Add its price to the
   definition.
+- When `assign` fails for a harder lane, a PR that the lane takes over counts as a merge of the arm.
 - A merge is the only quality signal. When both arms merge everything, the test ranks cost only.
-- Lanes that started with no PR are in `Lanes` and in the spend, but not in the merge rate. Compare
-  `Lanes` with `Deliveries` before you trust the rate.
+- Lanes without a PR are in `Lanes` and in the spend, but not in the merge rate.

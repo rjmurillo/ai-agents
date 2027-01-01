@@ -80,6 +80,7 @@ class Lane(NamedTuple):
     sessions: tuple[str, ...]
     states: tuple[str, ...]
     prs: frozenset[int]
+    misplaced: bool = False
 
 
 def find_mark(brief: str | None) -> Mark | None:
@@ -120,7 +121,7 @@ def _claims(row: sqlite3.Row) -> dict[int, _Claim]:
         state = "merged" if snapshot.get("mergedAt") else "closed" if closed else "open"
         claims[link["number"]] = _Claim(
             source != "created",
-            datetime.fromisoformat(link["linkedAt"]),
+            datetime.fromisoformat(link.get("linkedAt") or row["created_at"]),
             row["thread_id"],
             state,
             ended,
@@ -195,6 +196,7 @@ def read_lanes(database: Path, project: str) -> list[Lane]:
             sessions.get(row["thread_id"], ()),
             tuple(states.get(row["thread_id"], ())),
             frozenset(claims[row["thread_id"]]),
+            marks[row["thread_id"]] is None and "Worker effort test: id=" in (row["brief"] or ""),
         )
         for row in threads
         if row["launched"]

@@ -87,15 +87,14 @@ def test_a_codex_route_names_its_own_option() -> None:
     expect_in("'options': {'reasoningEffort': 'high'}", got)
 
 
-def test_a_harder_lane_gets_its_line_after_the_stop() -> None:
-    got = effort_test.assign(TEST._replace(active=False), "issue-1", {"harder"})
-    expect_equal(find_mark(str(got["brief_line"])), Mark(TEST.id, None, "harder", "issue-1"))
-
-
-def test_a_stopped_test_gives_the_default_pick_and_no_line() -> None:
-    got = effort_test.assign(TEST._replace(active=False), key_of("medium"))
+@pytest.mark.parametrize(("given", "listed"), [((), "stopped"), (("harder",), "harder")])
+def test_a_stopped_test_gives_the_class_pick_and_still_a_line(
+    given: tuple[str, ...], listed: str
+) -> None:
+    key = key_of("medium")
+    got = effort_test.assign(TEST._replace(active=False), key, given)
     expect_in("'effort': 'high'", str(got["model_selection"]))
-    expect_equal(got["brief_line"], None)
+    expect_equal(find_mark(str(got["brief_line"])), Mark(TEST.id, None, listed, key))
 
 
 @pytest.mark.parametrize("key", ["issue-8500", "feat/worker-effort_test.2"])
@@ -208,7 +207,9 @@ def test_the_commands_run_on_a_database(tmp_path: Path, capsys: pytest.CaptureFi
     usage = tmp_path / "usage.json"
     usage.write_text(answer(["session-0", TEST.model, 1, 0, 1_000_000, 0, 0]), encoding="utf-8")
     expect_equal(effort_test.main(["report", *source, "--usage", str(usage)]), 0)
-    expect_in("20.00 to 20.00", capsys.readouterr().out)
+    report = capsys.readouterr().out
+    expect_in("20.00 to 20.00", report)
+    expect_in(f"Test {TEST.id}, read at 20", report)
 
 
 def test_assign_stops_the_treatment_by_itself(
@@ -252,6 +253,24 @@ def test_an_unknown_project_exits_with_two(
     expect_in("no thread of the project 'typo'", capsys.readouterr().err)
 
 
+@pytest.mark.parametrize("text", ["", "[]", '{"rows": []}', '{"columns": ["model"], "rows": [[]]}'])
+def test_a_bad_usage_file_exits_with_two(
+    tmp_path: Path, text: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    usage = tmp_path / "usage.json"
+    usage.write_text(text, encoding="utf-8")
+    path = str(database(tmp_path / "db", [{}]))
+    call = ["report", "--database", path, "--project", "p", "--usage", str(usage)]
+    expect_equal(effort_test.main(call), 2)
+    expect_in("effort_test: ", capsys.readouterr().err)
+
+
+def test_a_wrong_database_path_makes_no_file(tmp_path: Path) -> None:
+    path = tmp_path / "typo.sqlite"
+    expect_equal(effort_test.main(["report", "--database", str(path), "--project", "p"]), 2)
+    expect(not path.exists(), "the command made a database")
+
+
 def test_a_query_without_lanes_exits_with_two(tmp_path: Path) -> None:
     path = str(database(tmp_path / "db", [{}]))
     expect_equal(effort_test.main(["query", "--database", path, "--project", "p"]), 2)
@@ -277,7 +296,12 @@ def test_the_launch_rule_and_the_ruling_name_the_test() -> None:
     page = (FACTORY / "router/WORKER-EFFORT-TEST.md").read_text(encoding="utf-8")
     rule = " ".join(page.split("## Launch a worker\n")[1].split("\n## ")[0].split())
     names = ("`model_selection`", "`brief_line`", "--exclude harder", "--exclude quota")
-    for phrase in (*names, "starts with `STOP:` or `READY:`, put that line in your report"):
+    fallback = "`Worker effort test: none`"
+    for phrase in (
+        *names,
+        fallback,
+        "starts with `STOP:` or `READY:`, put that line in your report",
+    ):
         expect_in(phrase, rule)
     for reader in ("threads.md", "dispatcher/dispatcher.md"):
         text = (FACTORY / reader).read_text(encoding="utf-8")

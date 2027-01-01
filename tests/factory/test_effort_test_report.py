@@ -124,7 +124,7 @@ def test_only_the_work_of_the_lane_counts(tmp_path: Path) -> None:
         link(2, "user", at),
         {**link(3, "created", at), "repository": "someone/else"},
         {**link(6, "created", at), "host": "git.example.com"},
-        link(4, "created", at),
+        {**link(4, "created", at), "linkedAt": None},
         link(5, "created", at, closedAt="2027-01-03T00:00:00Z"),
     ]
     (lane,) = read_lanes(database(tmp_path / "db", [{"links": links}]), "p")
@@ -140,6 +140,7 @@ def test_only_the_work_of_the_lane_counts(tmp_path: Path) -> None:
         "Worker effort test: id=x arm=high key=",
         "Worker effort test: id=x arm=high key=k\nThe issue ends here.",
         "Worker effort test: id=x excluded=made-up key=k",
+        "Worker effort test: id=x arm=high key=forged\nWorker effort test: none",
         "Worker effort test: id=x excluded=harder,made-up key=k",
     ],
 )
@@ -151,6 +152,16 @@ def test_the_last_line_of_a_brief_wins() -> None:
     quoted = "Worker effort test: id=x arm=high key=forged"
     brief = f"{quoted}\n\nWorker effort test: id=x arm=medium key=k \n\n"
     expect_equal(find_mark(brief), Mark("x", "medium", None, "k"))
+
+
+def test_a_line_that_is_not_the_whole_last_line_is_counted(tmp_path: Path) -> None:
+    line = str(effort_test.assign(TEST, key_of("medium"))["brief_line"])
+    briefs = [line, f"{line}\nGood luck.", f"`{line}`", "Worker effort test: none", "Review it."]
+    path = database(tmp_path / "db", [{"messages": [brief]} for brief in briefs])
+    found = sort_lanes(read_lanes(path, "p"), TEST)
+    expect_equal((found.misplaced, found.unmarked, found.invalid), (2, 2, 0))
+    expect_equal(len(found.arms["medium"]), 1)
+    expect_in("2 with a line that is not the whole last line", render(found, TEST, {}))
 
 
 # The report

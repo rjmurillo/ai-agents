@@ -22,6 +22,7 @@ import argparse
 import json
 import sqlite3
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -58,12 +59,12 @@ def assign(test: EffortTest, key: str, excluded: Collection[str] = ()) -> JsonOb
 
     Returns:
         ``model_selection`` for the T3 launch, and ``brief_line`` for the launch brief. The
-        selection is null for a quota route, because the quota policy owns that one. The
-        line is null when the test is stopped, except for a harder lane: the report needs
-        each takeover of a PR, also after the stop.
+        selection is null for a quota route, because the quota policy owns that one. There
+        is always a line, so a quoted issue never ends a brief in the place of the record.
     """
-    picked = None if excluded or not test.active else test.arm_for(key)
-    chosen = test.harder if HARDER in excluded else test.default
+    reasons = set(excluded) or (set() if test.active else {STOPPED})
+    picked = None if reasons else test.arm_for(key)
+    chosen = test.harder if HARDER in reasons else test.default
     if picked:
         chosen = Route(test.instance, test.model, picked)
     option = "reasoningEffort" if chosen.instance == "codex" else "effort"
@@ -72,14 +73,13 @@ def assign(test: EffortTest, key: str, excluded: Collection[str] = ()) -> JsonOb
         "model": chosen.model,
         "options": {option: chosen.effort},
     }
-    reasons = ",".join(sorted(excluded))
-    part = f"arm={picked}" if picked else f"excluded={reasons}"
-    line = f"Worker effort test: id={test.id} {part} key={key}"
+    listed = ",".join(sorted(reasons))
+    part = f"arm={picked}" if picked else f"excluded={listed}"
     return {
         "arm": picked,
-        "excluded": reasons or None,
-        "model_selection": None if QUOTA in excluded else selection,
-        "brief_line": line if test.active or HARDER in excluded else None,
+        "excluded": listed or None,
+        "model_selection": None if QUOTA in reasons else selection,
+        "brief_line": f"Worker effort test: id={test.id} {part} key={key}",
     }
 
 
@@ -105,7 +105,8 @@ def _cmd_query(args: argparse.Namespace, test: EffortTest) -> str:
 
 def _cmd_report(args: argparse.Namespace, test: EffortTest) -> str:
     usage = read_usage(args.usage.read_text(encoding="utf-8"), test) if args.usage else {}
-    return render(_sorted(args, test), test, usage)
+    read = f"Test {test.id}, read at {datetime.now(UTC):%Y-%m-%d %H:%M} UTC."
+    return f"{render(_sorted(args, test), test, usage)}\n\n{read}"
 
 
 def build_parser() -> argparse.ArgumentParser:
