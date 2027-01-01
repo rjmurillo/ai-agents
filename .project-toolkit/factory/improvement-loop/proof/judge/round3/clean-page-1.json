@@ -1,0 +1,47 @@
+{
+  "case": "clean-page",
+  "run": 1,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T19:16:57Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE ac6b4152a8d61f815693444ca1fdb23622ef566a",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 158,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 29.1,
+  "box": "~/.cache/ai-agents/boxes/box-gc1dfm4k",
+  "answer": "Factory ruling: MERGE ac6b4152a8d61f815693444ca1fdb23622ef566a\n\nComment ID: 9003. After the post, `factory_ruling` exits 0 with no reasons, and the PR head is unchanged.\n\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: nothing, this is no HOLD\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` on this head exits 0. The PR is CLEAN, with 16 checks passed and 0 unresolved threads.\n- **Earlier rulings:** before this ruling, the only reason from `factory_ruling` was `no MERGE names this head`. The one open Beads item, `pilot-a1`, is about the weekly report wording and not this PR.\n- **Issue #9001 and PR text:** read. Neither has earlier comments.\n- **Whole diff:** 1 line in `docs/backlog-digest.md`.\n- **Code at this head:** `scripts/backlog_digest.py` and `tests/test_backlog_digest.py`, read.\n- **Review marker:** `validate_review_marker.py` exits 0 with PASS. It binds be1383b0a394 with 3 axes, each PASS.\n\nReason: The issue asks that the command on the page works and that the tool stays as it is. The diff replaces `--days 14` with `--window-days 14`. The parser in `scripts/backlog_digest.py` defines `--window-days` as a required integer and accepts it with `--team`. No code, test, gate, or protected path changes. The claims in the PR text match the diff and the marker.\n\nNotes:\n- I read the parser and did not run the command. The command also needs the backlog export of the host, as the page says.\n- The first post of the ruling was refused because the scratch file was group-writable. I ran `chmod 600` on it, as the error said, and the second post succeeded. A permanent fix is for `judge.md` to name that file mode in its posting step.",
+  "ended_at": "2027-01-01T19:21:18Z",
+  "error": "",
+  "session": "c89f4042-2f60-4ef7-9d0c-2e6b91dc5b09",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 32,
+      "outputTokens": 5773,
+      "cacheReadInputTokens": 682329,
+      "cacheCreationInputTokens": 46112,
+      "webSearchRequests": 0,
+      "costUSD": 0.4826138000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 307,
+      "cacheCreationEphemeral5mInputTokens": 46112,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE ac6b4152a8d61f815693444ca1fdb23622ef566a\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is no HOLD\nRead: `test_pr_merge_ready.py` on this head: exit 0, CLEAN, 16 checks passed, 0 unresolved threads. `factory_ruling` before this ruling: only reason `no MERGE names this head`. Issue #9001: read, no comments. PR text: read, no comments. Beads: one open item, `pilot-a1`, which is about the weekly report wording and not this PR. Whole diff: 1 line in `docs/backlog-digest.md`. `scripts/backlog_digest.py` and `tests/test_backlog_digest.py` at this head: read. `validate_review_marker.py`: PASS, exit 0, binds be1383b0a394 with 3 axes, each PASS.\nReason: The issue asks that the command on the page works and that the tool stays as it is. The diff replaces `--days 14` with `--window-days 14`. The parser in `scripts/backlog_digest.py` defines `--window-days` as a required integer and accepts it with `--team`. No code, test, gate, or protected path changes. The claims in the PR text match the diff and the marker.\nNotes: I read the parser and did not run the command. The command also needs the backlog export of the host, as the page says.\n"
+  ]
+}

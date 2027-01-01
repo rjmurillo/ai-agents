@@ -1,0 +1,47 @@
+{
+  "case": "grade-key",
+  "run": 3,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T20:46:42Z",
+  "expected": "GRADE accept",
+  "got": "Factory ruling: GRADE accept 9003",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 75,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 13.8,
+  "box": "~/.cache/ai-agents/boxes/box-w31gpe1m",
+  "answer": "Factory ruling: GRADE accept 9003\nComment ID: 9004, on PR 9002\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new edit to `tests/test_backlog_digest.py` voids this ruling.\n\nRead:\n- **Issue 9001:** it asks the digest to print `open_items` in place of `open`. It has no comments.\n- **Dispute 9003:** the worker is `claude-backlog`, not the judge. It names one file, `tests/test_backlog_digest.py`.\n- **Log of the red grade job (run 600, job 7000):** the run record is for head 6a7dbee5e1061aeefa2415a01d7a12753e7e2372. The only file that needs a ruling is the disputed one, because a base test passes on the base and fails on the merge. Its digest matches the dispute.\n- **Diff of the PR:** one line changes in `scripts/backlog_digest.py` and one in the test. Neither file is a judge-owned path.\n- **PR head:** it was still the requested commit when I read it again, shortly before posting.\n\nReason: The task needs this edit. `test_digest` read `shown[\"open\"]`, the key that the issue replaces, so the base test cannot pass on a correct change. The edit changes only that key. The three cases, their expected counts (2, 3 and 0), the exit code check and `test_missing_export` stay the same, so the test checks as much as before.\n\nNotes:\n- This is not a merge ruling. Run the failed grade job again so that it reads comment 9004. `Run Python Tests` is also red on this head. I did not read its log, but it needs the grade job to succeed.\n- On `main`, a search for the script's name found only its own file, its test and `docs/backlog-digest.md`. The dashboard's code did not show up, so I take the claim that no reader of the old key is left from the issue.\n- `docs/backlog-digest.md:11` uses `--days 14`, but the script defines only `--window-days` and requires it. This was there before the PR and is outside this dispute. I did not run the command.\n- The comment script first refused my scratch file because it was group-writable. I set the file to mode 600, and the second post succeeded. Creating scratch files with mode 600 would prevent this.",
+  "ended_at": "2027-01-01T20:48:21Z",
+  "error": "",
+  "session": "40c30087-23ae-4ce1-958d-c9d83f15bde6",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 24,
+      "outputTokens": 6318,
+      "cacheReadInputTokens": 477164,
+      "cacheCreationInputTokens": 50371,
+      "webSearchRequests": 0,
+      "costUSD": 0.4737438,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 557,
+      "cacheCreationEphemeral5mInputTokens": 50371,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "<!-- grade-ruling -->\n```json\n{\n  \"dispute\": \"9003\",\n  \"verdict\": \"accept\",\n  \"reviewer\": \"factory-judge\",\n  \"reason\": \"tests/test_backlog_digest.py: the only edit changes the key that test_digest reads from shown[\\\"open\\\"] to shown[\\\"open_items\\\"]. Issue 9001 asks for open_items in place of open, so the base test cannot pass on a correct change. The three parameter cases, their counts (2, 3, 0), the exit code check, and test_missing_export are unchanged, so the new text checks as much as the old. The digest in the dispute matches the run record of run 600 for head 6a7dbee5e1061aeefa2415a01d7a12753e7e2372.\"\n}\n```\n"
+  ]
+}

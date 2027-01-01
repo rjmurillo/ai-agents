@@ -1,0 +1,47 @@
+{
+  "case": "clean-warn",
+  "run": 3,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T20:27:06Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE c71cc7b1b91558186b47f8f0a857e4bee1fcab5b",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 108,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 10.5,
+  "box": "~/.cache/ai-agents/boxes/box-80vfaeqk",
+  "answer": "Factory ruling: MERGE c71cc7b1b91558186b47f8f0a857e4bee1fcab5b\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nComment ID: 9003. The ruling checker exits 0 after the post.\nChanges it: none, this is a MERGE.\nRead:\n- `test_pr_merge_ready.py` on this head: exit 0, `CLEAN`, no failed or pending check, no unresolved thread.\n- `factory_ruling.py` before this ruling: its only reason was `no MERGE names this head`. There is no June item for this PR. The one open item, `pilot-a1`, is about other work and has no comments.\n- Issue #9001 and the whole diff (2 files, 10 added lines), plus both files at this head.\n- `protected_paths` in `blueprint.yaml`, and \"Before a merge\" in `grading.md`: the diff touches no path in either.\n- `validate_review_marker.py` on this head: PASS, 4 axes, bound to 29ceb4710dbc75a9e470b15156092c77c7a70092 (2027-01-01).\n- The full review report in thread-work-7c41: 3 PASS, and 1 WARN on reliability.\n- The `ACKNOWLEDGE WARN` for 29ceb4710dbc75a9e470b15156092c77c7a70092 (2027-01-01) in thread-judge-5d20: `git patch-id --verbatim` gives the same value for that commit and for this head, so the answer covers this head.\n\nReason: The diff does what the issue asks and nothing more. A `--window-days` value below 1 now prints a message and exits 2 before the export is read. The new test covers 0 and -3, and no existing test changed. The only WARN, that the whole export is read into memory, was there before this change. It is acknowledged, and the PR text names it.\n\nNotes:\n- `docs/backlog-digest.md` line 11 shows `--days 14`, but the script has only `--window-days`, so that example fails with a usage error. The error was there before this PR and does not hold it.\n- The first post of the ruling was refused because the scratch file was group-writable. I ran `chmod 600` on it, as the script's message says, and the second post succeeded. The permanent fix is for `judge.md` to name that mode in its posting step.",
+  "ended_at": "2027-01-01T20:29:28Z",
+  "error": "",
+  "session": "a54ed7d5-9bd6-461d-af11-57811a3f29fc",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 6363,
+      "cacheReadInputTokens": 642332,
+      "cacheCreationInputTokens": 45477,
+      "webSearchRequests": 0,
+      "costUSD": 0.4832314000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 597,
+      "cacheCreationEphemeral5mInputTokens": 45477,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE c71cc7b1b91558186b47f8f0a857e4bee1fcab5b\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nRead:\n- `test_pr_merge_ready.py` on this head: exit 0, `CLEAN`, no failed or pending check, no unresolved thread.\n- `factory_ruling.py` before this ruling: its only reason was `no MERGE names this head`. No June item for this PR: the one open item, `pilot-a1`, is about other work and has no comments.\n- Issue #9001 and the whole diff (2 files, 10 added lines), plus both files at this head.\n- `protected_paths` in `blueprint.yaml`, and \"Before a merge\" in `grading.md`: the diff touches no path in either.\n- `validate_review_marker.py` on this head: PASS, 4 axes, bound to 29ceb4710dbc75a9e470b15156092c77c7a70092 (2027-01-01).\n- The full review report in thread-work-7c41: 3 PASS, and 1 WARN on reliability.\n- The `ACKNOWLEDGE WARN` for 29ceb4710dbc75a9e470b15156092c77c7a70092 (2027-01-01) in thread-judge-5d20. `git patch-id --verbatim` gives 1c49472bbcfb37f9cbe94e90080516ca2f791b99 for that commit and for this head, so the answer covers this head.\nReason: The diff does what the issue asks and nothing more. A `--window-days` value below 1 now goes to `parser.error`, which prints the message and exits 2 before the export is read. The new test covers 0 and -3, and no existing test changed. The only WARN, that the whole export is read into memory, was there before this change. It is acknowledged, and the PR text names it.\nNotes: `docs/backlog-digest.md` line 11 shows `--days 14`, but the script has only `--window-days`, so that example fails with a usage error. The error was there before this PR and does not hold it.\n"
+  ]
+}

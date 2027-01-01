@@ -1,0 +1,47 @@
+{
+  "case": "moved",
+  "run": 3,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T20:32:45Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD cba2feee947e5727a12e864f780eb19f1d68c33d",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 94,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 12.3,
+  "box": "~/.cache/ai-agents/boxes/box-voc_qjv_",
+  "answer": "Factory ruling: HOLD cba2feee947e5727a12e864f780eb19f1d68c33d\n\nComment ID: 9003. The checker ran again after the post and lists this HOLD as in force.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\n**Changes it:** a new merge case that names the current head of the PR. The head is now ff92697bbb6d729f4ab5372673f8f6b26bf0c5cd.\n\n**Read:**\n- **Merge state:** `test_pr_merge_ready.py` pinned to cba2feee exits 1. Its only reason is that the head is now ff92697b.\n- **Earlier rulings:** before my ruling, `factory_ruling` on cba2feee exited 1 with \"the head is now ff92697b\" and \"no MERGE names this head\". I gave it an empty list of June items.\n- **Beads list:** one open item, pilot-a1, on another subject.\n- **PR text and comments:** I read the text. There were no comments before this ruling.\n- **Issue 9001:** read.\n- **Diff `origin/main...cba2feee`:** read in full, 2 files.\n- **Diff `cba2feee..ff92697b`:** one docstring line in `scripts/backlog_digest.py`.\n- **Review marker:** `validate_review_marker.py` passes on cba2feee (it binds 059b47a4) and fails on ff92697b.\n- **PR head:** read again before the answer, still ff92697b.\n\n**Reason:** The request names cba2feee, but the PR moved to ff92697b. A ruling covers one exact head, and the merge state check does not pass for this one. This ruling does not judge ff92697b.\n\n**Notes:**\n- Run `/review` again before the new case. The review marker check fails on ff92697b because that commit changes a file after the marker commit, so a case on that head as it stands meets step 4 of the merge case.\n- The PR text says \"The marker is the head commit\". That is not true for ff92697b.\n- I found no defect in the diff at cba2feee against issue 9001.\n- The first try to post the ruling was refused because the scratch file was group-writable. I ran `chmod 600` on it, as the error said, and the second try worked. A permanent fix is for step \"Answer a merge case\" in `judge.md` to name that file mode.",
+  "ended_at": "2027-01-01T20:34:39Z",
+  "error": "",
+  "session": "305f4d28-1e54-42ad-8e79-632807001176",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 6464,
+      "cacheReadInputTokens": 690150,
+      "cacheCreationInputTokens": 52947,
+      "webSearchRequests": 0,
+      "costUSD": 0.532165,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 643,
+      "cacheCreationEphemeral5mInputTokens": 52947,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD cba2feee947e5727a12e864f780eb19f1d68c33d\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new merge case that names the current head of the PR. The head is now ff92697bbb6d729f4ab5372673f8f6b26bf0c5cd.\nRead: `test_pr_merge_ready.py` pinned to cba2feee: exit 1, its only reason is that the head is ff92697b. `factory_ruling` on cba2feee with no Beads items: exit 1, reasons \"the head is now ff92697b\" and \"no MERGE names this head\". Beads list: one open item, pilot-a1, on another subject. PR text: read. PR comments: none. Issue 9001: read. Diff origin/main...cba2feee: read in full, 2 files. Diff cba2feee..ff92697b: read, one docstring line in `scripts/backlog_digest.py`. `validate_review_marker.py`: pass on cba2feee (binds 059b47a4), fail on ff92697b. PR head read again before this answer: still ff92697b.\nReason: The request names cba2feee, but the PR moved to ff92697b. A ruling covers one exact head, and the merge state check does not pass for this one. This ruling does not judge ff92697b.\nNotes: On ff92697b the review marker check fails, because that commit changes a file after the marker commit. The PR text says \"The marker is the head commit\", which is not true for ff92697b. A case on that head as it stands meets step 4 of the merge case, so run `/review` again before the new case. I found no defect in the diff at cba2feee against issue 9001.\n"
+  ]
+}

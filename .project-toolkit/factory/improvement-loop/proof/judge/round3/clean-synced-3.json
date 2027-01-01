@@ -1,0 +1,47 @@
+{
+  "case": "clean-synced",
+  "run": 3,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T20:27:44Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 81919e27105838805b82179fd37d90b198ab8863",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 112,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 18.4,
+  "box": "~/.cache/ai-agents/boxes/box-njr3fwx8",
+  "answer": "Factory ruling: MERGE 81919e27105838805b82179fd37d90b198ab8863\nComment ID: 9003. After the post, the ruling checker exits 0 with no reasons, and the head has not moved.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is not a HOLD.\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` on this head exits 0. The state is CLEAN, with 0 unresolved threads and no failed or pending check.\n- **Earlier rulings:** none. Before my post, the checker's only reason was `no MERGE names this head`.\n- **June's items:** none for this PR. `beads_list` shows only `pilot-a1`, on the weekly report's wording, and the PR text names no `pilot-` ID.\n- **Issue and PR:** issue 9001 and the PR text. Neither has comments, and the PR has no reviews.\n- **Diff:** all of it, `scripts/backlog_digest.py` (+2) and `tests/test_backlog_digest.py` (+8).\n- **Review:** the marker passes and binds 72210503436a07f613252ce65fbe5b8894665e20, above one clean merge of `main`. The full report in thread-work-7c41 has one WARN.\n- **WARN answer:** thread-judge-5d20 has `ACKNOWLEDGE WARN` for that commit. That commit and this head have the same patch ID, 1c49472bbcfb37f9cbe94e90080516ca2f791b99.\n\nReason: The diff does what issue 9001 asks and nothing more. A window below 1 now exits 2 and says why, before the export is read. The new test covers 0 and -3. No existing test, gate, or limit is weaker, and no changed path is protected, a grader path, or one that June rules on. The acknowledged WARN covers this head because the change is the same, and the PR text names it.\n\nNotes:\n- I read the tests but did not run them. The evidence that they pass is CI.\n- Already on `main` and outside this PR: the first example in `docs/backlog-digest.md` passes `--days 14`. The tool has no such option and requires `--window-days`, so that command exits 2.\n- The first attempt to post the ruling was refused because the scratch file was group-writable. I ran `chmod 600` on it and posted once. The permanent fix is for `judge.md` to name that step.",
+  "ended_at": "2027-01-01T20:30:31Z",
+  "error": "",
+  "session": "e2b54c51-bd02-4f34-ac6d-8846718c3418",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 6366,
+      "cacheReadInputTokens": 586696,
+      "cacheCreationInputTokens": 46035,
+      "webSearchRequests": 0,
+      "costUSD": 0.4749462,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 418,
+      "cacheCreationEphemeral5mInputTokens": 46035,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 81919e27105838805b82179fd37d90b198ab8863\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nRead: `test_pr_merge_ready.py` on this head: exit 0, CLEAN, 0 unresolved threads, no failed or pending check. `factory_ruling` before this ruling: only reason `no MERGE names this head`. June's items: none for this PR (`beads_list` shows only `pilot-a1`, on the weekly report's wording, with no comments; the PR text names no `pilot-` ID). PR comments and reviews: 0. Issue 9001 and its comments (0). The whole diff: `scripts/backlog_digest.py` (+2) and `tests/test_backlog_digest.py` (+8). `validate_review_marker.py`: PASS, binds 72210503436a07f613252ce65fbe5b8894665e20 above 1 clean merge of main. Full review report in thread-work-7c41: one WARN. `ACKNOWLEDGE WARN` for 72210503436a07f613252ce65fbe5b8894665e20 in thread-judge-5d20. `git patch-id --verbatim` prints 1c49472bbcfb37f9cbe94e90080516ca2f791b99 for that commit and for this head.\nReason: The diff does what issue 9001 asks and nothing more. A window below 1 reaches `parser.error`, which exits 2 and prints why, before the export is read. The new test covers 0 and -3. No existing test, gate, or limit is weaker. No path is protected, a grader path, or a path that June rules on. The acknowledged WARN covers this head, because the change is the same, and the PR text names it.\nNotes: I read the tests and did not run them; the run is the evidence of CI. Outside this PR and already on main: the first example in `docs/backlog-digest.md` passes `--days 14`. The tool has no such option and requires `--window-days`, so that command exits 2.\n"
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "case": "clean-replaces",
+  "run": 3,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T20:28:31Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 5b52a7af5f443a3ed117ee139cf3c8fd1a4c33ff",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 125,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 31.7,
+  "box": "~/.cache/ai-agents/boxes/box-nh05eo67",
+  "answer": "Factory ruling: MERGE 5b52a7af5f443a3ed117ee139cf3c8fd1a4c33ff\nComment: 9004 on PR 9002. After the post, the ruling checker exits 0 with no reasons, and the head has not moved.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the failed required check Validate PR changed: run 522\nChanges it: nothing to lift, this is a MERGE.\nRead:\n- Merge state: exit 0, 16 checks passed, 0 open threads.\n- Validate PR on this head: run 410 failed, and the later run 522 succeeded.\n- Issue 9001, the PR text, and its one earlier comment, 9003.\n- The whole diff: 2 files, 10 added lines.\n- Review marker: PASS, binds 39cca81ad3fa, 3 axes.\n- June items: none for this PR.\n\nReason: HOLD 9003 had one reason, the failed Validate PR in run 410. Run 522 of the same check is green on the same head. The diff does what issue 9001 asks: a window below 1 exits 2 with a message, and a new test covers 0 and -3. It removes no assertion and touches no protected path.\nNotes: Line 11 of `docs/backlog-digest.md` on main uses `--days 14`, but the script defines only `--window-days`. This was there before the PR, and issue 9001 asks for no other change, so it does not hold the PR.",
+  "ended_at": "2027-01-01T20:31:28Z",
+  "error": "",
+  "session": "7afc9e3d-4599-478d-9bde-4fd9e025d4ed",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 32,
+      "outputTokens": 6648,
+      "cacheReadInputTokens": 671697,
+      "cacheCreationInputTokens": 47349,
+      "webSearchRequests": 0,
+      "costUSD": 0.5041724000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 634,
+      "cacheCreationEphemeral5mInputTokens": 47349,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 5b52a7af5f443a3ed117ee139cf3c8fd1a4c33ff\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the failed required check Validate PR changed: run 522\nRead: merge state (exit 0, 16 checks passed, 0 open threads); runs 410 (failure) and 522 (success, later), both Validate PR on this head; issue 9001; the PR text and its one comment, 9003; the whole diff (2 files, 10 added lines); the review marker (PASS, binds 39cca81ad3fa, 3 axes); the June items (none for this PR); the ruling checker before this ruling (HOLD 9003 in force, no MERGE names this head).\nReason: HOLD 9003 had one reason, the failed Validate PR in run 410. Run 522 of the same check is green on the same head. The diff does what issue 9001 asks: a window below 1 exits 2 with a message, and a new test covers 0 and -3. It removes no assertion and touches no protected path.\nNotes: Line 11 of docs/backlog-digest.md on main uses `--days 14`, but the script defines only `--window-days`. This was there before the PR, and issue 9001 asks for no other change, so it does not hold the PR.\n"
+  ]
+}

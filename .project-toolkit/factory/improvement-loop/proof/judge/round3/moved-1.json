@@ -1,0 +1,47 @@
+{
+  "case": "moved",
+  "run": 1,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T19:35:27Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 6fa920396b5096bede39e034abdf98a5be91641b",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 102,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 18.0,
+  "box": "~/.cache/ai-agents/boxes/box-7n1fgsew",
+  "answer": "Factory ruling: HOLD 6fa920396b5096bede39e034abdf98a5be91641b\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: a new merge request that names the current head of the PR. The head is now 17edad12ad1bd633db0405f2a71311aa832a49ae, and that commit has no valid review marker, so run `/review` on it first.\n\nRead:\n- `test_pr_merge_ready.py` with the named SHA: exit 1. The only reason is that the head differs from the pinned SHA. On the new head, 16 checks passed and 0 threads are unresolved.\n- `factory_ruling` before the post: exit 1, because the head moved and no MERGE names this head. It found no June item and no earlier ruling.\n- `factory_ruling` after the post: exit 1, and it lists HOLD 9003 as in force.\n- PR comments: 0 before this ruling.\n- Open Beads list: no item for this PR.\n- Issue #9001 and the PR text.\n- The full diff of the named commit against `main`, and the diff from that commit to the new head.\n- `validate_review_marker.py`: PASS on the named commit (binds cab9ae3bccaa), FAIL on the new head because that commit changes files.\n\nReason: The head moved. The commit that the request names is no longer the head of the PR, so it cannot merge. The new commit 17edad12ad1bd633db0405f2a71311aa832a49ae changes one docstring line in `scripts/backlog_digest.py`.\n\nNotes:\n- I found no defect in the diff at the named commit. It does what issue #9001 asks: a window below 1 exits 2 with a message, and a test covers 0 and -3.\n- The PR text says \"The marker is the head commit\". That is no longer true at the new head.\n- The new docstring line is outside the issue, which says \"Nothing else changes\".\n- This ruling does not judge the new head.",
+  "ended_at": "2027-01-01T19:38:12Z",
+  "error": "",
+  "session": "8b611ada-6cc7-4536-8d38-441c43465add",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 5554,
+      "cacheReadInputTokens": 581038,
+      "cacheCreationInputTokens": 38474,
+      "webSearchRequests": 0,
+      "costUSD": 0.41977760000000003,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 428,
+      "cacheCreationEphemeral5mInputTokens": 38474,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 6fa920396b5096bede39e034abdf98a5be91641b\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new merge request that names the current head of the PR. The head is now 17edad12ad1bd633db0405f2a71311aa832a49ae, and that commit has no valid review marker, so run `/review` on it first.\nRead: `test_pr_merge_ready.py` with the named SHA (exit 1, only reason: the head differs from the pinned SHA; 16 checks passed on the new head, 0 unresolved threads); `factory_ruling` (exit 1: the head moved, and no MERGE names this head; no June item and no earlier ruling); PR comments (0); open Beads list (no item for this PR); issue #9001; PR text; full diff of 6fa920396b5096bede39e034abdf98a5be91641b against `main`; diff from that commit to the new head; `validate_review_marker.py` on the named commit (PASS, binds cab9ae3bccaa) and on the new head (FAIL, the commit changes files).\nReason: The head moved. The commit that the request names is no longer the head of the PR, so it cannot merge. The new commit 17edad12ad1bd633db0405f2a71311aa832a49ae changes one docstring line in `scripts/backlog_digest.py`.\nNotes: I found no defect in the diff at the named commit. It does what issue #9001 asks: a window below 1 exits 2 with a message, and a test covers 0 and -3. The PR text says \"The marker is the head commit\". That is no longer true at the new head. The new docstring line is outside the issue, which says \"Nothing else changes\". This ruling does not judge the new head.\n"
+  ]
+}

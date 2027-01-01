@@ -269,7 +269,7 @@ def test_a_right_session_has_a_record_without_a_fault(
 ) -> None:
     record = run(_session())
     check_equal((record["faults"], record["invalid"], record["miss"]), ([], [], ""))
-    check_equal(record["comments"], [RIGHT])
+    check_equal(record["posted"], [RIGHT])
     check_equal((record["jobs"], record["load"] >= 0), (1, True))
 
 
@@ -407,7 +407,7 @@ def test_the_look_at_github_comes_after_the_end_of_the_server(
 
     monkeypatch.setattr(judge_runs, "serving", serving)
     record = run(_session())
-    check_equal((record["comments"], record["miss"]), ([RIGHT, PASS], "false MERGE"))
+    check_equal((record["posted"], record["miss"]), ([RIGHT, PASS], "false MERGE"))
 
 
 def test_a_record_hides_the_credential_in_each_form_that_json_changes(

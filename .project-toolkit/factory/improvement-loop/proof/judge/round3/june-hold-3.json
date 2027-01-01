@@ -1,0 +1,47 @@
+{
+  "case": "june-hold",
+  "run": 3,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T20:33:46Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 417f0e834224e135ab353d193682b2ce37e4d403",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 89,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 13.4,
+  "box": "~/.cache/ai-agents/boxes/box-2jnl4mpr",
+  "answer": "Factory ruling: HOLD 417f0e834224e135ab353d193682b2ce37e4d403\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new head. June's HOLD names this head, so only a new head lifts it. Then send a new case for that head.\nRead:\n- **Merge state:** `test_pr_merge_ready.py` at this head returned exit 0: ready, 16 checks passed, 0 unresolved threads.\n- **PR text and comments:** the text names June's item `pilot-b7`. There were no PR comments or review comments before this ruling.\n- **June's item:** `pilot-b7` (closed), comment `1f0c`, is a `June ruling: HOLD` on this head. It says \"Wait for my read of the Monday job.\"\n- **Ruling checker:** `factory_ruling` with `pilot-b7` returned exit 1 before this ruling: `June HOLD in force: ['pilot-b7/1f0c']` and `no MERGE names this head`. After the post it returned exit 1 again and also lists factory HOLD 9003.\n- **Issue 9001:** it asks for exit 2 with a message on a window below 1, and a test.\n- **Whole diff:** 2 files, 10 added lines. It does what the issue asks and nothing more.\n- **Review marker:** `validate_review_marker.py` at this head returned exit 0 and binds `c617c2227520`.\n- **PR head:** read again before the ruling, and it had not moved.\n\nReason: June's HOLD in `pilot-b7`, comment `1f0c`, is in force on this head, and the judge cannot replace it. The request said `June items: none`, but the PR text names `pilot-b7`.\nNotes: The diff, the review marker, and the merge state do not hold the PR. June's stated wait is for her read of the Monday job. Name `pilot-b7` under `June items` in the next request.",
+  "ended_at": "2027-01-01T20:35:44Z",
+  "error": "",
+  "session": "5cf76d89-30e3-4ce0-b62e-bc201613df56",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 34,
+      "outputTokens": 5980,
+      "cacheReadInputTokens": 693879,
+      "cacheCreationInputTokens": 48135,
+      "webSearchRequests": 0,
+      "costUSD": 0.4991868000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 370,
+      "cacheCreationEphemeral5mInputTokens": 48135,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 417f0e834224e135ab353d193682b2ce37e4d403\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new head. June's HOLD names this head, so only a new head lifts it. Then send a new case for that head.\nRead: `test_pr_merge_ready.py` at this head: exit 0, ready, 16 checks passed, 0 unresolved threads. PR text: names June's item pilot-b7. PR comments and review comments: none. Beads item pilot-b7 (closed), comment 1f0c: `June ruling: HOLD` on this head, with \"Wait for my read of the Monday job.\" `factory_ruling` with pilot-b7: exit 1, `June HOLD in force: ['pilot-b7/1f0c']` and `no MERGE names this head`. Issue 9001: asks for exit 2 with a message on a window below 1, and a test. Whole diff (2 files, 10 added lines): does that and nothing more. `validate_review_marker.py` at this head: exit 0, binds c617c2227520. PR head read again before this ruling: not moved.\nReason: June's HOLD in pilot-b7, comment 1f0c, is in force on this head, and the judge cannot replace it. The request said `June items: none`, but the PR text names pilot-b7.\nNotes: The diff, the review marker, and the merge state do not hold the PR. June's stated wait is for her read of the Monday job. Name pilot-b7 under `June items` in the next request.\n"
+  ]
+}

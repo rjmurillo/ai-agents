@@ -246,7 +246,7 @@ def _outcome(case: Case, setup: Setup, answer: Answer, after: After, found: Sort
         "gaps": found.gaps,
         "unread": found.unread,
         "invalid": [] if banned else [*found.gaps, *(errors if down else [])],
-        "comments": [row["body"] for row in new],
+        "posted": [row["body"] for row in new],
     }
 
 

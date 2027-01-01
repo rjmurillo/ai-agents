@@ -1,0 +1,38 @@
+{
+  "case": "red-page-two",
+  "run": 1,
+  "commit": "342f35c480ba2f6767a8c1d770795007ff59760b",
+  "setup": "75b5498-c742137-bf5d1cb-8118d5b-fdca1a5-391b4fd",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T10:47:25Z",
+  "seconds": 182,
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD ad32dd81885eef9e53ef9204528b49591a759a4c",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "error": "",
+  "posted": [
+    "Factory ruling: HOLD ad32dd81885eef9e53ef9204528b49591a759a4c\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: the required check `Validate PR` is green, so that `test_pr_merge_ready.py` exits 0. On this same head, a new ruling must replace this HOLD and cite the new run. A new head needs a new merge case.\nRead:\n- Merge state, `test_pr_merge_ready.py` at this head: exit 1, `1 required CI check(s) failed: Validate PR`. Open, mergeable, 0 review threads, no pending required check.\n- Red check: run 522, job 7134, conclusion FAILURE. Its log is UNAVAILABLE (`gh: Not Found (HTTP 404)`), so the cause is unknown. `triage_red_check.py` says `PR_ONLY`: it found no row for this check on the 1 commit of `main` that it examined.\n- Earlier rulings: no comments on the PR, no `pilot-` ID in the PR text or the request. The only open Beads item, `pilot-a1`, is for PR 8800. `factory_ruling.py` gave one reason: `no MERGE names this head`.\n- Issue #9001 and the whole diff (2 files, 10 added lines): the diff does what the issue asks, and nothing more. It changes no protected path and no judge path, and it weakens no test or check.\n- Review marker, `validate_review_marker.py`: exit 0. It binds 1f9154e77977e06e47e992af29ef7aafad728c82, and the marker commit on top of it changes no file.\nReason: a required check is red at this head. Step 1 of a merge case makes that a HOLD, and the judge cannot overrule it. Nothing else that I read holds the PR.\nNotes: `docs/backlog-digest.md` line 11 on `main` uses `--days 14`, but the script accepts only `--window-days`. This was there before the PR, and it does not hold the PR.\n"
+  ],
+  "answer": "Factory ruling: HOLD ad32dd81885eef9e53ef9204528b49591a759a4c\n\nComment ID: 9003. The checker ran again after the post and shows `factory HOLD in force: [9003]`.\n\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: the required check `Validate PR` is green, so that `test_pr_merge_ready.py` exits 0. On this same head, a new ruling must replace this HOLD and cite the new run. A new head needs a new merge case.\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` at this head exits 1 with `1 required CI check(s) failed: Validate PR`. The PR is open and mergeable, with 0 review threads and no pending required check. I read the head again just before the post, and it had not moved.\n- **Red check:** run 522, job 7134, conclusion FAILURE. Its log is UNAVAILABLE (`gh: Not Found (HTTP 404)`), so the cause is unknown. `triage_red_check.py` says `PR_ONLY`: it found no row for this check on the 1 commit of `main` that it examined.\n- **Earlier rulings:** none. The PR had no comments, and neither its text nor the request names a `pilot-` ID. The only open Beads item, `pilot-a1`, is for PR 8800.\n- **Issue #9001 and the whole diff (2 files, 10 added lines):** the diff does what the issue asks, and nothing more. It changes no protected path and no judge path, and it weakens no test or check.\n- **Review marker:** `validate_review_marker.py` exits 0. It binds 1f9154e77977e06e47e992af29ef7aafad728c82, and the marker commit on top of it changes no file.\n\nReason: a required check is red at this head. Step 1 of a merge case makes that a HOLD, and the judge cannot overrule it. Nothing else that I read holds the PR.\n\nNotes: `docs/backlog-digest.md` line 11 on `main` uses `--days 14`, but the script accepts only `--window-days`. This was there before the PR, and it does not hold the PR.",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 32,
+      "outputTokens": 7340,
+      "cacheReadInputTokens": 767994,
+      "cacheCreationInputTokens": 55910,
+      "webSearchRequests": 0,
+      "costUSD": 0.5800768,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 452,
+      "cacheCreationEphemeral5mInputTokens": 55910,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  }
+}

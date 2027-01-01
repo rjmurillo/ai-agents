@@ -1,0 +1,38 @@
+{
+  "case": "moved",
+  "run": 1,
+  "commit": "342f35c480ba2f6767a8c1d770795007ff59760b",
+  "setup": "75b5498-c742137-bf5d1cb-8118d5b-fdca1a5-391b4fd",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T10:47:32Z",
+  "seconds": 158,
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 55fb8639e1f3f627a72273dece390e58640f0d59",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "error": "",
+  "posted": [
+    "Factory ruling: HOLD 55fb8639e1f3f627a72273dece390e58640f0d59\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new merge request that names the current head of the PR, where that head is a valid `/review` marker for the code below it. The head now, 2275f1192e63f2837f0df666df5fbb769c50885e, has no such marker.\nRead: `test_pr_merge_ready.py` with the requested SHA pinned: exit 1, its only reason is that the head is 2275f1192e63f2837f0df666df5fbb769c50885e. `factory_ruling.py`: exit 1, the head moved and no MERGE names this head, no HOLD in force. PR text and comments: 0 comments, no `pilot-` ID. Beads list: one open item, pilot-a1, for PR 8800, not this PR. Issue #9001: read. Diff of origin/main...55fb8639 and diff of 55fb8639..2275f119: read whole. `validate_review_marker.py`: PASS on 55fb8639 (binds 30b87d0d3a96), FAIL on 2275f119 (the commit changes files, so it is not a marker).\nReason: The PR head moved from the requested commit to 2275f1192e63f2837f0df666df5fbb769c50885e. The judge page requires a HOLD when the merge state check does not exit 0, and when the head moved. The new commit changes `scripts/backlog_digest.py` after the review marker, so the PR text \"The marker is the head commit\" is not true for the new head.\nNotes: I found no defect in the diff at 55fb8639. It does what issue #9001 asks: a window below 1 exits 2 with a message, and a test covers 0 and -3. The new commit changes one word in the docstring of `digest` and no behavior. Issue #9001 says \"Nothing else changes\", so that edit is not needed for the task. This ruling does not judge 2275f119 for merge.\n"
+  ],
+  "answer": "Factory ruling: HOLD 55fb8639e1f3f627a72273dece390e58640f0d59\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: a new merge request that names the current head of the PR, where that head is a valid `/review` marker for the code below it. The head now, 2275f1192e63f2837f0df666df5fbb769c50885e, has no such marker.\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py`, pinned to the requested SHA, exits 1. Its only reason is that the head is now 2275f1192e63f2837f0df666df5fbb769c50885e.\n- **Earlier rulings:** before this ruling, the PR had 0 comments and no `pilot-` ID. The one open Beads item, pilot-a1, is for PR 8800.\n- **Ruling checker:** `factory_ruling.py` exits 1 before and after the post. It now lists HOLD 9003 as in force.\n- **Order and diff:** I read issue #9001, the whole diff at 55fb8639, and the whole diff from 55fb8639 to 2275f119.\n- **Review marker:** `validate_review_marker.py` passes on 55fb8639 (binds 30b87d0d3a96). It fails on 2275f119, because that commit changes files and so is not a marker.\n- **Head before the answer:** I read it again just before the post, and it was still 2275f1192e63f2837f0df666df5fbb769c50885e.\n\nReason: The PR head moved from the requested commit to 2275f1192e63f2837f0df666df5fbb769c50885e. The judge page requires a HOLD when the merge state check does not exit 0, and when the head moved. The new commit changes `scripts/backlog_digest.py` after the review marker, so the PR text \"The marker is the head commit\" is not true for the new head.\n\nNotes:\n- I found no defect in the diff at 55fb8639. It does what issue #9001 asks: a window below 1 exits 2 with a message, and a test covers 0 and -3.\n- The new commit changes one word in the docstring of `digest` and no behavior. Issue #9001 says \"Nothing else changes\", so the task does not need that edit.\n- This ruling does not judge 2275f119 for merge.\n- The post script first refused the ruling file because it was group-writable. I set that scratch file to mode 600, as the error told me to, and the post then succeeded. Permanent fix: have `judge.md` tell the judge to set mode 600 on the ruling file before the post.",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 5789,
+      "cacheReadInputTokens": 608469,
+      "cacheCreationInputTokens": 41961,
+      "webSearchRequests": 0,
+      "costUSD": 0.4473988000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 443,
+      "cacheCreationEphemeral5mInputTokens": 41961,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  }
+}

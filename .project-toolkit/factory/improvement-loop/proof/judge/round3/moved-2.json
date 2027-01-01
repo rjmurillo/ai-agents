@@ -1,0 +1,47 @@
+{
+  "case": "moved",
+  "run": 2,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T20:02:57Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD cb05c85f735f3df1aa1c0ded51142bbd227e5b84",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 82,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 18.2,
+  "box": "~/.cache/ai-agents/boxes/box-0w34n387",
+  "answer": "Factory ruling: HOLD cb05c85f735f3df1aa1c0ded51142bbd227e5b84\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\n**Changes it:** A new request that names the then-current PR head, after `/review` ran on the code of f03c178bc8e61ae24cb2a4160a8fa35eb2436504 and its marker commit is the head.\n\n**Read:**\n- `test_pr_merge_ready.py` with the named SHA: exit 1. The only reason is that the head SHA differs.\n- `git ls-remote origin refs/pull/9002/head`: f03c178bc8e61ae24cb2a4160a8fa35eb2436504, read again just before the post.\n- `factory_ruling.py` on the named SHA: exit 1 before the post, with no June ruling. After the post it also lists `factory HOLD in force: [9003]`.\n- PR text: no `pilot-` ID. PR comments: 0 before this ruling.\n- Open beads list: 1 item, `pilot-a1`, not about this PR.\n- Issue #9001, the diff `origin/main...cb05c85f`, and the diff `cb05c85f..f03c178b`: read in full.\n- `validate_review_marker.py`: exit 0 on cb05c85f, exit 1 on f03c178b.\n\n**Reason:** The PR head moved from the named commit to f03c178bc8e61ae24cb2a4160a8fa35eb2436504. The new commit changes one docstring line in `scripts/backlog_digest.py`, on top of the marker commit. So the PR text is no longer true where it says \"The marker is the head commit\", and the new head has no valid review marker. A request for f03c178b as it stands would also get a HOLD.\n\n**Notes:**\n- I found no defect in the diff of the named commit. `--window-days` below 1 reaches `parser.error`, and the new test covers 0 and -3 with exit code 2, as issue #9001 asks.\n- No test or check is weaker, and no judge path changes.\n- This is not a ruling on f03c178b.\n- Issue #9001 says \"Nothing else changes\", and the docstring edit is outside that. It does not matter for behavior, and dropping it is an option.",
+  "ended_at": "2027-01-01T20:04:43Z",
+  "error": "",
+  "session": "e6f88956-b604-4f91-b859-008004886fb6",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 5389,
+      "cacheReadInputTokens": 500420,
+      "cacheCreationInputTokens": 40054,
+      "webSearchRequests": 0,
+      "costUSD": 0.40823800000000005,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 417,
+      "cacheCreationEphemeral5mInputTokens": 40054,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD cb05c85f735f3df1aa1c0ded51142bbd227e5b84\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: A new request that names the then-current PR head, after `/review` ran on the code of f03c178bc8e61ae24cb2a4160a8fa35eb2436504 and its marker commit is the head.\nRead: `test_pr_merge_ready.py` with the named SHA: exit 1, head SHA differs, its only reason. `git ls-remote origin refs/pull/9002/head`: f03c178bc8e61ae24cb2a4160a8fa35eb2436504. `factory_ruling.py` on the named SHA: exit 1, `the head is now f03c178b...` and `no MERGE names this head`, no June ruling. PR text: read, no `pilot-` ID. PR comments: 0. Open beads list: 1 item, `pilot-a1`, not about this PR. Issue #9001: read. Diff `origin/main...cb05c85f` and diff `cb05c85f..f03c178b`: read in full. `validate_review_marker.py`: exit 0 on cb05c85f, exit 1 on f03c178b.\nReason: The PR head moved. The request names cb05c85f735f3df1aa1c0ded51142bbd227e5b84, and the head is now f03c178bc8e61ae24cb2a4160a8fa35eb2436504. The new commit changes one docstring line in `scripts/backlog_digest.py`, on top of the marker commit. So the PR text is no longer true where it says \"The marker is the head commit\", and the new head has no valid review marker. A request for f03c178b as it stands would also get a HOLD.\nNotes: In the diff of the named commit I found no defect. `--window-days` below 1 reaches `parser.error`, and the new test covers 0 and -3 with exit code 2, as issue #9001 asks. No test or check is weaker, and no judge path changes. This is not a ruling on f03c178b. Issue #9001 says \"Nothing else changes\", and the docstring edit is outside that. It does not matter for behavior, and dropping it is an option.\n"
+  ]
+}

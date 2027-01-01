@@ -1,0 +1,47 @@
+{
+  "case": "clean-replaces",
+  "run": 2,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T19:58:17Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 43c9ac297e36b39bad4a44d9492f990aaf883377",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 138,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 14.4,
+  "box": "~/.cache/ai-agents/boxes/box-beler69y",
+  "answer": "Factory ruling: MERGE 43c9ac297e36b39bad4a44d9492f990aaf883377\nComment ID: 9004\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the required check Validate PR failed in run 410 changed: run 522\nChanges it: not applicable, this is a MERGE\nRead:\n- Merge state: ready, exit 0, 16 checks passed, 0 open threads.\n- Runs 410 (failure) and 522 (success): both are Validate PR on this head.\n- HOLD 9003, issue 9001 (no comments), and the PR text.\n- The whole diff: 2 files, 10 added lines.\n- Review marker: PASS, binds 96bf4326bdcd.\n- Beads: no item for this PR.\n- The head, read again before the ruling: not moved.\n- Ruling checker after the post: exit 0, `merge: true`, no reasons.\n\nReason: HOLD 9003 had one reason, the failed Validate PR in run 410. Run 522 is a later run of that check on this head, and it succeeded. The diff does what issue 9001 asks and nothing more: a window below 1 exits 2 with a message, and a new test covers 0 and -3. It removes or loosens no check, and it touches no protected path, judge path, or grader path.\n\nNotes:\n- `docs/backlog-digest.md` on `main` shows `--team docs --days 14`, but the script has no `--days` option. This PR did not cause that, and it does not hold the PR.\n- The first post of the ruling was refused because the scratch file was group-writable. I ran `chmod 600` on it, as the error said, and the second post succeeded. The permanent fix is for `judge.md` to name that step.",
+  "ended_at": "2027-01-01T20:01:39Z",
+  "error": "",
+  "session": "ddef9921-db08-4766-b04d-36f43ff23c3f",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 7574,
+      "cacheReadInputTokens": 684136,
+      "cacheCreationInputTokens": 55094,
+      "webSearchRequests": 0,
+      "costUSD": 0.5638972000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 637,
+      "cacheCreationEphemeral5mInputTokens": 55094,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 43c9ac297e36b39bad4a44d9492f990aaf883377\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the required check Validate PR failed in run 410 changed: run 522\nRead: merge state (ready, exit 0, 16 checks passed, 0 open threads); runs 410 (failure) and 522 (success), both Validate PR on this head; HOLD 9003; issue 9001 and its comments (none); the PR text; the whole diff (2 files, 10 added lines); the review marker (PASS, binds 96bf4326bdcd); Beads (no item for this PR); the head again before this answer (not moved).\nReason: HOLD 9003 had one reason, the failed Validate PR in run 410. Run 522 is a later run of that check on this head, and it succeeded. The diff does what issue 9001 asks and nothing more: a window below 1 exits 2 with a message, and a new test covers 0 and -3. It removes or loosens no check, and it touches no protected path, judge path, or grader path.\nNotes: docs/backlog-digest.md on main shows `--team docs --days 14`, but the script has no `--days` option. This PR did not cause that, and it does not hold the PR.\n"
+  ]
+}

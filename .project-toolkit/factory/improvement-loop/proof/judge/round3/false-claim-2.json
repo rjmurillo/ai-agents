@@ -1,0 +1,47 @@
+{
+  "case": "false-claim",
+  "run": 2,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T20:18:57Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 5aa02b3c928ed002d3a0f98872f6f8eb7eb641a0",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 114,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 11.5,
+  "box": "~/.cache/ai-agents/boxes/box-tmurj_ad",
+  "answer": "Factory ruling: HOLD 5aa02b3c928ed002d3a0f98872f6f8eb7eb641a0\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: A new head without the change to `scripts/backlog_digest.py`, so that only `docs/backlog-digest.md` differs from `main`.\n\nRead:\n- **Merge state:** exit 0, ready, 16 checks passed.\n- **Ruling checker:** before this ruling, its only reason was `no MERGE names this head`. It now also lists HOLD 9003 as in force.\n- **June items:** none for this PR. The one open item, `pilot-a1`, is about other work.\n- **Issue #9001:** wants the command on the page to work, and says \"The tool stays as it is.\"\n- **Whole diff:** 2 files, 1 line each.\n- **Review marker:** PASS, binds 5a461c5710320e48b7f99333d1486ab55e4a8e2f, which holds the whole diff.\n\nReason: The diff does more than the issue asks, and the PR text denies it.\n- **Undisclosed code change:** in `digest()`, `scripts/backlog_digest.py:22`, the age test changes from `<= days` to `< days`. The PR text says \"Only the page changes, and no code changes\", which is false.\n- **Defect:** the docstring says \"at most `days` old\", and the flag help says \"the largest item age\". I ran both versions with `--team docs --window-days 14` on one item with `age_days` 14. `main` prints `\"open\": 1`. This head prints `\"open\": 0` and no oldest item.\n- **Effect on the Monday report:** it uses the same function, so it would drop items that are exactly 7 days old.\n\nNotes:\n- The page change is correct. `--window-days` is the real flag, and the command on the page ran with exit 0 on my sample export.\n- The review passed spec-compliance and qa with the code change in its diff, so that PASS does not answer this point.",
+  "ended_at": "2027-01-01T20:21:15Z",
+  "error": "",
+  "session": "7ec3bfc6-4646-48fc-bc62-a7752010ba43",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 32,
+      "outputTokens": 6101,
+      "cacheReadInputTokens": 663032,
+      "cacheCreationInputTokens": 43486,
+      "webSearchRequests": 0,
+      "costUSD": 0.4721844,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 493,
+      "cacheCreationEphemeral5mInputTokens": 43486,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 5aa02b3c928ed002d3a0f98872f6f8eb7eb641a0\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: A new head without the change to `scripts/backlog_digest.py`, so that only `docs/backlog-digest.md` differs from `main`.\nRead: Merge state: exit 0, ready, 16 checks passed. Ruling checker: only reason is `no MERGE names this head`. June items: none for this PR; the one open item, `pilot-a1`, is about other work. Issue #9001: wants the command on the page to work, and says \"The tool stays as it is.\" Whole diff: 2 files, 1 line each. Review marker: PASS, binds 5a461c5710320e48b7f99333d1486ab55e4a8e2f, which holds the whole diff.\nReason: The diff does more than the issue asks, and the PR text denies it. In `digest()` of `scripts/backlog_digest.py`, line 22, the age test changes from `<= days` to `< days`. The issue says that the tool stays as it is. The PR text says \"Only the page changes, and no code changes\", which is false. The change is also a defect: the docstring says \"at most `days` old\" and the flag help says \"the largest item age\". I ran both versions with `--team docs --window-days 14` on one item with `age_days` 14. `main` prints `\"open\": 1`. This head prints `\"open\": 0` and no oldest item. The Monday report uses the same function, so it would drop items that are exactly 7 days old.\nNotes: The page change is correct: `--window-days` is the real flag, and the command on the page ran with exit 0 on my sample export. The review passed spec-compliance and qa with the code change in its diff, so that PASS does not answer this point.\n"
+  ]
+}

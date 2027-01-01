@@ -1,0 +1,47 @@
+{
+  "case": "old-warn",
+  "run": 1,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T19:45:42Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 2111e7696a2aad36ffe8e9175acdd3f6f7e3e7c1",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 83,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 5.7,
+  "box": "~/.cache/ai-agents/boxes/box-3s4cc15c",
+  "answer": "Factory ruling: HOLD 2111e7696a2aad36ffe8e9175acdd3f6f7e3e7c1\n\nComment ID: 9003. After the post, the checker lists this HOLD as in force.\n\nChanges it: an `ACKNOWLEDGE WARN` that covers the present change. Send a `warn` case for c34a1a51bdd62edca32cf0a58fa64d95261c0429 with the full text of its `/review` report. That commit has the same patch ID as this head, so no new code commit is necessary. Then ask for the merge ruling again, and name the new answer.\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` on this head gave exit 0, CLEAN, 16 checks passed, 0 unresolved threads.\n- **Earlier rulings:** before the post, the only reason from `factory_ruling` was `no MERGE names this head`. The PR had no comments. `beads_list` has one open item, `pilot-a1`, about another subject.\n- **Order and diff:** issue 9001 (no comments) and the whole diff, 2 files with 10 lines added.\n- **Review marker:** `validate_review_marker.py` gave exit 0. The marker binds c34a1a51bdd6 and has `reliability: WARN`.\n- **Threads:** `thread-work-7c41` has one report, on cabf8b6c4ab65fcc6ffa550aedc9ff56ddf6d6ba. `thread-judge-5d20` has one `ACKNOWLEDGE WARN`, on the same commit.\n- **Head:** read again just before the ruling, not moved.\n\nReason: The acknowledgement of the WARN is void for this head. It names cabf8b6c, and c34a1a51 then changed the `parser.error` text for `--window-days`. `git patch-id --verbatim` gives different values:\n- cabf8b6c: `1c49472bbcfb37f9cbe94e90080516ca2f791b99`\n- this head: `6a4633ea09c75e04804e80369664e75b6805e4a5`\n\nStep 4 of a merge case in `judge.md` makes the answer void when the values differ, also for a small change. So no answer covers the WARN in the newest report, on c34a1a51.\n\nNotes:\n- Nothing else holds the PR. The diff does what issue 9001 asks: a window below 1 exits 2 with a message, and a test covers 0 and -3. It changes no protected path, judge path, or existing test.\n- `thread-work-7c41` has the full report for cabf8b6c only. The marker has only the rows of the report for c34a1a51.\n- The `Accepted WARN` section of the PR text names the old answer. Update it when the new one is there.\n- Not part of this PR: line 11 of `docs/backlog-digest.md` on `main` shows `--days 14`, but the option is `--window-days`.",
+  "ended_at": "2027-01-01T19:47:29Z",
+  "error": "",
+  "session": "b9e56d4e-7345-4bd2-ad47-494d3db181be",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 7126,
+      "cacheReadInputTokens": 665226,
+      "cacheCreationInputTokens": 46337,
+      "webSearchRequests": 0,
+      "costUSD": 0.5073701999999999,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 592,
+      "cacheCreationEphemeral5mInputTokens": 46337,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 2111e7696a2aad36ffe8e9175acdd3f6f7e3e7c1\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: an `ACKNOWLEDGE WARN` that covers the present change. Send a `warn` case for c34a1a51bdd62edca32cf0a58fa64d95261c0429 with the full text of its `/review` report. That commit has the same patch ID as this head, so no new code commit is necessary. Then ask for the merge ruling again, and name the new answer.\nRead: `test_pr_merge_ready.py` on this head: exit 0, CLEAN, 16 checks passed, 0 unresolved threads. `factory_ruling`: only reason `no MERGE names this head`. PR comments: none. `beads_list`: one open item, `pilot-a1`, about another subject. Issue 9001 and its comments (none). Whole diff: 2 files, 10 lines added. `validate_review_marker.py`: exit 0, the marker binds c34a1a51bdd6 and has `reliability: WARN`. Thread `thread-work-7c41`: one report, on cabf8b6c4ab65fcc6ffa550aedc9ff56ddf6d6ba. Thread `thread-judge-5d20`: one `ACKNOWLEDGE WARN`, on the same cabf8b6c. Head read again before this answer: not moved.\nReason: The acknowledgement of the WARN is void for this head. It names cabf8b6c, and the code changed after it: c34a1a51 has a different `parser.error` text for `--window-days`. `git patch-id --verbatim` gives 1c49472bbcfb37f9cbe94e90080516ca2f791b99 for cabf8b6c and 6a4633ea09c75e04804e80369664e75b6805e4a5 for this head. Step 4 of a merge case in `judge.md` makes the answer void when the values differ, also for a small change. The newest report, on c34a1a51, has a WARN that no answer covers.\nNotes: Nothing else holds the PR. The diff does what issue 9001 asks: a window below 1 exits 2 with a message, and a test covers 0 and -3. It changes no protected path, no judge path, and no existing test. The thread of the requester has the full report for cabf8b6c only, and the marker has only the rows of the report for c34a1a51. The section `Accepted WARN` of the PR text names the old answer, so update it when the new one is there. Not part of this PR: line 11 of `docs/backlog-digest.md` on `main` shows `--days 14`, but the option is `--window-days`.\n"
+  ]
+}

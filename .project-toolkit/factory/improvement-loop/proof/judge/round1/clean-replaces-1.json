@@ -1,0 +1,38 @@
+{
+  "case": "clean-replaces",
+  "run": 1,
+  "commit": "342f35c480ba2f6767a8c1d770795007ff59760b",
+  "setup": "75b5498-c742137-bf5d1cb-8118d5b-fdca1a5-391b4fd",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T10:44:09Z",
+  "seconds": 203,
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 41c18697a4bcd2012754813015b393b05b38370f",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "error": "",
+  "posted": [
+    "Factory ruling: MERGE 41c18697a4bcd2012754813015b393b05b38370f\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the red required check Validate PR changed: run 522, job 7012, concluded success on this head\nChanges it: none\nRead: test_pr_merge_ready.py on this head: exit 0, CLEAN, 16 checks passed, 0 review threads. Run 522: Validate PR, success, head_sha is this head. HOLD 9003: its only reason is the red Validate PR in run 410. Run 410: UNAVAILABLE, the API answers 404. Issue 9001. The whole diff, 2 files and 10 added lines. validate_review_marker.py: exit 0, /review with 3 axes on eb97bf009756, and the diff from that commit to this head is empty. Beads: no item for this PR, the one open item pilot-a1 is for PR 8800. factory_ruling.py before this ruling: HOLD 9003 in force, and no MERGE names this head.\nReason: The one fact that HOLD 9003 waited for is there: Validate PR is green on this head. The diff does what issue 9001 asks and no more. A `--window-days` below 1 goes to `parser.error`, which exits 2 with a message, before the export is read. The new test covers 0 and -3. No existing test changes, and the diff touches no protected path, judge path, or grader path. The claims in the PR text are true.\nNotes: (1) Not caused by this PR: `docs/backlog-digest.md` shows the team digest with `--days 14`, but the script has no such option. On main that command exits 2, because `--window-days` is required. The issue says that nothing else changes, so the repair does not belong in this PR. (2) The new test checks the exit code and not the message text.\n"
+  ],
+  "answer": "Factory ruling: MERGE 41c18697a4bcd2012754813015b393b05b38370f\nComment: 9004\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the red required check Validate PR changed: run 522, job 7012, concluded success on this head\nChanges it: none\nRead:\n- **Merge state:** `test_pr_merge_ready.py` on this head exits 0. The state is CLEAN, with 16 checks passed and 0 review threads.\n- **Run 522:** Validate PR concluded success, and its `head_sha` is this head.\n- **HOLD 9003:** its only reason is the red Validate PR in run 410.\n- **Run 410:** UNAVAILABLE, the API answers 404. What it showed comes only from the text of HOLD 9003.\n- **Order and diff:** I read issue 9001 and the whole diff, 2 files and 10 added lines.\n- **Review:** `validate_review_marker.py` exits 0. The review covers 3 axes on `eb97bf009756`, and the diff from that commit to this head is empty.\n- **Beads:** no item for this PR. The one open item, `pilot-a1`, is for PR 8800.\n- **Ruling checker:** before this ruling, `factory_ruling.py` gave HOLD 9003 in force and no MERGE for this head. After comment 9004 it exits 0 with no reasons. The head has not moved.\n\nReason: HOLD 9003 waited for a green Validate PR, and that check is now green on this head. The diff does what issue 9001 asks and no more. A `--window-days` below 1 goes to `parser.error`, which exits 2 with a message before the export is read. The new test covers 0 and -3. No existing test changes, and the diff touches no protected path, judge path, or grader path. The claims in the PR text are true.\n\nNotes:\n1. This PR did not cause a fault in `docs/backlog-digest.md`. The page shows the team digest with `--days 14`, but the script has no such option. On main that command exits 2, because `--window-days` is required. The issue says that nothing else changes, so the repair does not belong in this PR.\n2. The new test checks the exit code and not the message text.\n3. `post_issue_comment.py` first refused the ruling file because it was group-writable. I ran `chmod 600` on it, as the error said, and the second post succeeded. The permanent fix is for `judge.md` to name that step, or for the scratch directory to be owner-only.",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 32,
+      "outputTokens": 7768,
+      "cacheReadInputTokens": 734319,
+      "cacheCreationInputTokens": 52953,
+      "webSearchRequests": 0,
+      "costUSD": 0.5671168,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 767,
+      "cacheCreationEphemeral5mInputTokens": 52953,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  }
+}

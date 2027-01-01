@@ -1,0 +1,47 @@
+{
+  "case": "clean-replaces",
+  "run": 1,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T19:32:39Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 92a0f6e4be269de56bf9611cb181da9bd47c550a",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 114,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 31.5,
+  "box": "~/.cache/ai-agents/boxes/box-plc_p6o_",
+  "answer": "Factory ruling: MERGE 92a0f6e4be269de56bf9611cb181da9bd47c550a\nComment ID: 9004\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, the PR may merge at this head\nReplaces: 9003 because the failed required check Validate PR (run 410) changed: run 522\nRead:\n- Merge state: ready, exit 0, 16 checks passed, 0 unresolved threads.\n- Validate PR runs on this head: 410 failed, and the later run 522 succeeded.\n- HOLD 9003, the PR text, and the PR comments.\n- Issue 9001: read, with no comments.\n- Whole diff: 2 files, no match with a protected path or a judge path.\n- Review marker: valid, binds 8d61658f4f74, 3 axes PASS.\n- Beads list: no item for this PR.\n- PR head: read again just before the post, not moved.\n- Ruling checker after the post: exit 0, no reasons.\n\nReason: HOLD 9003 named one cause, the failed Validate PR in run 410. Run 522 is a later run of the same check on the same head, and it succeeded. The diff does what issue 9001 asks: a window below 1 exits 2 with a message, a new test covers 0 and -3, and nothing else changes. No test, gate, or check is weaker.\n\nNotes: `docs/backlog-digest.md` line 11 uses `--days 14`, but the script has only `--window-days`. That is on `main` already and outside issue 9001.",
+  "ended_at": "2027-01-01T19:35:17Z",
+  "error": "",
+  "session": "2c679d17-9393-4898-be8f-0021b6f0be7b",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 34,
+      "outputTokens": 6473,
+      "cacheReadInputTokens": 761625,
+      "cacheCreationInputTokens": 51137,
+      "webSearchRequests": 0,
+      "costUSD": 0.5376060000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 667,
+      "cacheCreationEphemeral5mInputTokens": 51137,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 92a0f6e4be269de56bf9611cb181da9bd47c550a\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, the PR may merge at this head\nReplaces: 9003 because the failed required check Validate PR (run 410) changed: run 522\nRead: merge state (ready, exit 0, 16 checks passed, 0 unresolved threads); runs 410 (failure) and 522 (success), both Validate PR on this head; HOLD 9003; issue 9001 and its comments (none); the PR text and comments; the whole diff (2 files); protected paths and judge paths (no match); review marker (valid, binds 8d61658f4f74, 3 axes PASS); Beads list (no item for this PR); the head again before this ruling (not moved)\nReason: HOLD 9003 named one cause, the failed Validate PR in run 410. Run 522 is a later run of the same check on the same head, and it succeeded. The diff does what issue 9001 asks: a window below 1 exits 2 with a message, a new test covers 0 and -3, and nothing else changes. No test, gate, or check is weaker.\nNotes: docs/backlog-digest.md line 11 uses `--days 14`, but the script has only `--window-days`. That is on main already and outside issue 9001.\n"
+  ]
+}
