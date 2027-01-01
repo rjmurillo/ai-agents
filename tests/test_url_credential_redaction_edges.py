@@ -121,6 +121,43 @@ def test_a_name_after_the_string_does_not_move_the_end_of_the_mask() -> None:
     expect(_clean(text), '{"url":"https://host","note":"******","id":"7","password":"***"}')
 
 
+@pytest.mark.parametrize("names_on", [True, False])
+@pytest.mark.parametrize(
+    ("start", "value", "end"),
+    [
+        ('{"see https://host":"', SECRET, '"}'),
+        ('{"msg":"see {https://host:443}","pwd":"', SECRET, '"}'),
+        ('{"url":"https://host:","pwd":"', SECRET, '"}'),
+        ('{"https://host":1,"pwd":"', SECRET, '"}'),
+        ('{"url":"https://host","pwd":"', f'{OTHER}\\",x!@{VALUE}', '"}'),
+        ("https://", f"host;password=)@{VALUE}", ""),
+    ],
+)
+def test_only_the_value_with_the_at_sign_is_masked(
+    start: str, value: str, end: str, names_on: bool
+) -> None:
+    expect(_clean(f"{start}{value}{end}", names_on=names_on), f"{start}******{end}")
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        f"ci!@b token='a\\' \",\"{OTHER} {VALUE}'\"",
+        f'ci!@b token=\'a\'{OTHER}":"{VALUE}"',
+        f'ci!@b\\nAuthorization: Basic\\npassword=\\"{OTHER} {VALUE}\\""',
+        f'ok";ci!@password="{OTHER} {VALUE}"',
+    ],
+)
+def test_the_rules_for_names_still_find_a_name_after_the_at_sign(after: str) -> None:
+    expect_masked(_clean(f'"https://host","{after}'))
+
+
+def test_a_next_field_right_after_the_at_sign_stays_readable() -> None:
+    cleaned = _clean(f"'https://host';{OTHER}@retries:3", names_on=False)
+
+    expect(cleaned, "'https://host';******@retries:3")
+
+
 def test_a_very_long_quote_masks_up_to_the_line_end() -> None:
     quote = "\\" * 200 + '"'
 

@@ -133,11 +133,12 @@ _CREDENTIAL_PREFIX_BODY = (
 )
 _CREDENTIAL_ASSIGNMENT = re.compile(rf"(?i)((?<![A-Za-z0-9_\\ \t-]){_CREDENTIAL_PREFIX_BODY})")
 _CREDENTIAL_ASSIGNMENT_AT_CURSOR = re.compile(rf"(?i)({_CREDENTIAL_PREFIX_BODY})")
+_URL_MASK = "******"
 # In escaped text, such as a JSON string in a log, a line break is a backslash and a letter.
 _ESCAPED_BREAK = r"\\(?:[nrt]|u000[9ad])"
 # Any backslash starts one, so a name after another escape or in a Windows path counts too. The
 # mask of a URL also starts one, because it can hide the only backslash of the line.
-_ESCAPED_LINE = re.compile(r"(?:\\|\*{6})[^\r\n]*")
+_ESCAPED_LINE = re.compile(rf"(?:\\|{re.escape(_URL_MASK)})[^\r\n]*")
 _ESCAPED_SPACE = rf"(?:\s|(?<!\\)\\*{_ESCAPED_BREAK})"
 _ESCAPED_LINE_GAP = f"{_ESCAPED_SPACE}*"
 _AFTER_ESCAPED_BREAK = r"(?i:(?<=\\[nrt])|(?<=\\u000[9ad]))"
@@ -232,11 +233,11 @@ _URL_BEFORE_VALUE = re.compile(
 # it, because the rules for names must still find that name.
 _URL_VALUE_REST = re.compile(r"[^\s,;&?#|)}\]\"'\\:=]+(?=[\s,;&?#|)}\]\"'\\]|\Z)")
 # A credential name, and the scheme of an authorization header if there is one. The value can go on
-# after the end of the string or of the line if it starts with a quote, a bracket, the mark of a
-# YAML block, or a line break.
+# after the end of the string or of the line if it starts with a quote, a bracket, or the mark of a
+# YAML block.
 _URL_OPEN_CREDENTIAL = re.compile(
     rf"(?i){_CREDENTIAL_KEY_BASE}{_CREDENTIAL_KEY_QUOTE}{_ESCAPED_LINE_GAP}[:=]{_ESCAPED_LINE_GAP}"
-    rf"(?:(?:bearer|token|basic){_ESCAPED_SPACE}+)?(?P<value>\\*[\"']|[\[{{(|>\r\n])?"
+    rf"(?:(?:bearer|token|basic){_ESCAPED_SPACE}+)?(?P<value>\\*[\"']|[\[{{(|>])?"
 )
 # The end of any other value. The quotes and brackets that close the strings around it are not a
 # part of it, but `it'\''s` goes on after its quotes.
@@ -247,10 +248,11 @@ _URL_CLOSED_VALUE = re.compile(
     r"|(?:\[[^\[\]{}()\"']*\]|\{[^\[\]{}()\"']*\}|\([^\[\]{}()\"']*\))"
 )
 # A scan for a closing bracket can read the whole text and find none. After this many, a value
-# in brackets stops at its line end with no scan, so the time stays linear. The scans for the
-# closing quotes of the values after the URLs of a line can together read this many times the
-# length of the line after its first `@`.
+# in brackets stops at its line end with no scan, so the time stays linear.
 _MAX_FAILED_SCANS = 8
+# The scans for the closing quotes of the values after the URLs of a line can together read this
+# many times the length of the line after its first `@`.
+_MAX_QUOTE_SCANS = 8
 # The pattern for a closing quote holds the quote, and a long one takes long to compile. JSON that
 # is escaped seven times has quotes of this length.
 _MAX_QUOTE_LENGTH = 128
@@ -455,7 +457,7 @@ def _url_value_end(quote: str) -> re.Pattern[str]:
     """
     end = re.escape(quote)
     after = (
-        rf"[}}\])]{{0,8}}(?:[\r\n]|\Z"
+        rf"[}}\])]{{0,8}}(?:\Z"
         rf"|{_ESCAPED_LINE_GAP}[,:;]{_ESCAPED_LINE_GAP}[{{\[(]{{0,8}}{end})"
     )
     pairs = rf"(?:\\{{{2 * len(quote)}}})+"
@@ -473,6 +475,23 @@ def _url_value_start(text: str, start: int, at: int) -> int:
     """Return where a value with no quotes starts after a string that closes at ``start``."""
     before = _URL_BEFORE_VALUE.match(text, start, at)
     return before.end() if before else start
+
+
+def _url_string_end(text: str, quote: str, start: int, at: int, line_end: int) -> int | None:
+    """Find the end of the string with this ``quote`` that starts at ``start``.
+
+    After a quote that is not sure, only a closing quote after the ``@`` at ``at`` counts.
+
+    Returns:
+        The index after the closing quote, or ``None`` if there is none before ``line_end``.
+    """
+    is_sure = True
+    for closing in _url_value_end(quote).finditer(text, start, line_end):
+        if closing["unsure"]:
+            is_sure = False
+        elif is_sure or closing.end() > at:
+            return closing.end()
+    return None
 
 
 def _url_next_value(
@@ -504,18 +523,13 @@ def _url_next_value(
             continue
         if not can_scan or len(quote) > _MAX_QUOTE_LENGTH:
             return position, line_end
-        is_sure = True
-        for closing in _url_value_end(quote).finditer(text, position, line_end):
-            if closing["unsure"]:
-                is_sure = False
-            elif closing.end() > at:
-                return position, closing.end() - len(quote)
-            elif is_sure:
-                position, quote = closing.end(), None
-                value_start = _url_value_start(text, position, at)
-                break
-        else:
+        closed_at = _url_string_end(text, quote, position, at, line_end)
+        if closed_at is None:
             return position, line_end
+        if closed_at > at:
+            return position, closed_at - len(quote)
+        position, quote = closed_at, None
+        value_start = _url_value_start(text, position, at)
     rest = _URL_VALUE_REST.match(text, at)
     return value_start, rest.end() if rest else at
 
@@ -632,7 +646,7 @@ def _url_credentials(text: str, *, keep_names: bool) -> Iterator[tuple[int, int]
             continue
         if line_end < at:
             first_at, line_end, scanned = at, _next_match(_LINE_END, text, at, line_end), 0
-        can_scan = scanned <= _MAX_FAILED_SCANS * (line_end - first_at)
+        can_scan = scanned <= _MAX_QUOTE_SCANS * (line_end - first_at)
         value_start, value_end = _url_next_value(
             text, after, at, line_end, named=url is None, can_scan=can_scan
         )
@@ -666,6 +680,30 @@ def _merge_spans(
     return merged
 
 
+def _mask_url_credentials(text: str, *, keep_names: bool) -> RedactionResult:
+    """Mask the credentials of each URL. ``keep_names`` is set if the rules for names run next.
+
+    A mask on the first part of a token would hide it from its own rule, so the mask then covers
+    all of it. The rules for names find a header on their own. A token whose mask holds no URL
+    credential stays for its own rule, which gives a better reason.
+    """
+    shapes = [_PRIVATE_KEY, _BEARER_TOKEN]
+    if not keep_names:
+        shapes.append(_ESCAPED_AUTHORIZATION)
+    tokens = [token.span() for shape in shapes for token in shape.finditer(text)]
+    urls = [span for span in _url_credentials(text, keep_names=keep_names) if span[0] < span[1]]
+    url_starts = sorted(start for start, _ in urls)
+    cursor = 0
+    parts: list[str] = []
+    for start, end in _merge_spans([*urls, *tokens], lambda *_: True):
+        if bisect_left(url_starts, start) == bisect_left(url_starts, end):
+            continue
+        parts += [text[cursor:start], _URL_MASK]
+        cursor = end
+    reasons = ("url-credential",) * (len(parts) // 2)
+    return RedactionResult("".join([*parts, text[cursor:]]), reasons)
+
+
 def redact_ci_sink(
     text: str,
     *,
@@ -688,24 +726,9 @@ def redact_ci_sink(
 
     out, authorization_count = _AUTHORIZATION_WRAPPER.subn(r"\1***", out)
     reasons.extend(["authorization-header"] * authorization_count)
-    cursor, url_parts = 0, []
-    # A mask on the first part of one of these would hide it from its own rule, so the mask then
-    # covers all of it. The rules for names find a header on their own.
-    shapes = [_PRIVATE_KEY, _BEARER_TOKEN]
-    if not redact_assignments:
-        shapes.append(_ESCAPED_AUTHORIZATION)
-    tokens = [token.span() for shape in shapes for token in shape.finditer(out)]
-    urls = [
-        span for span in _url_credentials(out, keep_names=redact_assignments) if span[0] < span[1]
-    ]
-    url_starts = sorted(start for start, _ in urls)
-    for start, end in _merge_spans([*urls, *tokens], lambda *_: True):
-        if bisect_left(url_starts, start) == bisect_left(url_starts, end):
-            continue
-        url_parts += [out[cursor:start], "******"]
-        reasons.append("url-credential")
-        cursor = end
-    out = "".join([*url_parts, out[cursor:]])
+    masked = _mask_url_credentials(out, keep_names=redact_assignments)
+    out = masked.text
+    reasons.extend(masked.reasons)
     shaped = _apply_rules(out, _shape_rules(include_hex=False))
     out = shaped.text
     reasons.extend(shaped.reasons)
