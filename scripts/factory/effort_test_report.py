@@ -23,9 +23,12 @@ USAGE_QUERY = """
 SELECT session_id, model, count() AS requests, sum(input_tokens) AS input,
        sum(output_tokens) AS output, sum(cache_read_tokens) AS cache_read,
        sum(cache_write_tokens) AS cache_write
-FROM hub.requests_meta
-WHERE session_id IN {sessions:Array(String)} AND account != ''
-  AND ts >= {since:DateTime64(3, 'UTC')}
+FROM (
+  SELECT * FROM hub.requests_meta
+  WHERE session_id IN {sessions:Array(String)} AND account != ''
+    AND ts >= {since:DateTime64(3, 'UTC')}
+  LIMIT 1 BY file
+)
 GROUP BY session_id, model ORDER BY session_id, model LIMIT 5000
 """
 QUERY_LIMIT = 5000
@@ -59,14 +62,15 @@ class Arm(NamedTuple):
     runs: int
     delivered: int
     merged: int
+    rescued: int
     closed: int
     open: int
     spend: Spend
 
     @property
     def decided(self) -> int:
-        """Count the PRs that merged or closed."""
-        return self.merged + self.closed
+        """Count the PRs that ended. A rescued one is not a merge of the arm."""
+        return self.merged + self.rescued + self.closed
 
     @property
     def large(self) -> bool:
@@ -145,6 +149,18 @@ def _spend(lanes: list[Lane], usage: dict[str, tuple[float, float]]) -> Spend:
     )
 
 
+def _deliveries(lanes: list[Lane]) -> int:
+    """Count the groups of lanes that share a PR, among the lanes with a decided PR."""
+    groups: list[frozenset[int]] = []
+    for lane in lanes:
+        if all(state == "open" for state in lane.states):
+            continue
+        joined = [group for group in groups if group & lane.prs]
+        groups = [group for group in groups if not group & lane.prs]
+        groups.append(lane.prs.union(*joined))
+    return len(groups)
+
+
 def arm(effort: str, lanes: list[Lane], model: str, usage: dict[str, tuple[float, float]]) -> Arm:
     """Count one arm.
 
@@ -158,12 +174,23 @@ def arm(effort: str, lanes: list[Lane], model: str, usage: dict[str, tuple[float
         off_route=sum(lane.routes[:1] != ((model, effort),) for lane in lanes if lane.routes),
         changed=sum(len(set(lane.routes)) > 1 for lane in lanes),
         runs=sum(len(lane.routes) for lane in lanes),
-        delivered=sum(any(state != "open" for state in lane.states) for lane in lanes),
+        delivered=_deliveries(lanes),
         merged=states.count("merged"),
+        rescued=states.count("rescued"),
         closed=states.count("closed"),
         open=states.count("open"),
         spend=_spend(lanes, usage),
     )
+
+
+def must_stop(treatment: Arm, test: EffortTest) -> bool:
+    """Apply the stop rule to the treatment arm.
+
+    Returns:
+        True when it has enough decided PRs and a merge rate under the floor.
+    """
+    decided = treatment.decided
+    return decided >= test.stop_after and treatment.merged < test.min_success_rate * decided
 
 
 def verdict(control: Arm, treatment: Arm, test: EffortTest) -> str:
@@ -172,11 +199,13 @@ def verdict(control: Arm, treatment: Arm, test: EffortTest) -> str:
     Returns:
         One sentence. It never names a winner: a person compares the numbers.
     """
-    decided, rate = treatment.decided, test.min_success_rate
-    if decided >= test.stop_after and treatment.merged < rate * decided:
+    if not test.active:
+        return "STOPPED: new workers take their class pick. The numbers are for the ruling."
+    if must_stop(treatment, test):
         return (
-            f"STOP: {treatment.effort} merged {treatment.merged} of {decided} decided PRs, under "
-            f"the {rate:.0%} floor. Set `status: stopped` in worker-effort-test.yaml."
+            f"STOP: {treatment.effort} merged {treatment.merged} of {treatment.decided} decided "
+            f"PRs, under the {test.min_success_rate:.0%} floor. `assign` gives new workers the "
+            "default pick. Set `status: stopped` in worker-effort-test.yaml."
         )
     if control.large and treatment.large:
         return "READY: both arms have a large sample. Compare them and ask Richard for a ruling."
@@ -205,19 +234,20 @@ def render(found: Sorted, test: EffortTest, usage: dict[str, tuple[float, float]
     rows = [
         (
             a.effort, a.lanes, a.off_route, a.changed, a.runs, a.delivered,
-            f"{a.merged} of {a.decided}", a.open, _usd(a.spend), a.spend.missing,
+            f"{a.merged} of {a.decided}", a.rescued, a.open, _usd(a.spend), a.spend.missing,
             _usd(a.spend, a.merged),
         )
         for a in (control, treatment)
     ]  # fmt: skip
     head = (
         "Arm | Lanes | Started off route | Route changed | Runs | Deliveries | "
-        "Merged of decided PRs | Open | Spend, USD | Sessions without spend | "
+        "Merged of decided PRs | Rescued | Open | Spend, USD | Sessions without spend | "
         "USD per merged PR"
     )
     reasons = ", ".join(f"{name} {count}" for name, count in sorted(found.excluded.items()))
     left_out = (
-        f"Left out: {reasons or 'none excluded'}; {found.unmarked} without a test line; "
+        f"Left out: {reasons or 'none excluded'}; {found.unmarked} other agent threads without "
+        "a test line, reviewers too; "
         f"{found.invalid} with a line that does not match its key."
     )
     return "\n\n".join([verdict(control, treatment, test), table(head, rows), left_out])

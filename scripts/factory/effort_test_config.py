@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 import yaml
@@ -13,20 +14,31 @@ if TYPE_CHECKING:
 CONFIG = "worker-effort-test.yaml"
 ROUTER = "router.yaml"
 STATUSES = ("active", "stopped")
+#: A shell reads no character of a key as syntax, so a key is safe in a command line.
+KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,99}")
+
+
+class Route(NamedTuple):
+    """One row of ``router.yaml``, as far as a launch needs it."""
+
+    instance: str
+    model: str
+    effort: str
 
 
 class EffortTest(NamedTuple):
-    """The worker effort test, with the rate floor of the ``worker`` route."""
+    """The worker effort test, with the worker routes that it does not change."""
 
     id: str
     active: bool
     instance: str
     model: str
     arms: tuple[str, str]
-    harder_effort: str
+    default: Route
+    harder: Route
     stop_after: int
     min_success_rate: float
-    cache_write_factors: tuple[float, float]
+    cache_write_factors: dict[str, tuple[float, float]]
     list_prices: dict[str, dict[str, float]]
 
     def arm_for(self, key: str) -> str:
@@ -46,6 +58,7 @@ class EffortTest(NamedTuple):
 
         Returns:
             The low and the high USD: each cache write at the 5 minute and the 1 hour price.
+            A GPT cache write has one price.
 
         Raises:
             ValueError: When the definition has no price for the model.
@@ -55,27 +68,31 @@ class EffortTest(NamedTuple):
             message = f"{CONFIG} has no list price for {model}"
             raise ValueError(message)
         fixed = sum(tokens[name] * rates[name] for name in ("input", "output", "cache_read"))
+        vendor = model.split("-")[0]
         low, high = (
             (fixed + tokens["cache_write"] * rates["input"] * factor) / 1_000_000
-            for factor in self.cache_write_factors
+            for factor in self.cache_write_factors[vendor]
         )
         return low, high
 
 
 def lane_key(text: str) -> str:
-    """Put a lane title on one line with single spaces.
+    """Check a lane key. A title is not a key: other people write issue titles.
 
     Returns:
         The key.
 
     Raises:
-        ValueError: When nothing is left.
+        ValueError: When the key has a character that is not a letter, a digit or ``._/-``.
     """
-    key = " ".join(text.split())
-    if not key:
-        message = "the key is empty"
+    if not KEY.fullmatch(text):
+        message = "a key is issue-<number> or a branch name, never a title"
         raise ValueError(message)
-    return key
+    return text
+
+
+def _route(row: dict[str, str]) -> Route:
+    return Route(row["provider_instance_id"], row["model"], row["effort"])
 
 
 def read_test(folder: Path) -> EffortTest:
@@ -85,31 +102,33 @@ def read_test(folder: Path) -> EffortTest:
         The test.
 
     Raises:
-        ValueError: When the control is not the current default worker route, or a value is
-            not one that the test can use.
+        ValueError: When the control of an active test is not the current default worker
+            route, or a value is not one that the test can use.
     """
     raw = yaml.safe_load((folder / CONFIG).read_text(encoding="utf-8"))
     routes = yaml.safe_load((folder / ROUTER).read_text(encoding="utf-8"))["routes"]
     worker = routes["worker"]
     arms = (raw["arms"]["control"], raw["arms"]["treatment"])
-    control = (raw["provider_instance_id"], raw["model"], arms[0])
-    default = (worker["provider_instance_id"], worker["model"], worker["effort"])
-    if control != default:
-        message = f"the control {control} is not the worker route {default} of {ROUTER}"
-        raise ValueError(message)
     if arms[0] == arms[1] or raw["status"] not in STATUSES:
         message = f"{CONFIG} needs two different arms and a status of {' or '.join(STATUSES)}"
         raise ValueError(message)
-    low, high = raw["cache_write_factors"]
+    active = raw["status"] == "active"
+    control, default = Route(raw["provider_instance_id"], raw["model"], arms[0]), _route(worker)
+    if active and control != default:
+        message = f"the control {control} is not the worker route {default} of {ROUTER}"
+        raise ValueError(message)
     return EffortTest(
         id=raw["id"],
-        active=raw["status"] == "active",
-        instance=raw["provider_instance_id"],
-        model=raw["model"],
+        active=active,
+        instance=control.instance,
+        model=control.model,
         arms=arms,
-        harder_effort=routes["worker_harder"]["effort"],
+        default=default,
+        harder=_route(routes["worker_harder"]),
         stop_after=raw["stop_after_decided_prs"],
         min_success_rate=worker["proposed_min_success_rate"],
-        cache_write_factors=(low, high),
+        cache_write_factors={
+            vendor: (low, high) for vendor, (low, high) in raw["cache_write_factors"].items()
+        },
         list_prices=cast("dict[str, dict[str, float]]", raw["list_prices"]),
     )

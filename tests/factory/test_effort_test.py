@@ -12,7 +12,8 @@ import pytest
 import yaml
 
 from scripts.factory import effort_test
-from scripts.factory.effort_test_config import EffortTest, lane_key, read_test
+from scripts.factory.dispatcher_state import CONFIG_PATHS
+from scripts.factory.effort_test_config import Route, lane_key, read_test
 from scripts.factory.effort_test_lanes import Lane, Mark, find_mark, read_lanes
 from scripts.factory.effort_test_report import arm as count_arm
 from scripts.factory.effort_test_report import read_usage, render, sort_lanes, usage_call, verdict
@@ -29,12 +30,13 @@ COLUMNS = ["session_id", "model", "requests", "input", "output", "cache_read", "
 
 
 def _key(effort: str, start: int = 0) -> str:
-    return next(k for n in range(start, 999) if TEST.arm_for(k := f"Factory: issue {n}") == effort)
+    return next(k for n in range(start, 999) if TEST.arm_for(k := f"issue-{n}") == effort)
 
 
-def _lane(effort: str, *states: str, routes: tuple = (), sessions: tuple = ()) -> Lane:
+def _lane(effort: str, *states: str, routes: tuple = (), sessions: tuple = (), **has: int) -> Lane:
     mark = Mark(TEST.id, effort, None, _key(effort))
-    return Lane("2027-01-02T00:00:00.000Z", mark, routes, sessions, states)
+    prs = frozenset(has.values())
+    return Lane("2027-01-02T00:00:00.000Z", mark, routes, sessions, states, prs)
 
 
 def _verdict(high: list[Lane], medium: list[Lane]) -> str:
@@ -47,8 +49,8 @@ def _verdict(high: list[Lane], medium: list[Lane]) -> str:
 
 
 def test_the_assignment_needs_only_the_key_and_is_stable() -> None:
-    picks = [TEST.arm_for(f"Factory: issue {n} title") for n in range(1000)]
-    expect_equal(picks, [TEST.arm_for(f"Factory: issue {n} title") for n in range(1000)])
+    picks = [TEST.arm_for(f"issue-{n}") for n in range(8000, 9000)]
+    expect_equal(picks, [TEST.arm_for(f"issue-{n}") for n in range(8000, 9000)])
     expect(450 < picks.count("medium") < 550, f"{picks.count('medium')} of 1000 are medium")
 
 
@@ -71,8 +73,12 @@ def test_assign_gives_the_launch_route_and_a_line_that_reads_back(effort: str) -
 
 
 def test_a_harder_task_keeps_its_route_and_records_the_reason() -> None:
-    got = effort_test.assign(TEST, _key("medium"), "harder")
-    expect_in("'effort': 'high'", str(got["model_selection"]))
+    test = TEST._replace(harder=Route("other", "other-model", "max"))
+    got = effort_test.assign(test, _key("medium"), "harder")
+    expect_equal(
+        got["model_selection"],
+        {"instanceId": "other", "model": "other-model", "options": {"effort": "max"}},
+    )
     expect_equal(find_mark(str(got["brief_line"])), Mark(TEST.id, None, "harder", _key("medium")))
 
 
@@ -87,10 +93,17 @@ def test_a_stopped_test_gives_the_default_pick_and_no_line() -> None:
     expect_equal(got["brief_line"], None)
 
 
-def test_a_key_is_one_line() -> None:
-    expect_equal(lane_key("  Factory:\n issue  7 "), "Factory: issue 7")
-    with pytest.raises(ValueError, match="empty"):
-        lane_key(" \n")
+@pytest.mark.parametrize("key", ["issue-8500", "feat/worker-effort_test.2"])
+def test_an_issue_or_a_branch_is_a_key(key: str) -> None:
+    expect_equal(lane_key(key), key)
+
+
+@pytest.mark.parametrize(
+    "text", ["", "Fix a bug", "a$(id)", "a`id`", "a;id", 'a"b', "issue-1\n", "-x", "x" * 101]
+)
+def test_text_that_a_shell_could_read_is_not_a_key(text: str) -> None:
+    with pytest.raises(ValueError, match="never a title"):
+        lane_key(text)
 
 
 # The definition
@@ -118,6 +131,29 @@ def test_a_definition_that_cannot_be_used_is_refused(
 ) -> None:
     with pytest.raises(ValueError, match=reason):
         read_test(_definition(tmp_path, change))
+
+
+def test_a_stopped_test_still_reads_after_the_worker_route_changed(tmp_path: Path) -> None:
+    folder = _definition(tmp_path, lambda raw: raw.update(status="stopped"))
+    router = yaml.safe_load((folder / "router.yaml").read_text("utf-8"))
+    router["routes"]["worker"]["effort"] = "medium"
+    (folder / "router.yaml").write_text(yaml.safe_dump(router), encoding="utf-8")
+    test = read_test(folder)
+    expect_in("'effort': 'medium'", str(effort_test.assign(test, "issue-1", None)))
+    expect_equal(test.arms, TEST.arms)
+    empty = count_arm("high", [], test.model, {})
+    expect_in("STOPPED", verdict(empty, empty, test))
+
+
+def test_every_program_and_the_definition_are_in_the_config_version() -> None:
+    root = FACTORY.parents[1]
+    files = [
+        *root.glob("scripts/factory/effort_test*.py"),
+        *FACTORY.glob("router/*ffort-test.yaml"),
+    ]
+    wanted = {path.relative_to(root).as_posix() for path in files}
+    expect_equal(len(wanted), 5)
+    expect_equal(wanted - set(CONFIG_PATHS), set())
 
 
 # The record in T3
@@ -206,6 +242,28 @@ def test_a_shared_pr_counts_once_for_the_lane_that_made_it(tmp_path: Path) -> No
     expect_equal([lane.states for lane in read_lanes(path, "p")], [("merged",), ("merged",)])
 
 
+def test_a_merge_after_a_takeover_is_a_rescue(tmp_path: Path) -> None:
+    done = {"mergedAt": "2027-01-03T00:00:00Z"}
+    at, late = "2027-01-02T01:00:00Z", "2027-01-02T02:00:00Z"
+    line, harder = (
+        str(effort_test.assign(TEST, _key("medium"), why)["brief_line"]) for why in (None, "harder")
+    )
+    made = [_link(1, "created", at, **done), _link(2, "created", at, **done)]
+    later = [_link(1, "agent", late, **done), _link(3, "created", late, **done)]
+    path = _database(
+        tmp_path / "db",
+        [
+            {"messages": [line], "links": made},
+            {"messages": [harder], "links": later},
+            {"messages": ["Review PR 2."], "links": [_link(2, "agent", late, **done)]},
+        ],
+    )
+    lanes = read_lanes(path, "p")
+    expect_equal([lane.states for lane in lanes], [("rescued", "merged"), ("merged",), ()])
+    got = count_arm("medium", lanes[:1], TEST.model, {})
+    expect_equal((got.merged, got.rescued, got.decided), (1, 1, 2))
+
+
 def test_only_the_work_of_the_lane_counts(tmp_path: Path) -> None:
     at = "2027-01-02T01:00:00Z"
     links = [
@@ -236,7 +294,7 @@ def test_text_that_is_not_the_line_gives_no_mark(text: str | None) -> None:
 
 
 def test_lanes_go_to_an_arm_or_to_a_reason() -> None:
-    plain = Lane("2027-01-01", None, (), (), ())
+    plain = Lane("2027-01-01", None, (), (), (), frozenset())
     other = plain._replace(mark=Mark("old-test", "high", None, "k"))
     wrong = plain._replace(mark=Mark(TEST.id, "high", None, _key("medium")))
     harder = plain._replace(mark=Mark(TEST.id, None, "harder", "k"))
@@ -248,13 +306,24 @@ def test_lanes_go_to_an_arm_or_to_a_reason() -> None:
 
 def test_a_lane_keeps_its_arm_when_its_route_changes() -> None:
     lanes = [
-        _lane("medium", "merged", "open", routes=(MEDIUM, HIGH)),
-        _lane("medium", "closed", routes=(HIGH,)),
+        _lane("medium", "merged", "open", routes=(MEDIUM, HIGH), pr=1),
+        _lane("medium", "closed", routes=(HIGH,), pr=2),
         _lane("medium", "open"),
     ]
     got = count_arm("medium", lanes, TEST.model, {})
     expect_equal((got.lanes, got.off_route, got.changed, got.runs), (3, 1, 1, 3))
     expect_equal((got.delivered, got.merged, got.closed, got.open), (2, 1, 1, 2))
+
+
+def test_lanes_that_share_prs_are_one_delivery() -> None:
+    lanes = [
+        _lane("medium", "merged", pr=1),
+        _lane("medium", "merged", pr=2),
+        _lane("medium", "closed", first=1, second=2),
+        _lane("medium", "open", pr=3),
+        _lane("medium", "merged", pr=4),
+    ]
+    expect_equal(count_arm("medium", lanes, TEST.model, {}).delivered, 2)
 
 
 @pytest.mark.parametrize(
@@ -275,8 +344,8 @@ def test_a_poor_control_does_not_stop_the_test() -> None:
     [(10, 3, "READY"), (9, 4, "COLLECTING"), (14, 2, "COLLECTING"), (15, 2, "READY")],
 )
 def test_both_floors_hold_for_both_arms(lanes: int, each: int, first: str) -> None:
-    large = [_lane("high", *["merged"] * 3)] * 10
-    found = [_lane("medium", *["merged"] * each)] * lanes
+    large = [_lane("high", *["merged"] * 3, pr=n) for n in range(10)]
+    found = [_lane("medium", *["merged"] * each, pr=n) for n in range(lanes)]
     expect_equal(_verdict(large, found).split(":")[0], first)
     expect_in("COLLECTING", _verdict([], found))
 
@@ -292,19 +361,22 @@ def test_spend_has_a_low_and_a_high_price() -> None:
         _answer(
             ["s", TEST.model, 9, million, million, million, million],
             ["s", "claude-haiku-5-5", 1, million, 0, 0, 0],
+            ["fallback", "gpt-6.2-sol", 1, million, million, million, million],
         ),
         TEST,
     )
     low, high = usage["s"]
     expect_equal((round(low, 6), round(high, 6)), (29.3, 32.3))
+    low, high = usage["fallback"]
+    expect_equal((round(low, 6), round(high, 6)), (14.6, 14.6))
 
 
 def test_the_report_shows_spend_per_merged_pr_and_no_private_id() -> None:
     lanes = [_lane("medium", "merged", "merged", sessions=("private-1", "private-2"))]
     found = sort_lanes(lanes, TEST, TEST.arm_for)
     text = render(found, TEST, {"private-1": (10.0, 20.0)})
-    expect_in("| 2 of 2 | 0 | 10.00 to 20.00 | 1 | 5.00 to 10.00 |", text)
-    expect_in("| high | 0 | 0 | 0 | 0 | 0 | 0 of 0 | 0 | unknown | 0 | unknown |", text)
+    expect_in("| 2 of 2 | 0 | 0 | 10.00 to 20.00 | 1 | 5.00 to 10.00 |", text)
+    expect_in("| high | 0 | 0 | 0 | 0 | 0 | 0 of 0 | 0 | 0 | unknown | 0 | unknown |", text)
     expect_not_in("private", text)
     expect_not_in(_key("medium"), text)
 
@@ -343,10 +415,27 @@ def test_the_commands_run_on_a_database(tmp_path: Path, capsys: pytest.CaptureFi
     expect_in("20.00 to 20.00", capsys.readouterr().out)
 
 
+def test_assign_stops_the_treatment_by_itself(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    line = str(effort_test.assign(TEST, _key("medium"), None)["brief_line"])
+    at, end = "2027-01-02T01:00:00Z", "2027-01-03T00:00:00Z"
+    for closed, wanted in ((9, "medium"), (10, None)):
+        links = [_link(n, "created", at, closedAt=end) for n in range(closed)]
+        path = str(_database(tmp_path / str(closed), [{"messages": [line], "links": links}]))
+        call = ["assign", "--database", path, "--project", "p", "--key", _key("medium")]
+        expect_equal(effort_test.main(call), 0)
+        got = json.loads(capsys.readouterr().out)
+        expect_equal(got["arm"], wanted)
+    expect_equal(got["model_selection"]["options"], {"effort": "high"})
+    expect_equal(find_mark(got["brief_line"]), Mark(TEST.id, None, "stopped", _key("medium")))
+
+
 @pytest.mark.parametrize(
     "arguments",
     [
-        ["assign", "--key", " "],
+        ["assign", "--project", "p", "--key", "Fix it"],
+        ["assign", "--database", "no-such-file", "--project", "p", "--key", "issue-1"],
         ["report", "--database", "no-such-file", "--project", "p"],
     ],
 )
@@ -375,8 +464,7 @@ def test_each_command_on_a_page_parses(page: str) -> None:
     ]
     expect(bool(calls), f"{page} names no command")
     for call in calls:
-        words = [part.strip('"<>') or "x" for part in call.replace("thread title", "title").split()]
-        effort_test._parser().parse_args(words)
+        effort_test._parser().parse_args([part.strip("<>") for part in call.split()])
 
 
 def test_the_launch_rule_and_the_ruling_name_the_test() -> None:
@@ -393,4 +481,3 @@ def test_the_page_states_the_numbers_of_the_definition() -> None:
     expect_in(f"`{TEST.arms[0]}` (control, the current route) and `{TEST.arms[1]}`", page)
     expect_in(f"has {TEST.stop_after} or more decided PRs", page)
     expect_in(f"merged under {TEST.min_success_rate:.0%}", page)
-    expect_equal(type(TEST), EffortTest)

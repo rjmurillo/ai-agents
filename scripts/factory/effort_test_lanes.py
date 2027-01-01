@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 REPOSITORY = "rjmurillo/ai-agents"
 MARK = re.compile(
     r"^Worker effort test: id=(?P<id>\S+) (?P<kind>arm|excluded)=(?P<value>\S+) "
-    r"key=(?P<key>.+?)\s*$",
+    r"key=(?P<key>\S+)\s*$",
     re.MULTILINE,
 )
 
@@ -75,6 +75,7 @@ class Lane(NamedTuple):
     routes: tuple[tuple[str | None, str | None], ...]
     sessions: tuple[str, ...]
     states: tuple[str, ...]
+    prs: frozenset[int]
 
 
 def find_mark(brief: str | None) -> Mark | None:
@@ -119,22 +120,26 @@ def _claims(row: sqlite3.Row) -> dict[int, _Claim]:
     return claims
 
 
-def credit(threads: list[sqlite3.Row]) -> dict[str, list[str]]:
+def credit(claims: dict[str, dict[int, _Claim]], takeovers: set[str]) -> dict[str, list[str]]:
     """Give each PR to one thread: the one that made it, else the first that linked it.
 
     Two lanes can share a PR. With one owner per PR, a shared PR does not join an arm to
-    the other one. A PR that ended before the lane started is not work of the lane.
+    the other one. A PR that ended before the lane started is not work of the lane. A PR
+    that merged after a harder lane took it over is ``rescued``, not ``merged``: the lane
+    that made it did not finish it.
 
     Returns:
         The PR states per thread.
     """
     best: dict[int, _Claim] = {}
-    for row in threads:
-        for number, claim in _claims(row).items():
+    for found in claims.values():
+        for number, claim in found.items():
             best[number] = min(claim, best.get(number, claim))
+    taken = {number for thread in takeovers for number in claims[thread]}
     states: dict[str, list[str]] = {}
-    for _, claim in sorted(best.items()):
-        states.setdefault(claim.thread, []).append(claim.state)
+    for number, claim in sorted(best.items()):
+        rescued = claim.state == "merged" and number in taken and claim.thread not in takeovers
+        states.setdefault(claim.thread, []).append("rescued" if rescued else claim.state)
     return states
 
 
@@ -155,14 +160,18 @@ def read_lanes(database: Path, project: str) -> list[Lane]:
         sessions: dict[str, list[str]] = {}
         for row in source.execute(SESSIONS, args):
             sessions.setdefault(row["thread_id"], []).append(row["session"])
-    states = credit(threads)
+    marks = {row["thread_id"]: find_mark(row["brief"]) for row in threads if row["launched"]}
+    claims = {row["thread_id"]: _claims(row) for row in threads}
+    takeovers = {thread for thread, mark in marks.items() if mark and mark.excluded == "harder"}
+    states = credit(claims, takeovers)
     return [
         Lane(
             row["created_at"],
-            find_mark(row["brief"]),
+            marks[row["thread_id"]],
             tuple(routes.get(row["thread_id"], ())),
             tuple(sessions.get(row["thread_id"], ())),
             tuple(states.get(row["thread_id"], ())),
+            frozenset(claims[row["thread_id"]]),
         )
         for row in threads
         if row["launched"]

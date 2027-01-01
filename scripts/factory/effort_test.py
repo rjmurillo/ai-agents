@@ -1,10 +1,13 @@
 """Assign and report the worker effort test: Opus 5.6 at medium effort against high effort.
 
-    uv run --frozen python -m scripts.factory.effort_test assign --key "<lane title>"
-    uv run --frozen python -m scripts.factory.effort_test query --database <db> --project <id>
-    uv run --frozen python -m scripts.factory.effort_test report --database <db> --project <id>
+    uv run --frozen python -m scripts.factory.effort_test assign --project <id> --key <key>
+    uv run --frozen python -m scripts.factory.effort_test query --project <id>
+    uv run --frozen python -m scripts.factory.effort_test report --project <id>
 
-``assign`` prints the model selection for the launch and the line for the launch brief.
+``assign`` prints the model selection for the launch and the line for the launch brief. It
+applies the stop rule first. The key is ``issue-<number>``, or the branch name of a lane
+without an issue. It is never a title: other people write titles, and a shell runs a part of
+some. Each command reads the T3 database of this computer, or the one that ``--database`` names.
 ``query`` prints the hub query for the spend, for the gateway's ``run_query`` tool. It holds
 native session IDs, so keep its output private. ``report`` prints counts only.
 
@@ -24,9 +27,16 @@ from typing import TYPE_CHECKING, cast
 
 import yaml
 
-from scripts.factory.effort_test_config import EffortTest, lane_key, read_test
+from scripts.factory.effort_test_config import EffortTest, Route, lane_key, read_test
 from scripts.factory.effort_test_lanes import read_lanes
-from scripts.factory.effort_test_report import read_usage, render, sort_lanes, usage_call
+from scripts.factory.effort_test_report import (
+    arm,
+    must_stop,
+    read_usage,
+    render,
+    sort_lanes,
+    usage_call,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -34,6 +44,7 @@ if TYPE_CHECKING:
     from scripts.factory.effort_test_report import Sorted
 
 ROUTER_FOLDER = Path(__file__).resolve().parents[2] / ".project-toolkit/factory/router"
+DATABASE = Path.home() / ".t3/userdata/statev2.sqlite"
 EXIT_OK = 0
 EXIT_CONFIG = 2
 #: Why a worker lane stays out of the test. Each such lane keeps the route it has without it.
@@ -41,23 +52,25 @@ EXCLUSIONS = ("harder", "quota")
 
 
 def assign(test: EffortTest, key: str, excluded: str | None) -> dict[str, object]:
-    """Choose the launch route of one worker lane.
+    """Choose the launch route of one worker lane. ``excluded`` is also the reason ``stopped``.
 
     Returns:
         ``model_selection`` for the T3 launch, and ``brief_line`` for the launch brief. The
         selection is null for a quota route, because the quota policy owns that one. The
         line is null when the test is stopped.
     """
-    arm = None if excluded or not test.active else test.arm_for(key)
-    effort = test.harder_effort if excluded == "harder" else arm or test.arms[0]
+    picked = None if excluded or not test.active else test.arm_for(key)
+    chosen = test.harder if excluded == "harder" else test.default
+    if picked:
+        chosen = Route(test.instance, test.model, picked)
     selection = {
-        "instanceId": test.instance,
-        "model": test.model,
-        "options": {"effort": effort},
+        "instanceId": chosen.instance,
+        "model": chosen.model,
+        "options": {"effort": chosen.effort},
     }
-    part = f"arm={arm}" if arm else f"excluded={excluded}"
+    part = f"arm={picked}" if picked else f"excluded={excluded}"
     return {
-        "arm": arm,
+        "arm": picked,
         "excluded": excluded,
         "model_selection": None if excluded == "quota" else selection,
         "brief_line": f"Worker effort test: id={test.id} {part} key={key}" if test.active else None,
@@ -69,7 +82,10 @@ def _sorted(args: argparse.Namespace, test: EffortTest) -> Sorted:
 
 
 def _cmd_assign(args: argparse.Namespace, test: EffortTest) -> str:
-    return json.dumps(assign(test, lane_key(args.key), args.exclude), indent=2)
+    key, treatment = lane_key(args.key), test.arms[1]
+    now = arm(treatment, _sorted(args, test).arms[treatment], test.model, {})
+    excluded = args.exclude or ("stopped" if must_stop(now, test) else None)
+    return json.dumps(assign(test, key, excluded), indent=2)
 
 
 def _cmd_query(args: argparse.Namespace, test: EffortTest) -> str:
@@ -88,18 +104,22 @@ def _cmd_report(args: argparse.Namespace, test: EffortTest) -> str:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run the worker effort test.")
     commands = parser.add_subparsers(dest="command", required=True)
-    one = commands.add_parser("assign", help="choose the route of one worker lane")
-    one.add_argument("--key", required=True, help="the title of the lane")
-    one.add_argument("--exclude", choices=EXCLUSIONS, help="why the lane stays out of the test")
-    one.set_defaults(run=_cmd_assign)
     for name, run, text in (
+        ("assign", _cmd_assign, "choose the route of one worker lane"),
         ("query", _cmd_query, "print the hub query for the spend (private)"),
         ("report", _cmd_report, "compare the arms"),
     ):
         command = commands.add_parser(name, help=text)
-        command.add_argument("--database", type=Path, required=True, help="the T3 state database")
+        command.add_argument(
+            "--database", type=Path, default=DATABASE, help="the T3 state database"
+        )
         command.add_argument("--project", required=True, help="the T3 project ID")
         command.set_defaults(run=run)
+        if name == "assign":
+            command.add_argument("--key", required=True, help="issue-<number> or a branch name")
+            command.add_argument(
+                "--exclude", choices=EXCLUSIONS, help="why the lane stays out of the test"
+            )
         if name == "report":
             command.add_argument("--usage", type=Path, help="the saved answer of the hub query")
     return parser

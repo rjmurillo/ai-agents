@@ -98,20 +98,25 @@ thinking levels: `high`, which is the default pick, or `medium`. Harder tasks an
 fallback keep their picks. The rule holds for each launcher of a worker lane: the
 dispatcher, a supervisor thread, and a person's agent.
 
-1. Before the launch, run this from a current checkout, with the title of the thread:
+1. Before the launch, run this from a current checkout on the computer that runs T3. `<id>` is
+   the T3 project ID. `<key>` is `issue-<number>` for a lane with an issue, else the branch
+   name that you choose for the lane:
 
    ```sh
-   uv run --frozen python -m scripts.factory.effort_test assign --key "<thread title>"
+   uv run --frozen python -m scripts.factory.effort_test assign --project <id> --key <key>
    ```
 
    For a harder task, add `--exclude harder`. For a launch on a `quota_route`, add
-   `--exclude quota`.
+   `--exclude quota`. Never put a title in this command: an issue title comes from outside,
+   and the shell runs a part of some.
 2. Launch with the printed `model_selection`. For this worker it is the class pick. When it
    is null, use the `quota_route`.
 3. Put the printed `brief_line` on its own line at the end of the brief. When it is null, the
    test is stopped: add no line.
 
-Use the first result. Do not change a title to get the other level. If the command fails,
+Use the first result. Do not change a key to get the other level. The command also applies the
+stop rule: when `medium` merges too few PRs, each new worker gets the class pick. If the command
+fails,
 launch with the class pick of the table, add no line, and report the error. Before a nudge,
 read the level from the brief line. A repeat attempt on a new thread is a harder task.
 

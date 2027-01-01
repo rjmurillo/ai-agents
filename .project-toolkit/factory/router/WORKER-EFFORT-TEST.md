@@ -15,7 +15,7 @@ launcher what to do.
 | Arms | `high` (control, the current route) and `medium` (treatment), at the same time |
 | Tasks | Default workers only. Harder tasks and quota routes stay out, each with its reason |
 | Unit | One lane: a T3 thread that an agent launched as a worker |
-| Assignment | A hash of the lane title. It reads no size, no repository and no earlier lane |
+| Assignment | A hash of the lane key: `issue-<number>`, or the branch name of a lane without an issue. It reads no size, no repository and no earlier lane |
 | Record | One line in the launch brief. T3 keeps the first message of a thread unchanged |
 | Outcome | Merged PRs of decided PRs, and list-price USD per merged PR |
 
@@ -23,18 +23,21 @@ launcher what to do.
   started in. The report shows how many lanes changed.
 - **One PR, one lane.** The lane that made a PR gets it, else the lane that linked it first. Two
   lanes of different arms can then share a PR, and both stay in the test.
+- **A takeover is not a merge of the arm.** When a harder lane also links the PR, a merge counts as
+  `Rescued`. It is a decided PR that the arm did not merge. The spend of the takeover is in no arm.
+- **A delivery** is a group of lanes of one arm that share PRs, as on the frontier page.
 - **The arm sets the lead thread only.** Its child agents keep their own levels. Their spend counts
   when they share the session of the lane.
 
 ## Read the result
 
-Run these on the computer that holds the T3 database. `<db>` is `~/.t3/userdata/statev2.sqlite`, and
-`<id>` is the project ID in T3.
+Run these on the computer that runs T3. They read `~/.t3/userdata/statev2.sqlite`. Name another
+database with `--database`. `<id>` is the project ID in T3.
 
 1. Print the hub query. Its output has private session IDs, so do not commit or post it:
 
    ```sh
-   uv run --frozen python -m scripts.factory.effort_test query --database <db> --project <id>
+   uv run --frozen python -m scripts.factory.effort_test query --project <id>
    ```
 
 2. Run that `query` with its `params` through the `run_query` tool of the hub log. Save the answer in
@@ -42,8 +45,7 @@ Run these on the computer that holds the T3 database. `<db>` is `~/.t3/userdata/
 3. Print the report. It holds counts only. Without `--usage` the spend is `unknown`:
 
    ```sh
-   uv run --frozen python -m scripts.factory.effort_test report --database <db> --project <id> \
-     --usage <file>
+   uv run --frozen python -m scripts.factory.effort_test report --project <id> --usage <file>
    ```
 
 ## When it ends
@@ -55,17 +57,27 @@ The first line of the report says which case holds:
 | `COLLECTING` | An arm has fewer than 30 decided PRs or 10 deliveries | Go on |
 | `STOP` | `medium` has 10 or more decided PRs and merged under 80% of them | Set `status: stopped` in a PR |
 | `READY` | Both arms have a large sample | Give Richard the report and ask for a ruling |
+| `STOPPED` | The definition says `status: stopped` | Nothing |
+
+Nobody has to watch for `STOP`. Each launch runs `assign`, and `assign` applies the same rule: it
+gives the class pick and records `excluded=stopped`. New workers get an arm again only when PRs that
+were open then merge and lift the rate to 80%.
 
 No result changes the `worker` route by itself. To end the test, set `status: stopped`. Each new
-worker then takes its class pick, and the report still works.
+worker then takes its class pick. The report still works, also after the `worker` route changes.
 
 ## Limits
 
-- The report reads one T3 database. Lanes on another computer need a report there.
+- The report reads one T3 database. Lanes on another computer need a report there, and the stop
+  rule there sees only those lanes.
+- Only PRs of `rjmurillo/ai-agents` count. A lane that delivers elsewhere shows no delivery.
 - PR states come from T3. They can be some minutes old.
 - Spend leaves out advisor calls and Codex child runs, because the hub log does not tie them to the
   session of a lane. Both arms have the same gap. The low and the high price are the two cache-write
-  lifetimes.
+  lifetimes. A lane on the OpenAI fallback uses the base GPT prices, also for a prompt above 272,000
+  tokens.
+- A model without a list price stops the report, and the error names it. Add its price to the
+  definition.
 - A merge is the only quality signal. When both arms merge everything, the test ranks cost only.
 - Lanes that started with no PR are in `Lanes` and in the spend, but not in the merge rate. Compare
   `Lanes` with `Deliveries` before you trust the rate.
