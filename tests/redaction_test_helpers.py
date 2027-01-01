@@ -13,10 +13,13 @@ T = TypeVar("T")
 
 VALUE = "Xk9vvTail"
 OTHER = "Qa1zzHead"
+# The punctuation keeps the rule for emails from masking what the URL rule leaves.
+SECRET = f"{OTHER}!$@{VALUE}"
+MASKS = ["******", "***"]
 
 
-def sink_text(text: str) -> str:
-    return redact_ci_sink(text).text
+def sink_text(text: str, *, names_on: bool = True) -> str:
+    return redact_ci_sink(text, redact_assignments=names_on).text
 
 
 REDACTORS = [
@@ -28,6 +31,11 @@ REDACTORS = [
 def expect(actual: T, expected: T) -> None:
     if actual != expected:
         pytest.fail(f"got {actual!r}, expected {expected!r}")
+
+
+def expect_in(actual: T, options: list[T]) -> None:
+    if actual not in options:
+        pytest.fail(f"got {actual!r}, expected one of {options!r}")
 
 
 def expect_masked(cleaned: str) -> None:

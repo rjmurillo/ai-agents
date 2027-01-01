@@ -58,6 +58,7 @@ NO_MATCH = 1
 RELAY = "/opt/relay.py"
 MODEL_SOCKET = "model.sock"
 REGISTRY_SOCKET = "registry.sock"
+REMOVED = "[removed]"
 RESOLVER = "/run/systemd/resolve"
 VAR_TMP = Path("/var", "tmp").as_posix()
 # ``/usr/bin/pwsh`` is a link into this folder. Tests of the repository start it.
@@ -127,6 +128,7 @@ class Sandbox:
         self.sealed = False
         self.fetching = False
         self.bridge: tuple[str, ...] = ()
+        self.private: tuple[str, ...] = ()
 
     def host_path(self, jail_path: Path) -> Path:
         return self.home / jail_path.relative_to(JAIL_HOME)
@@ -274,10 +276,15 @@ class Sandbox:
         """Run one command in the jail. ``setup.env`` adds to the jail's environment.
 
         Returns:
-            How the command ended.
+            How the command ended. Its outputs never hold the address or the credential of the
+            model gateway. They go here, because a caller that cuts an output could keep a part.
         """
         env = {**ENVIRONMENT, **(SEALED if self.sealed else {}), **(setup.env or {})}
-        return process.run(self.argv(command, cwd), setup._replace(env=env))
+        done = process.run(self.argv(command, cwd), setup._replace(env=env))
+        out, err = done.out, done.err
+        for value in self.private:
+            out, err = out.replace(value, REMOVED), err.replace(value, REMOVED)
+        return done._replace(out=out, err=err)
 
     def check(self, command: Sequence[str], cwd: Path, text: str = "") -> str:
         """Run one command in the jail that must succeed.
@@ -312,6 +319,8 @@ class Sandbox:
     @contextmanager
     def model(self, environ: Mapping[str, str]) -> Generator[None]:
         """Carry the model gateway and the rule registry into the jail while the block runs."""
+        # These stay after the block, because an agent can leave a value in a file.
+        self.private = tuple(filter(None, environ.values()))
         # A unix socket path holds at most 107 bytes. The open folder gives a short one.
         handle = os.open(self.link, os.O_PATH)
         try:
