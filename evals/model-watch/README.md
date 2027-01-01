@@ -292,7 +292,7 @@ delete each comment with that marker on the issue. Wait first while one says `is
 progress`: its job can still run, and the next run would start a second one. The repository
 is public and the session holds logins, so the session never reads an issue or a comment.
 `scripts/eval/model_watch_queue.py` reads them, counts a marker only from an owner, member,
-or collaborator, and prints numbers, ids, and states without text. The account that `gh`
+or collaborator, and prints numbers, ids, states, and times without text. The account that `gh`
 uses must be one of those. A corpus with `auto_run: false` on `origin/main` makes no call,
 and its row reads OPTED OUT. The job does not close the watch issue.
 

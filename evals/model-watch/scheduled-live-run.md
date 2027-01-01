@@ -65,9 +65,10 @@ on. Read each one:
 uv run --frozen python scripts/factory/improvement_loop.py job-wait --name <job> --minutes 0
 ```
 
-`finished` or `lost`: go on. `running`, and the name is `model-watch-smoke-<id>`: wait for it
-as in step 6, with this name, and then go on. Step 4 starts a new check. Another job is
-`running`, or the command gives an error: report it and end the run.
+`finished`, `lost`, or the error `no job <job>` (it never started): go on. `running`, and the
+name is `model-watch-smoke-<id>`: wait for it as in step 6, with this name, and then go on.
+Step 4 starts a new check. Another job is `running`, or the command gives another error:
+report it and end the run.
 
 Then check that this is the task worktree and not a clone that someone works in:
 
