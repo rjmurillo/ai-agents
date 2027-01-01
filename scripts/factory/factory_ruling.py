@@ -48,11 +48,14 @@ START = "Factory ruling:"
 FORM = re.compile(r"Factory ruling: (MERGE|HOLD) ([0-9a-f]{40})")
 #: A first line that says HOLD in another form. It holds too: only a MERGE needs the exact form.
 LOOSE_HOLD = re.compile(r"[\s*_`#]*factory ruling(?![a-z]).*(?<![a-z])hold(?![a-z])", re.IGNORECASE)
-#: The SHA of a loose HOLD that names no full SHA. It holds on each head.
+#: The SHA of a loose HOLD that names no head. It holds on each head.
 ANY_HEAD = ""
+#: The SHA counts as the head only directly after HOLD. Later in the line it is part of a reason.
+HELD = re.compile(r"(?<![a-z])hold[\W_]*([0-9a-f]{40})\b", re.IGNORECASE)
 # June adds text after the SHA on the same line.
 JUNE_FORM = re.compile(r"June ruling: (MERGE|HOLD) ([0-9a-f]{40})\b")
-JUNE_START = re.compile(r"[\s*_`#]*june ruling[\W_]*(hold(?![a-z]))?", re.IGNORECASE)
+JUNE_START = re.compile(r"[\s*_`#]*june(?:['\u2019]s)? ruling(?![a-z])", re.IGNORECASE)
+SAYS_HOLD = re.compile(r"(?<![a-z])hold(?![a-z])", re.IGNORECASE)
 UNREAD = "not in the form"
 REPLACES = re.compile(r"^Replaces: (\d+) because \S", re.MULTILINE)
 THREADS = re.compile(r"^(Judge|Requester) thread: (\S+)\s*$", re.MULTILINE)
@@ -71,6 +74,7 @@ JUDGE_PATHS = (
     ".project-toolkit/factory/protocol.md",
     ".project-toolkit/factory/threads.md",
     "scripts/__init__",
+    "scripts/ci.",
     "scripts/ci/__init__",
     "scripts/ci/merge_tree_materialization",
     "scripts/cli_exec",
@@ -91,6 +95,7 @@ JUDGE_PATHS = (
     "src/claude/skills/github/scripts/pr/test_pr_merge_ready",
     "src/claude/skills/github/scripts/pr/why_pr_blocked",
     "src/claude/skills/github/scripts/skill_bootstrap",
+    "src/claude/skills/pr/pr-review-config.yaml",
     "src/claude/skills/review/scripts/validate_review_marker",
     "tests/factory/test_factory_ruling.py",
     "tests/factory/test_judge_route.py",
@@ -179,8 +184,9 @@ def read_rulings(rows: Iterable[Row]) -> Comments:
             continue
         replaces = frozenset(int(number) for number in REPLACES.findall(body))
         if loose and form is None:
-            sha = SHA.search(first)
-            found.rulings.append(Ruling(row["id"], HOLD, sha[0] if sha else ANY_HEAD, replaces))
+            held = HELD.search(first)
+            sha = held[1] if held else ANY_HEAD
+            found.rulings.append(Ruling(row["id"], HOLD, sha, replaces))
             continue
         whole = row["created_at"] == row["updated_at"] and _two_threads(body)
         if form is None or (form[1] == MERGE and not whole):
@@ -206,10 +212,10 @@ def open_holds(rulings: Sequence[Ruling], head: str) -> list[int]:
     ]
 
 
-def _june_comments(text: str) -> list[tuple[str, str, str]]:
+def _june_comments(text: str) -> list[tuple[str, str]]:
     """
     Returns:
-        The time, the item and comment ID, and the text of each comment, oldest first.
+        The item and comment ID, and the text, of each comment.
 
     Raises:
         ShapeError: The text is not a list of items with their comments.
@@ -230,36 +236,42 @@ def _june_comments(text: str) -> list[tuple[str, str, str]]:
             raise ShapeError(message)
         for comment in comments:
             given = comment if isinstance(comment, dict) else {}
-            fields = [given.get(key) for key in ("created_at", "id", "text")]
-            if not all(isinstance(field, str) and field for field in fields):
-                message = f"a comment of {item['id']} needs an ID, a time and a text"
+            number, said = given.get("id"), given.get("text")
+            if not (isinstance(number, str) and number and isinstance(said, str)):
+                message = f"a comment of {item['id']} needs an ID and a text"
                 raise ShapeError(message)
-            moment, number, said = map(str, fields)
-            rows.append((moment, f"{item['id']}/{number}", said.strip()))
-    return sorted(rows)
+            rows.append((f"{item['id']}/{number}", said.strip()))
+    return rows
 
 
 def read_june(text: str, head: str) -> dict[str, list[str]]:
     """Read June's answers about one head from saved ``beads_show`` output.
 
-    Only the exact form is a MERGE. A HOLD in another form holds too, and one without a full SHA
-    holds on each head. June lifts her own HOLD with a later MERGE on the same head.
+    Only the exact form is a MERGE. A HOLD on the head always wins. A HOLD that names no head
+    holds until June's MERGE names this one.
 
     Returns:
         The item and comment ID of each verdict, and of each ruling in no known form.
     """
     found: dict[str, list[str]] = {MERGE: [], HOLD: [], UNREAD: []}
-    for _, name, said in _june_comments(text):
-        form, start = JUNE_FORM.match(said), JUNE_START.match(said)
-        if start is None:
+    open_ended = []
+    for name, said in _june_comments(text):
+        first = said.partition("\n")[0]
+        form, held = JUNE_FORM.match(first), HELD.search(first)
+        if form:
+            if form[2] == head:
+                found[form[1]].append(name)
+        elif JUNE_START.match(first) is None:
             continue
-        verdict = form[1] if form else HOLD if start[1] else UNREAD
-        named = SHA.search(said.partition("\n")[0])
-        if verdict != UNREAD and named and named[0] != head:
-            continue
-        if verdict == MERGE:
-            found[HOLD].clear()
-        found[verdict].append(name)
+        elif held:
+            if held[1] == head:
+                found[HOLD].append(name)
+        else:
+            found[UNREAD].append(name)
+            if SAYS_HOLD.search(first):
+                open_ended.append(name)
+    if not found[MERGE]:
+        found[HOLD] += open_ended
     return found
 
 

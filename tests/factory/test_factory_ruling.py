@@ -11,8 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.factory import factory_ruling
-from scripts.factory.loop_proof import process
-from scripts.recheck.tools import LoginError, OutsideError
+from scripts.recheck.tools import LoginError, OutsideError, git
 from tests.factory.factory_helpers import check_contains, check_equal, check_in
 
 if TYPE_CHECKING:
@@ -74,10 +73,7 @@ def run(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
 
     def call(*june: str, head: str = HEAD) -> tuple[int, dict[str, Json]]:
         items = tmp_path / "items.json"
-        comments = [
-            {"id": f"c{at}", "created_at": f"2027-01-01T00:0{at}:00Z", "text": text}
-            for at, text in enumerate(june)
-        ]
+        comments = [{"id": f"c{at}", "text": text} for at, text in enumerate(june)]
         items.write_text(json.dumps([{"id": "pilot-1", "comments": comments}]), encoding="utf-8")
         command = ["--pull-request", "5", "--head", head, "--beads-file", str(items)]
         code = factory_ruling.main(command)
@@ -162,13 +158,13 @@ def test_a_later_merge_replaces_only_the_holds_that_it_names(
     check_equal((code, answer["reasons"]), (1, ["factory HOLD in force: [3]"]))
 
 
-def test_a_june_hold_wins_until_her_own_later_merge(github: _GitHub, run) -> None:
+def test_a_june_hold_on_the_head_always_wins(github: _GitHub, run) -> None:
     github.rows = [_row(1, MERGE)]
     hold, merge = f"June ruling: HOLD {HEAD}. Rebase first.", f"June ruling: MERGE {HEAD}"
-    code, answer = run(merge, hold)
-    check_equal((code, answer["reasons"]), (1, ["June HOLD in force: ['pilot-1/c1']"]))
-    check_equal(run(hold, merge.replace(HEAD, OTHER))[0], 1)
-    check_equal(run(hold, merge)[0], 0)
+    for said in ((hold, merge), (merge, hold), (f"**{hold}**", merge)):
+        code, answer = run(*said)
+        place = f"pilot-1/c{said.index(merge) ^ 1}"
+        check_equal((code, answer["reasons"]), (1, [f"June HOLD in force: ['{place}']"]))
 
 
 @pytest.mark.parametrize(
@@ -176,16 +172,19 @@ def test_a_june_hold_wins_until_her_own_later_merge(github: _GitHub, run) -> Non
     [
         "June ruling: HOLD aaaaaaa. wait",
         "June ruling: HOLD. wait",
-        f"**June ruling: HOLD {HEAD}**",
-        f"June ruling: **HOLD** {HEAD}",
-        f"June ruling: __Hold__ {HEAD}",
-        f"june ruling - hold {HEAD}",
+        "June ruling: __Hold__",
+        "June ruling on PR 12: HOLD until the grade is green",
+        "June's ruling: HOLD",
+        f"June ruling: HOLD until {OTHER} is reverted",
+        f"June ruling: HOLD. main is {OTHER}, and the head is {HEAD}",
+        f"June ruling: **MERGE** {HEAD}, and hold the next one.",
     ],
 )
-def test_a_june_hold_in_another_form_still_holds(github: _GitHub, run, said: str) -> None:
+def test_a_june_hold_without_a_head_holds_until_her_merge(github: _GitHub, run, said: str) -> None:
     github.rows = [_row(1, MERGE)]
     code, answer = run(said)
     check_equal((code, answer["reasons"]), (1, ["June HOLD in force: ['pilot-1/c0']"]))
+    check_equal(answer["june_form"][factory_ruling.UNREAD], ["pilot-1/c0"])
     check_equal(run(said, f"June ruling: MERGE {HEAD}")[0], 0)
 
 
@@ -193,10 +192,11 @@ def test_a_june_comment_that_is_no_hold_here(github: _GitHub, run) -> None:
     github.rows = [_row(1, MERGE)]
     code, answer = run(
         f"**June ruling: HOLD {OTHER}**",
+        f"June ruling: HOLD {OTHER}",
         f"I asked June to hold {HEAD}.",
-        f"June ruling: **MERGE** {HEAD}, and hold the next one.",
+        f"June ruling: **MERGE** {HEAD}",
     )
-    shown = {"MERGE": [], "HOLD": [], "not in the form": ["pilot-1/c2"]}
+    shown = {"MERGE": [], "HOLD": [], factory_ruling.UNREAD: ["pilot-1/c3"]}
     check_equal((code, answer["june_form"]), (0, shown))
 
 
@@ -254,9 +254,8 @@ def test_no_beads_file_never_passes(github: _GitHub, capsys: pytest.CaptureFixtu
         "[1]",
         '[{"id": "pilot-1", "comments_omitted": true}]',
         '[{"comments": [1]}]',
-        '[{"id": "pilot-1", "comments": [{"id": "c", "created_at": "1"}]}]',
-        '[{"id": "pilot-1", "comments": [{"id": "c", "text": "June ruling: HOLD"}]}]',
-        '[{"id": "pilot-1", "comments": [{"created_at": "1", "text": "June ruling: HOLD"}]}]',
+        '[{"id": "pilot-1", "comments": [{"id": "c"}]}]',
+        '[{"id": "pilot-1", "comments": [{"text": "June ruling: HOLD"}]}]',
         '[{"comments": []}]',
     ],
 )
@@ -305,6 +304,7 @@ def test_a_github_error_has_its_own_exit_code(
         f"Factory ruling - hold {HEAD}",
         f"Factory ruling: __HOLD__ {HEAD}",
         "Factory ruling: HOLD aaaaaaa",
+        f"Factory ruling: HOLD until {OTHER} is reverted",
         "Factory ruling: HOLD",
     ],
 )
@@ -340,7 +340,7 @@ def _tracked() -> dict[str, str]:
     Returns:
         The git mode of each tracked file. Mode 120000 is a link.
     """
-    shown = process.check(["git", "-C", str(ROOT), "ls-files", "-s", "-z"])
+    shown = git(ROOT, "ls-files", "-s", "-z")
     rows = [row.split("\t", 1) for row in shown.split("\0") if row]
     return {path: head.split()[0] for head, path in rows}
 
@@ -406,8 +406,8 @@ def test_a_judge_path_is_one_that_github_reports() -> None:
     paths = factory_ruling.JUDGE_PATHS
     check_equal([path for path in paths if (_steps(path) - {path}) & LINKS], [])
     missing = [path for path in paths if not any(name.startswith(path) for name in TRACKED)]
-    # The folder has no such file today. A new one would run before the checker's own import.
-    check_equal(missing, ["scripts/ci/__init__"])
+    # These files do not exist today. A new one would run before the checker's own import.
+    check_equal(missing, ["scripts/ci.", "scripts/ci/__init__"])
 
 
 def test_only_june_rules_on_each_program_of_the_charter_and_what_it_imports() -> None:
@@ -436,6 +436,8 @@ def test_only_june_rules_on_each_program_of_the_charter_and_what_it_imports() ->
         "src/claude/skills/github/scripts/pr/github_core.py",
         "json.py",
         "scripts/recheck/tools/__init__.py",
+        "scripts/ci.py",
+        "src/claude/skills/pr/pr-review-config.yaml",
         "scripts/github_core/checks_rollup.py",
     ],
 )
