@@ -44,6 +44,13 @@ def test_a_plain_value_that_goes_on_after_its_string_is_masked() -> None:
     expect(cleaned, '"https://host","******password=***')
 
 
+def test_two_values_that_go_on_to_one_line_end_are_masked() -> None:
+    """The name between two values must not end the mask of the second one."""
+    text = f"'https://one','ci!@b https://two,token=\"{SECRET} {OTHER}"
+
+    expect(_clean(text), "'https://one','******")
+
+
 @pytest.mark.parametrize(
     "start",
     [
