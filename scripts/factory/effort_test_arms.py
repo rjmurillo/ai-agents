@@ -82,12 +82,13 @@ def _delivery(
     """Describe one group as a run of June's rule.
 
     Returns:
-        The delivery. Its spend is None when the hub log lacks a session of it. A rescued PR is
+        The delivery. Its spend is None when a lane has no session, or when the hub log
+        lacks one. A rescued PR is
         not an accepted result of the arm, so it counts as closed.
     """
     states = [state for lane in lanes for state in lane.states]
     spent = _spend(lanes, usage)
-    known = not spent.missing and any(lane.sessions for lane in lanes)
+    known = not spent.missing and all(lane.sessions for lane in lanes)
     return Delivery(
         window="test",
         model=model,

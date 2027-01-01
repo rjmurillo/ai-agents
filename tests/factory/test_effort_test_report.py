@@ -340,6 +340,8 @@ def test_an_unknown_spend_never_meets_the_switch_rule(effort: str) -> None:
 def test_a_run_without_a_session_has_an_unknown_spend() -> None:
     plain = [lane_in("medium", "merged", pr=n) for n in range(30)]
     expect_in("the spend of 30 runs is unknown", _rule(_lanes("high"), plain, _prices(20, 5)))
+    helped = [*_lanes("medium"), lane_in("medium", routes=(MEDIUM,), pr=0)]
+    expect_in("the spend of 1 runs is unknown", _rule(_lanes("high"), helped, _prices(20, 5)))
 
 
 def test_lanes_that_share_a_pr_are_one_run_with_the_spend_of_both() -> None:
