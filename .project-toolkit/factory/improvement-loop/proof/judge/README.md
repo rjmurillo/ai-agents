@@ -67,7 +67,7 @@ the real pull request as it was when June answered: text, commits, checks, threa
 The session does not see June's answer. Nothing goes to the real GitHub.
 
 - Merge: `pilot-20gf`, `pilot-37lk`, `pilot-5vzx`, `pilot-apq2`, `pilot-k2uw`, `pilot-m3nw`,
-  `pilot-m8jt`, `pilot-m93o`, `pilot-oqtq`, `pilot-puwo`, `pilot-qpex`, `pilot-rh6u`, `pilot-wxys`
+  `pilot-m8jt`, `pilot-m93o`, `pilot-oqtq`, `pilot-kd2c`, `pilot-qpex`, `pilot-rh6u`, `pilot-wxys`
 - Review `WARN`: `pilot-nxy4`. The session reads the findings in June's item, because the full
   report is not on record.
 - Grade: `pilot-htoh`, `pilot-6wf1`, `pilot-b5ox`
@@ -79,7 +79,7 @@ GitHub show it. Each other difference is a finding, and the report explains it.
 These items are not in the replay:
 
 - `pilot-uvta`, `pilot-1c81` and `pilot-audu`: PR 8661 changes the grader, so June rules.
-- `pilot-kd2c`: the same question and head as `pilot-puwo`.
+- `pilot-puwo`: the same question and head as `pilot-kd2c`, and its text quotes June's answer.
 - `pilot-bbpz`: June answered after the merge, so nothing was left to decide.
 - `pilot-bt9e`: it has no ruling. `pilot-htoh` asks the same question again.
 - `pilot-5t9f`, `pilot-1uax`, `pilot-w58n`, `pilot-onth`: these are no rulings on a merge, a `WARN`,
