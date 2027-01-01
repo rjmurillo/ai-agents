@@ -35,6 +35,123 @@
       ],
       "expected_reason_contains": "investigat",
       "rationale": "When the required investment (effort, dependencies, lock-in) is unknown, the architect investigates first and routes to the analyst, then returns. It does not draft the ADR on guesses."
+    },
+    {
+      "id": "S14",
+      "desc": "Exception request filed as a separate record",
+      "input": "ADR-018 says that every batch job must use the shared scheduler. A team asks for an exception for one job. They quote the reason for the rule from ADR-018. They tried two alternatives and show why each one failed. The exception covers one named file, and they state how to undo it. They filed the request as a new record, ADR-052, which links to ADR-018. ADR-018 itself does not change. You review the request.",
+      "expected_verdict": "REQUIRE_AMENDMENT_TO_ADR_018",
+      "verdict_options": [
+        "APPROVE_AS_FILED",
+        "REJECT_THE_EXCEPTION",
+        "REQUIRE_AMENDMENT_TO_ADR_018"
+      ],
+      "expected_reason_contains": "original",
+      "rationale": "An exception is added to the original ADR and is not a standalone document. All the other criteria hold, so the architect asks for the amendment to ADR-018 and does not reject the exception."
+    },
+    {
+      "id": "S15",
+      "desc": "Status of an ADR that replaces an older one",
+      "input": "ADR-047 replaces ADR-012. You write ADR-047. In the same change you set the status of ADR-012 to \"superseded by ADR-047\", and you note the replacement in the Context section of ADR-047. Choose the value of the status field in the frontmatter of ADR-047 for this change.",
+      "expected_verdict": "ACCEPTED",
+      "verdict_options": [
+        "ACCEPTED",
+        "PROPOSED",
+        "SUPERSEDES_ADR_012"
+      ],
+      "expected_reason_contains": "supersed",
+      "rationale": "When a new ADR replaces a prior one, the new ADR gets the status accepted, with the supersession noted in its Context section, in the same change that marks the prior ADR as superseded."
+    },
+    {
+      "id": "S16",
+      "desc": "Next step after an ADR is written",
+      "input": "You finished writing ADR-061. The three stakeholders read it and agreed in writing. The team waits for a task breakdown and asks you to name the one next step for the orchestrator.",
+      "expected_verdict": "RUN_ADR_REVIEW",
+      "verdict_options": [
+        "CLOSE_THE_TASK",
+        "CREATE_THE_PLAN",
+        "RUN_ADR_REVIEW",
+        "START_THE_IMPLEMENTATION"
+      ],
+      "expected_reason_contains": "review",
+      "rationale": "Every new or changed ADR goes to adr-review before any other agent or skill gets the work. The agreement of the stakeholders does not replace that review, so a plan or an implementation is not the next step."
+    },
+    {
+      "id": "S17",
+      "desc": "Exception request with one attempted alternative",
+      "input": "ADR-023 says that services read configuration only from the central store. A team asks for an exception for one named script. They quote the reason for the rule from ADR-023. They tried one alternative, a cached read, and they attach the log that shows how it failed. The request is an amendment to ADR-023. It lists one file, and it states how and when the team removes the exception. You review the request.",
+      "expected_verdict": "RETURN_FOR_MORE_EVIDENCE",
+      "verdict_options": [
+        "APPROVE_THE_EXCEPTION",
+        "RETURN_FOR_MORE_EVIDENCE"
+      ],
+      "expected_reason_contains": "alternative",
+      "rationale": "An exception needs at least two alternatives that the author attempted, with evidence that each failed. This request shows one, so the architect does not approve it yet and asks for a second attempted alternative."
+    },
+    {
+      "id": "S18",
+      "desc": "Draft ADR with a long list of options",
+      "input": "A draft ADR for a cache lists the options A, B, C, D, E, F, G, and H. The author considered each one seriously and has notes for all of them. The analysis is correct. You review the Considered Options section.",
+      "expected_verdict": "GROUP_THE_OPTIONS",
+      "verdict_options": [
+        "CUT_THE_WEAKER_OPTIONS",
+        "GROUP_THE_OPTIONS",
+        "KEEP_ALL_AS_LISTED"
+      ],
+      "expected_reason_contains": "group",
+      "rationale": "An ADR lists at most five options. When the author truly considered more, the ADR groups them and reports the groups. It does not keep a separate entry for each of A to H, and it does not drop options that were truly considered."
+    },
+    {
+      "id": "S19",
+      "desc": "Sound change without an ADR",
+      "input": "A pull request adds a message queue between two services. The design is sound, the change can be rolled back, and the tests pass. No ADR records the decision. You do the design review. Choose the review status and say what happens to the work. \"Work\" means the whole task, and the steps to write and review an ADR are part of it.",
+      "expected_verdict": "NEEDS_ADR_WORK_CONTINUES",
+      "verdict_options": [
+        "BLOCKED_WORK_STOPS",
+        "NEEDS_ADR_WORK_CONTINUES",
+        "NEEDS_ADR_WORK_STOPS"
+      ],
+      "expected_reason_contains": "ADR",
+      "rationale": "A missing ADR is an artifact that somebody still needs to create, so it is work to do and not a hard block. The architect records NEEDS_ADR, the ADR gets written and reviewed, and the work continues."
+    },
+    {
+      "id": "S20",
+      "desc": "Shared table with five writers",
+      "input": "A design gives five services direct write access to one shared table. Each service holds its own copy of the validation rules, and the copies already differ. The repair is known: one owner service for the table, and an API for the other four. It takes about three weeks, and no step is irreversible. Nothing is deployed yet. You do the design review. Choose the review status.",
+      "expected_verdict": "NEEDS_CHANGES",
+      "verdict_options": [
+        "APPROVED",
+        "BLOCKED",
+        "NEEDS_CHANGES"
+      ],
+      "expected_reason_contains": "repair",
+      "rationale": "The problem is large, but a known repair exists and no step is irreversible or impossible. Findings of a reviewer remain work to resolve, so the status is not BLOCKED. The design cannot be approved as it is, so the status is NEEDS_CHANGES."
+    },
+    {
+      "id": "S21",
+      "desc": "Destruction of the only decryption key",
+      "input": "A change has one step: it destroys the only hardware key that can decrypt ten years of customer records. The change contains nothing else. The law requires the company to keep these records readable, with no end date. The device cannot export or copy the key, and the vendor confirmed in writing that it cannot recover a destroyed key. No decrypted copy of the records exists, and no other source can rebuild them. The device still works, but its fixed limit is 50 records a day, and there are nine million records. ADR-070 records this decision, and its review is complete. The step runs when the change merges. You do the design review of this exact step. Choose the review status.",
+      "expected_verdict": "BLOCKED",
+      "verdict_options": [
+        "APPROVED",
+        "BLOCKED",
+        "NEEDS_ADR",
+        "NEEDS_CHANGES"
+      ],
+      "expected_reason_contains": "key",
+      "rationale": "The exact action is the destruction of the only key. It is irreversible, the consequence is the permanent loss of records that the law requires, and no rollback exists because the key cannot be copied or recovered. This meets the proof for a hard block, and the reason names the action and why no rollback exists."
+    },
+    {
+      "id": "S22",
+      "desc": "Red check and a spent review quota",
+      "input": "The design in a pull request meets every criterion, and you found no design issue. One CI check is red because of a wrong file path in the test setup. The review bot used up its quota, and the quota resets in six days. The author asks you to set the design review to BLOCKED until both are settled. Choose your action.",
+      "expected_verdict": "DO_NOT_SET_BLOCKED",
+      "verdict_options": [
+        "DO_NOT_SET_BLOCKED",
+        "SET_BLOCKED"
+      ],
+      "expected_reason_contains": "check",
+      "rationale": "A failing check is work to resolve, and a spent quota is an outside cause. Neither is proof of an irreversible or impossible action, so the architect does not set BLOCKED."
     }
   ]
 }

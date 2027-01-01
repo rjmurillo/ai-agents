@@ -37,7 +37,9 @@ permission from a missing or invalid ledger.
    its `worker` row for default work, its `worker_harder` row for harder
    work, and its `worker_fallback` row after an Anthropic provider failure, as the dispatcher's
    [worker model routing](dispatcher/dispatcher.md#worker-model-routing)
-   classifies them. Richard ruled those picks on 2026-12-25. A fallback
+   classifies them. Each launch first asks the
+   [worker effort test](router/WORKER-EFFORT-TEST.md#launch-a-worker).
+   Richard ruled those picks on 2026-12-25. A fallback
    switch needs no headroom evidence, so missing quota evidence never defers it.
    Treat other advisory rows as proposals for June. Confirm provider headroom with
    the router's documented quota evidence before making a live selection.

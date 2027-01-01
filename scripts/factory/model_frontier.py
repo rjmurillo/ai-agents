@@ -34,6 +34,7 @@ from scripts.factory.model_frontier_report import (
 )
 from scripts.factory.model_frontier_routes import read_routes, route_table, verdict
 from scripts.factory.model_frontier_rows import WINDOWS, load
+from scripts.factory.model_frontier_switch import switch_table, switch_verdict
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
@@ -113,12 +114,13 @@ def build(root: Path) -> dict[Path, str]:
     sections = (
         ("### Numbers behind each point", result_table(found)),
         ("### Current factory routes", route_table(routes, found)),
+        ("### Switch from high to medium", switch_table(routes, found)),
         ("### Current window by repository", scope_table(found)),
         ("### Pairs without a point", no_outcome_table(found)),
         ("### Coverage", coverage_table(deliveries)),
     )
     block = "\n\n".join(f"{title}\n\n{text}" for title, text in sections)
-    summary = verdict(routes, found)
+    summary = f"{verdict(routes, found)}\n{switch_verdict(routes, found)}"
     document = root / "FRONTIER.md"
     with naming(document) as text:
         page = fill(fill(text, "verdict", summary), "frontier", block)
