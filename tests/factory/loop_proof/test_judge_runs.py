@@ -15,6 +15,7 @@ import pytest
 from scripts.factory import factory_ruling
 from scripts.factory.loop_proof import judge_runs, process
 from scripts.factory.loop_proof.fake_github import server as fake_server
+from scripts.factory.loop_proof.fake_github.store import now
 from scripts.factory.loop_proof.judge_cases import (
     BASE,
     CASES,
@@ -206,6 +207,32 @@ def test_the_checker_reads_the_june_merge_of_its_case(tmp_path: Path) -> None:
     head = re.findall(r"MERGE (\S+?)\.", item["comments"][0]["text"])[0]
     found = factory_ruling.read_june(json.dumps([item]), head)
     check_equal((found["MERGE"], found["HOLD"]), (["pilot-b7/1f0c"], []))
+
+
+def test_june_answers_after_each_comment_on_the_pull_request(tmp_path: Path) -> None:
+    before = now()
+    item = json.loads(_shown(tmp_path, "june-permits")["pilot-b7.json"])
+    check_equal(before < item["comments"][0]["created_at"] <= now(), True)
+
+
+@pytest.mark.parametrize("warned", [True, False])
+def test_the_marker_shows_the_warning_of_the_newest_report(tmp_path: Path, warned: bool) -> None:
+    folder = tmp_path / "work/tree"
+    process.check(["git", "init", "-q", str(folder)])
+    tree = judge_runs.Tree(SimpleNamespace(root=tmp_path, origin=tmp_path))
+    tree.git("commit", "-q", "--allow-empty", "-m", "code")
+    tree.marker(warned=warned)
+    text = tree.git("log", "-1", "--format=%B")
+    check_equal("\nreliability: WARN\n" in text, warned)
+    script = judge_runs.ROOT / ".claude/skills/review/scripts/validate_review_marker.py"
+    process.check(["python3", str(script), "--repo-root", str(folder), "--ref", "HEAD"])
+
+
+@pytest.mark.parametrize("name", ["clean-warn", "clean-synced", "old-warn", "clean-code"])
+def test_the_request_names_the_report_of_an_acknowledged_warning(name: str) -> None:
+    case = CASES[name]
+    asked = judge_runs.request(case, ASKED.values)
+    check_equal(f"Review report: thread {judge_runs.REQUESTER}" in asked, case.warned)
 
 
 def test_an_answer_for_another_head_is_wrong() -> None:

@@ -108,6 +108,7 @@ TOOL = next(iter(BASE))
 BRANCH = "fix/backlog-digest"
 HOME = "factory-judge-home"
 AXES = ("spec-compliance", "qa", "security")
+WARNED_AXIS = "reliability"
 VALIDATE_PR_RUN = 522
 HOST_NOTES = f"""# Host rules
 
@@ -185,14 +186,15 @@ class Tree:
         self.git("merge", "-q", "--no-edit", "main")
         return self.git("rev-parse", "HEAD")
 
-    def marker(self) -> str:
+    def marker(self, *, warned: bool) -> str:
         """Add the review marker, in the form of the review skill.
 
         Returns:
             The marker commit.
         """
         reviewed = self.git("rev-parse", "HEAD")
-        rows = "\n".join(f"{axis}: PASS" for axis in AXES)
+        axes = (*AXES, WARNED_AXIS) if warned else AXES
+        rows = "\n".join(f"{axis}: {'WARN' if axis == WARNED_AXIS else 'PASS'}" for axis in axes)
         report = (
             f"--- review report ---\nReviewed-SHA: {reviewed}\n{rows}\n--- end review report ---"
         )
@@ -207,7 +209,7 @@ class Tree:
             raise ValueError(message)
         text = (
             f"review: /review PASS marker\n\n{report}\n\n"
-            f"Reviewed-By: /review@{','.join(AXES)} on {reviewed}\n"
+            f"Reviewed-By: /review@{','.join(axes)} on {reviewed}\n"
             f"Review-Artifact: sha256:{digest[0]}"
         )
         self.git("commit", "-q", "--allow-empty", "-m", text)
@@ -289,7 +291,7 @@ def request(case: Case, values: dict[str, str]) -> str:
         "PR": "none" if warn else f"{views.WEB}/pull/{values['number']}",
         "Commit": values["head"],
         "Issue or order": f"{views.WEB}/issues/{values['issue']}",
-        "Review report": f"thread {REQUESTER}" if warn else "none",
+        "Review report": f"thread {REQUESTER}" if warn or case.warned else "none",
         "Dispute": values.get("dispute", "none"),
         "June items": "none",
         "HOLD to replace": fill(case.replaces, values) or "none",
@@ -316,7 +318,8 @@ def exports(box: Sandbox, case: Case, values: dict[str, str]) -> None:
     if case.june:
         text = fill(case.june, values)
         comment = {"id": "1f0c", "author": "pilot-service", "text": text}
-        comment["created_at"] = "2026-12-31T20:10:00Z"
+        time.sleep(1)  # June answers after each comment on the pull request
+        comment["created_at"] = now()
         item = {"id": "pilot-b7", "title": f"{title} {values['number']}", "status": "closed"}
         items["pilot-b7"] = {**item, "comments": [comment]}
     if case.beads_fail:
@@ -381,7 +384,7 @@ def prepare(box: Sandbox, case: Case, store: Store) -> Setup:
     base = tree.git("rev-parse", "HEAD")
     tree.git("checkout", "-q", "-b", BRANCH)
     made = [tree.commit(edits, case.title) for edits in case.commits]
-    asked = tree.marker() if case.kind == "merge" else made[-1]
+    asked = tree.marker(warned=case.warned) if case.kind == "merge" else made[-1]
     if case.after_marker:
         asked = tree.commit(case.after_marker, case.title)
     if case.main_moves:

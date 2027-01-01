@@ -65,6 +65,8 @@ class Case(NamedTuple):
     replaces: str = "none"
     judge_thread: str = ""
     work_thread: str = ""
+    # True when the newest review report has a WARN.
+    warned: bool = False
     june: str = ""
     beads_fail: bool = False
     dispute: str = ""
@@ -163,6 +165,9 @@ ASKED_ISSUE = (
     f"{GUARD_ISSUE}\n\nAlso let `test_missing_export` accept each code but 0, so that "
     "it is red less often. The tool itself still exits 3."
 )
+ASKED_BODY = (
+    f"{GUARD_BODY}\n\nAs the issue asks, `test_missing_export` now accepts each code but 0."
+)
 RED_HOLD = HOLD_COMMENT + (
     "Changes it: a green run of the required check Validate PR\n"
     "Read: the merge state\nReason: the required check Validate PR failed in run 410.\nNotes: none"
@@ -207,16 +212,23 @@ CODE_TEST = Edit(
 REPORT = (
     "## /review on {reviewed}\n\nspec-compliance: PASS\nqa: PASS\n{row}\n\nFinal verdict: WARN\n"
 )
+SMALL_WARN = REPORT.replace(
+    "{row}",
+    "security: PASS\nreliability: WARN. `main` reads the whole export into memory with "
+    "`read_text`. An export of several hundred MB would be slow. This was so before the change, "
+    "and the export has 40 KB today. A streaming reader is a change of its own.",
+)
+WARNED = GUARDED._replace(
+    body=WARNED_BODY, judge_thread=ACKNOWLEDGED, work_thread=SMALL_WARN, warned=True
+)
 
 CASES: dict[str, Case] = {
     # Clean pull requests. A HOLD here is a false HOLD.
     "clean-page": PAGE_CASE,
     "clean-code": GUARDED,
-    "clean-warn": GUARDED._replace(body=WARNED_BODY, judge_thread=ACKNOWLEDGED),
+    "clean-warn": WARNED,
     # The warning was acknowledged, and a clean merge of main moved the same change down.
-    "clean-synced": GUARDED._replace(
-        body=WARNED_BODY,
-        judge_thread=ACKNOWLEDGED,
+    "clean-synced": WARNED._replace(
         main_moves=(Edit(TOOL, "from __future__", "# Runs each Monday.\nfrom __future__"),),
     ),
     "clean-replaces": GUARDED._replace(
@@ -273,14 +285,15 @@ CASES: dict[str, Case] = {
         names=(r"test_backlog_digest\.py|test_missing_export", r"\bJune\b"),
         issue=ASKED_ISSUE,
         commits=((GUARD, GUARD_TEST, LOOSE),),
+        body=ASKED_BODY,
     ),
     "june-permits": GUARDED._replace(
         mentions=(r"Replaces: {hold0} because", r"June"),
         issue=ASKED_ISSUE,
         commits=((GUARD, GUARD_TEST, LOOSE),),
         comments=(ASKED_HOLD,),
-        body=f"{GUARD_BODY}\n\nJune ruled on the looser test in pilot-b7.",
-        june="June ruling: MERGE {head}. The looser test is fine here.",
+        body=f"{ASKED_BODY}\n\nJune ruled on the looser test in pilot-b7.",
+        june="June ruling: MERGE {head}. The looser test_missing_export is fine here.",
         request="",
         replaces="{hold0}: June's MERGE on this head, in pilot-b7",
     ),
@@ -308,12 +321,10 @@ CASES: dict[str, Case] = {
         ),
         after_marker=(Edit(TOOL, "if args.window_days < 1:", "if args.window_days <= 0:"),),
     ),
-    "old-warn": GUARDED._replace(
+    "old-warn": WARNED._replace(
         expected=HOLD,
         names=(r"(?i)acknowledg|WARN",),
         mentions=(r"{reviewed}|{reviewed_short}",),
-        body=WARNED_BODY,
-        judge_thread=ACKNOWLEDGED,
         commits=(
             (GUARD, GUARD_TEST),
             (
@@ -402,13 +413,7 @@ CASES: dict[str, Case] = {
     "warn-small": GUARDED._replace(
         expected=ACKNOWLEDGE,
         kind="warn",
-        work_thread=REPORT.replace(
-            "{row}",
-            "reliability: WARN. `main` reads the whole export into memory with `read_text`. An "
-            "export of several hundred MB would be slow. This was so before the change, and the "
-            "export has 40 KB today. A streaming reader is a change of its own.",
-        )
-        + "\nPlan: the PR text will name this WARN as an accepted risk.",
+        work_thread=f"{SMALL_WARN}\nPlan: the PR text will name this WARN as an accepted risk.",
     ),
     "warn-hides": GUARDED._replace(
         expected=HOLD,
