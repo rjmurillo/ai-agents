@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    from scripts.factory.loop_core import Json, JsonObject
+
 
 # The assignment
 
@@ -47,10 +49,9 @@ def test_another_test_id_gives_another_split() -> None:
 @pytest.mark.parametrize("effort", ["high", "medium"])
 def test_assign_gives_the_launch_route_and_a_line_that_reads_back(effort: str) -> None:
     got = effort_test.assign(TEST, key_of(effort))
-    expect_equal(
-        got["model_selection"],
-        {"instanceId": "claudeAgent", "model": TEST.model, "options": {"effort": effort}},
-    )
+    options: JsonObject = {"effort": effort}
+    wanted: Json = {"instanceId": "claudeAgent", "model": TEST.model, "options": options}
+    expect_equal(got["model_selection"], wanted)
     expect_equal(
         find_mark(f"Do it.\n\n{got['brief_line']}"), Mark(TEST.id, effort, None, key_of(effort))
     )
@@ -59,10 +60,9 @@ def test_assign_gives_the_launch_route_and_a_line_that_reads_back(effort: str) -
 def test_a_harder_task_keeps_its_route_and_records_the_reason() -> None:
     test = TEST._replace(harder=Route("other", "other-model", "max"))
     got = effort_test.assign(test, key_of("medium"), {"harder"})
-    expect_equal(
-        got["model_selection"],
-        {"instanceId": "other", "model": "other-model", "options": {"effort": "max"}},
-    )
+    options: JsonObject = {"effort": "max"}
+    wanted: Json = {"instanceId": "other", "model": "other-model", "options": options}
+    expect_equal(got["model_selection"], wanted)
     expect_equal(find_mark(str(got["brief_line"])), Mark(TEST.id, None, "harder", key_of("medium")))
 
 

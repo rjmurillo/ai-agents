@@ -14,7 +14,7 @@ from scripts.factory.effort_test_lanes import Lane, Mark
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from scripts.factory.loop_core import Json, JsonObject
+    from scripts.factory.loop_core import Json
 
 FACTORY = effort_test.ROUTER_FOLDER.parent
 #: The live definition as it is while the test runs. The suites must also pass after the ruling.
@@ -41,7 +41,7 @@ def lane_in(
     return Lane("2027-01-02T00:00:00.000Z", mark, routes, sessions, states, prs)
 
 
-def link(number: int, source: str, at: str, **ended: str) -> JsonObject:
+def link(number: int, source: str, at: str, **ended: str) -> dict:
     return {
         "number": number, "source": source, "linkedAt": at, "host": "github.com",
         "repository": "rjmurillo/ai-agents", "snapshot": ended,
