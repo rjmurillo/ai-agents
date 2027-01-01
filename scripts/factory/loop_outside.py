@@ -22,7 +22,8 @@ if TYPE_CHECKING:
 # ``friction_judge/transcripts.py``.
 _HUB_RE = re.compile(
     r"The hub answered \d+ \(upstream status (?P<status>[\d, ]+)\)\. "
-    r"(?P<unsent>\d+) of (?P<failed>\d+) requests never reached a provider \(attempts = 0\)\. "
+    r"(?P<unsent>\d{1,9}) of (?P<failed>\d{1,9}) requests never reached a provider "
+    r"\(attempts = 0\)\. "
     r"Requested models: .*?\. Representative error: `(?P<error>.*)`"
 )
 _TOOL_RE = re.compile(r"The normalized failure `(?P<error>.*)` recurs in \d+ sessions ")

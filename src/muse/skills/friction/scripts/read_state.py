@@ -43,6 +43,7 @@ LABEL_STATES = (
     ("friction:needs-format", "needs-format"),
     ("friction:attempted", "attempted"),
     ("friction:below-threshold", "below-threshold"),
+    ("friction:outside-cause", "outside-cause"),
 )
 STATE_CLOSED = "closed"
 STATE_BLOCKED = "blocked"
@@ -58,7 +59,7 @@ class State(NamedTuple):
 
 
 def issue_state(labels: list[str], blocked_by_open: list[int], *, closed: bool = False) -> State:
-    """Compute the state: closed, blocked, unmeasured, needs-format, attempted, below-threshold, open.
+    """Compute the state: closed, blocked, the first match in ``LABEL_STATES``, or open.
 
     A closed issue reports ``closed`` whatever its labels or blockers say. The open
     blockers list is empty then: it names blockers only for the ``blocked`` state.

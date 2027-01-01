@@ -40,12 +40,6 @@ config:
   # mechanism, never a friction class. The loop cannot add an entry: protected_paths covers
   # this file. Without an entry here, a finding stays the loop's work.
   outside_causes:
-    - key: "hub:error:429:none:all-credentials-for-model-*"
-      upstream_status: "0"
-      never_sent: all
-      error: "usage_limit_reached"
-      cause: "The provider accounts of the model hub used up their usage limit."
-      proof: [8310]
     - key: "hub:error:500:*:post"
       upstream_status: "0"
       never_sent: none

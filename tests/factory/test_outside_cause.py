@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 LABEL = REAL_CONFIG["state_labels"]["outside_cause"]
 WINDOW = ("2026-12-22T00:00:00Z", "2026-12-23T00:00:00Z")
-NETWORK, QUOTA = 8353, 8310
+NETWORK = 8353
 TOOL_KEY = "transcripts:tool-failure:9f757e0c5725"
 TOOL_FAILURE = (
     "mcp__plugin_context-mode_context-mode__ctx_execute|internal error. fix: run ctx_doctor."
@@ -88,6 +88,23 @@ QUOTA_HUB = Hub(
 )
 
 
+# The real list has no quota entry: this repository picks the model of its own workers, so a
+# used quota can have a cause here. A test config holds one, for the ``never_sent: all`` path.
+QUOTA_CONFIG: Config = {
+    **REAL_CONFIG,
+    "outside_causes": [
+        {
+            "key": "hub:error:429:none:all-credentials-for-model-*",
+            "upstream_status": "0",
+            "never_sent": "all",
+            "error": "usage_limit_reached",
+            "cause": "The accounts used up their limit.",
+            "proof": [1],
+        }
+    ],
+}
+
+
 def _tool_body(failure: str = TOOL_FAILURE) -> str:
     named = f"The normalized failure `{failure}` recurs in 11 sessions"
     finding = transcripts.quiet_finding(transcripts.finding_key(failure), named, 501, WINDOW)
@@ -112,10 +129,9 @@ def _status(body: str, config: Config = REAL_CONFIG, **extra: Json) -> str:
     [
         (NETWORK_HUB.body(), NETWORK),
         (NETWORK_HUB._replace(provider="antigravity").body(), 8389),
-        (QUOTA_HUB.body(), QUOTA),
         (_tool_body(), 8401),
     ],
-    ids=["network", "network-other-provider", "quota", "plugin"],
+    ids=["network", "network-other-provider", "plugin"],
 )
 def test_a_proven_cause_is_outside_and_names_its_proof(body: str, proof: int) -> None:
     queue = loop_queue.build_queue([issue(1, body)], REAL_CONFIG)
@@ -141,11 +157,7 @@ def test_the_plugin_fixture_has_the_key_of_the_real_issue() -> None:
         NETWORK_HUB._replace(never_sent=3).body(),
         NETWORK_HUB._replace(client_status=502).body(),
         NETWORK_HUB._replace(sample="Post failed: bad request").body(),
-        QUOTA_HUB._replace(never_sent=26).body(),
-        QUOTA_HUB._replace(statuses=(429,)).body(),
-        QUOTA_HUB._replace(
-            sample=QUOTA_HUB.sample.replace("usage_limit_reached", "rate_limit_error")
-        ).body(),
+        QUOTA_HUB.body(),
         Hub("", 400, never_sent=40, failed=40, sample="unknown provider for model x").body(),
         Hub(statuses=(400,), client_status=400, sample="Advisor tool result content").body(),
         _tool_body("Bash|internal error. fix: run ctx_doctor."),
@@ -157,9 +169,7 @@ def test_the_plugin_fixture_has_the_key_of_the_real_issue() -> None:
         "some-never-sent",
         "other-status",
         "other-post-error",
-        "quota-some-sent",
-        "quota-upstream-answered",
-        "rate-limit",
+        "quota-of-a-model-this-repository-picks",
         "unknown-provider",
         "advisor-content",
         "other-tool",
@@ -167,6 +177,17 @@ def test_the_plugin_fixture_has_the_key_of_the_real_issue() -> None:
 )
 def test_a_near_miss_stays_ready(body: str) -> None:
     check_equal(_status(body), "ready", "status")
+
+
+def test_an_entry_for_unsent_requests_needs_all_of_them_unsent() -> None:
+    other = QUOTA_HUB.sample.replace("usage_limit_reached", "rate_limit_error")
+    for hub_row, status in (
+        (QUOTA_HUB, "outside_cause"),
+        (QUOTA_HUB._replace(never_sent=26), "ready"),
+        (QUOTA_HUB._replace(statuses=(429,)), "ready"),
+        (QUOTA_HUB._replace(sample=other), "ready"),
+    ):
+        check_equal(_status(hub_row.body(), QUOTA_CONFIG), status, repr(hub_row))
 
 
 # Missing field: the safe side is ready.
@@ -191,9 +212,17 @@ def test_a_missing_field_stays_ready(text: str, replacement: str) -> None:
 
 
 def test_zero_failed_requests_match_neither_all_nor_none() -> None:
-    for text, share in ((NETWORK_HUB.body(), "0 of 16"), (QUOTA_HUB.body(), "27 of 27")):
+    for text, share, config in (
+        (NETWORK_HUB.body(), "0 of 16", REAL_CONFIG),
+        (QUOTA_HUB.body(), "27 of 27", QUOTA_CONFIG),
+    ):
         check_contains(text, share)
-        check_equal(_status(text.replace(share, "0 of 0")), "ready", share)
+        check_equal(_status(text.replace(share, "0 of 0"), config), "ready", share)
+
+
+def test_a_number_too_long_to_read_stays_ready() -> None:
+    body = NETWORK_HUB.body().replace("0 of 16 requests", f"0 of {'9' * 5000} requests")
+    check_equal(_status(body), "ready", "status")
 
 
 def test_a_body_that_the_judge_did_not_write_stays_ready() -> None:
@@ -267,7 +296,7 @@ def test_a_cycle_with_only_outside_findings_has_no_work(
     world: World, capsys: pytest.CaptureFixture[str]
 ) -> None:
     world.add(1, NETWORK_HUB.body())
-    world.add(2, QUOTA_HUB.body())
+    world.add(2, _tool_body())
     before = _run(["ledger"], capsys)
     queue = _run(["queue"], capsys)
     _run(["intake-sync"], capsys)
@@ -329,6 +358,8 @@ def test_an_untrusted_issue_gets_no_label_and_no_comment(
     "change",
     [
         {"error": ""},
+        {"error": " "},
+        {"key": "hub:error:500:*:*"},
         {"key": "*"},
         {"key": "hub:error:*"},
         {"key": "hub:failover:codex"},
@@ -355,6 +386,7 @@ def test_the_prompts_let_the_loop_propose_an_entry_and_never_add_one() -> None:
         " ".join((prompts / f"{name}.md").read_text(encoding="utf-8").split())
         for name in ("intake", "hypothesize")
     )
+    check_contains(intake, "no ready finding, and no measurable entry, end the cycle: do not claim")
     check_contains(intake, "Only the list decides. Never skip a `ready` finding")
     check_contains(hypothesize, "may propose an entry for `outside_causes`. Never add one")
     check_contains(hypothesize, "The finding still counts as worked.")

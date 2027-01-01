@@ -37,6 +37,8 @@ def test_state_open_without_labels() -> None:
         ),
         (["friction:attempted", "friction:below-threshold"], "attempted"),
         (["friction:below-threshold"], "below-threshold"),
+        (["friction:below-threshold", "friction:outside-cause"], "below-threshold"),
+        (["friction:outside-cause"], "outside-cause"),
         (["friction"], "open"),
     ],
 )

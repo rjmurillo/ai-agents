@@ -97,11 +97,11 @@ OUTSIDE_CAUSE_SCHEMA: JsonObject = {
     "properties": {
         "key": {
             "type": "string",
-            "pattern": r"^(hub:error:\d{3}:[^:]+:[^:]+|transcripts:tool-failure:[0-9a-f]+)$",
+            "pattern": r"^(hub:error:\d{3}:[^:]+:[^:*][^:]*|transcripts:tool-failure:[0-9a-f]+)$",
         },
         "upstream_status": _TEXT,
         "never_sent": {"enum": ["all", "none"]},
-        "error": _TEXT,
+        "error": {"type": "string", "pattern": r"\S{4}"},
         "cause": _TEXT,
         "proof": {"type": "array", "minItems": 1, "items": _POSITIVE_INT},
     },
