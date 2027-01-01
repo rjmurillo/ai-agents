@@ -99,6 +99,8 @@ def test_a_known_name_after_a_url_with_no_quotes_is_masked(separator: str, names
         (f'"https://user:{OTHER}"https://host","k":"{VALUE}@host"', '"https://******@host"'),
         (f"'https://user:{OTHER}'{VALUE}@host'", "'https://******@host'"),
         (f'"https://user:{OTHER}"){VALUE}@host"', '"https://******@host"'),
+        # The digits can be a port, but the quote after the comma is not the one that closed.
+        (f'"see https://user:735913",\'{VALUE}@host"', '"see https://******@host"'),
         (f"https://user:a&password={VALUE}@host/", "https://******@host/"),
         (f"https://user:{OTHER}/{VALUE}@host", "https://******@host"),
         (f"redis://:{OTHER}!{VALUE}@host:6379/0", "redis://******@host:6379/0"),
