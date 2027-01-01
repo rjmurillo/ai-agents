@@ -50,8 +50,11 @@ FORM = re.compile(r"Factory ruling: (MERGE|HOLD) ([0-9a-f]{40})")
 LOOSE_HOLD = re.compile(r"[\s*_`#]*factory ruling(?![a-z]).*(?<![a-z])hold(?![a-z])", re.IGNORECASE)
 #: The SHA of a loose HOLD that names no head. It holds on each head.
 ANY_HEAD = ""
-#: The SHA counts as the head only directly after HOLD. Later in the line it is part of a reason.
-HELD = re.compile(r"(?<![a-z])hold[\W_]*([0-9a-f]{40})\b", re.IGNORECASE)
+#: The SHA counts as the head only directly after HOLD. After a full stop, or later in the line, it
+#: is part of a reason.
+HELD = re.compile(r"(?<![a-z])hold[\s*_`]*([0-9a-f]{40})\b", re.IGNORECASE)
+#: The form of each time that Beads gives. Two of these compare as text.
+TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 # June adds text after the SHA on the same line.
 JUNE_FORM = re.compile(r"June ruling: (MERGE|HOLD) ([0-9a-f]{40})\b")
 JUNE_START = re.compile(r"[\s*_`#]*june(?:['\u2019]s)? ruling(?![a-z])", re.IGNORECASE)
@@ -185,7 +188,7 @@ def read_rulings(rows: Iterable[Row]) -> Comments:
         replaces = frozenset(int(number) for number in REPLACES.findall(body))
         if loose and form is None:
             held = HELD.search(first)
-            sha = held[1] if held else ANY_HEAD
+            sha = held[1].lower() if held else ANY_HEAD
             found.rulings.append(Ruling(row["id"], HOLD, sha, replaces))
             continue
         whole = row["created_at"] == row["updated_at"] and _two_threads(body)
@@ -212,10 +215,11 @@ def open_holds(rulings: Sequence[Ruling], head: str) -> list[int]:
     ]
 
 
-def _june_comments(text: str) -> list[tuple[str, str]]:
+def _june_comments(text: str) -> list[tuple[str, str, str]]:
     """
     Returns:
-        The item and comment ID, and the text, of each comment.
+        The item and comment ID, the text, and the time of each comment. A time in another form
+        is empty.
 
     Raises:
         ShapeError: The text is not a list of items with their comments.
@@ -240,7 +244,9 @@ def _june_comments(text: str) -> list[tuple[str, str]]:
             if not (isinstance(number, str) and number and isinstance(said, str)):
                 message = f"a comment of {item['id']} needs an ID and a text"
                 raise ShapeError(message)
-            rows.append((f"{item['id']}/{number}", said.strip()))
+            at = str(given.get("created_at"))
+            time = at if TIME.fullmatch(at) else ""
+            rows.append((f"{item['id']}/{number}", said.strip(), time))
     return rows
 
 
@@ -248,30 +254,30 @@ def read_june(text: str, head: str) -> dict[str, list[str]]:
     """Read June's answers about one head from saved ``beads_show`` output.
 
     Only the exact form is a MERGE. A HOLD on the head always wins. A HOLD that names no head
-    holds until June's MERGE names this one.
+    holds until a later MERGE of June names this one. Without both times, it holds.
 
     Returns:
         The item and comment ID of each verdict, and of each ruling in no known form.
     """
     found: dict[str, list[str]] = {MERGE: [], HOLD: [], UNREAD: []}
-    open_ended = []
-    for name, said in _june_comments(text):
+    open_ended, merged = [], ""
+    for name, said, time in _june_comments(text):
         first = said.partition("\n")[0]
         form, held = JUNE_FORM.match(first), HELD.search(first)
         if form:
             if form[2] == head:
                 found[form[1]].append(name)
+                merged = max(merged, time) if form[1] == MERGE else merged
         elif JUNE_START.match(first) is None:
             continue
         elif held:
-            if held[1] == head:
+            if held[1].lower() == head:
                 found[HOLD].append(name)
         else:
             found[UNREAD].append(name)
             if SAYS_HOLD.search(first):
-                open_ended.append(name)
-    if not found[MERGE]:
-        found[HOLD] += open_ended
+                open_ended.append((name, time))
+    found[HOLD] += [name for name, time in open_ended if not "" < time < merged]
     return found
 
 

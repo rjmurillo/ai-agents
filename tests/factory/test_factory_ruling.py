@@ -73,7 +73,10 @@ def run(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
 
     def call(*june: str, head: str = HEAD) -> tuple[int, dict[str, Json]]:
         items = tmp_path / "items.json"
-        comments = [{"id": f"c{at}", "text": text} for at, text in enumerate(june)]
+        comments = [
+            {"id": f"c{at}", "text": text, "created_at": f"2027-01-01T00:00:0{at}Z"}
+            for at, text in enumerate(june)
+        ]
         items.write_text(json.dumps([{"id": "pilot-1", "comments": comments}]), encoding="utf-8")
         command = ["--pull-request", "5", "--head", head, "--beads-file", str(items)]
         code = factory_ruling.main(command)
@@ -171,6 +174,8 @@ def test_a_june_hold_on_the_head_always_wins(github: _GitHub, run) -> None:
     "said",
     [
         "June ruling: HOLD aaaaaaa. wait",
+        f"June ruling: HOLD. {OTHER} broke main",
+        f"June ruling: HOLD on {HEAD}",
         "June ruling: HOLD. wait",
         "June ruling: __Hold__",
         "June ruling on PR 12: HOLD until the grade is green",
@@ -185,7 +190,26 @@ def test_a_june_hold_without_a_head_holds_until_her_merge(github: _GitHub, run, 
     code, answer = run(said)
     check_equal((code, answer["reasons"]), (1, ["June HOLD in force: ['pilot-1/c0']"]))
     check_equal(answer["june_form"][factory_ruling.UNREAD], ["pilot-1/c0"])
-    check_equal(run(said, f"June ruling: MERGE {HEAD}")[0], 0)
+    merge = f"June ruling: MERGE {HEAD}"
+    check_equal(run(said, merge)[0], 0)
+    code, answer = run(merge, said)
+    check_equal((code, answer["reasons"]), (1, ["June HOLD in force: ['pilot-1/c1']"]))
+
+
+@pytest.mark.parametrize("time", [None, "2027-01-01T00:00:05Z", "2027-01-01T00:00:04.5Z"])
+def test_a_june_hold_without_a_head_stays_when_the_order_is_not_sure(time: str | None) -> None:
+    hold = {"id": "h", "text": "June ruling: HOLD. wait", "created_at": time}
+    merge = {"id": "m", "text": f"June ruling: MERGE {HEAD}", "created_at": "2027-01-01T00:00:05Z"}
+    for comments in ([hold, merge], [merge, hold]):
+        found = factory_ruling.read_june(json.dumps([{"id": "p", "comments": comments}]), HEAD)
+        check_equal(found["HOLD"], ["p/h"])
+
+
+def test_a_hold_with_a_sha_in_upper_case_holds(github: _GitHub, run) -> None:
+    github.rows = [_row(1, MERGE)]
+    check_equal(run(f"June ruling: HOLD {HEAD.upper()}")[0], 1)
+    github.rows.append(_row(2, HOLD.replace(HEAD, HEAD.upper())))
+    check_equal(run()[1]["reasons"], ["factory HOLD in force: [2]"])
 
 
 def test_a_june_comment_that_is_no_hold_here(github: _GitHub, run) -> None:
