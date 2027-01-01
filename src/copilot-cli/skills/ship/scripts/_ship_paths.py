@@ -19,16 +19,13 @@ from pathlib import Path
 
 SCRATCH_REL = Path(".project-toolkit") / "scratch"
 MAX_LOG_LINES = 20_000  # per stream, from the end, where a hook runner names the failure
-_KEY_RE = re.compile(  # to its end, or to the end of the text
-    r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?"
-    r"(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\Z)"
-)
 # No two runs of spaces may touch: a long run would then take cubic time.
 _CHUNK_RE = re.compile(
     # A credential name whose value goes on after the line: an open quote that closes after
     # lines with no space in them, or a value that starts on the next line with deeper lines.
     r"(?=[^\n]*\n)(?=[^\n]*(?i:key|secret|token|passw|authorization|\\u00))(?=([ \t]*))[^\n]*[:=][ \t]*"
     r"(?:([\"'])[^\"'\n]*\n(?:[ \t]*[^\s\"']*\n){0,99}[ \t]*[^\s\"']*\2"
+    r"(?:(?<!\\[\"'])(?=[\s,;}\])]|\Z)|[^\n]*\n?)"  # a quote inside the value takes the line
     r"|(?:[|>][-+\d]*[ \t]*(?:#[^\n]*)?|(?:[\"'(\[{\\]+[ \t]*)?(?:(?i:bearer|basic|token)[ \t]*)?)\n"
     r"(?:(?:[ \t]*\n)*[^\n]+(?:\n|\Z)(?:\1[ \t]+[^\n]+(?:\n|\Z)|[ \t]*\n)*)?)"
     r"|[^\n]*\n?"  # any other line
@@ -111,12 +108,11 @@ def mask_lines(text: str, mask: Callable[[str], str]) -> str:
 
     One mask of the whole text would take every line after an unclosed quote or bracket. A named
     value that starts on the next line goes with its name, and so do the deeper lines after it.
-    Each such group counts as one line. Private keys go first, so no group can split one.
+    Each such group counts as one line. The caller removes private keys first.
 
     Returns:
         The masked lines, after a marker when earlier lines were cut.
     """
-    text = _KEY_RE.sub("[redacted: private-key]", text)
     lines = [match[0] for match in _CHUNK_RE.finditer(text) if match[0]]
     cut = "[earlier output cut]\n" if len(lines) > MAX_LOG_LINES else ""
     return cut + "".join(map(mask, lines[-MAX_LOG_LINES:]))

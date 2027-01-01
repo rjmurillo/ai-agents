@@ -181,6 +181,7 @@ def write_push_log(root: Path, title: str, printed: list[str]) -> tuple[str, str
         for name, text in (("stdout", stdout), ("stderr", stderr)):
             for secret in secrets:  # before the URL cut, which can split a value that holds ``@``
                 text = text.replace(secret, "***")
+            text = remote_mod.PRIVATE_KEY_RE.sub("[redacted: private-key]", text)
             text = remote_mod.strip_userinfo(text, for_log=True)
             text = common.mask_lines(text, lambda line: redact(line).text)
             # The second pass covers a token that is split over two lines.
@@ -188,6 +189,5 @@ def write_push_log(root: Path, title: str, printed: list[str]) -> tuple[str, str
     except Exception:  # any redactor fault: write no raw text, and keep the STOP
         return "unavailable", "no-redactor"
     path = common.write_private(root, "push-log", ".txt", f"{log}\n")
-    if path is None:
-        return "unavailable", "write-failed"
-    return path.relative_to(root.resolve()).as_posix(), ""
+    saved = path and path.relative_to(root.resolve()).as_posix()
+    return (saved, "") if saved else ("unavailable", "write-failed")

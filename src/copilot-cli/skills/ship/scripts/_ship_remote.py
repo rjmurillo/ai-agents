@@ -96,6 +96,11 @@ _ASCII_SPACE = frozenset(string.whitespace)
 SECRET_NAME_RE = re.compile(  # variables whose values must not reach a saved log
     r"(?i)token|secret|passw|passphrase|key|auth|cookie|credential|connection|dsn|(^|_)pat$|pass$|_pwd$"
 )
+PRIVATE_KEY_RE = re.compile(  # a whole block, to its end or to the end of the text
+    r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?"
+    r"(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\Z)"
+)
+_CLOSING_QUOTE_RE = re.compile(r"[\"'](?=[,;:}\])]|\Z)")
 MIN_SECRET_CHARS = 8  # a shorter value, such as ``1``, would mask ordinary text
 
 
@@ -107,8 +112,9 @@ def strip_userinfo(text: str, *, for_log: bool = False) -> str:
     length. A path segment holding ``@`` is over-redacted; that is the safe
     side. One pass over the text, so a long value stays linear.
 
-    The cut can take a credential's name and keep the end of its value, as in compact JSON. With
-    ``for_log``, a token whose cut part is not a plain ``user:password`` becomes ``***``.
+    The cut can take a credential's name and keep the end of its value, as in compact JSON. So
+    with ``for_log`` a token also ends at a closing quote, and one whose cut part is not a plain
+    ``user:password`` becomes ``***``.
 
     Returns:
         ``text`` with the userinfo of every URL removed.
@@ -124,6 +130,8 @@ def strip_userinfo(text: str, *, for_log: bool = False) -> str:
         token_end = token_start
         while token_end < len(text) and text[token_end] not in _ASCII_SPACE:
             token_end += 1
+        if for_log and (quote := _CLOSING_QUOTE_RE.search(text, token_start, token_end)):
+            token_end = quote.start()
         token = text[token_start:token_end]
         userinfo, _, kept = token.rpartition("@")
         plain = not for_log or re.fullmatch(r"[\w.~%:+-]*", userinfo)

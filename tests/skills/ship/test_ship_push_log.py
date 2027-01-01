@@ -264,6 +264,11 @@ class TestRedaction:
             + "PRIVATE KEY-----\n{0}\n{1}\n-----END "
             + "PRIVATE KEY-----\n",
             'token = "a\nb", password = "{0}\n{1}"\n',
+            'password: "abc\ndef\\"{0} {1}"\n',
+            'password: "abc\ndef\\" {0} {1}"\n',
+            "url=https://h,a@b.co,key=-----BEGIN "
+            + "PRIVATE KEY-----\n{0}\n{1}\n-----END "
+            + "PRIVATE KEY-----\n",
         ],
     )
     def test_a_value_on_later_lines_is_removed(self, scripts, tmp_path, text):
@@ -296,9 +301,11 @@ class TestRedaction:
         "line",
         [
             '{"url":"https://h/x","password":"p@zzq0rd-long"}',
-            '{"url":"https://h","password":"p@zzq0rd-long"}',
             "https://host/x?token=ab@zzq0rd-long",
             "https://ab/zzq0rd@host/x",
+            'https://u:p"zzq0rd@host/x',
+            '{"u":"https://h","e":"a@b.co","Authorization":"Basic zzq0rdlong"}',
+            '{"u":"https://h/x","password":"p@x zzq0rd"}',
         ],
     )
     def test_a_url_cut_leaves_no_part_of_a_credential(self, scripts, tmp_path, line):
