@@ -138,10 +138,11 @@ def test_a_lane_keeps_its_arm_when_its_route_changes() -> None:
     lanes = [
         lane_in("medium", "merged", "open", routes=(MEDIUM, HIGH), pr=1),
         lane_in("medium", "closed", routes=(HIGH,), pr=2),
-        lane_in("medium", "open"),
+        lane_in("medium", "open", routes=(HIGH,)),
+        lane_in("medium"),
     ]
     got = count_arm("medium", lanes, TEST.model, {})
-    expect_equal((got.lanes, got.off_route, got.changed, got.runs), (3, 1, 1, 3))
+    expect_equal((got.lanes, got.off_route, got.changed, got.runs), (4, 2, 1, 4))
     expect_equal((got.delivered, got.merged, got.closed, got.open), (2, 1, 1, 2))
 
 
@@ -180,6 +181,12 @@ def test_both_floors_hold_for_both_arms(lanes: int, each: int, first: str) -> No
     expect_in("COLLECTING", _verdict([], found))
 
 
+def test_the_state_names_only_the_arm_that_needs_more() -> None:
+    large = [lane_in("high", *["merged"] * 3, pr=n) for n in range(10)]
+    text = _verdict(large, [lane_in("medium", "merged", pr=1)])
+    expect_equal(text, "COLLECTING: medium has 1 of 30 decided PRs and 1 of 10 deliveries.")
+
+
 def test_spend_has_a_low_and_a_high_price() -> None:
     million = 1_000_000
     usage = read_usage(
@@ -197,11 +204,13 @@ def test_spend_has_a_low_and_a_high_price() -> None:
 
 
 def test_the_report_shows_spend_per_merged_pr_and_no_private_id() -> None:
-    lanes = [lane_in("medium", "merged", "merged", sessions=("private-1", "private-2"))]
+    harder = Lane("2027-01-01", Mark(TEST.id, None, "harder", "k"), (), (), (), frozenset())
+    lanes = [lane_in("medium", "merged", "merged", sessions=("private-1", "private-2")), harder]
     found = sort_lanes(lanes, TEST, TEST.arm_for)
     text = render(found, TEST, {"private-1": (10.0, 20.0)})
     expect_in("| 2 of 2 | 0 | 0 | 10.00 to 20.00 | 1 | 5.00 to 10.00 |", text)
     expect_in("| high | 0 | 0 | 0 | 0 | 0 | 0 of 0 | 0 | 0 | unknown | 0 | unknown |", text)
+    expect_in("Left out: harder 1; 0 other", text)
     expect_not_in("private", text)
     expect_not_in(key_of("medium"), text)
 

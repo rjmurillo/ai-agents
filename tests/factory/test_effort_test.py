@@ -31,6 +31,13 @@ def test_the_assignment_needs_only_the_key_and_is_stable() -> None:
     expect(450 < picks.count("medium") < 550, f"{picks.count('medium')} of 1000 are medium")
 
 
+@pytest.mark.parametrize(("issue", "effort"), [(8691, "high"), (8692, "medium"), (8698, "high")])
+def test_the_arm_follows_the_first_byte_of_the_hash(issue: int, effort: str) -> None:
+    # Worked out by hand: printf 'worker-effort-2027-01\nissue-8692' | sha256sum
+    test = TEST._replace(id="worker-effort-2027-01", arms=("high", "medium"))
+    expect_equal(test.arm_for(f"issue-{issue}"), effort)
+
+
 def test_another_test_id_gives_another_split() -> None:
     other = TEST._replace(id="another")
     keys = [str(n) for n in range(50)]

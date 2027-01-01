@@ -175,7 +175,7 @@ def read_lanes(database: Path, project: str) -> list[Lane]:
         sessions: dict[str, list[str]] = {}
         for row in source.execute(SESSIONS, args):
             sessions.setdefault(row["thread_id"], []).append(row["session"])
-    marks = {row["thread_id"]: find_mark(row["brief"]) for row in threads if row["launched"]}
+    marks = {row["thread_id"]: find_mark(row["brief"]) for row in threads}
     claims = {row["thread_id"]: _claims(row) for row in threads}
     takeovers = {
         thread for thread, mark in marks.items() if mark and HARDER in (mark.excluded or "")

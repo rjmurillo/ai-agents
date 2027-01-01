@@ -19,12 +19,15 @@ launcher what to do.
 | Record | One line in the launch brief. T3 keeps the first message of a thread unchanged |
 | Outcome | Merged PRs of decided PRs, and list-price USD per merged PR |
 
+- **Anyone can recompute an arm.** Take the SHA-256 of the test `id`, a line feed, and the lane
+  key. An even first byte gives the first effort of `arms`, an odd one gives the second.
 - **A lane keeps its arm.** When its effort changes later, it still counts for the arm that it
   started in. The report shows how many lanes changed.
 - **One PR, one lane.** The lane that made a PR gets it, else the lane that linked it first. Two
   lanes of different arms can then share a PR, and both stay in the test.
-- **A takeover is not a merge of the arm.** When a harder lane links the PR before it merges, the merge
-  counts as `Rescued`. It is a decided PR that the arm did not merge. The spend of the takeover is in no arm.
+- **A takeover is not a merge of the arm.** When a harder lane links the PR before it merges, the
+  merge counts as `Rescued`. It is a decided PR that the arm did not merge. The spend of the
+  takeover is in no arm.
 - **A delivery** is a group of lanes of one arm that share PRs, as on the frontier page.
 - **The arm sets the lead thread only.** Its child agents keep their own levels. Their spend counts
   when they share the session of the lane.
