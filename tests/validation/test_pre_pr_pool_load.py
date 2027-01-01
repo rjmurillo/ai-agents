@@ -88,12 +88,12 @@ def host(monkeypatch: pytest.MonkeyPatch) -> _Host:
     ("load", "factor"),
     [(0.0, 1.0), (_IDLE, 1.0), (8.0, 1.0), (_BUSY, 1.5), (16.0, 2.0), (200.0, 2.0), (None, 1.0)],
 )
-def test_the_factor_follows_the_load_per_cpu(
+def test_the_allowance_follows_the_load_per_cpu(
     host: _Host, load: float | None, factor: float
 ) -> None:
     host.load = load
 
-    expect_equal(pre_pr_pool_deadline.load_factor(), factor)
+    expect_equal(pre_pr_headroom.load_allowance(100.0, "Gate"), 100.0 * (factor - 1.0))
 
 
 @pytest.mark.parametrize("place", ["direct run", "CI", "container"])
@@ -127,7 +127,7 @@ def test_a_gate_past_the_base_limit_passes_on_a_busy_host(
     expect_equal(
         capsys.readouterr().err,
         "NOTE: --jobs: Slow Gate is unfinished after 210 s and the host is busy; the limit of "
-        "this run is now 315 s (1.50 times, for the 1-minute load). No action is needed.\n",
+        "this run is now 315 s (1.50 times, for the 1-minute load).\n",
     )
 
 

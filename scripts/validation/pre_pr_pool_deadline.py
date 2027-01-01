@@ -11,19 +11,17 @@ after the wait for a heavy-stage slot (``pre_pr_headroom``). So it covers the
 caller's work for the workers, which can wait on the base-ref fetch, and not
 the slot wait.
 
-The limit is ``POOL_SECONDS``, and it grows once on a busy host. When it runs
-out while a gate is unfinished, :func:`load_factor` reads the host load, and
-the limit becomes ``POOL_SECONDS`` times that factor, counted from the same
-start. The load is read then and not when the pool opens, because load that
-arrives later slows the same gates, and because on an idle host the run's own
-workers have ended by then and a stalled gate must still fail at the base.
+When the limit runs out with a gate unfinished, it grows once for the host load
+(``pre_pr_headroom.load_allowance``). The load is read then, not at the start:
+load that arrives later slows the same gates, and on an idle host the run's own
+workers have ended by then, so a stalled gate still fails at ``POOL_SECONDS``.
 
 Both limits fit the two budgets of the ``pre-pr-validation`` job in
 ``lefthook.yml``, and ``tests/validation/test_pre_pr_pool_lost.py`` checks them:
 
 - On a host, lefthook kills the job at ``pre_pr_headroom.LEFTHOOK_TIMEOUT_SECONDS``.
   The slot wait takes at most ``SLOT_WAIT_SECONDS`` of that, and the rest holds
-  ``POOL_SECONDS`` times ``MAX_LOAD_FACTOR``.
+  ``POOL_SECONDS`` times ``pre_pr_headroom.MAX_LOAD_FACTOR``.
 - In a container the slot wait is zero, and the job's declared run budget is
   ``PRE_PR_OUTER_CAP_SECONDS`` (``tests/ci/test_lefthook_container_bound.py``
   reads it). That budget is the smaller one, and ``POOL_SECONDS`` comes from it,
@@ -38,11 +36,10 @@ from __future__ import annotations
 
 import contextlib
 import signal
-import sys
 import time
 from typing import TYPE_CHECKING, TypeVar
 
-from scripts.validation import host_headroom, pre_pr_headroom
+from scripts.validation import pre_pr_headroom
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -51,9 +48,6 @@ if TYPE_CHECKING:
 
 # The job's declared run budget (240 s) less 30 s for cleanup and reporting.
 POOL_SECONDS = 210.0
-# The grown limit, 420 s, and its 30 s reserve fit in the 480 s that the slot
-# wait leaves of the Lefthook timeout.
-MAX_LOAD_FACTOR = 2.0
 START_SECONDS = 30.0
 _T = TypeVar("_T")
 
@@ -63,25 +57,6 @@ class PoolTimeoutError(TimeoutError):
 
     def __init__(self, phase: str) -> None:
         super().__init__(f"Worker pool deadline {phase}")
-
-
-def load_factor() -> float:
-    """How far the host load stretches the limit: 1.0 when idle, at most ``MAX_LOAD_FACTOR``.
-
-    The factor is the 1-minute load average over the threshold that
-    ``host_headroom`` calls busy, 1.0 per CPU. ``host_headroom`` prefers CPU
-    pressure to admit a run, because tasks that wait on I/O raise the load
-    average and would block a push. Here such a value only lengthens a limit
-    that has a cap.
-
-    Returns:
-        1.0 outside the pre-push hook, in CI and in a container, where no time
-        is left to give, and where the platform has no load average.
-    """
-    load = host_headroom.load_average()
-    if load is None or pre_pr_headroom.wait_seconds() <= 0:
-        return 1.0
-    return min(MAX_LOAD_FACTOR, max(1.0, load / host_headroom.default_max_load()))
 
 
 class PoolDeadline:
@@ -145,27 +120,6 @@ class PoolDeadline:
                     signal.ITIMER_REAL, max(1e-6, remaining - (time.monotonic() - start))
                 )
 
-    def _grow(self, name: str) -> bool:
-        """Move the deadline out for host load, at most once in a run.
-
-        Returns:
-            True when there is more time to wait for ``name``.
-        """
-        if self._load_read:
-            return False
-        self._load_read = True
-        factor = load_factor()
-        self._end += POOL_SECONDS * (factor - 1.0)
-        if time.monotonic() >= self._end:
-            return False
-        print(
-            f"NOTE: --jobs: {name} is unfinished after {POOL_SECONDS:.0f} s and the host is busy; "
-            f"the limit of this run is now {POOL_SECONDS * factor:.0f} s "
-            f"({factor:.2f} times, for the 1-minute load). No action is needed.",
-            file=sys.stderr,
-        )
-        return True
-
     def read(self, future: Future[_T], name: str, *, grow: bool = True) -> _T:
         """Wait only for the remaining time, even when the runner catches failures.
 
@@ -183,7 +137,9 @@ class PoolDeadline:
         try:
             return future.result(timeout=remaining)
         except TimeoutError as exc:
-            if grow and not self._expired and not future.done() and self._grow(name):
+            if grow and not (self._load_read or self._expired or future.done()):
+                self._load_read = True
+                self._end += pre_pr_headroom.load_allowance(POOL_SECONDS, name)
                 return self.read(future, name)
             if self._expired:
                 message = f"interrupted {name} before its result was available"

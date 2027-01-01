@@ -50,6 +50,8 @@ LEFTHOOK_TIMEOUT_SECONDS = 1200
 VALIDATION_RESERVE_SECONDS = 480
 HEADROOM_WAIT_SECONDS = 60
 SLOT_WAIT_SECONDS = LEFTHOOK_TIMEOUT_SECONDS - VALIDATION_RESERVE_SECONDS
+# Twice the worker pool's 210 s, plus 30 s to report, fits the validation reserve.
+MAX_LOAD_FACTOR = 2.0
 
 # Seam for tests: they replace the slot with a recorder.
 _heavy_stage_slot = host_headroom.heavy_stage_slot
@@ -68,6 +70,27 @@ def wait_seconds() -> float:
     if os.environ.get(FAST_STAGE_RAN_ENV) != "1" or os.environ.get("CI") or _in_container():
         return 0.0
     return float(HEADROOM_WAIT_SECONDS)
+
+
+def load_allowance(limit: float, waiting_for: str) -> float:
+    """Seconds to add to a ``limit`` that ran out, for the 1-minute load per CPU.
+
+    Zero on an idle host and wherever ``wait_seconds`` is zero. Load average also
+    counts tasks that wait on I/O. Here that only lengthens a capped limit.
+    """
+    load = host_headroom.load_average()
+    if load is None or wait_seconds() <= 0:
+        return 0.0
+    factor = min(MAX_LOAD_FACTOR, load / host_headroom.default_max_load())
+    if factor <= 1.0:
+        return 0.0
+    print(
+        f"NOTE: --jobs: {waiting_for} is unfinished after {limit:.0f} s and the host is busy; "
+        f"the limit of this run is now {limit * factor:.0f} s "
+        f"({factor:.2f} times, for the 1-minute load).",
+        file=sys.stderr,
+    )
+    return limit * (factor - 1.0)
 
 
 def _report_remaining_cap(started: float) -> None:
