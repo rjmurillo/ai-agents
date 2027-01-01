@@ -121,8 +121,9 @@ MAKE_BETTER_PATTERN = (
 
 # An improve verb that opens the request wins over a create verb used as a skill
 # name: "improve build skill" asks to change the build skill.
+# A "skillforge:" prefix in front of it only addresses the router.
 LEADING_IMPROVE_PATTERN = (
-    rf"^\s*(?:please\s+)?(?:{IMPROVE_VERBS}\s+(?:{DETERMINERS}\s+)?(?:{SKILL_NAME}\s+)?skill\b"
+    rf"^\s*(?:skillforge[:\s]\s*)?(?:please\s+)?(?:{IMPROVE_VERBS}\s+(?:{DETERMINERS}\s+)?(?:{SKILL_NAME}\s+)?skill\b"
     rf"|{MAKE_BETTER_PATTERN})"
 )
 

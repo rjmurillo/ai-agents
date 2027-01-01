@@ -407,6 +407,8 @@ def test_an_excluded_topic_is_not_evidence_for_the_skill() -> None:
         ("make the github skill better", "github"),
         ("SkillForge: make the github skill better", "github"),
         ("make build skill better", "build"),
+        ("SkillForge: make build skill better", "build"),
+        ("SkillForge: improve build skill", "build"),
         ("make this skill better", None),
         ("improve the github skill", "github"),
     ],
