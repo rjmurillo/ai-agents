@@ -25,12 +25,12 @@ from tests.redaction_test_helpers import OTHER, SECRET, VALUE, expect, expect_ma
     ],
 )
 def test_a_part_of_a_value_before_its_at_sign_is_masked(
-    text: str, expected: str, names_on: bool
+    text: str, expected: str, *, names_on: bool
 ) -> None:
     cleaned = sink_text(text, names_on=names_on)
 
     expect_masked(cleaned)
-    expect(names_on or cleaned == expected, True)
+    expect(names_on or cleaned == expected, expected=True)
 
 
 def test_a_plain_value_that_goes_on_after_its_string_is_masked() -> None:
@@ -72,7 +72,7 @@ def test_an_address_that_is_not_a_login_keeps_the_next_name(start: str) -> None:
 
 @pytest.mark.parametrize("break_", ["\n", "\r\n"])
 @pytest.mark.parametrize("names_on", [True, False])
-def test_a_header_with_its_token_on_the_next_line_is_masked(break_: str, names_on: bool) -> None:
+def test_a_header_with_its_token_on_the_next_line_is_masked(break_: str, *, names_on: bool) -> None:
     start = '{"url":"https://host","note":"ci@corp.io\\n'
 
     for scheme in ("Basic", "token"):
@@ -128,7 +128,7 @@ def test_a_name_after_the_string_does_not_move_the_end_of_the_mask() -> None:
     ],
 )
 def test_only_the_value_with_the_at_sign_is_masked(
-    start: str, value: str, end: str, names_on: bool
+    start: str, value: str, end: str, *, names_on: bool
 ) -> None:
     expect(sink_text(f"{start}{value}{end}", names_on=names_on), f"{start}******{end}")
 
@@ -162,13 +162,15 @@ def test_a_very_long_quote_masks_up_to_the_line_end() -> None:
 
 @pytest.mark.parametrize("start", ["Bearer ", "Bearer abcdefgh", "ci.user@Bearer "])
 @pytest.mark.parametrize("names_on", [True, False])
-def test_shapes_that_overlap_with_no_url_keep_their_reasons(start: str, names_on: bool) -> None:
+def test_shapes_that_overlap_with_no_url_keep_their_reasons(start: str, *, names_on: bool) -> None:
     key = f"-----BEGIN PRIVATE KEY-----\n{VALUE}\n-----END PRIVATE KEY-----"
 
     result = redact_ci_sink(f"{start}{key} ok", redact_assignments=names_on)
 
-    expect("private-key" in result.reasons and "url-credential" not in result.reasons, True)
-    expect("ci.user" in result.text, False)
+    expect(
+        "private-key" in result.reasons and "url-credential" not in result.reasons, expected=True
+    )
+    expect("ci.user" in result.text, expected=False)
 
 
 def test_a_private_key_keeps_its_own_reason() -> None:
@@ -192,7 +194,7 @@ def test_a_private_key_keeps_its_own_reason() -> None:
     ],
 )
 @pytest.mark.parametrize("names_on", [True, False])
-def test_a_shell_value_of_joined_strings_is_masked(text: str, names_on: bool) -> None:
+def test_a_shell_value_of_joined_strings_is_masked(text: str, *, names_on: bool) -> None:
     expect_masked(sink_text(text, names_on=names_on))
 
 
@@ -227,7 +229,7 @@ def test_a_mask_stops_at_the_first_name_when_a_later_name_has_a_backslash(
 )
 @pytest.mark.parametrize("space", [" ", "\n"])
 def test_a_bearer_token_that_a_mask_overlaps_is_masked(
-    start: str, space: str, names_on: bool
+    start: str, space: str, *, names_on: bool
 ) -> None:
     expect_masked(sink_text(f"{start}Bearer{space}{OTHER}", names_on=names_on))
 
@@ -242,7 +244,7 @@ def test_a_port_before_a_bracket_or_a_period_ends_the_url(after: str) -> None:
 def test_a_value_ends_at_its_quote_after_a_name_in_it() -> None:
     text = f'"https://host","{OTHER}!@b https://two,token=\'d!@e","{OTHER}\' z"'
 
-    expect(sink_text(text, names_on=False).startswith('"https://host","******"'), True)
+    expect(sink_text(text, names_on=False).startswith('"https://host","******"'), expected=True)
 
 
 def test_open_strings_on_earlier_lines_do_not_change_a_later_line() -> None:
@@ -278,12 +280,12 @@ _KEY_END = "-----END RSA " + "PRIVATE KEY-----"
     ids=["cut-key-then-login", "cut-key-then-field", "login-in-closed-key"],
 )
 def test_a_private_key_that_holds_the_mask_keeps_its_reason(
-    body: str, after: str, names_on: bool
+    body: str, after: str, *, names_on: bool
 ) -> None:
     result = redact_ci_sink(f"dump\n{_KEY_START}{body}{after}", redact_assignments=names_on)
 
-    assert result.text == f"dump\n[redacted: private-key]{after}"
-    assert result.reasons == ("url-credential", "private-key")
+    expect(result.text, f"dump\n[redacted: private-key]{after}")
+    expect(result.reasons, ("url-credential", "private-key"))
 
 
 @pytest.mark.parametrize(
@@ -293,4 +295,4 @@ def test_a_header_after_a_private_key_on_one_escaped_line_is_masked(line: str) -
     key = f"{_KEY_START}{line}\n{_KEY_END}".replace("\n", "\\n")
 
     text = f"{key} X-Api-Key: token {OTHER}"
-    assert sink_text(text) == "[redacted: private-key] X-Api-Key: ***"
+    expect(sink_text(text), "[redacted: private-key] X-Api-Key: ***")

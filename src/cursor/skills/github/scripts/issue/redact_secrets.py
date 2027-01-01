@@ -446,7 +446,7 @@ def _url_without_login(text: str, quote: str | None, start: int, at: int) -> re.
 
 
 def _url_value_end(quote: str) -> re.Pattern[str]:
-    """Return the pattern for the closing ``quote`` of a value in the text after a URL.
+    """Build the pattern for the closing ``quote`` of a value in the text after a URL.
 
     A value can end with backslashes. Each is then written as twice the length of the quote. Such a
     quote can also be a part of the value, as in the ``repr`` of a JSON text. It closes the value
@@ -454,6 +454,9 @@ def _url_value_end(quote: str) -> re.Pattern[str]:
     no backslashes before it closes the value, but not before other text or the same quote: two
     quotes are one quote of a CSV or SQL value, and a shell joins strings with nothing between them.
     The group ``unsure`` holds all other quotes.
+
+    Returns:
+        A pattern that finds each such quote with the backslashes before it.
     """
     end = re.escape(quote)
     after = (
@@ -472,7 +475,11 @@ def _url_value_end(quote: str) -> re.Pattern[str]:
 
 
 def _url_value_start(text: str, start: int, at: int) -> int:
-    """Return where a value with no quotes starts after a string that closes at ``start``."""
+    """Find where a value with no quotes starts after a string that closes at ``start``.
+
+    Returns:
+        The index after the separator, or ``start`` if there is none.
+    """
     before = _URL_BEFORE_VALUE.match(text, start, at)
     return before.end() if before else start
 
@@ -486,18 +493,26 @@ def _url_string_end(text: str, quote: str, start: int, at: int, line_end: int) -
         The index after the closing quote, or ``None`` if there is none before ``line_end``.
     """
     is_sure = True
+    end = None
     for closing in _url_value_end(quote).finditer(text, start, line_end):
         if closing["unsure"]:
             is_sure = False
         elif is_sure or closing.end() > at:
-            return closing.end()
-    return None
+            end = closing.end()
+            break
+    return end
 
 
-def _url_next_value(
-    text: str, start: int, at: int, line_end: int, *, named: bool, can_scan: bool
-) -> tuple[int, int]:
-    """Find the value that holds the ``@`` at ``at``, in the text after a URL.
+class _AtSign(NamedTuple):
+    """An ``@`` after a URL, and the limits of the search for the value that holds it."""
+
+    at: int
+    line_end: int
+    can_scan: bool
+
+
+def _url_next_value(text: str, start: int, sign: _AtSign, *, named: bool) -> tuple[int, int]:
+    """Find the value that holds the ``@`` of ``sign``, in the text after a URL.
 
     The scan steps over each string that closes before the ``@``. If that is not sure, the value
     starts in that string. A value with no quotes starts at ``start`` if a name is right before it
@@ -507,6 +522,7 @@ def _url_next_value(
     Returns:
         The start and end of the value, without its quotes.
     """
+    at, line_end, can_scan = sign
     position = start
     value_start = start if named else _url_value_start(text, start, at)
     quote: str | None = None
@@ -514,31 +530,29 @@ def _url_next_value(
         # With no name before it, this quote closes the string of the URL.
         position, quote = first.end(), first[0] if named else None
     while True:
-        if quote is None:
+        while quote is None:
             opening = _URL_NEXT_VALUE.search(text, position, at)
             if opening is None:
-                break
+                rest = _URL_VALUE_REST.match(text, at)
+                return value_start, rest.end() if rest else at
             position, quote = opening.end(), opening["quote"]
-        if quote is None:
-            continue
         if not can_scan or len(quote) > _MAX_QUOTE_LENGTH:
             return position, line_end
         closed_at = _url_string_end(text, quote, position, at, line_end)
-        if closed_at is None:
-            return position, line_end
-        if closed_at > at:
-            return position, closed_at - len(quote)
+        if closed_at is None or closed_at > at:
+            return position, closed_at - len(quote) if closed_at else line_end
         position, quote = closed_at, None
         value_start = _url_value_start(text, position, at)
-    rest = _URL_VALUE_REST.match(text, at)
-    return value_start, rest.end() if rest else at
 
 
 def _next_match(pattern: re.Pattern[str], text: str, start: int, known: int) -> int:
-    """Return where the first match at or after ``start`` begins, or the end of the text.
+    """Find the first match at or after ``start``.
 
     ``known`` is the last result. It is still right if it is not before ``start``. Many URLs can
     come before one ``@``, and many ``@`` can be in one line, so this keeps the time linear.
+
+    Returns:
+        The index where the match begins, or the end of the text.
     """
     if known >= start:
         return known
@@ -547,7 +561,11 @@ def _next_match(pattern: re.Pattern[str], text: str, start: int, known: int) -> 
 
 
 def _url_credential_value(text: str, start: int, at: int) -> int | None:
-    """Return where the value of the first credential name after a host begins."""
+    """Find the first credential name after a host.
+
+    Returns:
+        The index where its value begins, or ``None`` if there is no such name.
+    """
     if _URL_NO_LOGIN.match(text, start, at) is None:
         return None
     name = _URL_CREDENTIAL.search(text, start, at)
@@ -595,12 +613,16 @@ def _url_can_have_login(text: str, scheme: re.Match[str]) -> bool:
     """Check the text right after ``scheme`` for a user.
 
     Without a user, or with a scheme that is not sure, only a plain login up to the ``@`` counts.
+
+    Returns:
+        ``True`` if a login can start there.
     """
-    if _URL_PLAIN_LOGIN.match(text, scheme.end()):
-        return True
     return bool(
-        _URL_SCHEME_WORD.search(text, scheme.start("name"), scheme.end("name"))
-        and _URL_USER.match(text, scheme.end())
+        _URL_PLAIN_LOGIN.match(text, scheme.end())
+        or (
+            _URL_SCHEME_WORD.search(text, scheme.start("name"), scheme.end("name"))
+            and _URL_USER.match(text, scheme.end())
+        )
     )
 
 
@@ -621,7 +643,8 @@ def _url_credentials(text: str, *, keep_names: bool) -> Iterator[tuple[int, int]
         The start and end of each login and value. They can overlap.
     """
     at = first_at = line_end = -1
-    names: list[tuple[int, int]] | None = None if keep_names else []
+    names: list[tuple[int, int]] = []
+    names_known = not keep_names
     masked_to = value_masked_to = scanned = 0
     for scheme in _URL_SCHEME.finditer(text):
         start = scheme.end()
@@ -647,13 +670,13 @@ def _url_credentials(text: str, *, keep_names: bool) -> Iterator[tuple[int, int]
         if line_end < at:
             first_at, line_end, scanned = at, _next_match(_LINE_END, text, at, line_end), 0
         can_scan = scanned <= _MAX_QUOTE_SCANS * (line_end - first_at)
-        value_start, value_end = _url_next_value(
-            text, after, at, line_end, named=url is None, can_scan=can_scan
-        )
+        sign = _AtSign(at, line_end, can_scan)
+        value_start, value_end = _url_next_value(text, after, sign, named=url is None)
         scanned += value_end - at
         value_masked_to = at + 1
         if value_start < at:
-            names = _url_open_names(text) if names is None else names
+            if not names_known:
+                names, names_known = _url_open_names(text), True
             value_end = _url_end_before_name(names, at, value_end)
             value_masked_to = max(value_masked_to, value_end)
             yield value_start, value_end
@@ -687,6 +710,9 @@ def _mask_url_credentials(text: str, *, keep_names: bool) -> RedactionResult:
     all of it. The rules for names find a header on their own. A token whose mask holds no URL
     credential stays for its own rule, which gives a better reason. So does a private key that
     holds the whole mask.
+
+    Returns:
+        The masked text, with one reason for each mask.
     """
     keys = {key.span() for key in _PRIVATE_KEY.finditer(text)}
     shapes = [_BEARER_TOKEN]

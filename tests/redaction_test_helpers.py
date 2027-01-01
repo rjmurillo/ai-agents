@@ -33,5 +33,10 @@ def expect(actual: T, expected: T) -> None:
         pytest.fail(f"got {actual!r}, expected {expected!r}")
 
 
+def expect_in(actual: T, options: list[T]) -> None:
+    if actual not in options:
+        pytest.fail(f"got {actual!r}, expected one of {options!r}")
+
+
 def expect_masked(cleaned: str) -> None:
     expect([part for part in (VALUE, OTHER) if part in cleaned], [])

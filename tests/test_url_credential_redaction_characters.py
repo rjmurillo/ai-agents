@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from tests.redaction_test_helpers import MASKS, OTHER, SECRET, VALUE, expect, sink_text
+from tests.redaction_test_helpers import MASKS, OTHER, SECRET, VALUE, expect, expect_in, sink_text
 
 
 @pytest.mark.parametrize("names_on", [True, False])
@@ -41,15 +41,15 @@ from tests.redaction_test_helpers import MASKS, OTHER, SECRET, VALUE, expect, si
     ],
 )
 def test_only_the_value_after_the_string_of_a_url_is_masked(
-    before: str, after: str, names_on: bool
+    before: str, after: str, *, names_on: bool
 ) -> None:
     cleaned = sink_text(f"{before}{SECRET}{after}", names_on=names_on)
 
-    expect(cleaned in [f"{before}{mask}{after}" for mask in MASKS], True)
+    expect_in(cleaned, [f"{before}{mask}{after}" for mask in MASKS])
 
 
 @pytest.mark.parametrize("names_on", [True, False])
-def test_the_strings_around_a_url_can_all_close_at_once(names_on: bool) -> None:
+def test_the_strings_around_a_url_can_all_close_at_once(*, names_on: bool) -> None:
     text = '{"u":"see https://host"}'
     for _ in range(2):
         text = json.dumps([text], separators=(",", ":"))
@@ -62,7 +62,9 @@ def test_the_strings_around_a_url_can_all_close_at_once(names_on: bool) -> None:
 
 @pytest.mark.parametrize("names_on", [True, False])
 @pytest.mark.parametrize("separator", ["#", "&", ";", "|"])
-def test_text_after_the_host_is_masked_with_the_next_value(separator: str, names_on: bool) -> None:
+def test_text_after_the_host_is_masked_with_the_next_value(
+    separator: str, *, names_on: bool
+) -> None:
     text = f'"https://host{separator}{OTHER}","{SECRET}"'
 
     expect(sink_text(text, names_on=names_on), f'"https://host{separator}******","******"')
@@ -70,7 +72,7 @@ def test_text_after_the_host_is_masked_with_the_next_value(separator: str, names
 
 @pytest.mark.parametrize("names_on", [True, False])
 @pytest.mark.parametrize("end", [",", ";", "?", "#", "|", ")", "}", "]", '"', "'", "\\"])
-def test_a_value_with_no_quotes_is_masked_to_its_end(end: str, names_on: bool) -> None:
+def test_a_value_with_no_quotes_is_masked_to_its_end(end: str, *, names_on: bool) -> None:
     text = f"https://host;password=z!@{OTHER}{end}ok"
 
     expect(sink_text(text, names_on=names_on), f"https://******{end}ok")
@@ -99,7 +101,7 @@ def test_a_value_with_no_quotes_is_masked_to_its_end(end: str, names_on: bool) -
         (f'"https://host",{{"{OTHER}\',\'{SECRET}"', '"https://host",{"******"'),
     ],
 )
-def test_a_login_or_a_loose_value_is_masked(text: str, expected: str, names_on: bool) -> None:
+def test_a_login_or_a_loose_value_is_masked(text: str, expected: str, *, names_on: bool) -> None:
     """The text after the ``@`` of a login is the host, so it stays."""
     expect(sink_text(text, names_on=names_on), expected)
 

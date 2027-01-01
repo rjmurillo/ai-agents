@@ -18,6 +18,7 @@ from tests.redaction_test_helpers import (
     SECRET,
     VALUE,
     expect,
+    expect_in,
     expect_masked,
     sink_text,
 )
@@ -26,7 +27,7 @@ HOSTS = ["https://host", "https://host:443", "https://[::1]:80"]
 NAMES = ["password", "pwd"]
 
 
-def _json(value: object, times: int = 0) -> str:
+def _json(value: dict[str, str] | list[str], times: int = 0) -> str:
     text = json.dumps(value, separators=(",", ":"))
     for _ in range(times):
         text = json.dumps(text)
@@ -38,7 +39,7 @@ def _json(value: object, times: int = 0) -> str:
 @pytest.mark.parametrize("name", NAMES)
 @pytest.mark.parametrize("url", HOSTS)
 def test_the_field_after_a_url_with_no_path_is_masked(
-    url: str, name: str, times: int, names_on: bool
+    url: str, name: str, times: int, *, names_on: bool
 ) -> None:
     cleaned = sink_text(
         _json({"url": url, name: f"{SECRET} {VALUE}", "next": "ok"}, times), names_on=names_on
@@ -50,7 +51,7 @@ def test_the_field_after_a_url_with_no_path_is_masked(
     fields = json.loads(cleaned)
     expect(list(fields), ["url", name, "next"])
     expect((fields["url"], fields["next"]), (url, "ok"))
-    expect(fields[name] in MASKS, True)
+    expect_in(fields[name], MASKS)
 
 
 @pytest.mark.parametrize("names_on", [True, False])
@@ -71,16 +72,18 @@ def test_the_field_after_a_url_with_no_path_is_masked(
     ],
 )
 def test_the_value_after_the_string_of_a_url_is_masked(
-    text: str, name: str, names_on: bool
+    text: str, name: str, *, names_on: bool
 ) -> None:
     cleaned = sink_text(text.format(name=name, secret=f"{SECRET} {VALUE}"), names_on=names_on)
 
-    expect(cleaned in [text.format(name=name, secret=mask) for mask in MASKS], True)
+    expect_in(cleaned, [text.format(name=name, secret=mask) for mask in MASKS])
 
 
 @pytest.mark.parametrize("names_on", [True, False])
 @pytest.mark.parametrize("separator", [",", ";", "&", "?", "#", "|", r"\n", r"\r\n"])
-def test_a_known_name_after_a_url_with_no_quotes_is_masked(separator: str, names_on: bool) -> None:
+def test_a_known_name_after_a_url_with_no_quotes_is_masked(
+    separator: str, *, names_on: bool
+) -> None:
     """The text can also be one login, so the mask covers the name too."""
     text = f"https://host{separator}password={SECRET}"
 
@@ -108,7 +111,7 @@ def test_a_known_name_after_a_url_with_no_quotes_is_masked(separator: str, names
         (f"_https://user:{OTHER}!{VALUE}@host", "_https://******@host"),
     ],
 )
-def test_a_login_is_masked_to_its_end(text: str, expected: str, names_on: bool) -> None:
+def test_a_login_is_masked_to_its_end(text: str, expected: str, *, names_on: bool) -> None:
     result = redact_ci_sink(text, redact_assignments=names_on)
 
     expect((result.text, result.reasons), (expected, ("url-credential",)))
@@ -142,12 +145,14 @@ def test_a_login_is_masked_to_its_end(text: str, expected: str, names_on: bool) 
         ),
     ],
 )
-def test_a_url_in_other_text_ends_with_its_string(text: str, expected: str, names_on: bool) -> None:
+def test_a_url_in_other_text_ends_with_its_string(
+    text: str, expected: str, *, names_on: bool
+) -> None:
     expect(sink_text(text, names_on=names_on), expected)
 
 
 @pytest.mark.parametrize("names_on", [True, False])
-def test_a_url_in_other_text_ends_with_its_string_in_indented_json(names_on: bool) -> None:
+def test_a_url_in_other_text_ends_with_its_string_in_indented_json(*, names_on: bool) -> None:
     value = {"u": "x=https://host", "list": [[SECRET, "ok"]]}
     text = json.dumps(json.dumps(value, indent="\t", separators=(",", ":")))
 
@@ -158,7 +163,7 @@ def test_a_url_in_other_text_ends_with_its_string_in_indented_json(names_on: boo
 
 @pytest.mark.parametrize("names_on", [True, False])
 @pytest.mark.parametrize("end", ["\\", '"', '"}', '","', '",1', '":"', '\\",'])
-def test_an_escaped_quote_in_a_repr_does_not_end_the_value(end: str, names_on: bool) -> None:
+def test_an_escaped_quote_in_a_repr_does_not_end_the_value(end: str, *, names_on: bool) -> None:
     text, expected = (
         repr(_json({"url": "https://host", "pwd": value, "k": "ok"}))
         for value in (f"{OTHER}{end}{SECRET}", "******")
@@ -169,7 +174,7 @@ def test_an_escaped_quote_in_a_repr_does_not_end_the_value(end: str, names_on: b
 
 @pytest.mark.parametrize("names_on", [True, False])
 @pytest.mark.parametrize("before", ["ci@h ", "!", ""])
-def test_a_private_key_after_a_masked_value_is_masked(before: str, names_on: bool) -> None:
+def test_a_private_key_after_a_masked_value_is_masked(before: str, *, names_on: bool) -> None:
     key = f"{before}-----BEGIN RSA PRIVATE KEY-----\n{VALUE}\n-----END RSA PRIVATE KEY-----"
 
     expect_masked(sink_text(f'{{"url":"https://host","k":"{key}"}}', names_on=names_on))
@@ -183,7 +188,7 @@ def test_a_name_after_the_at_sign_stays_for_the_rules_for_names(value: str) -> N
     cleaned = sink_text(start + value.format(OTHER, VALUE))
 
     expect_masked(cleaned)
-    expect(cleaned.startswith('"https://host","******password='), True)
+    expect(cleaned.startswith('"https://host","******password='), expected=True)
 
 
 @pytest.mark.parametrize("names_on", [True, False])
@@ -207,7 +212,7 @@ def test_a_name_after_the_at_sign_stays_for_the_rules_for_names(value: str) -> N
     ],
 )
 def test_no_part_of_a_value_with_no_quotes_is_visible(
-    text: str, expected: str, names_on: bool
+    text: str, expected: str, *, names_on: bool
 ) -> None:
     expect(sink_text(text, names_on=names_on), expected)
 
@@ -219,12 +224,12 @@ def test_a_field_after_a_masked_value_keeps_its_name(separator: str) -> None:
     cleaned = sink_text(text)
 
     expect_masked(cleaned)
-    expect(cleaned.endswith('password="***"'), True)
+    expect(cleaned.endswith('password="***"'), expected=True)
 
 
 @pytest.mark.parametrize("names_on", [True, False])
 @pytest.mark.parametrize("password", [OTHER, "735913"])
-def test_quotes_in_a_json_password_do_not_end_its_url(password: str, names_on: bool) -> None:
+def test_quotes_in_a_json_password_do_not_end_its_url(password: str, *, names_on: bool) -> None:
     text = _json({"url": f'https://user:{password}","visible","{VALUE}!@host', "keep": "yes"})
 
     expect(sink_text(text, names_on=names_on), '{"url":"https://******@host","keep":"yes"}')
@@ -232,7 +237,9 @@ def test_quotes_in_a_json_password_do_not_end_its_url(password: str, names_on: b
 
 @pytest.mark.parametrize("names_on", [True, False])
 @pytest.mark.parametrize("login", ["user:735913", "735913"])
-def test_a_password_that_holds_a_name_is_masked_on_both_sides(login: str, names_on: bool) -> None:
+def test_a_password_that_holds_a_name_is_masked_on_both_sides(
+    login: str, *, names_on: bool
+) -> None:
     """This text has two readings, a login or a host and a field, so both parts are masked."""
     cleaned = sink_text(f"https://{login}&token={OTHER}!{VALUE}@host", names_on=names_on)
 
@@ -242,7 +249,7 @@ def test_a_password_that_holds_a_name_is_masked_on_both_sides(login: str, names_
 
 @pytest.mark.parametrize("names_on", [True, False])
 @pytest.mark.parametrize("before", [f"{OTHER}!a://x/p", f"a://x/{OTHER}", f"{OTHER}!a://x"])
-def test_a_value_that_holds_a_url_is_masked(before: str, names_on: bool) -> None:
+def test_a_value_that_holds_a_url_is_masked(before: str, *, names_on: bool) -> None:
     text = _json({"url": "https://host", "pwd": f"{before}@/{VALUE}"})
 
     expect(sink_text(text, names_on=names_on), '{"url":"https://host","pwd":"******"}')
@@ -269,7 +276,7 @@ def test_text_with_no_login_stays(text: str) -> None:
 
 
 @pytest.mark.parametrize("names_on", [True, False])
-def test_a_second_run_changes_nothing(names_on: bool) -> None:
+def test_a_second_run_changes_nothing(*, names_on: bool) -> None:
     cleaned = sink_text(f'{{"url":"https://host","pwd":"{SECRET}"}}', names_on=names_on)
 
     expect_masked(cleaned)

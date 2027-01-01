@@ -12,12 +12,33 @@ from tests.redaction_test_helpers import expect
 MAX_SECONDS = 2.0
 LENGTH = 32_000
 # Parts that fill a long text in the timing test.
-UNITS = r"""
-    "https://h", "https://h"; "https://h:1/p", https://h:1/, https://h:80,token=
-    {"u":"https://h","v":"b"}, "' " \n a a. a- ,a a://b:1/ a://b:1,token=
-    https://h:1&token=a@ https://h:1|token=a@ https://h/?token= https://h:1;x= \u000a \u000ax ?a \
-""".split()
-UNITS += ['{"u":"https://h","v":"p!@q"} ', '"https://h","a@password= ']
+UNITS = [
+    '"https://h",',
+    '"https://h";',
+    '"https://h:1/p",',
+    "https://h:1/,",
+    "https://h:80,token=",
+    '{"u":"https://h","v":"b"},',
+    "\"'",
+    '"',
+    r"\n",
+    "a",
+    "a.",
+    "a-",
+    ",a",
+    "a://b:1/",
+    "a://b:1,token=",
+    "https://h:1&token=a@",
+    "https://h:1|token=a@",
+    "https://h/?token=",
+    "https://h:1;x=",
+    r"\u000a",
+    r"\u000ax",
+    "?a",
+    "\\",
+    '{"u":"https://h","v":"p!@q"} ',
+    '"https://h","a@password= ',
+]
 
 
 def _seconds(text: str, *, names_on: bool = False) -> float:
@@ -32,13 +53,13 @@ def _seconds(text: str, *, names_on: bool = False) -> float:
 def test_the_time_stays_short_for_many_equal_parts(unit: str, end: str, start: str) -> None:
     text = start + unit * (LENGTH // len(unit)) + end
 
-    expect(_seconds(text) < MAX_SECONDS, True)
+    expect(_seconds(text) < MAX_SECONDS, expected=True)
 
 
 def test_the_time_stays_short_for_quotes_that_do_not_close() -> None:
     text = "".join("'https://h'," + "\\" * count + '"a@' for count in range(280))
 
-    expect(_seconds(text) < MAX_SECONDS, True)
+    expect(_seconds(text) < MAX_SECONDS, expected=True)
 
 
 @pytest.mark.parametrize("names", ["token=[]", 'token="a",', "token=a ", "token="])
@@ -49,7 +70,7 @@ def test_the_time_stays_short_for_many_names_after_many_urls(names: str) -> None
 
     text = quotes + urls + names * (LENGTH // len(names))
 
-    expect(_seconds(text, names_on=True) < MAX_SECONDS, True)
+    expect(_seconds(text, names_on=True) < MAX_SECONDS, expected=True)
 
 
 @pytest.mark.parametrize("names_on", [True, False])
@@ -66,15 +87,15 @@ def test_the_time_stays_short_for_many_names_after_many_urls(names: str) -> None
     ],
 )
 def test_the_time_stays_short_for_a_closing_quote_far_away(
-    unit: str, end: str, names_on: bool
+    unit: str, end: str, *, names_on: bool
 ) -> None:
     text = unit * (LENGTH // len(unit)) + end
 
-    expect(_seconds(text, names_on=names_on) < MAX_SECONDS, True)
+    expect(_seconds(text, names_on=names_on) < MAX_SECONDS, expected=True)
 
 
 def test_the_time_stays_short_for_values_that_end_in_turn_near_and_far() -> None:
     quotes = "".join('"https://h",' + "\\" * count + '"x@ ' for count in range(1, 10))
     urls = '"https://h","u@ "https://h",u@z, ' * 500
 
-    expect(_seconds(quotes + urls + "token=x " * 2_000, names_on=True) < MAX_SECONDS, True)
+    expect(_seconds(quotes + urls + "token=x " * 2_000, names_on=True) < MAX_SECONDS, expected=True)
