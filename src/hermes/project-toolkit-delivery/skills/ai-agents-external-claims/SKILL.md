@@ -2,7 +2,7 @@
 name: ai-agents-external-claims
 version: 1.0.0
 license: Apache-2.0
-description: "Check vendor numbers and our own cost, speed, or quality claims. Use for `verify an external claim`. Not experiments (ai-agents-research-methodology)."
+description: "Vet vendor and our own cost, speed, or quality claims. Use for `verify an external claim`. Do NOT use to experiment (use ai-agents-research-methodology)."
 ---
 
 # ai-agents External Claims
