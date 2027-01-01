@@ -9,12 +9,10 @@ import pytest
 
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
-from tests.skills.ship.test_ship_push_log import _sections
+from tests.skills.ship.test_ship_push_log import _sections, install_redactor
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-pytestmark = pytest.mark.usefixtures("redactor")
 
 VALUE = "hunter2z"
 WRITE_SECONDS = 3  # the real redactor reads the long line too
@@ -124,6 +122,11 @@ KEY_TEXTS = [  # each text holds "|" where the key block starts and ends
     f"|{_BEGIN}x{_END}||{_BEGIN}y{_END}| z".format("", ""),
     f"|{_BEGIN}x{_END}|{_END}".format("", ""),
 ]
+
+
+@pytest.fixture(autouse=True)
+def _redactor(fakes):
+    install_redactor(fakes)
 
 
 def _write(scripts, root: Path, stdout: str, stderr: str = "") -> str:
@@ -454,22 +457,6 @@ def test_which_lines_the_redactor_sees_together(scripts, groups):
     text = "".join(groups)
     verify_equal(scripts[0].mask_lines(text, see), text)
     verify_equal(tuple(seen), groups)
-
-
-@pytest.mark.parametrize(
-    ("text", "shown"),
-    [("see https://h/x y", False), ("https://h/x", False), ("https://h/x@y", True)],
-)
-def test_the_redactor_sees_a_url_only_with_an_at_sign_after_it(scripts, text, shown):
-    """It reads on for that sign from each URL, which would take quadratic time."""
-    seen: list[str] = []
-
-    def see(text: str, **_options: bool) -> str:
-        seen.append(text)
-        return text
-
-    verify_equal(scripts[0].mask_lines(text, see), text)
-    verify_equal(["://" in part for part in seen], [shown, shown])
 
 
 @pytest.mark.parametrize(

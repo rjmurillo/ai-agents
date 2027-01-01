@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import signal
 import sys
 import time
@@ -18,7 +19,7 @@ import pytest
 
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
-from tests.skills.ship.conftest import git
+from tests.skills.ship.conftest import REAL_PR_SCRIPTS, git
 from tests.skills.ship.ship_helpers import (
     SCRIPTS,
     default_signal_handlers,
@@ -31,11 +32,23 @@ from tests.skills.ship.ship_helpers import (
 )
 from tests.skills.ship.test_ship_push_lock import _hook
 
-pytestmark = pytest.mark.usefixtures("redactor")
 ROOT = Path(__file__).resolve().parents[3]
 SLEEP_SECONDS = 60  # far past every limit that a test waits for
 FAILING_HOOK = "echo 'job ruff failed'\necho 'E501 at a.py:3'\necho 'hook: see above' >&2\nexit 1\n"
 posix_only = pytest.mark.skipif(os.name == "nt", reason="POSIX process groups and modes")
+
+
+def install_redactor(fakes) -> None:
+    """Put the real redactor in the fake skill tree, as an install has it."""
+    real = REAL_PR_SCRIPTS.parent / "issue" / "redact_secrets.py"
+    target = fakes.skills / "github" / "scripts" / "issue" / real.name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(real, target)
+
+
+@pytest.fixture(autouse=True)
+def _redactor(fakes):
+    install_redactor(fakes)
 
 
 def _read_log(repo: Path, lines: list[str]) -> str:

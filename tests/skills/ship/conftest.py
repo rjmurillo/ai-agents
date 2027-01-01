@@ -56,7 +56,6 @@ sys.exit(99)
 REAL_PR_SCRIPTS = (
     Path(__file__).resolve().parents[3] / "src" / "claude" / "skills" / "github" / "scripts" / "pr"
 )
-REAL_REDACTOR = REAL_PR_SCRIPTS.parent / "issue" / "redact_secrets.py"
 REAL_SEED_HELPERS = ("prepare_pr_body.py", "pr_evidence_rules.py")
 
 HELPERS = {
@@ -159,19 +158,6 @@ def fakes(tmp_path, monkeypatch, scripts) -> Fakes:
         common, "skill_script", lambda skill, *parts: skills.joinpath(skill, "scripts", *parts)
     )
     return Fakes(root=root, spec=spec, log=log, skills=skills)
-
-
-@pytest.fixture
-def redactor(fakes) -> Path:
-    """Put the real redactor in the fake skill tree, as an install has it.
-
-    Returns:
-        The path of the copy.
-    """
-    target = fakes.skills / "github" / "scripts" / "issue" / REAL_REDACTOR.name
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(REAL_REDACTOR, target)
-    return target
 
 
 def git(cwd: Path, *args: str) -> str:
