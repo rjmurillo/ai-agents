@@ -27,6 +27,9 @@ def _clean(text: str, *, names_on: bool = True) -> str:
         ('f("see https://host"),("', '")'),
         ('{"b":"{\\"u\\":\\"see https://host\\"}","pwd":"', '"}'),
         ('{"b":"f(\\"see https://host\\")","pwd":"', '"}'),
+        ('{"b":"[[\\"see https://host\\"]]","pwd":"', '"}'),
+        ('[["see https://host"]],"', '"'),
+        ('"see https://host",[["', '"]]'),
         ('"https://host#","', '"'),
         ('"https://host&","', '"'),
         ('"https://host|","', '"'),
@@ -110,6 +113,10 @@ def test_a_named_value_goes_on_after_a_quote_or_a_backslash_inside_it(
             '"https://host","******password=***',
         ),
         (f'"https://host","ci!@b token=a {OTHER}":"ok"', '"https://host","******":"ok"'),
+        (
+            f'"https://host","ci!@b Authorization: Bearer  "{OTHER}":"{SECRET}"',
+            '"https://host","******Authorization: ***',
+        ),
         (f'"https://host","ci!@b password="{OTHER}"}}{VALUE}"', '"https://host","******"'),
         (f'"https://host","ci!@b password="{OTHER}"]{VALUE}"', '"https://host","******"'),
         (f'"https://host","ci!@b token=\'a\', {OTHER}","ok"', '"https://host","******","ok"'),
@@ -120,3 +127,10 @@ def test_a_named_value_inside_the_value_with_the_at_sign_is_masked(
     text: str, expected: str
 ) -> None:
     expect(_clean(text), expected)
+
+
+@pytest.mark.parametrize(("start", "end"), ["[]", "{}", "()"])
+def test_a_named_value_goes_on_after_its_closing_bracket(start: str, end: str) -> None:
+    text = f'"https://host","ci!@b token={start}{OTHER}{end}{VALUE}'
+
+    expect(_clean(text), '"https://host","******')
