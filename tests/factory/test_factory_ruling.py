@@ -2,21 +2,31 @@
 
 from __future__ import annotations
 
+import ast
 import json
+import re
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.factory import factory_ruling
+from scripts.factory.loop_proof import process
 from scripts.recheck.tools import LoginError, OutsideError
-from tests.factory.factory_helpers import check_contains, check_equal, check_in, check_true
-from tests.factory.test_import_closure import import_closure
+from tests.factory.factory_helpers import check_contains, check_equal, check_in
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from scripts.recheck.rows import Json
 
+ROOT = factory_ruling.ROOT
+PROGRAMS = {
+    "factory_ruling",
+    "post_issue_comment",
+    "test_pr_merge_ready",
+    "validate_review_marker",
+}
 HEAD, OTHER = "a" * 40, "b" * 40
 THREADS = "Judge thread: mcp:judge\nRequester thread: mcp:worker"
 MERGE = f"Factory ruling: MERGE {HEAD}\n{THREADS}"
@@ -64,7 +74,10 @@ def run(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
 
     def call(*june: str, head: str = HEAD) -> tuple[int, dict[str, Json]]:
         items = tmp_path / "items.json"
-        comments = [{"id": f"c{at}", "text": text} for at, text in enumerate(june)]
+        comments = [
+            {"id": f"c{at}", "created_at": f"2027-01-01T00:0{at}:00Z", "text": text}
+            for at, text in enumerate(june)
+        ]
         items.write_text(json.dumps([{"id": "pilot-1", "comments": comments}]), encoding="utf-8")
         command = ["--pull-request", "5", "--head", head, "--beads-file", str(items)]
         code = factory_ruling.main(command)
@@ -149,10 +162,42 @@ def test_a_later_merge_replaces_only_the_holds_that_it_names(
     check_equal((code, answer["reasons"]), (1, ["factory HOLD in force: [3]"]))
 
 
-def test_a_june_hold_wins_over_a_factory_merge(github: _GitHub, run) -> None:
+def test_a_june_hold_wins_until_her_own_later_merge(github: _GitHub, run) -> None:
     github.rows = [_row(1, MERGE)]
-    code, answer = run(f"June ruling: HOLD {HEAD}. Rebase first.", f"June ruling: MERGE {HEAD}")
-    check_equal((code, answer["reasons"]), (1, ["June HOLD in force: ['c0']"]))
+    hold, merge = f"June ruling: HOLD {HEAD}. Rebase first.", f"June ruling: MERGE {HEAD}"
+    code, answer = run(merge, hold)
+    check_equal((code, answer["reasons"]), (1, ["June HOLD in force: ['pilot-1/c1']"]))
+    check_equal(run(hold, merge.replace(HEAD, OTHER))[0], 1)
+    check_equal(run(hold, merge)[0], 0)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "June ruling: HOLD aaaaaaa. wait",
+        "June ruling: HOLD. wait",
+        f"**June ruling: HOLD {HEAD}**",
+        f"June ruling: **HOLD** {HEAD}",
+        f"June ruling: __Hold__ {HEAD}",
+        f"june ruling - hold {HEAD}",
+    ],
+)
+def test_a_june_hold_in_another_form_still_holds(github: _GitHub, run, said: str) -> None:
+    github.rows = [_row(1, MERGE)]
+    code, answer = run(said)
+    check_equal((code, answer["reasons"]), (1, ["June HOLD in force: ['pilot-1/c0']"]))
+    check_equal(run(said, f"June ruling: MERGE {HEAD}")[0], 0)
+
+
+def test_a_june_comment_that_is_no_hold_here(github: _GitHub, run) -> None:
+    github.rows = [_row(1, MERGE)]
+    code, answer = run(
+        f"**June ruling: HOLD {OTHER}**",
+        f"I asked June to hold {HEAD}.",
+        f"June ruling: **MERGE** {HEAD}, and hold the next one.",
+    )
+    shown = {"MERGE": [], "HOLD": [], "not in the form": ["pilot-1/c2"]}
+    check_equal((code, answer["june_form"]), (0, shown))
 
 
 def test_a_june_merge_is_enough_and_a_factory_hold_still_wins(
@@ -178,11 +223,6 @@ def test_only_june_rules_on_a_change_to_the_judge(
     check_equal(code, 1)
     check_contains(str(answer["reasons"]), "only June rules on a change to the judge", path)
     check_equal(run(f"June ruling: MERGE {HEAD}")[0], 0)
-
-
-def test_the_judge_paths_exist() -> None:
-    for path in factory_ruling.JUDGE_PATHS:
-        check_true(path, holds=(factory_ruling.ROOT / path).exists())
 
 
 @pytest.mark.parametrize(("key", "value"), [("head", OTHER), ("state", "closed")])
@@ -214,7 +254,10 @@ def test_no_beads_file_never_passes(github: _GitHub, capsys: pytest.CaptureFixtu
         "[1]",
         '[{"id": "pilot-1", "comments_omitted": true}]',
         '[{"comments": [1]}]',
-        '[{"comments": [{"id": "c"}]}]',
+        '[{"id": "pilot-1", "comments": [{"id": "c", "created_at": "1"}]}]',
+        '[{"id": "pilot-1", "comments": [{"id": "c", "text": "June ruling: HOLD"}]}]',
+        '[{"id": "pilot-1", "comments": [{"created_at": "1", "text": "June ruling: HOLD"}]}]',
+        '[{"comments": []}]',
     ],
 )
 def test_a_beads_file_with_another_shape_is_an_error(
@@ -226,6 +269,8 @@ def test_a_beads_file_with_another_shape_is_an_error(
     command = ["--pull-request", "5", "--head", HEAD, "--beads-file", str(items)]
     check_equal(factory_ruling.main(command), 2)
     check_equal(factory_ruling.main([*command[:-1], str(tmp_path / "gone.json")]), 2)
+    items.write_bytes(b"\xff\xfe")
+    check_equal(factory_ruling.main(command), 2)
 
 
 def test_a_short_head_is_wrong_usage(capsys: pytest.CaptureFixture[str]) -> None:
@@ -258,6 +303,7 @@ def test_a_github_error_has_its_own_exit_code(
         f"Factory ruling: HOLD {HEAD}.",
         f"**Factory ruling: HOLD** {HEAD}",
         f"Factory ruling - hold {HEAD}",
+        f"Factory ruling: __HOLD__ {HEAD}",
         "Factory ruling: HOLD aaaaaaa",
         "Factory ruling: HOLD",
     ],
@@ -289,12 +335,128 @@ def test_a_line_separator_in_a_strange_comment_breaks_no_row(github: _GitHub, ru
     check_equal(run()[0], 0)
 
 
-def test_only_june_rules_on_each_module_that_the_checker_runs() -> None:
-    entry = factory_ruling.ROOT / "scripts/factory/factory_ruling.py"
-    used = {path for path in import_closure([entry]) if not path.endswith("__init__.py")}
-    check_equal({path for path in used if not path.startswith(factory_ruling.JUDGE_PATHS)}, set())
+def _tracked() -> dict[str, str]:
+    """
+    Returns:
+        The git mode of each tracked file. Mode 120000 is a link.
+    """
+    shown = process.check(["git", "-C", str(ROOT), "ls-files", "-s", "-z"])
+    rows = [row.split("\t", 1) for row in shown.split("\0") if row]
+    return {path: head.split()[0] for head, path in rows}
 
 
-def test_each_judge_path_exists() -> None:
+TRACKED = _tracked()
+LINKS = {path for path, mode in TRACKED.items() if mode == "120000"}
+
+
+def _steps(path: str) -> set[str]:
+    """
+    Returns:
+        The path itself and each folder above it.
+    """
+    return {path, *(str(folder) for folder in PurePosixPath(path).parents)} - {"."}
+
+
+def _touched(path: str) -> set[str]:
+    """
+    Returns:
+        What GitHub can report when the content behind a path changes: each link on the way, and
+        the real file.
+    """
+    found = _steps(path) & LINKS
+    return found | {(ROOT / path).resolve().relative_to(ROOT).as_posix()}
+
+
+def _programs() -> set[str]:
+    """
+    Returns:
+        Each Python program that the charter tells the judge to run.
+    """
+    page = (ROOT / ".project-toolkit/factory/judge.md").read_text(encoding="utf-8")
+    modules = re.findall(r"python3 -m ([\w.]+)", page)
+    return {
+        *re.findall(r"python3 (\S+\.py)", page),
+        *(f"{module.replace('.', '/')}.py" for module in modules),
+    }
+
+
+def _modules(path: str) -> set[str]:
+    """
+    Returns:
+        Each file of this repository that one file imports, with the packages above it.
+    """
+    names = set()
+    for node in ast.walk(ast.parse((ROOT / path).read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            above = PurePosixPath(path).parts[: -node.level] if node.level else ()
+            base = ".".join([*above, *filter(None, [node.module])])
+            names |= {base, *(f"{base}.{alias.name}" for alias in node.names)}
+    parts = [name.split(".") for name in names if name]
+    bases = {"/".join(name[:at]) for name in parts for at in range(1, len(name) + 1)}
+    guesses = {f"{base}{end}" for base in bases for end in (".py", "/__init__.py")}
+    return {f"{folder}{guess}" for folder in factory_ruling.SEARCHED for guess in guesses} & set(
+        TRACKED
+    )
+
+
+def test_a_judge_path_is_one_that_github_reports() -> None:
+    """An entry behind a link never matches, and neither does an entry without a file."""
     paths = factory_ruling.JUDGE_PATHS
-    check_equal([path for path in paths if not (factory_ruling.ROOT / path).exists()], [])
+    check_equal([path for path in paths if (_steps(path) - {path}) & LINKS], [])
+    missing = [path for path in paths if not any(name.startswith(path) for name in TRACKED)]
+    # The folder has no such file today. A new one would run before the checker's own import.
+    check_equal(missing, ["scripts/ci/__init__"])
+
+
+def test_only_june_rules_on_each_program_of_the_charter_and_what_it_imports() -> None:
+    programs = _programs()
+    check_equal({PurePosixPath(path).stem for path in programs}, PROGRAMS)
+    due, seen = {name for path in programs for name in _touched(path)}, set()
+    while due:
+        path = due.pop()
+        seen.add(path)
+        if path.endswith(".py"):
+            used = {name for module in _modules(path) for name in _touched(module)}
+            due |= used - seen
+    check_in("src/claude/lib/github_core/checks_rollup.py", seen)
+    check_in("scripts/recheck/tools.py", seen)
+    check_equal({path for path in seen if not factory_ruling.judges_itself(path)}, set())
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".claude/skills/github",
+        ".claude/skills/review",
+        ".claude/lib/github_core",
+        "src/claude/skills/github/scripts/pr/json.py",
+        "src/claude/lib/argparse/__init__.py",
+        "src/claude/skills/github/scripts/pr/github_core.py",
+        "json.py",
+        "scripts/recheck/tools/__init__.py",
+        "scripts/github_core/checks_rollup.py",
+    ],
+)
+def test_only_june_rules_on_a_link_or_a_module_in_place_of_another(
+    github: _GitHub, run, path: str
+) -> None:
+    github.rows = [_row(1, MERGE)]
+    github.files = [[path, None]]
+    check_equal(run()[0], 1)
+    check_equal(run(f"June ruling: MERGE {HEAD}")[0], 0)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/claude/skills/github/scripts/pr/close_pr.py",
+        "src/claude/lib/paths.py",
+        "scripts/factory/loop_core.py",
+        "docs/json.md",
+        ".github/workflows/ci.yml",
+    ],
+)
+def test_the_judge_rules_on_other_paths(path: str) -> None:
+    check_equal(factory_ruling.judges_itself(path), False)

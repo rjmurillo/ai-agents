@@ -47,33 +47,77 @@ MERGE, HOLD = "MERGE", "HOLD"
 START = "Factory ruling:"
 FORM = re.compile(r"Factory ruling: (MERGE|HOLD) ([0-9a-f]{40})")
 #: A first line that says HOLD in another form. It holds too: only a MERGE needs the exact form.
-LOOSE_HOLD = re.compile(r"[\s*_`#]*factory ruling\b.*\bhold\b", re.IGNORECASE)
+LOOSE_HOLD = re.compile(r"[\s*_`#]*factory ruling(?![a-z]).*(?<![a-z])hold(?![a-z])", re.IGNORECASE)
 #: The SHA of a loose HOLD that names no full SHA. It holds on each head.
 ANY_HEAD = ""
 # June adds text after the SHA on the same line.
 JUNE_FORM = re.compile(r"June ruling: (MERGE|HOLD) ([0-9a-f]{40})\b")
+JUNE_START = re.compile(r"[\s*_`#]*june ruling[\W_]*(hold(?![a-z]))?", re.IGNORECASE)
+UNREAD = "not in the form"
 REPLACES = re.compile(r"^Replaces: (\d+) because \S", re.MULTILINE)
 THREADS = re.compile(r"^(Judge|Requester) thread: (\S+)\s*$", re.MULTILINE)
 SHA = re.compile(r"\b[0-9a-f]{40}\b")
 #: The judge, its rules, and the programs that it trusts. Only June rules on a change here.
+#: GitHub reports a file behind a link by its real path, and a changed link by its own path. So
+#: both are here. A module has no suffix, so a package of the same name matches too.
 JUDGE_PATHS = (
-    ".claude/skills/github/scripts/pr/test_pr_merge_ready.py",
-    ".claude/skills/review/scripts/validate_review_marker.py",
+    ".claude/lib/github_core",
+    ".claude/skills/github",
+    ".claude/skills/review",
     ".project-toolkit/factory/grading.md",
+    ".project-toolkit/factory/improvement-loop/blueprint.yaml",
     ".project-toolkit/factory/improvement-loop/prompts/grade-ruling.md",
     ".project-toolkit/factory/judge.md",
     ".project-toolkit/factory/protocol.md",
     ".project-toolkit/factory/threads.md",
-    "scripts/ci/merge_tree_materialization.py",
-    "scripts/cli_exec.py",
-    "scripts/factory/factory_ruling.py",
-    "scripts/grading/",
-    "scripts/recheck/rows.py",
-    "scripts/recheck/tools.py",
-    "scripts/redact_secrets.py",
+    "scripts/__init__",
+    "scripts/ci/__init__",
+    "scripts/ci/merge_tree_materialization",
+    "scripts/cli_exec",
+    "scripts/factory/__init__",
+    "scripts/factory/factory_ruling",
+    "scripts/github_core",
+    "scripts/grading",
+    "scripts/recheck/__init__",
+    "scripts/recheck/rows",
+    "scripts/recheck/tools",
+    "scripts/redact_secrets",
+    "scripts/validation/validate_review_marker",
+    "src/claude/lib/github_core",
+    "src/claude/skills/github/scripts/issue/post_issue_comment",
+    "src/claude/skills/github/scripts/pr/commit_ancestry",
+    "src/claude/skills/github/scripts/pr/fix_presence",
+    "src/claude/skills/github/scripts/pr/git_process",
+    "src/claude/skills/github/scripts/pr/test_pr_merge_ready",
+    "src/claude/skills/github/scripts/pr/why_pr_blocked",
+    "src/claude/skills/github/scripts/skill_bootstrap",
+    "src/claude/skills/review/scripts/validate_review_marker",
     "tests/factory/test_factory_ruling.py",
     "tests/factory/test_judge_route.py",
     "tests/factory/test_june_merge_route.py",
+)
+#: The folders where the judge's programs look for a module, before the standard library.
+SEARCHED = (
+    "",
+    ".claude/lib/",
+    "src/claude/lib/",
+    "src/claude/skills/github/scripts/",
+    "src/claude/skills/github/scripts/issue/",
+    "src/claude/skills/github/scripts/pr/",
+    "src/claude/skills/review/scripts/",
+)
+#: A new file with one of these names in such a folder would run in place of the real module.
+LOADED = frozenset(
+    {
+        *sys.stdlib_module_names,
+        "commit_ancestry",
+        "fix_presence",
+        "git_process",
+        "github_core",
+        "skill_bootstrap",
+        "why_pr_blocked",
+        "yaml",
+    }
 )
 
 
@@ -103,6 +147,16 @@ class Pull(NamedTuple):
     state: str
     head: str
     paths: list[str]
+
+
+def judges_itself(path: str) -> bool:
+    """
+    Returns:
+        True when only June rules on a change to the path.
+    """
+    inside = [path.removeprefix(folder) for folder in SEARCHED if path.startswith(folder)]
+    names = {name.partition("/")[0].partition(".")[0] for name in inside}
+    return path.startswith(JUDGE_PATHS) or not names.isdisjoint(LOADED)
 
 
 def _two_threads(body: str) -> bool:
@@ -152,11 +206,10 @@ def open_holds(rulings: Sequence[Ruling], head: str) -> list[int]:
     ]
 
 
-def read_june(text: str, head: str) -> dict[str, list[str]]:
-    """Read June's answers about one head from saved ``beads_show`` output.
-
+def _june_comments(text: str) -> list[tuple[str, str, str]]:
+    """
     Returns:
-        The comment IDs of each verdict.
+        The time, the item and comment ID, and the text of each comment, oldest first.
 
     Raises:
         ShapeError: The text is not a list of items with their comments.
@@ -169,19 +222,44 @@ def read_june(text: str, head: str) -> dict[str, list[str]]:
     if not isinstance(items, list):
         message = "the Beads file must hold a list of items"
         raise ShapeError(message)
-    found: dict[str, list[str]] = {MERGE: [], HOLD: []}
+    rows = []
     for item in items:
         comments = item.get("comments") if isinstance(item, dict) else None
-        if not isinstance(comments, list):
-            message = "an item has no comments: call beads_show with include_comments: true"
+        if not isinstance(comments, list) or not isinstance(item.get("id"), str):
+            message = "an item has no ID or no comments: use beads_show, include_comments: true"
             raise ShapeError(message)
         for comment in comments:
-            if not isinstance(comment, dict) or not isinstance(comment.get("text"), str):
-                message = "a Beads comment has no text"
+            given = comment if isinstance(comment, dict) else {}
+            fields = [given.get(key) for key in ("created_at", "id", "text")]
+            if not all(isinstance(field, str) and field for field in fields):
+                message = f"a comment of {item['id']} needs an ID, a time and a text"
                 raise ShapeError(message)
-            form = JUNE_FORM.match(comment["text"].strip())
-            if form and form[2] == head:
-                found[form[1]].append(str(comment.get("id")))
+            moment, number, said = map(str, fields)
+            rows.append((moment, f"{item['id']}/{number}", said.strip()))
+    return sorted(rows)
+
+
+def read_june(text: str, head: str) -> dict[str, list[str]]:
+    """Read June's answers about one head from saved ``beads_show`` output.
+
+    Only the exact form is a MERGE. A HOLD in another form holds too, and one without a full SHA
+    holds on each head. June lifts her own HOLD with a later MERGE on the same head.
+
+    Returns:
+        The item and comment ID of each verdict, and of each ruling in no known form.
+    """
+    found: dict[str, list[str]] = {MERGE: [], HOLD: [], UNREAD: []}
+    for _, name, said in _june_comments(text):
+        form, start = JUNE_FORM.match(said), JUNE_START.match(said)
+        if start is None:
+            continue
+        verdict = form[1] if form else HOLD if start[1] else UNREAD
+        named = SHA.search(said.partition("\n")[0])
+        if verdict != UNREAD and named and named[0] != head:
+            continue
+        if verdict == MERGE:
+            found[HOLD].clear()
+        found[verdict].append(name)
     return found
 
 
@@ -193,7 +271,7 @@ def decide(
     Returns:
         The answer, with every reason against a merge.
     """
-    own = sorted(path for path in pull.paths if path.startswith(JUDGE_PATHS))
+    own = sorted(path for path in pull.paths if judges_itself(path))
     merges = [r.number for r in comments.rulings if r.sha == head and r.verdict == MERGE]
     holds = open_holds(comments.rulings, head)
     answers = june or {MERGE: [], HOLD: []}
@@ -269,7 +347,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.beads_file:
             june = read_june(args.beads_file.read_text(encoding="utf-8"), args.head)
         answer = decide(*fetch(args.pull_request), june, args.head)
-    except (ShapeError, OSError) as exc:
+    except (ShapeError, OSError, UnicodeDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     except LoginError as exc:
