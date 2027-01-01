@@ -63,7 +63,8 @@ def test_the_job_has_one_smoke_check_and_one_full_run_of_a_named_model() -> None
             (True, False, [MODEL]),
         ],
     )
-    expect(parsed[0].out_dir != parsed[1].out_dir, "a smoke report must not pass for the result")
+    folders = [Path(p.out_dir).name for p in parsed]
+    expect(folders == ["smoke", "81"], f"an older report can pass for the result: {folders}")
 
 
 def test_no_live_command_files_issues_or_uses_the_metered_transport() -> None:
@@ -78,7 +79,7 @@ def test_the_claim_comes_after_the_smoke_check_and_before_the_full_run() -> None
         position("--smoke"),
         position("post_issue_comment.py", "claim.md"),
         max(i for i, argv in enumerate(COMMANDS) if QUEUE in argv),
-        position("job-start", f"--name model-watch-{MODEL} "),
+        position("job-start", "--name model-watch-81 "),
         position("edit_issue_comment.py", "result.md"),
     ]
     expect_equal(order, sorted(order))
@@ -94,6 +95,7 @@ def test_the_checkout_is_checked_before_it_moves() -> None:
         position(f"job-wait --name model-watch-smoke-{MODEL} --minutes 0"),
         position("git rev-parse --show-toplevel"),
         position("git symbolic-ref"),
+        position("git restore .serena/project.yml"),
         position("git status"),
         position("git switch"),
     ]
@@ -161,7 +163,7 @@ def test_every_script_the_job_names_exists() -> None:
 
 
 def test_the_job_commands_parse_with_the_real_parser() -> None:
-    full, smoke = f"model-watch-{MODEL}", f"model-watch-smoke-{MODEL}"
+    full, smoke = "model-watch-81", f"model-watch-smoke-{MODEL}"
     names = []
     for argv in COMMANDS:
         if "scripts/factory/improvement_loop.py" in argv:

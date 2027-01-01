@@ -31,22 +31,26 @@ owner, member, or collaborator.
 
 - A non-zero exit: report the error and end the run. It is not "no new model".
 - `next` is `null`: report "no open watch issue", or "every open watch issue had its
-  attempt" when `items` is not empty. Name the numbers in `dropped`. End the run.
+  attempt" when `items` is not empty. Name the numbers in `dropped`. Then do the worktree
+  check and the refresh of step 3, so that the next run has the current commands. End the run.
 
 ## 2. Take one model
 
 `next` has `<n>` in `issue` and `<id>` in `model`. Use no other source for them.
 
 - `state` is `open`: the model is new work. Go on with step 3.
-- `state` is `claimed`: an earlier run claimed the model. `<claim>` is `comment_id`. Read
-  its job:
+- `state` is `claimed`: an earlier run claimed the model. `<claim>` is `comment_id`, and the
+  job of a claim has its id in the name. Read that job:
 
   ```bash
-  uv run --frozen python scripts/factory/improvement_loop.py job-wait --name model-watch-<id> --minutes 0
+  uv run --frozen python scripts/factory/improvement_loop.py job-wait --name model-watch-<claim> --minutes 0
   ```
 
-  `finished`: go to step 7. `running`: go to step 6. `lost`, or exit 2 (no such job): go to
-  step 7 with the outcome "stopped". Never start it again.
+  `finished`: go to step 7. `running`: go to step 6. `lost`: go to step 7 with the outcome
+  "stopped". Exit 2 means no such job. When `.project-toolkit/scratch/model-watch/<id>/claim.md`
+  exists, this worktree posted the claim and started nothing: withdraw the claim as in step 5.
+  Without that file the worktree is new and the job is unknown: go to step 7 with the outcome
+  "stopped". Never start the job of an earlier claim again.
 
 ## 3. Refresh the checkout
 
@@ -65,11 +69,18 @@ Then check that this is the task worktree and not a clone that someone works in:
 ```bash
 git rev-parse --show-toplevel
 git symbolic-ref --quiet HEAD
+```
+
+End the run with a report unless the first command prints `<worktree>`, and the second prints
+nothing and exits 1 (a detached checkout). A tool server of the session can rewrite its own
+tracked settings file, so restore that one file and then look for other changes:
+
+```bash
+git restore .serena/project.yml
 git status --porcelain
 ```
 
-End the run with a report unless the first command prints `<worktree>`, the second prints
-nothing and exits 1 (a detached checkout), and the third prints nothing. Then:
+End the run with a report unless the last command prints nothing. Then:
 
 ```bash
 git fetch --quiet origin main
@@ -97,13 +108,15 @@ uv run --frozen python scripts/factory/improvement_loop.py job-wait --name model
 This sends a few calls: one small subset per enrolled corpus. It skips a corpus that
 opted out. It catches a provider that does not serve the model yet.
 
-When the job is `finished` with `exit_code` 0, go on. On any other end, post what stopped
-it and end the run. Do not claim: the next scheduled run tries again. Write
+When the job is `finished` with `exit_code` 0, go on. But when every row of
+`smoke/report.md` says OPTED OUT, no corpus can run: report that and end the run without a
+claim. On any other end of the job, post what stopped
+it and end the run. Do not claim: a later scheduled run tries again. Write
 `.project-toolkit/scratch/model-watch/<id>/smoke/comment.md` with these parts:
 
 1. The line `<!-- model-watch-live-precheck -->`, and a blank line.
-2. The line "The check before the live re-run failed (exit <code>, or no exit code). This is
-   not a result. The next scheduled run tries again.", and a blank line.
+2. The line "The check before the live re-run failed at `<UTC time>` (exit <code>, or no exit
+   code). This is not a result. A later scheduled run tries again.", and a blank line.
 3. The text of `smoke/report.md`, if this run wrote it.
 
 `<precheck>` is `precheck_comment_id` from step 1. Run one command. When it is `null`:
@@ -141,23 +154,24 @@ and `next` has this `issue`, `state` `claimed`, and `<claim>` as `comment_id`. A
 the queue does not count cannot stop a second run. In every other case, withdraw the claim.
 
 ```bash
-uv run --frozen python scripts/factory/improvement_loop.py job-start --name model-watch-<id> -- HEAVY env EVAL_PROVIDER=claude-cli python3 scripts/eval/model_watch.py check --model <id> --live --out-dir .project-toolkit/scratch/model-watch/<id>
+uv run --frozen python scripts/factory/improvement_loop.py job-start --name model-watch-<claim> -- HEAVY env EVAL_PROVIDER=claude-cli python3 scripts/eval/model_watch.py check --model <id> --live --out-dir .project-toolkit/scratch/model-watch/<id>/<claim>
 ```
 
 Never add `--file-issues`: the watch issue exists. Never leave out `--model`: without it,
 the command also takes each model that only its watch issue marks as seen.
 
-When `job-start` exits 1, a job with this name still runs: go to step 6. On any other
-non-zero exit no job started: withdraw the claim.
+When `job-start` exits with another code than 0, read the job as in step 2. That step says
+what to do.
 
-**Withdraw the claim** only when this run started no job. A claim without a job reads as a
+**Withdraw the claim** only when no job started for it. A claim without a job reads as a
 stopped attempt, and then no scheduled run tries the model again. Write
-`.project-toolkit/scratch/model-watch/<id>/withdrawn.md` with exactly this text:
+`.project-toolkit/scratch/model-watch/<id>/withdrawn.md` with exactly this text and the
+current UTC time:
 
 ```text
 <!-- model-watch-live-precheck -->
 
-The scheduled live re-run did not start. This is not a result. The next scheduled run tries again.
+The scheduled live re-run did not start (<UTC time>). This is not a result. A later scheduled run tries again.
 ```
 
 Then update the claim, report the cause, and end the run:
@@ -167,6 +181,7 @@ python3 .claude/lib/ptk_run.py skills/github/scripts/issue/edit_issue_comment.py
 ```
 
 When the post gave no id, or this update fails, say in the report that a claim can be left.
+The next run finds it in step 2.
 
 ## 6. Wait
 
@@ -174,7 +189,7 @@ Run this as a background command, and give its task id to `t3_background_wait` b
 end the turn. Repeat it while `state` is `running`.
 
 ```bash
-uv run --frozen python scripts/factory/improvement_loop.py job-wait --name model-watch-<id>
+uv run --frozen python scripts/factory/improvement_loop.py job-wait --name model-watch-<claim>
 ```
 
 ## 7. Post the result
@@ -190,11 +205,11 @@ decides the next line:
 | `finished`, another `exit_code` | The scheduled live re-run stopped (exit <code>). There is no result. |
 | `lost`, or no job | The scheduled live re-run stopped and left no exit code. There is no result. |
 
-When `report.md` is missing or older than the claim, use the third line for `exit_code` 0
-or 1 too. Otherwise, for `exit_code` 0 or 1, add a blank line and the full text of
-`.project-toolkit/scratch/model-watch/<id>/report.md`. Change nothing in it: it is redacted
-and carries the transport notes. For the other rows, add no numbers and no log text. Except
-for `exit_code` 0, end with: "No scheduled run tries this model again. Fix the cause, then
+The report is `.project-toolkit/scratch/model-watch/<id>/<claim>/report.md`. When it is
+missing, use the third line for `exit_code` 0 or 1 too. Otherwise, for `exit_code` 0 or 1,
+add a blank line and its full text. Change nothing in it: it is redacted and carries the
+transport notes. For the other rows, add no numbers and no log text. Except when the first
+line of the table applies, end with: "No scheduled run tries this model again. Fix the cause, then
 delete this comment to allow one more attempt."
 
 ```bash

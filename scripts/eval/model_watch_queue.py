@@ -37,7 +37,7 @@ from model_watch_issues import ISSUE_LABEL, ISSUE_TITLE_PREFIX
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from scripts.factory.loop_core import Comment, JsonObject
+    from scripts.factory.loop_core import JsonObject
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
@@ -70,6 +70,15 @@ class LabeledIssue(TypedDict, total=False):
     pull_request: JsonObject
 
 
+class WatchComment(TypedDict, total=False):
+    """The loop's `Comment`, with the time that orders the failed checks."""
+
+    id: int
+    body: str | None
+    author_association: str | None
+    updated_at: str
+
+
 class QueueItem(TypedDict):
     """One watched model, without any text from its issue."""
 
@@ -78,6 +87,7 @@ class QueueItem(TypedDict):
     state: str
     comment_id: int | None
     precheck_comment_id: int | None
+    precheck_at: str | None
 
 
 class Queue(TypedDict):
@@ -102,7 +112,7 @@ def watched_model(issue: LabeledIssue) -> str | None:
     return model if fits and MODEL_RE.fullmatch(model) else None
 
 
-def marked(comments: Sequence[Comment], marker: str) -> list[Comment]:
+def marked(comments: Sequence[WatchComment], marker: str) -> list[WatchComment]:
     """Pick the trusted comments that start with `marker`.
 
     Returns:
@@ -115,7 +125,7 @@ def marked(comments: Sequence[Comment], marker: str) -> list[Comment]:
     ]
 
 
-def is_claim(comment: Comment) -> bool:
+def is_claim(comment: WatchComment) -> bool:
     """Say whether the first paragraph after the marker is the claim, not a result.
 
     Returns:
@@ -126,7 +136,7 @@ def is_claim(comment: Comment) -> bool:
     return CLAIM_TEXT in " ".join(first.split())
 
 
-def describe(issue: LabeledIssue, model: str, comments: Sequence[Comment]) -> QueueItem:
+def describe(issue: LabeledIssue, model: str, comments: Sequence[WatchComment]) -> QueueItem:
     """Reduce one issue and its comments to a state without text.
 
     Returns:
@@ -143,17 +153,22 @@ def describe(issue: LabeledIssue, model: str, comments: Sequence[Comment]) -> Qu
         "state": state,
         "comment_id": deciding[0]["id"] if deciding else None,
         "precheck_comment_id": prechecks[0]["id"] if prechecks else None,
+        "precheck_at": max((c.get("updated_at", "") for c in prechecks), default=None),
     }
 
 
 def build_queue(
-    issues: Sequence[LabeledIssue], read_comments: Callable[[int], Sequence[Comment]]
+    issues: Sequence[LabeledIssue], read_comments: Callable[[int], Sequence[WatchComment]]
 ) -> Queue:
     """List the watched models, oldest issue first, and pick the next one.
 
+    A claimed model goes first. Then comes the oldest open one without a failed check, then
+    the one whose check failed longest ago, so an unavailable model cannot block the others.
+    An open issue is no work when another issue of its model has a claim or a result.
+
     Returns:
-        `next` (a claimed model first, then the oldest open one, else None), `items`, and
-        `dropped`, the numbers of labeled issues that are not watch issues.
+        `next` (None without work), `items`, and `dropped`, the numbers of labeled issues
+        that are not watch issues.
     """
     items, dropped = [], []
     for issue in sorted(issues, key=itemgetter("created_at", "number")):
@@ -162,7 +177,10 @@ def build_queue(
             dropped.append(issue["number"])
         else:
             items.append(describe(issue, model, read_comments(issue["number"])))
-    work = [item for state in ("claimed", "open") for item in items if item["state"] == state]
+    taken = {item["model"] for item in items if item["state"] != "open"}
+    fresh = [item for item in items if item["model"] not in taken]
+    work = [item for item in items if item["state"] == "claimed"]
+    work += sorted(fresh, key=lambda item: item["precheck_at"] or "")
     return {"next": work[0] if work else None, "items": items, "dropped": dropped}
 
 

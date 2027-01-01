@@ -279,16 +279,17 @@ second copy exists. Each run does this:
 
 | State | What the run does |
 |---|---|
-| No open watch issue | One queue read. No checkout change, no model call. |
-| Open issue, no attempt yet | A `--live --smoke` check, then a claim comment, then the full run of the oldest model. |
-| The smoke check fails | A comment with the cause. No claim, so the next run tries again. |
-| The full run cannot start after the claim | The run withdraws its claim, so the next run tries again. |
+| No open watch issue | One queue read and a refresh of its own worktree. No model call. |
+| Open issue, no attempt yet | A `--live --smoke` check, then a claim comment, then the full run. The oldest model goes first. |
+| The smoke check fails | A comment with the cause. No claim, so a later run tries again, after the models without such a comment. |
+| The full run cannot start after the claim | That run, or the next one, withdraws the claim. A later run tries again. |
 | The full run fails | The claim comment says FAILED or stopped. No scheduled run tries that model again. |
 | Open issue with an attempt | Nothing. |
 | A claim from a run that ended early | It waits for that job or posts its result. It never starts the job again. |
 
 The comment marker `model-watch-live-rerun` is the record of the attempt. Delete that
-comment to allow one more. The repository is public and the session holds logins, so the
+comment to allow one more. Do not delete a comment that says `is in progress`: its job can
+still run, and the next run would start a second one. The repository is public and the session holds logins, so the
 session never reads an issue or a comment. `scripts/eval/model_watch_queue.py` reads them,
 counts a marker only from an owner, member, or collaborator, and prints numbers, ids, and
 states without text. The account that `gh` uses must be one of those. A corpus with `auto_run: false` on `origin/main` makes no

@@ -13,8 +13,7 @@ from tests.eval.model_watch_helpers import mwi, mwq
 from tests.lib.expectations import expect, expect_equal, expect_not_in
 
 if TYPE_CHECKING:
-    from scripts.eval.model_watch_queue import LabeledIssue, Queue
-    from scripts.factory.loop_core import Comment
+    from scripts.eval.model_watch_queue import LabeledIssue, Queue, WatchComment
 
 CLAIM = f"{mwq.RERUN_MARKER}\n\nThe scheduled live re-run is in progress. It started at `t`."
 RESULT = f"{mwq.RERUN_MARKER}\n\nThe scheduled live re-run finished.\n\n| a job is in progress |"
@@ -33,11 +32,11 @@ def issue(
     return cast("LabeledIssue", base | more)
 
 
-def comment(body: str | None, number: int = 1, by: str = "OWNER") -> Comment:
+def comment(body: str | None, number: int = 1, by: str = "OWNER") -> WatchComment:
     return {"id": number, "body": body, "author_association": by}
 
 
-def queue(*comments: Comment) -> Queue:
+def queue(*comments: WatchComment) -> Queue:
     return mwq.build_queue([issue()], lambda _: comments)
 
 
@@ -66,7 +65,7 @@ def test_no_open_issue_is_no_work() -> None:
     ],
 )
 def test_the_state_comes_from_the_marked_comments(
-    comments: list[Comment], state: str, comment_id: int | None, precheck_id: int | None
+    comments: list[WatchComment], state: str, comment_id: int | None, precheck_id: int | None
 ) -> None:
     item = queue(*comments)["items"][0]
     expect_equal(
@@ -98,6 +97,38 @@ def test_a_claimed_model_goes_before_an_older_open_one() -> None:
     expect_equal(mwq.build_queue(issues, by_issue.__getitem__)["next"]["issue"], 3)
     by_issue[3] = [comment(RESULT)]
     expect_equal(mwq.build_queue(issues, by_issue.__getitem__)["next"], None)
+
+
+def failed_check(day: int) -> WatchComment:
+    return comment(PRECHECK) | {"updated_at": f"2027-02-{day:02d}T00:00:00Z"}
+
+
+def test_a_model_that_fails_its_check_does_not_block_the_others() -> None:
+    issues = [issue(3, "claude-a-1"), issue(5, "claude-b-1"), issue(9, "claude-c-1")]
+    by_issue = {3: [failed_check(1)], 5: [], 9: []}
+    order = []
+    for day in range(2, 7):
+        found = mwq.build_queue(issues, by_issue.__getitem__)["next"]["issue"]
+        order.append(found)
+        by_issue[found] = [failed_check(day)]
+    expect_equal(order, [5, 9, 3, 5, 9])
+
+
+def test_the_last_failed_check_of_an_issue_decides_its_turn() -> None:
+    issues = [issue(3, "claude-a-1"), issue(5, "claude-b-1")]
+    by_issue = {3: [failed_check(1), failed_check(8)], 5: [failed_check(4)]}
+    found = mwq.build_queue(issues, by_issue.__getitem__)
+    expect_equal(found["next"]["issue"], 5)
+    expect_equal(found["items"][0]["precheck_at"], "2027-02-08T00:00:00Z")
+
+
+@pytest.mark.parametrize(
+    ("body", "work"), [(RESULT, None), (CLAIM, 9), (PRECHECK, 3), ("hello", 3)]
+)
+def test_a_second_issue_of_a_model_starts_no_second_run(body: str, work: int | None) -> None:
+    by_issue = {3: [], 9: [comment(body)]}
+    found = mwq.build_queue([issue(3), issue(9)], by_issue.__getitem__)["next"]
+    expect_equal(found and found["issue"], work)
 
 
 @pytest.mark.parametrize(
@@ -137,7 +168,7 @@ def test_main_prints_no_issue_or_comment_text(
         calls.append(args)
         return [issue(body=hostile), issue(8, title=hostile)]
 
-    def fetch_comments(*args: str | int) -> list[Comment]:
+    def fetch_comments(*args: str | int) -> list[WatchComment]:
         calls.append(args)
         return [comment(hostile, 1, "NONE"), comment(f"{CLAIM}\n{hostile}", 2)]
 
