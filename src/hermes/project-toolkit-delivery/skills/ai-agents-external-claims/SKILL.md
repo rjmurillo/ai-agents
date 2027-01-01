@@ -2,7 +2,7 @@
 name: ai-agents-external-claims
 version: 1.0.0
 license: Apache-2.0
-description: "Verify claims against primary sources. Use for `verify an external claim`. Do NOT use for experiments (use ai-agents-research-methodology)."
+description: "Verify claims against primary sources, and gate claims about our own measured cost, speed, or quality. Use for `verify an external claim`. Do NOT use for experiments (use ai-agents-research-methodology)."
 ---
 
 # ai-agents External Claims
@@ -28,6 +28,7 @@ Audience: a zero-context contributor (human or model) holding an external claim 
 
 This skill verifies claims that originate OUTSIDE the repo. One class we originate ourselves also passes through it: a **measured effect** (cost, speed, or quality) of something we built, stated in a post, PR, ADR, or pitch. To prove an idea that starts inside the repo (hypothesis, probe, eval baseline), use `ai-agents-research-methodology` (in the ai-agents repository).
 
+A measured-effect claim needs at least 5 paired trials per arm, cost from the bill and not from the tool's own counter, and an interval. An interval that crosses zero reads `no measured effect`.
 
 ## Triggers
 
@@ -35,6 +36,7 @@ This skill verifies claims that originate OUTSIDE the repo. One class we origina
 - `check a vendor number`
 - `is this stat real`
 - `validate a third-party citation`
+- `ship a measured effect claim`
 
 ## Scope Boundaries
 
@@ -325,12 +327,12 @@ gate above shows the plugin-root invocation.
 
 ## Verification
 
-Before a claim from an external source enters a durable artifact:
+Before a claim enters a durable artifact:
 
 - [ ] The exact assertion and its single authoritative primary source are named.
 - [ ] The claim was fetched from and compared against that primary source, with version or date recorded.
 - [ ] Any stat-of-a-stat chain was followed to its origin, and any repo cross-claim is quoted verbatim with its path.
-- [ ] Stake-holding sources are flagged, and self-favorable claims are confirmed against a neutral source.
+- [ ] Stake-holding sources are flagged, and their self-favorable claims are confirmed against a neutral source.
 - [ ] Every external number and attribution is cited inline or removed; no unrun verification is named as a caveat.
 - [ ] In research adjunct mode, the claim ledger passed `claim_ledger.py` against the draft before the write, and again against the written file.
 

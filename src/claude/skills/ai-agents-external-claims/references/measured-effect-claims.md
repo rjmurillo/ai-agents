@@ -32,7 +32,7 @@ one for a model pin or a release gate, wins over this one.
    tool without anyone intending it. With one task set, the claim names that
    task set and stops there.
 4. **Measure the total bill and the cost per accepted outcome.** Never
-   extrapolate from a per-call estimate. Extra turns erase per-call savings.
+   extrapolate from a per-call estimate. Extra turns can erase per-call savings.
 5. **A tool's own savings counter is never evidence.** It counts its own cuts.
    It never sees the same job without the tool, so it cannot know the
    difference. Use the provider's bill or metered usage for both arms.
@@ -49,15 +49,22 @@ one for a model pin or a release gate, wins over this one.
 
 | Result | What the claim may say |
 |---|---|
-| The interval excludes zero, on two task sets | The effect, its interval, and the scope from rule 1 |
+| The interval excludes zero, in the same direction, on our task set and an independent one | The effect, its interval, the pass rate per arm, and the scope from rule 1 |
 | The interval excludes zero, on one task set | The same, plus the name of that task set as the limit |
-| The two task sets disagree | Both results, side by side. No general claim |
+| The two task sets disagree: the signs differ, or only one interval excludes zero | Both results, side by side. No general claim |
 | The interval crosses zero | `no measured effect`, with the interval. Not "a small saving" |
-| One trial, or only the tool's own counter | No effect claim. Describe what the change does |
+| Fewer than 5 paired trials per arm, or only the tool's own counter | No effect claim. Describe what the change does |
+| You want to say "no quality loss" | That needs a margin set before the run, and an interval that stays inside it. `no measured effect` does not prove that the arms are equal |
+
+A weak number does not ship in softer words either. "The counter reported 31%
+fewer tokens" puts the same number in front of the same reader.
 
 The interval belongs to the metric in the claim. An interval for cost per pass
 does not clear a claim about the total bill. A metric with no interval is
 reported as an observed total, not as an effect.
+
+For a speed or quality claim, put that metric and its interval in the place of
+cost. Write `n/a` in a model field when no model runs.
 
 ## Protocol block
 
@@ -75,20 +82,26 @@ Trials: <paired trials per arm, and the spread across runs>
 Total bill: <per arm, from the provider>
 Pass rate: <per arm>
 Cost per pass: <per arm, difference, 95% interval>
+Claimed metric: <per arm, difference, 95% interval, if it is not cost per pass>
 Decomposition: <cost per call, call count, tasks that carry the difference>
 Verification spend: <what the runs cost>
 Transcripts: <location>
 ```
 
-A field you cannot fill limits the claim. Say what is missing in that field,
-and narrow the claim to what the other fields support.
+An empty Command, Trials, Pass rate, or Transcripts field blocks the claim. Any
+other field you cannot fill limits it: say what is missing in that field, and
+narrow the claim to what the other fields support.
 
 ## Ledger entry
 
 In adjunct mode, record the claim as category `statistic`. The primary source
 is the run artifact, so `source.url` holds its repository path or its link, and
-`source.accessed` holds the date you read it. The validator checks the shape of
-the entry. It does not check these eight rules. You do.
+`source.accessed` holds the date you read it. For a time-sensitive claim,
+`source.published` holds the date of the runs.
+
+A claim that fails a rule is `narrowed` to the verdict wording, or `removed`.
+Never mark it `qualified` and keep the effect. The validator checks the shape
+of the entry. It does not check these eight rules. You do.
 
 ## Worked example: Caveman
 
@@ -100,8 +113,8 @@ for every number below, including the numbers about Caveman's own benchmark.
 
 **The claim.** Caveman promised agentic coding "42.9% cheaper". Behind it was
 one run: 32 tasks, one model (Claude Sonnet 5.5), one trial per task with the
-tool and one without, $2.61 in total. The saving was 71 cents, mostly from
-cache writes.
+tool and one without, $2.61 in total. The estimated saving was 71 cents, mostly
+from cache writes.
 
 **The re-run.** Quesma spent about $1,600 on 5 trials per arm, 3 models, and 2
 task sets: Caveman's own 32 tasks and the 84 tasks of Terminal-Bench 2.1.
@@ -119,7 +132,7 @@ What each rule catches:
 | 1. Scope | The sign of the total bill on Terminal-Bench changes with the model and harness |
 | 2. Trials | On Caveman's tasks, single runs with Qwen4 Max ranged from -21% to -46% |
 | 3. Two task sets | DeepSeek V4.1 Flash saved 39% on Caveman's tasks and cost 14% more on Terminal-Bench. More than half of Caveman's tasks tell the agent to read the file directly, without bash or grep |
-| 4. Total bill | The average call got 1% to 2% cheaper on all three models. The two OpenCode models made 9% and 15% more calls, and their bills rose |
+| 4. Total bill | On Terminal-Bench, the average call got 1% to 2% cheaper on all three models. The two OpenCode models made 9% and 15% more calls, and their bills rose |
 | 5. Own counter | `caveman stats` showed 28% fewer input tokens with DeepSeek V4.1 Flash while the OpenRouter bill rose 14%. Quesma reports the same flaw in `rtk gain` |
 | 6. Interval | All three intervals for cost per pass cross zero |
 | 7. Decompose | In OpenCode, three tasks per model caused over 80% of the net increase |
@@ -128,8 +141,9 @@ What each rule catches:
 **The verdict under this protocol.** For cost per pass, each of the three
 models reads `no measured effect`. That includes the 6% saving with GPT-6.3
 Astra. The 7% lower total bill for that model is an observed total on one
-benchmark, and the post gives no interval for it. So "7% cheaper" ships only
-with that scope, and never as a general saving.
+benchmark, and the post gives no interval for it. So it ships only as "the
+observed total bill was 7% lower on Terminal-Bench 2.1", beside the verdict for
+cost per pass, and never as "7% cheaper".
 
 ## Before the claim ships
 
@@ -137,7 +151,7 @@ with that scope, and never as a general saving.
 - [ ] Each arm has at least 5 paired trials, and the spread is reported.
 - [ ] A general claim has an independent task set beside our own.
 - [ ] Cost comes from the bill or metered usage, not from the tool's counter.
-- [ ] The pass rate, the cost per pass, and the interval are stated.
+- [ ] The pass rate, the cost per pass or the claimed metric, and the interval are stated.
 - [ ] An interval that crosses zero is reported as `no measured effect`.
 - [ ] Calls, cost per call, and the tasks that carry the difference are named.
 - [ ] The reader of the claim can open the protocol block.
