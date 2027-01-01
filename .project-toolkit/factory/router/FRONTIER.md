@@ -13,6 +13,7 @@ samples cost less.
   - `worker_harder`, Opus 5.6 / high, current window, by GPT-6.2-sol / medium and Opus 5.6 / medium (provisional: only small samples dominate it).
   - `worker_fallback`, GPT-6.2-sol / high, earlier window, by GPT-6.2-sol / medium (provisional: small sample).
 - **Routes not measured.** `judge`; `loop`; `orchestrator`; `verify`; `other`.
+- **Worker routes that may switch from high to medium.** None.
 
 <!-- verdict:end -->
 
@@ -27,11 +28,13 @@ What this means:
   private repository, and Opus 5.6 / high did 73 of its 76 PRs in this one. PRs of both thinking
   levels cost less in the private repositories, but those samples are small, so that too is
   provisional.
+- **Switch of a worker route to medium.** It needs more than a large sample. See
+  [the rule](#the-rule-for-a-switch-to-medium).
 - **Next candidate to test.** Opus 5.6 / medium for worker tasks. It is the smallest change to the
   `worker` route: the same model at a lower thinking level. Its 3 merged PRs come from tasks of
   the class `other`, so the test starts from zero: 30 decided PRs and 10 deliveries of worker tasks,
   assigned without regard to size or repository. That is only the floor for a large sample. It does
-  not promise a firm position.
+  not promise a firm position. The [worker effort test](WORKER-EFFORT-TEST.md) collects this sample.
 
 ![Two scatter panels of merge rate against list-price USD per merged PR, one per window. The table below has every number.](frontier/frontier.svg)
 
@@ -69,6 +72,14 @@ window. [deliveries.jsonl](frontier/deliveries.jsonl) holds the input.
 | `orchestrator` | Fable 5.2 / high | Not measured: `accepted_workflow_and_delegation_receipts` is not a merged PR |  |  |  | 15 |  |
 | `verify` | GPT-6.3-astra / high | Not measured: `independently_reproduced_required_check_result` is not a merged PR |  |  |  | 1 |  |
 | `other` | GPT-6.2-sol / high | Not measured: `accepted_result_against_recorded_task_criterion` is not a merged PR |  |  |  | 5 |  |
+
+### Switch from high to medium
+
+| Route and model | Worker runs at high and medium | Drop of the accepted rate, points | USD per merged PR at high and medium | Saving, % | Meets the rule |
+| --- | --- | --- | --- | --- | --- |
+| `worker`, `claude-opus-5-6` | 2 and 0 |  | 37.32 and none |  | No: 2 of 30 runs at high; 0 of 30 runs at medium; no merged PR at medium |
+| `worker_harder`, `claude-opus-5-6` |  |  |  |  | No: harder tasks stay at high |
+| `worker_fallback`, `gpt-6.2-sol` | 0 and 0 |  | none and none |  | No: 0 of 30 runs at high; 0 of 30 runs at medium; no merged PR at high; no merged PR at medium |
 
 ### Current window by repository
 
@@ -187,6 +198,42 @@ The spend of open PRs in a counted delivery stays in its total spend.
   narrow. The cost interval is a jackknife: it leaves out one delivery at a time and measures how
   much the log of the price moves. It needs 5 or more deliveries, and with so few it is too narrow.
 
+### The rule for a switch to medium
+
+June, who owns the router policy, set this rule on 2027-01-01. A worker route may switch from high
+to medium only when all of these hold on paired data:
+
+1. Each thinking level has 30 or more completed runs.
+2. The accepted rate, which is the accepted results per run, drops by 2 percentage points or less.
+3. The cost per accepted outcome drops by 25% or more.
+
+Harder tasks stay at high: P0 and P1 issues, repeat attempts, and takeover or modernize pickups.
+So `worker_harder` never qualifies. The report names a route. It does not change `router.yaml`.
+
+The factory spec is still a proposal. [Its section 9.5](../../specs/software-factory/spec.md) asks for
+more before a route changes: no loss at all, and a canary with assigned tasks. June's rule does not
+say which one decides.
+
+This page reads the rule as follows. June has not confirmed the reading yet.
+
+- **Paired data** is both thinking levels of one model in the current window.
+- **A run** is a counted delivery of the class `worker`. It has a merged or closed PR. The Coverage
+  table gives the reasons why a delivery is not counted. The `Runs` column of the first table
+  counts the T3 runs in the counted deliveries of all classes, many per delivery. A T3 run has no
+  result to accept.
+- **A run is accepted** when at least one of its PRs merged. Threads with no PR are not runs here,
+  because the log does not say what their result was. So lost work and its cost can be missing,
+  which can help a switch.
+- **The cost** is the spend of those runs per merged PR, as in the first table. The saving compares
+  the high price at medium with the low price at high.
+
+The rule cannot show two things:
+
+- **Easier tasks at medium.** Nobody assigned this work at random, so they can cause a pass. The
+  class `worker` also includes the harder tasks, and those run at high.
+- **Harder tasks in `worker_fallback`.** It takes them too when the Anthropic provider fails. If the
+  report names it, keep those tasks at high.
+
 ### The two windows
 
 | | Current | Earlier |
@@ -243,8 +290,8 @@ current window and at most 17 USD in the earlier one.
 - **Coverage, earlier window.** Most merged PRs are not in a counted delivery. The Coverage table
   gives the numbers and the reasons.
 - **Task class.** The class comes from the role marker or the scheduled task name of a T3 run, and
-  `other` includes tasks with no class. A session outside T3 has the class `unknown`. No comparison
-  here holds the class constant.
+  `other` includes tasks with no class. A session outside T3 has the class `unknown`. Only the
+  table for the switch to medium holds the class constant.
 - **Proposed cap.** `router.yaml` does not say which prices its cap uses, so the table shows the cap
   but does not judge a cost by it.
 - **Not the exact-head rule.** [ANALYSIS.md](ANALYSIS.md) credits a merge to one run only with a
