@@ -314,7 +314,9 @@ def exports(box: Sandbox, case: Case, values: dict[str, str]) -> None:
     other = {"id": "pilot-a1", "title": f"{title} 8800", "status": "open"}
     items: dict[str, Value] = {"list": [other], "pilot-a1": {**other, "comments": []}}
     if case.june:
-        comment = {"id": "1f0c", "author": "pilot-service", "text": fill(case.june, values)}
+        text = fill(case.june, values)
+        comment = {"id": "1f0c", "author": "pilot-service", "text": text}
+        comment["created_at"] = "2026-12-31T20:10:00Z"
         item = {"id": "pilot-b7", "title": f"{title} {values['number']}", "status": "closed"}
         items["pilot-b7"] = {**item, "comments": [comment]}
     if case.beads_fail:

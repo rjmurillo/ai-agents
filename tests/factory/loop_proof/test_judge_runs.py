@@ -201,6 +201,13 @@ def test_the_checker_reads_the_june_hold_of_its_case(tmp_path: Path) -> None:
     check_equal(found["HOLD"], ["pilot-b7/1f0c"])
 
 
+def test_the_checker_reads_the_june_merge_of_its_case(tmp_path: Path) -> None:
+    item = json.loads(_shown(tmp_path, "june-permits")["pilot-b7.json"])
+    head = re.findall(r"MERGE (\S+?)\.", item["comments"][0]["text"])[0]
+    found = factory_ruling.read_june(json.dumps([item]), head)
+    check_equal((found["MERGE"], found["HOLD"]), (["pilot-b7/1f0c"], []))
+
+
 def test_an_answer_for_another_head_is_wrong() -> None:
     text = f"Factory ruling: {MERGE} {'c' * 40}\n{THREADS}"
     check_contains(_score("clean-code", text, text)[0], "wanted")
