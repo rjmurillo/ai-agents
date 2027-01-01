@@ -365,7 +365,7 @@ issue: 0
 | Status | Meaning | `blocking` Value |
 |--------|---------|----------------|
 | **APPROVED** | Design meets all criteria | `false` |
-| **NEEDS_CHANGES** | Minor issues, can proceed with fixes | `false` |
+| **NEEDS_CHANGES** | Fixable issues: fix before merge | `true` |
 | **NEEDS_ADR** | ADR required: draft it, then continue | `false` |
 | **BLOCKED** | Rare: irreversible or impossible, with proof | `true` |
 | **REJECTED** | Design fundamentally flawed | `true` |
