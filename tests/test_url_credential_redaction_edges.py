@@ -284,3 +284,13 @@ def test_a_private_key_that_holds_the_mask_keeps_its_reason(
 
     assert result.text == f"dump\n[redacted: private-key]{after}"
     assert result.reasons == ("url-credential", "private-key")
+
+
+@pytest.mark.parametrize(
+    "line", [f"https://user:{VALUE}@host", "MIIabc"], ids=["login", "no-login"]
+)
+def test_a_header_after_a_private_key_on_one_escaped_line_is_masked(line: str) -> None:
+    key = f"{_KEY_START}{line}\n{_KEY_END}".replace("\n", "\\n")
+
+    text = f"{key} X-Api-Key: token {OTHER}"
+    assert sink_text(text) == "[redacted: private-key] X-Api-Key: ***"

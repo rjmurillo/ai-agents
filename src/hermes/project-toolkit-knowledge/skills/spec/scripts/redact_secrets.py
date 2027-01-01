@@ -137,8 +137,8 @@ _URL_MASK = "******"
 # In escaped text, such as a JSON string in a log, a line break is a backslash and a letter.
 _ESCAPED_BREAK = r"\\(?:[nrt]|u000[9ad])"
 # Any backslash starts one, so a name after another escape or in a Windows path counts too. The
-# mask of a URL also starts one, because it can hide the only backslash of the line.
-_ESCAPED_LINE = re.compile(rf"(?:\\|{re.escape(_URL_MASK)})[^\r\n]*")
+# mask of a URL or a private key also starts one: it can hide the only backslash of the line.
+_ESCAPED_LINE = re.compile(rf"(?:\\|{re.escape(_URL_MASK)}|\[redacted: private-key\])[^\r\n]*")
 _ESCAPED_SPACE = rf"(?:\s|(?<!\\)\\*{_ESCAPED_BREAK})"
 _ESCAPED_LINE_GAP = f"{_ESCAPED_SPACE}*"
 _AFTER_ESCAPED_BREAK = r"(?i:(?<=\\[nrt])|(?<=\\u000[9ad]))"
