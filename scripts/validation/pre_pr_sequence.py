@@ -1078,8 +1078,7 @@ def run_all_validations(
 
         if reason == REASON_CI_OWNED:
             detail = (
-                f"owned by CI job {gate.ci_owned_by}; "
-                "not re-run in the pre-push hook (owner ruling 2026-11-27)"
+                f"owned by CI job {gate.ci_owned_by}; not re-run in the pre-push hook (ADR-135)"
             )
             outcome = CheckOutcome.skipped(gate.name, reason=REASON_CI_OWNED, detail=detail)
             # is_quiet leaves REASON_CI_OWNED out, so hides() is False here: this

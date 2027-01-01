@@ -1558,21 +1558,25 @@ _ACT_PATHS_FILTER_BASE_PATTERN = re.compile(
 #
 # act's synthetic push payload resolves ``BASE_REF`` to ``master``, which this
 # repository's remote does not have, so ``Fetch the base ref`` fails before any
-# ratchet runs. GitHub populates the real default branch, so CI never fetches
-# ``master``. ``Run Python Tests`` lists the count-ratchet job in ``needs`` and
+# ratchet or gate runs. GitHub populates the real default branch, so CI never fetches
+# ``master``. The job ``Run whole-tree pre-PR gates (blocking)`` has the same fetch
+# step and ``BASE_REF``. ``Run Python Tests`` lists both jobs in ``needs`` and
 # runs on a failed dependency, so its ``Require ...`` step fails as a
 # consequence. A drift test, ``test_the_act_rule_names_match_pytest_yml``, reads
 # the workflow and fails when any quoted name changes.
 #
 # Pinned three ways so a real defect still blocks. The two act lines must carry
-# this job's label, the same label on both, and be adjacent: act prefixes a
+# the label of one of these two jobs, the same label on both, and be adjacent: act prefixes a
 # step's own output with ``| `` after the label, so output a step echoes cannot
 # take the place of the ``Failure`` line act writes itself. And every
 # ``Failure - Main`` line in the log must name one of the two steps above, so
 # another failing step or job keeps blocking. A contributor who edits this job
 # can still print the first line and fail the step; the unexplained ``::error::``
 # check and CI remain the backstop for that, as for every rule here.
-_ACT_BASE_REF_JOB_LABEL = r"\[Python Tests/Check whole-tree count ratchets \(blocking\)\]"
+_ACT_BASE_REF_JOB_LABEL = (
+    r"\[Python Tests/(?:Check whole-tree count ratchets|Run whole-tree pre-PR gates)"
+    r" \(blocking\)\]"
+)
 _ACT_BASE_REF_FETCH_PATTERN = re.compile(
     rf"^[ \t]*(?P<job>{_ACT_BASE_REF_JOB_LABEL})[ \t]+\| "
     r"fatal: couldn't find remote ref master[ \t]*\n"

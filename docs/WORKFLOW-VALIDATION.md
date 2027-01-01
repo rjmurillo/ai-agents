@@ -235,7 +235,8 @@ Method: the 79 gates in `_SEQUENCE` (`scripts/validation/pre_pr_sequence.py`) we
 listed by importing the module. Each gate's implementation was matched against
 the script stems on non-comment lines of the 56 files in `.github/workflows/`
 and against `lefthook.yml`. Every match below was confirmed by reading the
-workflow step and the gate wrapper. No workflow invokes `pre_pr.py` itself.
+workflow step and the gate wrapper. No workflow invoked `pre_pr.py` itself on that
+date; the `pre-pr-gates` job does since ADR-135.
 
 Two rules decide the disposition:
 
@@ -300,15 +301,15 @@ skips 42 that CI owns (`ci_owned_by`, ADR-135), and `--quick` skips 3 (all count
 2027-01-01). The `pre-pr-gates` job in `pytest.yml` runs 39 of the 42, so those gates now
 have a CI run that this table does not list one by one.
 
-The other 54 gates have no workflow step that runs the same script (79 gates,
+The other 54 gates had no workflow step of their own on 2026-09-29 (79 gates,
 minus 25 with one: `Count Ratchets`, `Rule Scope Declarations`, `Model Pin
 Governance`, `YAML Style Validation`, and the 21 gates in the table above). Two of
 the 54 sit beside a CI check that uses a different tool: `Workflow YAML
 Validation` (actionlint locally, `validate_workflows.py` in CI) and `Documented
 Interpreter Portability` (a different script from `check_python3_entrypoints.py`).
-Examples are `Nested Test Detection`, `Sync Registry Provenance`, and `Agent
-Drift Detection`. They run only through `pre_pr.py`, so a hook-skipping push
-reaches CI without them.
+A gate of the 54 that names no CI job in `ci_owned_by`, such as `Sync Registry
+Provenance` or `Agent Drift Detection`, runs only through a local `pre_pr.py`, so a
+hook-skipping push reaches CI without it.
 
 Total: 32 same-script duplicate check pairs across both tables (8 plus 24; the
 workflow YAML pair is a pre-commit hook, not a `_SEQUENCE` gate), against the

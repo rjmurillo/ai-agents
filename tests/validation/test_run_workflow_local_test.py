@@ -1642,6 +1642,7 @@ def test_act_limitation_hint_matches_known_patterns() -> None:
 
 
 _ACT_JOB = "[Python Tests/Check whole-tree count ratchets (blocking)]"
+_ACT_GATES_JOB = "[Python Tests/Run whole-tree pre-PR gates (blocking)]"
 _ACT_OTHER_JOB = "[Python Tests/Check context outputs (blocking)]"
 
 
@@ -1712,13 +1713,24 @@ def test_act_limitation_hint_blocks_a_failing_test_step_beside_the_fetch() -> No
     assert w._act_limitation_hint(_act_fetch_failure() + failing_tests) is None
 
 
-def test_the_act_rule_names_match_pytest_yml() -> None:
+def test_act_limitation_hint_matches_the_same_failure_in_the_pre_pr_gates_job() -> None:
+    both = _act_fetch_failure() + _act_fetch_failure().replace(_ACT_JOB, _ACT_GATES_JOB)
+    assert w._act_limitation_hint(_act_fetch_failure().replace(_ACT_JOB, _ACT_GATES_JOB))
+    assert w._act_limitation_hint(both)
+
+
+def test_act_limitation_hint_rejects_a_fetch_line_from_the_other_covered_job() -> None:
+    assert w._act_limitation_hint(_act_fetch_failure(failing_job=_ACT_GATES_JOB)) is None
+
+
+@pytest.mark.parametrize("job_id", ["count-ratchet-guard", "pre-pr-gates"])
+def test_the_act_rule_names_match_pytest_yml(job_id: str) -> None:
     """The rule quotes pytest.yml; a rename there must fail here, not pass silently."""
     workflow = yaml.safe_load(
         (REPO_ROOT / ".github" / "workflows" / "pytest.yml").read_text(encoding="utf-8")
     )
     jobs = workflow["jobs"]
-    guard = jobs["count-ratchet-guard"]
+    guard = jobs[job_id]
     steps = [step.get("name") for step in guard["steps"]]
     fetch = next(step for step in guard["steps"] if step.get("name") == "Fetch the base ref")
     result = jobs["test-result"]
@@ -1729,7 +1741,7 @@ def test_the_act_rule_names_match_pytest_yml() -> None:
     assert guard["env"]["BASE_REF"] == (
         "${{ github.base_ref || github.event.repository.default_branch }}"
     )
-    assert "count-ratchet-guard" in result["needs"]
+    assert job_id in result["needs"]
     derived = [step.get("name") for step in result["steps"]]
     assert "Require test, coverage, and repository guard success" in derived
     assert result["name"] == "Run Python Tests"
