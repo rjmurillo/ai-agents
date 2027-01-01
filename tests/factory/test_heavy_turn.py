@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, NamedTuple, NoReturn
 import pytest
 
 from scripts.factory import heavy_turn
-from scripts.factory.loop_proof import sandbox
 from tests.lib.expectations import expect, expect_equal, expect_in
 from tests.lib.python_process import run_python
 
@@ -28,6 +27,8 @@ NO_WAIT = ("--load-wait", "0")
 # The suite can run in a background job that ignores SIGINT, so each test sets the action itself.
 WITH_SIGINT = "import os, signal, sys; signal.signal(2, getattr(signal, sys.argv[1]))"
 WITH_SIGINT += "; os.execv(sys.argv[2], sys.argv[2:])"
+WITHOUT_SIGCHLD = "import os, signal, sys; signal.signal(signal.SIGCHLD, signal.SIG_IGN)"
+WITHOUT_SIGCHLD += "; os.execv(sys.argv[1], sys.argv[1:])"
 WITH_A_FULL_LOG = "import os, sys; os.dup2(os.open('/dev/full', os.O_WRONLY), 2)"
 WITH_A_FULL_LOG += "; os.execv(sys.argv[1], sys.argv[1:])"
 # It ends when its folder is gone too, so a failed test leaves no process behind.
@@ -119,7 +120,7 @@ def test_the_load_wait_starts_after_the_lock(
     expect_equal(seen, [(14, 300, False)])
 
 
-def test_the_short_call_uses_the_lock_of_the_sandboxes(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_short_call_uses_the_shared_lock(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[tuple[list[str], Path, float, float]] = []
 
     def turn(command: list[str], lock: Path, max_load: float, load_wait: float) -> int:
@@ -128,7 +129,7 @@ def test_the_short_call_uses_the_lock_of_the_sandboxes(monkeypatch: pytest.Monke
 
     monkeypatch.setattr(heavy_turn, "run_turn", turn)
     expect_equal(heavy_turn.main(["--", "true"]), 0)
-    expect_equal(calls, [(["true"], Path.home() / sandbox.TURN_LOCK, 14.0, 300.0)])
+    expect_equal(calls, [(["true"], heavy_turn.LOCK, 14.0, 300.0)])
 
 
 def test_the_load_is_the_one_of_the_last_minute(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -201,6 +202,7 @@ def test_an_option_after_the_separator_goes_to_the_command(tmp_path: Path) -> No
     [
         ((), "the following arguments are required: command"),
         (("--load-wait", "-1", "--", "true"), "'-1' is not a number of zero or more"),
+        (("--load-wait", "inf", "--", "true"), "'inf' is not a number of zero or more"),
         (("--max-load", "nan", "--", "true"), "'nan' is not a number of zero or more"),
         (("--max-load", "abc", "--", "true"), "'abc' is not a number of zero or more"),
         (("--", "no-such-command-x"), "No such file or directory: 'no-such-command-x'"),
@@ -245,6 +247,13 @@ def test_a_background_job_still_ignores_the_interrupt(tmp_path: Path) -> None:
     command += ["--", "sh", "-c", "kill -INT $$; echo alive"]
     done = _python("-c", WITH_SIGINT, "SIG_IGN", *command)
     expect_equal((done.returncode, done.stdout), (0, "alive\n"))
+
+
+def test_a_caller_that_ignores_its_children_still_gets_the_exit_code(tmp_path: Path) -> None:
+    command = [sys.executable, str(SCRIPT), "--lock", str(tmp_path / "turn.lock"), *NO_WAIT]
+    done = _python("-c", WITHOUT_SIGCHLD, *command, "--", "sh", "-c", "exit 7")
+    expect_equal(done.returncode, 7)
+    expect_in("end, exit 7\n", done.stderr)
 
 
 def test_the_command_starts_with_the_usual_signals(tmp_path: Path) -> None:

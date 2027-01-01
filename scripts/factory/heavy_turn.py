@@ -110,6 +110,8 @@ def run_turn(command: Sequence[str], lock: Path, max_load: float, load_wait: flo
         state = "calm" if load < max_load else f"still loaded after {load_wait:g} s"
         _say(f"start, load {load:.1f} ({state})")
         fcntl.fcntl(held, fcntl.F_SETFD, 0)  # Without the close flag, the command gets it too.
+        # A caller that ignores this signal would hide the exit code from ``waitpid``.
+        signal.signal(signal.SIGCHLD, signal.SIG_DFL)
         # Python ignores these two signals, and a new program would keep that.
         usual = (signal.SIGPIPE, signal.SIGXFSZ)
         child = os.posix_spawnp(command[0], [*command], os.environ, setsigdef=usual)
