@@ -30,6 +30,7 @@ from scripts.factory.loop_judge import (
     parse_judge_body,
 )
 from scripts.factory.loop_ledger import open_ledger, utc_now
+from scripts.factory.loop_outside import outside_cause
 from scripts.factory.loop_shipped import ShippedState, is_shipped, shipped_state
 from src.claude.skills.friction.scripts import friction_schema as schema
 
@@ -50,6 +51,7 @@ STATUSES = (
     "unmeasured",
     "needs_format",
     "below_threshold",
+    "outside_cause",
     "ready",
 )
 ROUND_DIGITS = 4
@@ -310,7 +312,8 @@ def issue_status(issue: Issue, finding: ParsedFinding, config: Config) -> str:
 
     Order: attempted (label), blocked (open blockers), unmeasured (label or the
     ``- cost: unmeasured`` line of the ``## Measured cost`` section, outside fenced code),
-    then the body classification.
+    then the body classification. A finding that is ready there is ``outside_cause`` when
+    the reviewed list in the blueprint explains it. No label sets that status.
 
     Returns:
         The status.
@@ -323,7 +326,10 @@ def issue_status(issue: Issue, finding: ParsedFinding, config: Config) -> str:
     cost = schema.sections(issue.get("body") or "").get(schema.COST_SECTION, schema.NO_SECTION)
     if config["state_labels"]["unmeasured"] in labels or schema.is_unmeasured(cost):
         return "unmeasured"
-    return classify_finding(finding, config)
+    status = classify_finding(finding, config)
+    if status == "ready" and outside_cause(friction_key(issue.get("body")), finding, config):
+        return "outside_cause"
+    return status
 
 
 def friction_key(body: str | None) -> str:
@@ -362,6 +368,8 @@ def _item(entry: Entry, config: Config) -> JsonObject:
     state: JsonObject = {}
     if entry.status == "needs_format":
         state["missing_fields"] = cast("Json", missing_fields(finding, config["judge_format"]))
+    if entry.status == "outside_cause":
+        state["outside_cause"] = cast("Json", outside_cause(entry.friction_key, finding, config))
     return {
         **head,
         **state,
@@ -407,8 +415,8 @@ def build_queue(
     Returns:
         The label, the counts, and one list per status. Precedence: untrusted, shipped,
         attempted (label), blocked (open blocker), unmeasured, needs_format,
-        below_threshold, ready. ``ready`` is ranked by cost, then failed runs, then oldest
-        first. ``untrusted`` and ``shipped`` issues are counted and never ranked.
+        below_threshold, outside_cause, ready. ``ready`` is ranked by cost, then failed
+        runs, then oldest first. ``untrusted`` and ``shipped`` issues are counted and never ranked.
     """
     entries = [_entry(issue, config, shipped) for issue in issues if "pull_request" not in issue]
     groups: dict[str, Json] = {

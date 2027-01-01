@@ -73,7 +73,7 @@ def verdict_labels(config: Config) -> set[str]:
     """Name the labels that take an issue out of the queue on their own.
 
     Returns:
-        The ``attempted`` and ``unmeasured`` labels. The two intake labels are not here:
+        The ``attempted`` and ``unmeasured`` labels. The three intake labels are not here:
         ``intake-sync`` sets them from the body, whoever set them last. When a bot already
         set the correct one, the issue gets no comment that explains it.
     """
