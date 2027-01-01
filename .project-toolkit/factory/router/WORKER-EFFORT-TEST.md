@@ -23,8 +23,8 @@ launcher what to do.
   started in. The report shows how many lanes changed.
 - **One PR, one lane.** The lane that made a PR gets it, else the lane that linked it first. Two
   lanes of different arms can then share a PR, and both stay in the test.
-- **A takeover is not a merge of the arm.** When a harder lane also links the PR, a merge counts as
-  `Rescued`. It is a decided PR that the arm did not merge. The spend of the takeover is in no arm.
+- **A takeover is not a merge of the arm.** When a harder lane links the PR before it merges, the merge
+  counts as `Rescued`. It is a decided PR that the arm did not merge. The spend of the takeover is in no arm.
 - **A delivery** is a group of lanes of one arm that share PRs, as on the frontier page.
 - **The arm sets the lead thread only.** Its child agents keep their own levels. Their spend counts
   when they share the session of the lane.
@@ -50,7 +50,8 @@ database with `--database`. `<id>` is the project ID in T3.
 
 ## When it ends
 
-The first line of the report says which case holds:
+The first line of the report says which case holds. `assign` prints the same line as `state`, and a
+launcher puts a `STOP` or `READY` line in its report:
 
 | Line | Meaning | Action |
 | --- | --- | --- |

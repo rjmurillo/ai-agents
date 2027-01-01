@@ -150,15 +150,17 @@ def _spend(lanes: list[Lane], usage: dict[str, tuple[float, float]]) -> Spend:
 
 
 def _deliveries(lanes: list[Lane]) -> int:
-    """Count the groups of lanes that share a PR, among the lanes with a decided PR."""
-    groups: list[frozenset[int]] = []
+    """Count the groups of lanes that share a PR and have a decided one.
+
+    A lane can join two others through links alone, so every lane counts for the groups.
+    """
+    groups: list[tuple[frozenset[int], bool]] = []
     for lane in lanes:
-        if all(state == "open" for state in lane.states):
-            continue
-        joined = [group for group in groups if group & lane.prs]
-        groups = [group for group in groups if not group & lane.prs]
-        groups.append(lane.prs.union(*joined))
-    return len(groups)
+        joined = [group for group in groups if group[0] & lane.prs]
+        groups = [group for group in groups if not group[0] & lane.prs]
+        decided = any(state != "open" for state in lane.states) or any(done for _, done in joined)
+        groups.append((lane.prs.union(*(prs for prs, _ in joined)), decided))
+    return sum(decided for _, decided in groups)
 
 
 def arm(effort: str, lanes: list[Lane], model: str, usage: dict[str, tuple[float, float]]) -> Arm:

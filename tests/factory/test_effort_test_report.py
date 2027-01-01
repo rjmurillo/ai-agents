@@ -36,8 +36,8 @@ def _verdict(high: list[Lane], medium: list[Lane]) -> str:
 
 
 def test_lanes_come_from_the_first_message_and_the_runs(tmp_path: Path) -> None:
-    line = effort_test.assign(TEST, key_of("medium"), None)["brief_line"]
-    late = effort_test.assign(TEST, key_of("high"), None)["brief_line"]
+    line = effort_test.assign(TEST, key_of("medium"))["brief_line"]
+    late = effort_test.assign(TEST, key_of("high"))["brief_line"]
     path = database(
         tmp_path / "db",
         [
@@ -66,15 +66,20 @@ def test_a_shared_pr_counts_once_for_the_lane_that_made_it(tmp_path: Path) -> No
     expect_equal([lane.states for lane in read_lanes(path, "p")], [("merged",), ("merged",)])
 
 
-def test_a_merge_after_a_takeover_is_a_rescue(tmp_path: Path) -> None:
+@pytest.mark.parametrize("reasons", [("harder",), ("harder", "quota")])
+def test_a_merge_after_a_takeover_is_a_rescue(tmp_path: Path, reasons: tuple[str, ...]) -> None:
     done = {"mergedAt": "2027-01-03T00:00:00Z"}
     at, late = "2027-01-02T01:00:00Z", "2027-01-02T02:00:00Z"
     line, harder = (
-        str(effort_test.assign(TEST, key_of("medium"), why)["brief_line"])
-        for why in (None, "harder")
+        str(effort_test.assign(TEST, key_of("medium"), why)["brief_line"]) for why in ((), reasons)
     )
     made = [link(1, "created", at, **done), link(2, "created", at, **done)]
-    later = [link(1, "agent", late, **done), link(3, "created", late, **done)]
+    after = "2027-01-03T00:00:00.500Z"
+    later = [
+        link(1, "agent", late, **done),
+        link(2, "agent", after, **done),
+        link(3, "created", late, **done),
+    ]
     path = database(
         tmp_path / "db",
         [
@@ -144,7 +149,7 @@ def test_lanes_that_share_prs_are_one_delivery() -> None:
     lanes = [
         lane_in("medium", "merged", pr=1),
         lane_in("medium", "merged", pr=2),
-        lane_in("medium", "closed", first=1, second=2),
+        lane_in("medium", first=1, second=2),
         lane_in("medium", "open", pr=3),
         lane_in("medium", "merged", pr=4),
     ]

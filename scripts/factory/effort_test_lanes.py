@@ -10,6 +10,7 @@ import json
 import re
 import sqlite3
 from contextlib import closing
+from datetime import datetime
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 from scripts.factory.router_capture import route
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
     from scripts.factory.router_types import SourceLink
 
 REPOSITORY = "rjmurillo/ai-agents"
+HARDER = "harder"
 MARK = re.compile(
     r"^Worker effort test: id=(?P<id>\S+) (?P<kind>arm|excluded)=(?P<value>\S+) "
     r"key=(?P<key>\S+)\s*$",
@@ -97,9 +99,10 @@ class _Claim(NamedTuple):
     """One thread's link to one PR. The smallest claim on a PR gets the credit."""
 
     linked_only: bool
-    linked_at: str
+    linked_at: datetime
     thread: str
     state: str
+    ended: datetime | None
 
 
 def _claims(row: sqlite3.Row) -> dict[int, _Claim]:
@@ -111,11 +114,17 @@ def _claims(row: sqlite3.Row) -> dict[int, _Claim]:
             continue
         snapshot = link.get("snapshot") or {}
         closed = snapshot.get("mergedAt") or snapshot.get("closedAt")
-        if closed and closed < row["created_at"]:
+        # GitHub leaves out the fraction of a second, so the text does not sort by time.
+        ended = datetime.fromisoformat(closed) if closed else None
+        if ended and ended < datetime.fromisoformat(row["created_at"]):
             continue
         state = "merged" if snapshot.get("mergedAt") else "closed" if closed else "open"
         claims[link["number"]] = _Claim(
-            source != "created", link["linkedAt"], row["thread_id"], state
+            source != "created",
+            datetime.fromisoformat(link["linkedAt"]),
+            row["thread_id"],
+            state,
+            ended,
         )
     return claims
 
@@ -134,8 +143,14 @@ def credit(claims: dict[str, dict[int, _Claim]], takeovers: set[str]) -> dict[st
     best: dict[int, _Claim] = {}
     for found in claims.values():
         for number, claim in found.items():
-            best[number] = min(claim, best.get(number, claim))
-    taken = {number for thread in takeovers for number in claims[thread]}
+            best[number] = min(claim, best.get(number, claim), key=lambda one: one[:3])
+    # A link that came after the merge is a mention of the PR, not a takeover.
+    taken = {
+        number
+        for thread in takeovers
+        for number, claim in claims[thread].items()
+        if claim.ended and claim.linked_at < claim.ended
+    }
     states: dict[str, list[str]] = {}
     for number, claim in sorted(best.items()):
         rescued = claim.state == "merged" and number in taken and claim.thread not in takeovers
@@ -162,7 +177,9 @@ def read_lanes(database: Path, project: str) -> list[Lane]:
             sessions.setdefault(row["thread_id"], []).append(row["session"])
     marks = {row["thread_id"]: find_mark(row["brief"]) for row in threads if row["launched"]}
     claims = {row["thread_id"]: _claims(row) for row in threads}
-    takeovers = {thread for thread, mark in marks.items() if mark and mark.excluded == "harder"}
+    takeovers = {
+        thread for thread, mark in marks.items() if mark and HARDER in (mark.excluded or "")
+    }
     states = credit(claims, takeovers)
     return [
         Lane(

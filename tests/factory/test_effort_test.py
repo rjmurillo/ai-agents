@@ -39,7 +39,7 @@ def test_another_test_id_gives_another_split() -> None:
 
 @pytest.mark.parametrize("effort", ["high", "medium"])
 def test_assign_gives_the_launch_route_and_a_line_that_reads_back(effort: str) -> None:
-    got = effort_test.assign(TEST, key_of(effort), None)
+    got = effort_test.assign(TEST, key_of(effort))
     expect_equal(
         got["model_selection"],
         {"instanceId": "claudeAgent", "model": TEST.model, "options": {"effort": effort}},
@@ -51,7 +51,7 @@ def test_assign_gives_the_launch_route_and_a_line_that_reads_back(effort: str) -
 
 def test_a_harder_task_keeps_its_route_and_records_the_reason() -> None:
     test = TEST._replace(harder=Route("other", "other-model", "max"))
-    got = effort_test.assign(test, key_of("medium"), "harder")
+    got = effort_test.assign(test, key_of("medium"), {"harder"})
     expect_equal(
         got["model_selection"],
         {"instanceId": "other", "model": "other-model", "options": {"effort": "max"}},
@@ -60,12 +60,33 @@ def test_a_harder_task_keeps_its_route_and_records_the_reason() -> None:
 
 
 def test_a_quota_route_gets_no_selection() -> None:
-    got = effort_test.assign(TEST, key_of("medium"), "quota")
+    got = effort_test.assign(TEST, key_of("medium"), {"quota"})
     expect_equal((got["arm"], got["model_selection"]), (None, None))
 
 
+def test_a_harder_task_on_a_quota_route_records_both_reasons(tmp_path: Path) -> None:
+    call = ["assign", "--project", "p", "--key", "issue-1", "--exclude", "quota"]
+    args = effort_test._parser().parse_args([*call, "--exclude", "harder"])
+    args.database = database(tmp_path / "db", [])
+    got = json.loads(args.run(args, TEST))
+    expect_equal((got["model_selection"], got["excluded"]), (None, "harder,quota"))
+    expect_equal(find_mark(got["brief_line"]), Mark(TEST.id, None, "harder,quota", "issue-1"))
+    expect_in("COLLECTING", got["state"])
+
+
+def test_a_codex_route_names_its_own_option() -> None:
+    test = TEST._replace(default=Route("codex", "gpt-6.2-sol", "high"), active=False)
+    got = str(effort_test.assign(test, "issue-1")["model_selection"])
+    expect_in("'options': {'reasoningEffort': 'high'}", got)
+
+
+def test_a_harder_lane_gets_its_line_after_the_stop() -> None:
+    got = effort_test.assign(TEST._replace(active=False), "issue-1", {"harder"})
+    expect_equal(find_mark(str(got["brief_line"])), Mark(TEST.id, None, "harder", "issue-1"))
+
+
 def test_a_stopped_test_gives_the_default_pick_and_no_line() -> None:
-    got = effort_test.assign(TEST._replace(active=False), key_of("medium"), None)
+    got = effort_test.assign(TEST._replace(active=False), key_of("medium"))
     expect_in("'effort': 'high'", str(got["model_selection"]))
     expect_equal(got["brief_line"], None)
 
@@ -116,7 +137,7 @@ def test_a_stopped_test_still_reads_after_the_worker_route_changed(tmp_path: Pat
     router["routes"]["worker"]["effort"] = "medium"
     (folder / "router.yaml").write_text(yaml.safe_dump(router), encoding="utf-8")
     test = read_test(folder)
-    expect_in("'effort': 'medium'", str(effort_test.assign(test, "issue-1", None)))
+    expect_in("'effort': 'medium'", str(effort_test.assign(test, "issue-1")))
     expect_equal(test.arms, TEST.arms)
     empty = count_arm("high", [], test.model, {})
     expect_in("STOPPED", verdict(empty, empty, test))
@@ -137,7 +158,7 @@ def test_every_program_and_the_definition_are_in_the_config_version() -> None:
 
 
 def test_the_commands_run_on_a_database(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    line = str(effort_test.assign(TEST, key_of("medium"), None)["brief_line"])
+    line = str(effort_test.assign(TEST, key_of("medium"))["brief_line"])
     source = [
         "--database",
         str(database(tmp_path / "db", [{"messages": [line], "efforts": ["medium"]}])),
@@ -154,7 +175,7 @@ def test_the_commands_run_on_a_database(tmp_path: Path, capsys: pytest.CaptureFi
 def test_assign_stops_the_treatment_by_itself(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    line = str(effort_test.assign(TEST, key_of("medium"), None)["brief_line"])
+    line = str(effort_test.assign(TEST, key_of("medium"))["brief_line"])
     at, end = "2027-01-02T01:00:00Z", "2027-01-03T00:00:00Z"
     for closed, wanted in ((9, "medium"), (10, None)):
         links = [link(n, "created", at, closedAt=end) for n in range(closed)]

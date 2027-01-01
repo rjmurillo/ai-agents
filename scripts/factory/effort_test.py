@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, cast
 import yaml
 
 from scripts.factory.effort_test_config import EffortTest, Route, lane_key, read_test
-from scripts.factory.effort_test_lanes import read_lanes
+from scripts.factory.effort_test_lanes import HARDER, read_lanes
 from scripts.factory.effort_test_report import (
     arm,
     must_stop,
@@ -36,10 +36,11 @@ from scripts.factory.effort_test_report import (
     render,
     sort_lanes,
     usage_call,
+    verdict,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from scripts.factory.effort_test_report import Sorted
 
@@ -48,32 +49,37 @@ DATABASE = Path.home() / ".t3/userdata/statev2.sqlite"
 EXIT_OK = 0
 EXIT_CONFIG = 2
 #: Why a worker lane stays out of the test. Each such lane keeps the route it has without it.
-EXCLUSIONS = ("harder", "quota")
+EXCLUSIONS = (HARDER, "quota")
+STOPPED = "stopped"
 
 
-def assign(test: EffortTest, key: str, excluded: str | None) -> dict[str, object]:
-    """Choose the launch route of one worker lane. ``excluded`` is also the reason ``stopped``.
+def assign(test: EffortTest, key: str, excluded: Collection[str] = ()) -> dict[str, object]:
+    """Choose the launch route of one worker lane. ``excluded`` can also hold ``stopped``.
 
     Returns:
         ``model_selection`` for the T3 launch, and ``brief_line`` for the launch brief. The
         selection is null for a quota route, because the quota policy owns that one. The
-        line is null when the test is stopped.
+        line is null when the test is stopped, except for a harder lane: the report needs
+        each takeover of a PR, also after the stop.
     """
     picked = None if excluded or not test.active else test.arm_for(key)
-    chosen = test.harder if excluded == "harder" else test.default
+    chosen = test.harder if HARDER in excluded else test.default
     if picked:
         chosen = Route(test.instance, test.model, picked)
+    option = "reasoningEffort" if chosen.instance == "codex" else "effort"
     selection = {
         "instanceId": chosen.instance,
         "model": chosen.model,
-        "options": {"effort": chosen.effort},
+        "options": {option: chosen.effort},
     }
-    part = f"arm={picked}" if picked else f"excluded={excluded}"
+    reasons = ",".join(sorted(excluded))
+    part = f"arm={picked}" if picked else f"excluded={reasons}"
+    line = f"Worker effort test: id={test.id} {part} key={key}"
     return {
         "arm": picked,
-        "excluded": excluded,
-        "model_selection": None if excluded == "quota" else selection,
-        "brief_line": f"Worker effort test: id={test.id} {part} key={key}" if test.active else None,
+        "excluded": reasons or None,
+        "model_selection": None if "quota" in excluded else selection,
+        "brief_line": line if test.active or HARDER in excluded else None,
     }
 
 
@@ -82,10 +88,11 @@ def _sorted(args: argparse.Namespace, test: EffortTest) -> Sorted:
 
 
 def _cmd_assign(args: argparse.Namespace, test: EffortTest) -> str:
-    key, treatment = lane_key(args.key), test.arms[1]
-    now = arm(treatment, _sorted(args, test).arms[treatment], test.model, {})
-    excluded = args.exclude or ("stopped" if must_stop(now, test) else None)
-    return json.dumps(assign(test, key, excluded), indent=2)
+    key, found = lane_key(args.key), _sorted(args, test)
+    control, treatment = (arm(e, found.arms[e], test.model, {}) for e in test.arms)
+    excluded = set(args.exclude) or ({STOPPED} if must_stop(treatment, test) else set())
+    state = {"state": verdict(control, treatment, test)}
+    return json.dumps(assign(test, key, excluded) | state, indent=2)
 
 
 def _cmd_query(args: argparse.Namespace, test: EffortTest) -> str:
@@ -118,7 +125,11 @@ def _parser() -> argparse.ArgumentParser:
         if name == "assign":
             command.add_argument("--key", required=True, help="issue-<number> or a branch name")
             command.add_argument(
-                "--exclude", choices=EXCLUSIONS, help="why the lane stays out of the test"
+                "--exclude",
+                action="append",
+                choices=EXCLUSIONS,
+                default=[],
+                help="why the lane stays out of the test; give it once per reason",
             )
         if name == "report":
             command.add_argument("--usage", type=Path, help="the saved answer of the hub query")
