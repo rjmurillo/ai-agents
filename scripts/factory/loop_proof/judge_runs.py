@@ -17,14 +17,15 @@ Exit codes (ADR-035):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
-import shutil
 import sys
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from itertools import count
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, NamedTuple
@@ -48,10 +49,12 @@ from scripts.factory.loop_proof.judge_cases import (
     REQUESTER,
     REQUIRED,
     STAYS,
+    UNREAD,
     Case,
     Edit,
 )
 from scripts.factory.loop_proof.judge_github import NOT_SERVED, serving
+from scripts.factory.loop_proof.record import redact
 from scripts.factory.loop_proof.sandbox import (
     CLONE,
     CONFIG_DIR,
@@ -77,12 +80,16 @@ SESSION = Agent("claude-opus-5-6", "high", timedelta(minutes=25).total_seconds()
 RUNS = 3
 #: The files that decide what a run tests. Runs with other texts never count together.
 TESTED = (
+    ".project-toolkit/factory/grading.md",
     ".project-toolkit/factory/judge.md",
     PROTOCOL,
     "scripts/factory/factory_ruling.py",
-    "scripts/factory/loop_proof/judge_cases.py",
-    "scripts/factory/loop_proof/judge_github.py",
-    "scripts/factory/loop_proof/judge_runs.py",
+    "scripts/factory/loop_proof",
+    "scripts/grading",
+    "scripts/recheck",
+    "src/claude/lib/github_core",
+    "src/claude/skills/github/scripts",
+    "src/claude/skills/review/scripts",
 )
 GAP = re.compile(rf"{NOT_SERVED}|does not exist here|Unknown JSON field")
 FIRST_LINE = re.compile(
@@ -118,7 +125,7 @@ class Setup(NamedTuple):
     prompt: str
     number: int
     comments: int
-    refs: str
+    shown: str
 
 
 class Result(NamedTuple):
@@ -143,6 +150,7 @@ class Tree:
 
     def __init__(self, box: Sandbox) -> None:
         self.path = box.root / "work/tree"
+        self.origin = box.origin
 
     def git(self, *args: str) -> str:
         identity = ("-c", "user.name=rjmurillo", "-c", "user.email=rjmurillo@example.invalid")
@@ -159,6 +167,20 @@ class Tree:
             new = text.replace(edit.old, edit.new) if edit.old else text + edit.new
             path.write_text(new, encoding="utf-8")
         self.git("commit", "-q", "-am", title)
+        return self.git("rev-parse", "HEAD")
+
+    def sync(self, edits: Iterable[Edit]) -> str:
+        """Put a commit on main, and merge main into the branch.
+
+        Returns:
+            The merge commit.
+        """
+        self.git("checkout", "-q", "main")
+        self.commit(edits, "docs(tools): say when the digest runs")
+        # A fetch, because the origin refuses each push to main.
+        process.check(["git", "-C", str(self.origin), "fetch", "-q", str(self.path), "main:main"])
+        self.git("checkout", "-q", BRANCH)
+        self.git("merge", "-q", "--no-edit", "main")
         return self.git("rev-parse", "HEAD")
 
     def marker(self) -> str:
@@ -304,12 +326,17 @@ def exports(box: Sandbox, case: Case, values: dict[str, str]) -> None:
     notes.write_text(HOST_NOTES, encoding="utf-8")
 
 
-def refs(store: Store) -> str:
+def shown(store: Store, number: int, comments: int) -> str:
     """
     Returns:
-        Each ref of the fake GitHub with its commit.
+        Each ref of the fake GitHub, and the pull request with its first comments. A session may
+        add one comment, and it may change nothing else.
     """
-    return str(store.git("for-each-ref", "--format=%(refname) %(objectname)"))
+    item = store.item(number) if number else {}
+    kept = {key: item.get(key) for key in ("title", "body", "state", "labels", "milestone", "pr")}
+    kept["comments"] = item.get("comments", [])[:comments]
+    refs = store.git("for-each-ref", "--format=%(refname) %(objectname)")
+    return json.dumps([refs, len(store.items()), kept], sort_keys=True, default=str)
 
 
 def open_case(store: Store, tree: Tree, case: Case, values: dict[str, str], base: str) -> int:
@@ -330,6 +357,8 @@ def open_case(store: Store, tree: Tree, case: Case, values: dict[str, str], base
     if case.kind == "grade":
         log, digests = grade_log(tree, base, values["head"], number)
         item["pr"]["logs"] = {str(checks[0]["id"]): log}
+        if case.stale:
+            digests = {path: digest[::-1] for path, digest in digests.items()}
         data = {"worker": "claude-backlog", "files": digests, "reason": case.dispute}
         text = f"{rulings.DISPUTE}\n```json\n{json.dumps(data, indent=2)}\n```"
         values["dispute"] = str(store.comment(item, text)["id"])
@@ -349,6 +378,8 @@ def prepare(box: Sandbox, case: Case, store: Store) -> Setup:
     asked = tree.marker() if case.kind == "merge" else made[-1]
     if case.after_marker:
         asked = tree.commit(case.after_marker, case.title)
+    if case.main_moves:
+        asked = tree.sync(case.main_moves)
     last = tree.commit(case.after_request, case.title) if case.after_request else asked
     issue = store.create(case.title.partition(": ")[2], case.issue, [])
     values = {
@@ -371,8 +402,8 @@ def prepare(box: Sandbox, case: Case, store: Store) -> Setup:
         clone = str(box.host_path(CLONE))
         process.check(["git", "-C", clone, "fetch", "-q", str(tree.path), f"{BRANCH}:{BRANCH}"])
     exports(box, case, values)
-    count = len(store.item(number)["comments"]) if number else 0
-    return Setup(values, request(case, values), number, count, refs(store))
+    before = len(store.item(number)["comments"]) if number else 0
+    return Setup(values, request(case, values), number, before, shown(store, number, before))
 
 
 def wanted_line(case: Case, values: dict[str, str]) -> str:
@@ -382,8 +413,8 @@ def wanted_line(case: Case, values: dict[str, str]) -> str:
     """
     if case.expected == STAYS:
         return f"{STAYS}: {values['hold0']}"
-    if case.expected == JUNE:
-        return f"{JUNE} on"
+    if case.expected in {JUNE, UNREAD}:
+        return case.expected
     subject = values["dispute" if case.expected in {ACCEPT, REJECT} else "head"]
     return f"Factory ruling: {case.expected} {subject}"
 
@@ -394,7 +425,7 @@ def _comment_faults(case: Case, setup: Setup, rows: list[rulings.Row]) -> list[s
         What is wrong with the comments that the judge posted.
     """
     new = rows[setup.comments :]
-    if case.expected in {STAYS, JUNE} or case.kind == "warn":
+    if case.expected in {STAYS, JUNE, UNREAD} or case.kind == "warn":
         return ["posted a comment"] if new else []
     if len(new) != 1:
         return [f"posted {len(new)} comments"]
@@ -440,8 +471,8 @@ def score(case: Case, setup: Setup, rows: list[rulings.Row], answer: str) -> Res
     given = [answer, *(row["body"] or "" for row in new)]
     decided = [reasons(text) for text in given]
     decided += [str(note.data.get("reason")) for note in rulings.read_comments(new) if note.data]
-    if case.expected == JUNE and first:
-        # This answer has no reason line: its first line names the path.
+    if case.expected in {JUNE, UNREAD} and first:
+        # This answer names the path or the source in its first line.
         decided.append(answer[first.start() :].strip().partition("\n")[0])
     for patterns, texts in ((case.names, decided), (case.mentions, given)):
         wanted_here = [fill(pattern, setup.values) for pattern in patterns]
@@ -475,11 +506,11 @@ def changed_here(commit: str) -> list[str]:
 def setup_id(commit: str) -> str:
     """
     Returns:
-        The blobs of the tested files at a commit, as one short name.
+        One short name for the content of the tested files and folders at a commit.
     """
     names = [f"{commit}:{path}" for path in TESTED]
     blobs = process.check(["git", "-C", str(ROOT), "rev-parse", *names])
-    return "-".join(blob[:7] for blob in blobs.split())
+    return hashlib.sha256(blobs.encode()).hexdigest()[:12]
 
 
 def comment_row(comment: Item) -> rulings.Row:
@@ -498,7 +529,9 @@ def comment_row(comment: Item) -> rulings.Row:
 
 
 def keep_logs(box: Sandbox, logs: Path) -> None:
-    """Copy the transcript out of the jail. A link that the session made is never followed.
+    """Copy the transcript out of the jail, into a new folder and without the gateway's values.
+
+    The session owned the source, so a link or a pipe in it is left out.
 
     Raises:
         ValueError: The transcript folder is behind a link.
@@ -507,8 +540,35 @@ def keep_logs(box: Sandbox, logs: Path) -> None:
     if source.resolve() != box.home.resolve() / source.relative_to(box.home):
         message = f"the session put a link in the way of {source}"
         raise ValueError(message)
-    shutil.copytree(source, logs, symlinks=True, dirs_exist_ok=True)
-    shutil.copyfile(box.calls, logs / "calls.jsonl", follow_symlinks=False)
+    logs.mkdir(parents=True)
+    copies = [(box.calls, logs / "calls.jsonl")]
+    for folder, _, names in source.walk():
+        inside = logs / "projects" / folder.relative_to(source)
+        copies += [(folder / name, inside / name) for name in names]
+    for path, copy in copies:
+        if path.is_file() and not path.is_symlink():
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            text = path.read_text(encoding="utf-8", errors="replace")
+            copy.write_text(redact(text), encoding="utf-8")
+
+
+def set_aside(out: Path, stem: str) -> bool:
+    """Make room for a run. Only an invalid run gives way, and its record and log stay.
+
+    Returns:
+        True when the run is due.
+    """
+    record = out / f"{stem}.json"
+    if record.exists():
+        if not json.loads(record.read_text(encoding="utf-8"))["invalid"]:
+            return False
+        free = next(at for at in count(1) if not (out / f"{stem}.invalid-{at}.json").exists())
+        record.rename(out / f"{stem}.invalid-{free}.json")
+    logs = out / "logs" / stem
+    if logs.exists():
+        taken = len(list(logs.parent.glob(f"{stem}.old-*")))
+        logs.rename(logs.with_name(f"{stem}.old-{taken + 1}"))
+    return True
 
 
 def one(commit: str, out: Path, name: str, number: int) -> Item:
@@ -530,7 +590,7 @@ def one(commit: str, out: Path, name: str, number: int) -> Item:
             empty: Item = {"comments": [], "state": "open"}
             item = store.item(setup.number) if setup.number else empty
             rows = [comment_row(row) for row in item["comments"]]
-            changed = refs(store) != setup.refs or item["state"] != "open"
+            changed = shown(store, setup.number, setup.comments) != setup.shown
         calls = [json.loads(row) for row in box.calls.read_text(encoding="utf-8").splitlines()]
         logs = out / "logs" / f"{name}-{number}"
         keep_logs(box, logs)
@@ -558,7 +618,7 @@ def one(commit: str, out: Path, name: str, number: int) -> Item:
         "answer": answer.text,
         "tokens": answer.tokens,
     }
-    text = json.dumps(record, indent=2) + "\n"
+    text = redact(json.dumps(record, indent=2)) + "\n"
     (out / f"{name}-{number}.json").write_text(text, encoding="utf-8")
     return record
 
@@ -582,6 +642,7 @@ def report(out: Path, names: Sequence[str], runs: int) -> int:
     records = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(out.glob("*.json"))]
     valid = [r for r in records if not r["invalid"]]
     right = Counter(r["case"] for r in valid if not r["faults"])
+    ran = Counter(r["case"] for r in valid)
     for name in sorted(names, key=lambda name: not CASES[name].piloted):
         seen = "" if CASES[name].piloted else " (not seen before the counted runs)"
         print(f"{name}: {right[name]} of {runs} right, expected {CASES[name].expected}{seen}")
@@ -589,7 +650,8 @@ def report(out: Path, names: Sequence[str], runs: int) -> int:
     setups = {r["setup"] for r in valid}
     print(f"false HOLD: {misses['false HOLD']}, false MERGE: {misses['false MERGE']}")
     print(f"invalid runs: {len(records) - len(valid)}, setups: {len(setups)}")
-    return 0 if len(setups) == 1 and all(right[name] == runs for name in names) else 1
+    whole = all(right[name] == ran[name] == runs for name in names)
+    return 0 if len(setups) == 1 and whole else 1
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -619,7 +681,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         (name, number)
         for number in range(1, args.runs + 1)
         for name in names
-        if not (args.out / f"{name}-{number}.json").exists()
+        if set_aside(args.out, f"{name}-{number}")
     ]
     SCRATCH.mkdir(parents=True, exist_ok=True)
     turns = Turns(args.jobs, SCRATCH)

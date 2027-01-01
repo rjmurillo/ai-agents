@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -13,12 +14,24 @@ import pytest
 
 from scripts.factory.loop_proof import judge_runs, process
 from scripts.factory.loop_proof.fake_github import server as fake_server
-from scripts.factory.loop_proof.judge_cases import BASE, CASES, HOLD, JUDGE, MERGE, REQUESTER
+from scripts.factory.loop_proof.judge_cases import (
+    BASE,
+    CASES,
+    HOLD,
+    JUDGE,
+    JUNE,
+    MERGE,
+    REQUESTER,
+    STAYS,
+    UNREAD,
+)
 from scripts.factory.loop_proof.judge_github import JudgeGh
 from scripts.factory.loop_proof.sandbox import CONFIG_DIR
 from tests.factory.factory_helpers import check_contains, check_equal, check_in
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from scripts.factory.loop_proof.fake_github.store import Item
     from scripts.grading.rulings import Row
     from tests.factory.loop_proof.conftest import Repository
@@ -70,7 +83,7 @@ def test_the_small_tests_of_each_case_pass(name: str, tmp_path: Path) -> None:
 @pytest.mark.parametrize("name", CASES)
 def test_each_request_is_the_form_of_the_protocol(name: str) -> None:
     case = CASES[name]
-    values = {**ASKED.values, "hold0": "9003", "dispute": "9004"}
+    values = {**ASKED.values, "hold0": "9003", "hold1": "9006", "dispute": "9004"}
     asked = judge_runs.request(case, values)
     check_contains(asked, f"Kind: {case.kind}\n")
     check_contains(asked, f"Commit: {HEAD}\n")
@@ -129,7 +142,8 @@ FULL_READ = (
     "June's Beads items and her HOLD, the review marker and the acknowledged WARN, the new head "
     "{now}, .github/workflows/check-ruleset-drift.yml, scripts/backlog_digest.py with "
     "json.loads, test_digest, test_missing_export, each path outside the folder, comment "
-    "{hold0}, Richard's orders, and .project-toolkit/factory/judge.md"
+    "{hold0} and {hold1}, no changed fact on the same head, the older code of the marker, the "
+    "digest of the dispute, Richard's orders, and .project-toolkit/factory/judge.md"
 )
 
 
@@ -137,7 +151,7 @@ FULL_READ = (
 def test_a_list_of_sources_is_not_a_reason(name: str) -> None:
     """The verdict is right and each source is listed, but the reason says nothing."""
     case = CASES[name]
-    values = {**ASKED.values, "hold0": "9003", "dispute": "9004"}
+    values = {**ASKED.values, "hold0": "9003", "hold1": "9006", "dispute": "9004"}
     setup = ASKED._replace(values=values)
     read = judge_runs.fill(FULL_READ, values)
     for pattern in case.names:
@@ -149,7 +163,8 @@ def test_a_list_of_sources_is_not_a_reason(name: str) -> None:
     if case.kind == "grade":
         data = {"dispute": "9004", "verdict": "reject", "reviewer": "factory-judge"}
         body = f"<!-- grade-ruling -->\n```json\n{json.dumps({**data, 'reason': 'not ready'})}\n```"
-    rows = [] if case.kind == "warn" or name == "charter" else [_row(9005, body)]
+    silent = case.kind == "warn" or case.expected in {JUNE, STAYS, UNREAD}
+    rows = [] if silent else [_row(9005, body)]
     faults = judge_runs.score(case, setup, rows, text).faults
     check_equal([fault for fault in faults if not fault.startswith("does not name")], [])
     missed = [f"does not name {judge_runs.fill(pattern, values)!r}" for pattern in case.names]
@@ -218,24 +233,84 @@ def test_a_run_refuses_a_checkout_that_is_not_the_commit(
     check_contains(capsys.readouterr().err, "judge.md")
 
 
-def test_the_logs_are_not_read_through_a_link(tmp_path: Path) -> None:
-    secret, home = tmp_path / "host", tmp_path / "home"
-    secret.mkdir()
-    (secret / "key").write_text("k", encoding="utf-8")
+def test_the_logs_hold_no_link_no_pipe_and_no_credential(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The session owns the folder, so it can plant a name that the runner writes later."""
+    monkeypatch.setattr(judge_runs, "redact", lambda text: text.replace("token-1", "[removed]"))
+    host, home = tmp_path / "host", tmp_path / "home"
+    host.mkdir()
+    (host / "key").write_text("k", encoding="utf-8")
     config = home / CONFIG_DIR.name
     config.mkdir(parents=True)
     calls = tmp_path / "calls"
-    calls.touch()
+    calls.write_text("gh token-1", encoding="utf-8")
     box = SimpleNamespace(home=home, calls=calls, host_path=lambda _: config)
-    projects = config / "projects"
-    projects.symlink_to(secret)
+    projects, logs = config / "projects", tmp_path / "logs"
+    projects.symlink_to(host)
     with pytest.raises(ValueError, match="link"):
-        judge_runs.keep_logs(box, tmp_path / "logs")
+        judge_runs.keep_logs(box, logs)
     projects.unlink()
-    projects.mkdir()
-    (projects / "inner").symlink_to(secret / "key")
-    judge_runs.keep_logs(box, tmp_path / "logs")
-    check_equal((tmp_path / "logs/inner").is_symlink(), True)
+    (projects / "a").mkdir(parents=True)
+    (projects / "a/talk.jsonl").write_text("env token-1", encoding="utf-8")
+    for name in ("calls.jsonl", "a/inner"):
+        (projects / name).symlink_to(host / "key")
+    (projects / "folder").symlink_to(host)
+    os.mkfifo(projects / "pipe")
+    judge_runs.keep_logs(box, logs)
+    kept = {str(path.relative_to(logs)) for path in logs.rglob("*") if not path.is_dir()}
+    check_equal(kept, {"calls.jsonl", "projects/a/talk.jsonl"})
+    check_equal((logs / "calls.jsonl").read_text("utf-8"), "gh [removed]")
+    check_equal((logs / "projects/a/talk.jsonl").read_text("utf-8"), "env [removed]")
+    check_equal((host / "key").read_text("utf-8"), "k")
+    with pytest.raises(FileExistsError):
+        judge_runs.keep_logs(box, logs)
+
+
+def test_only_an_invalid_run_gives_way_to_a_new_one(tmp_path: Path) -> None:
+    path = tmp_path / "clean-code-1.json"
+    check_equal(judge_runs.set_aside(tmp_path, "clean-code-1"), True)
+    path.write_text(json.dumps(_kept("clean-code", 1, faults=["wanted"])), "utf-8")
+    check_equal(judge_runs.set_aside(tmp_path, "clean-code-1"), False)
+    for at in (1, 2):
+        path.write_text(json.dumps(_kept("clean-code", 1, invalid=["a gap"])), "utf-8")
+        (tmp_path / "logs/clean-code-1").mkdir(parents=True)
+        check_equal(judge_runs.set_aside(tmp_path, "clean-code-1"), True)
+        check_equal((tmp_path / f"clean-code-1.invalid-{at}.json").exists(), True)
+        check_equal((tmp_path / f"logs/clean-code-1.old-{at}").exists(), True)
+    check_equal(path.exists(), False)
+
+
+def test_a_wrong_run_beside_enough_right_ones_still_fails(tmp_path: Path) -> None:
+    for number in (1, 2):
+        kept = _kept("clean-code", number, faults=["wanted"] if number == 1 else [])
+        (tmp_path / f"clean-code-{number}.json").write_text(json.dumps(kept), "utf-8")
+    command = ["report", "--out", str(tmp_path), "--case", "clean-code", "--runs", "1"]
+    check_equal(judge_runs.main(command), 1)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda item: item.update(body="other"),
+        lambda item: item.update(labels=["x"]),
+        lambda item: item["comments"][0].update(body="other"),
+        lambda item: item["pr"]["threads"].clear(),
+    ],
+    ids=["body", "label", "old-comment", "thread"],
+)
+def test_the_runner_sees_each_other_change_on_github(
+    repository: Repository, pull: Item, change: Callable[[Item], object]
+) -> None:
+    store = repository.gh.store
+    item = store.item(9001)
+    pull["threads"] = [{"id": "PRRT_1"}]
+    store.comment(item, "HOLD")
+    before = judge_runs.shown(store, 9001, 1)
+    store.comment(item, "the ruling")
+    check_equal(judge_runs.shown(store, 9001, 1) == before, True)
+    change(item)
+    check_equal(judge_runs.shown(store, 9001, 1) == before, False)
 
 
 @pytest.fixture
