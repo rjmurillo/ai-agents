@@ -46,20 +46,31 @@ ROOT = Path(__file__).resolve().parents[2]
 MERGE, HOLD = "MERGE", "HOLD"
 START = "Factory ruling:"
 FORM = re.compile(r"Factory ruling: (MERGE|HOLD) ([0-9a-f]{40})")
+#: A first line that says HOLD in another form. It holds too: only a MERGE needs the exact form.
+LOOSE_HOLD = re.compile(r"[\s*_`#]*factory ruling\b.*\bhold\b", re.IGNORECASE)
+#: The SHA of a loose HOLD that names no full SHA. It holds on each head.
+ANY_HEAD = ""
 # June adds text after the SHA on the same line.
 JUNE_FORM = re.compile(r"June ruling: (MERGE|HOLD) ([0-9a-f]{40})\b")
 REPLACES = re.compile(r"^Replaces: (\d+) because \S", re.MULTILINE)
 THREADS = re.compile(r"^(Judge|Requester) thread: (\S+)\s*$", re.MULTILINE)
-SHA = re.compile(r"[0-9a-f]{40}")
-#: The judge, its rules, and the code that weighs its answers. Only June rules on a change here.
+SHA = re.compile(r"\b[0-9a-f]{40}\b")
+#: The judge, its rules, and the programs that it trusts. Only June rules on a change here.
 JUDGE_PATHS = (
+    ".claude/skills/github/scripts/pr/test_pr_merge_ready.py",
+    ".claude/skills/review/scripts/validate_review_marker.py",
     ".project-toolkit/factory/grading.md",
     ".project-toolkit/factory/improvement-loop/prompts/grade-ruling.md",
     ".project-toolkit/factory/judge.md",
     ".project-toolkit/factory/protocol.md",
     ".project-toolkit/factory/threads.md",
+    "scripts/ci/merge_tree_materialization.py",
+    "scripts/cli_exec.py",
     "scripts/factory/factory_ruling.py",
     "scripts/grading/",
+    "scripts/recheck/rows.py",
+    "scripts/recheck/tools.py",
+    "scripts/redact_secrets.py",
     "tests/factory/test_factory_ruling.py",
     "tests/factory/test_judge_route.py",
     "tests/factory/test_june_merge_route.py",
@@ -108,14 +119,19 @@ def read_rulings(rows: Iterable[Row]) -> Comments:
     found = Comments([], [])
     for row in rows:
         body = (row["body"] or "").replace("\r\n", "\n").strip()
-        if not body.startswith(START) or row["author_association"] not in MEMBERS:
+        first = body.partition("\n")[0].rstrip()
+        form, loose = FORM.fullmatch(first), LOOSE_HOLD.match(first)
+        if not (loose or body.startswith(START)) or row["author_association"] not in MEMBERS:
             continue
-        form = FORM.fullmatch(body.partition("\n")[0].rstrip())
+        replaces = frozenset(int(number) for number in REPLACES.findall(body))
+        if loose and form is None:
+            sha = SHA.search(first)
+            found.rulings.append(Ruling(row["id"], HOLD, sha[0] if sha else ANY_HEAD, replaces))
+            continue
         whole = row["created_at"] == row["updated_at"] and _two_threads(body)
         if form is None or (form[1] == MERGE and not whole):
             found.ignored.append(row["id"])
             continue
-        replaces = frozenset(int(number) for number in REPLACES.findall(body))
         found.rulings.append(Ruling(row["id"], form[1], form[2], replaces))
     return found
 
@@ -126,7 +142,7 @@ def open_holds(rulings: Sequence[Ruling], head: str) -> list[int]:
     Returns:
         The comment IDs.
     """
-    here = [ruling for ruling in rulings if ruling.sha == head]
+    here = [ruling for ruling in rulings if ruling.sha in {head, ANY_HEAD}]
     merges = [ruling for ruling in here if ruling.verdict == MERGE]
     return [
         hold.number
@@ -221,12 +237,13 @@ def fetch(number: int) -> tuple[Pull, Comments]:
     )  # fmt: skip
     shape = "{state, head: .head.sha, files: .changed_files} | @json"
     now = json.loads(gh("api", f"{base}/pulls/{number}", "--jq", shape))
-    pairs = [json.loads(line) for line in files.splitlines() if line]
+    pairs = [json.loads(line) for line in files.split("\n") if line]
     if len(pairs) != now["files"]:
         message = f"GitHub listed {len(pairs)} of {now['files']} changed files"
         raise OutsideError(message)
     paths = [path for pair in pairs for path in pair if path]
-    comments = read_rulings(json.loads(line) for line in rows.splitlines() if line)
+    # Not ``splitlines``: a comment of an outsider can hold U+2028, which JSON does not escape.
+    comments = read_rulings(json.loads(line) for line in rows.split("\n") if line)
     return Pull(now["state"], now["head"], paths), comments
 
 

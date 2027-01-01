@@ -197,6 +197,7 @@ valid, because the requester reads this thread.
   procedure. It is not a technical proof.
 - A requester also finds the ruling in the judge's thread. That is harder to forge
   than a comment. It is not a proof either.
-- An agent can edit a HOLD comment into another text. The checker does not see that.
+- An agent can delete a HOLD comment, or edit it into another text. The checker does
+  not see that.
 - The judge can run on the same model as the worker, and can miss what the worker
   missed. Required checks, the grade, and the review stay in force for this reason.

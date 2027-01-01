@@ -10,6 +10,7 @@ import pytest
 from scripts.factory import factory_ruling
 from scripts.recheck.tools import LoginError, OutsideError
 from tests.factory.factory_helpers import check_contains, check_equal, check_in, check_true
+from tests.factory.test_import_closure import import_closure
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -44,7 +45,7 @@ class _GitHub:
     def gh(self, *args: str) -> str:
         path = next(arg for arg in args if arg.startswith("repos/"))
         if "/comments" in path:
-            return "\n".join(json.dumps(row) for row in self.rows)
+            return "\n".join(json.dumps(row, ensure_ascii=False) for row in self.rows)
         if "/files" in path:
             return "\n".join(json.dumps(pair) for pair in self.files)
         return json.dumps(self.pull)
@@ -249,3 +250,51 @@ def test_a_github_error_has_its_own_exit_code(
 
     monkeypatch.setattr(factory_ruling, "gh", fail)
     check_equal(factory_ruling.main(["--pull-request", "5", "--head", HEAD]), code)
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        f"Factory ruling: HOLD {HEAD}.",
+        f"**Factory ruling: HOLD** {HEAD}",
+        f"Factory ruling - hold {HEAD}",
+        "Factory ruling: HOLD aaaaaaa",
+        "Factory ruling: HOLD",
+    ],
+)
+def test_a_hold_in_another_form_still_holds(github: _GitHub, run, first: str) -> None:
+    github.rows = [_row(1, first), _row(2, MERGE)]
+    code, answer = run()
+    check_equal((code, answer["reasons"]), (1, ["factory HOLD in force: [1]"]))
+    github.rows.append(_row(3, REPLACED))
+    check_equal(run()[0], 0)
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        _row(1, f"Factory ruling: HOLD {OTHER}."),
+        _row(1, "Factory ruling: HOLD", "NONE"),
+        _row(1, "> Factory ruling: HOLD\n\nI asked again."),
+        _row(1, f"Factory ruling: GRADE accept 7\nDo not hold {HEAD}."),
+    ],
+)
+def test_a_text_that_is_no_hold_on_this_head(github: _GitHub, run, row: Json) -> None:
+    github.rows = [row, _row(2, MERGE)]
+    check_equal(run()[0], 0)
+
+
+def test_a_line_separator_in_a_strange_comment_breaks_no_row(github: _GitHub, run) -> None:
+    github.rows = [_row(1, "one\u2028two\x85three", "NONE"), _row(2, MERGE)]
+    check_equal(run()[0], 0)
+
+
+def test_only_june_rules_on_each_module_that_the_checker_runs() -> None:
+    entry = factory_ruling.ROOT / "scripts/factory/factory_ruling.py"
+    used = {path for path in import_closure([entry]) if not path.endswith("__init__.py")}
+    check_equal({path for path in used if not path.startswith(factory_ruling.JUDGE_PATHS)}, set())
+
+
+def test_each_judge_path_exists() -> None:
+    paths = factory_ruling.JUDGE_PATHS
+    check_equal([path for path in paths if not (factory_ruling.ROOT / path).exists()], [])
