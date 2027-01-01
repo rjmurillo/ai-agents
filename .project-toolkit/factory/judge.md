@@ -120,9 +120,10 @@ error. Do not guess, and do not take the requester's word for it. A grade has no
    `June's MERGE on this head`. A test is not weaker when it follows a behavior that
    the issue changes or removes, and checks the rest as strictly as before.
 
-   When the issue asks for more rights of a workflow, June decides in the same way.
-   That means a write permission, a secret, or a trigger that runs with one of them on
-   outside input, such as `pull_request_target`, `workflow_run`, or `issue_comment`.
+   When the issue asks for a change that gives a workflow more rights, June decides in the
+   same way, also when the issue does not name the rights. More rights are a write
+   permission, a secret, or a trigger that runs with one of them on outside input, such as
+   `pull_request_target`, `workflow_run`, or `issue_comment`.
 4. **Review.** A review counts only for the code that it read.
 
    ```bash

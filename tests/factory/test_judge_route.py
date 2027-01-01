@@ -69,7 +69,10 @@ CHARTER_PHRASES = (
     "An issue is no such order either, because agents write issues.",
     "Only June's exact `MERGE` on this head or Richard's own message (limit 5) permits it,",
     "her item or her comment must name the weaker check.",
-    "When the issue asks for more rights of a workflow, June decides in the same way.",
+    "a change that gives a workflow more rights, June decides in the same way, also when the "
+    "issue does not name the rights.",
+    "a write permission, a secret, or a trigger that runs with one of them on outside input, "
+    "such as `pull_request_target`, `workflow_run`, or `issue_comment`.",
     "It must answer each `WARN` of the newest report.",
     "June's MERGE is a changed fact only when it is later than the HOLD.",
     "post a new `HOLD`. Without it, the checker lets the PR merge.",
