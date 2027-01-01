@@ -44,29 +44,28 @@ if str(_LIB_DIR) not in sys.path:
 
 from hook_utilities.frontmatter_block import FrontmatterStatus, parse_frontmatter, split_frontmatter  # noqa: E402
 
-# Shared CWE-22 containment and CLI parsing, same module quick_validate.py uses.
+# Shared modules of this skill, such as the CWE-22 containment in _path_guard.
 # Same fallback as package_skill.py: put this file's directory on sys.path when it
 # is loaded from elsewhere.
 try:
-    from _path_guard import contained_realpath, is_within, parse_args, resolve_root
+    import _conformance_parse
+    import _constants
+    import _path_guard
+    import _yaml_scalars
 except ImportError:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from _path_guard import contained_realpath, is_within, parse_args, resolve_root
+    import _conformance_parse
+    import _constants
+    import _path_guard
+    import _yaml_scalars
 
+# Callers that load this file as a module read the check under this name.
+is_within = _path_guard.is_within
 
 # Markdown inline link or image target: [text](target) or [text](target "title").
 _LINK_TARGET_REGEX = re.compile(r"!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+[\"'][^\"']*[\"'])?\s*\)")
 # Fenced code block delimiters (backtick or tilde fences).
 _FENCE_REGEX = re.compile(r"^\s*(```|~~~)")
-
-
-try:
-    from _yaml_scalars import typed_scalar as _typed_scalar
-    from _yaml_scalars import unquote_scalar as _unquote_scalar
-except ImportError:
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from _yaml_scalars import typed_scalar as _typed_scalar
-    from _yaml_scalars import unquote_scalar as _unquote_scalar
 
 
 def split_allowed_tools(value: str) -> list[str]:
@@ -95,6 +94,30 @@ def split_allowed_tools(value: str) -> list[str]:
     return tokens
 
 
+def _top_level_block(frontmatter_text: str, key: str) -> str:
+    # One top-level field, its nested lines included.
+    kept: list[str] = []
+    inside = False
+    for line in frontmatter_text.split("\n"):
+        if line and line[0] not in " \t-#":
+            inside = line.split(":", 1)[0].strip() == key
+        if inside:
+            kept.append(line)
+    return "\n".join(kept)
+
+
+def _typed_tree(value: _yaml_scalars.YamlValue) -> _yaml_scalars.YamlValue:
+    # Give the plain scalars of a parsed tree the types that a type check needs.
+    match value:
+        case dict():
+            return {key: _typed_tree(item) for key, item in value.items()}
+        case list():
+            return [_typed_tree(item) for item in value]
+        case _conformance_parse.Scalar(plain=True):
+            return _yaml_scalars.typed_scalar(value)
+    return value
+
+
 def _strip_fenced_code(content: str) -> str:
     """Return content with fenced code block lines removed."""
     kept: list[str] = []
@@ -120,7 +143,7 @@ class SkillValidator:
         # SECURITY: Validate path stays within allowed base directory (CWE-22).
         # The base is the current working directory unless the caller opts in to
         # another trusted root.
-        self.root = resolve_root(root)
+        self.root = _path_guard.resolve_root(root)
         resolved = os.path.normcase(os.path.realpath(str(skill_path)))
         if not is_within(resolved, self.root):
             raise ValueError(f"Path traversal detected: {skill_path}")
@@ -150,7 +173,7 @@ class SkillValidator:
         # SECURITY (CWE-22): the skill directory is inside the root, but SKILL.md
         # can be a symlink that points outside it. Read the resolved real path so
         # the containment check and the read target cannot diverge.
-        read_target = contained_realpath(self.skill_md_path, self.root)
+        read_target = _path_guard.contained_realpath(self.skill_md_path, self.root)
         if read_target is None:
             self.errors.append(
                 f"SKILL.md resolves outside the permitted root: {self.skill_md_path}"
@@ -193,11 +216,35 @@ class SkillValidator:
             return True
         except ImportError:
             # Parse basic fields without yaml library (handles folded scalars)
-            self._parse_frontmatter_fallback(split.raw.strip("\r\n"))
-            return True
+            block = split.raw.strip("\r\n")
+            self._parse_frontmatter_fallback(block)
+            return "hooks" not in self.frontmatter or self._parse_hooks_fallback(block)
         except Exception as e:
             self.errors.append(f"Failed to parse frontmatter: {e}")
             return False
+
+    def _parse_hooks_fallback(self, frontmatter_text: str) -> bool:
+        """Read the nested ``hooks`` field with the stdlib conformance parser.
+
+        The basic reader below sees one level, so it would report a documented
+        ``hooks`` block as a list.
+
+        Returns:
+            False when the field does not parse.
+        """
+        try:
+            hooks = _conformance_parse.parse_frontmatter(
+                _top_level_block(frontmatter_text, "hooks")
+            )
+        except (
+            _conformance_parse.ParseError,
+            _conformance_parse.UnsupportedError,
+            RecursionError,
+        ) as e:
+            self.errors.append(f"Failed to parse the hooks field without PyYAML: {e}")
+            return False
+        self.frontmatter["hooks"] = _typed_tree(hooks.get("hooks"))
+        return True
 
     def _parse_frontmatter_fallback(self, frontmatter_text: str) -> None:
         """Fallback YAML parser for when PyYAML is not available."""
@@ -233,7 +280,7 @@ class SkillValidator:
                 else:
                     is_folded = False
                     is_literal = False
-                    self.frontmatter[current_key] = _typed_scalar(value)
+                    self.frontmatter[current_key] = _yaml_scalars.typed_scalar(value)
                     current_value_lines = []
 
             elif (is_folded or is_literal) and (line.startswith("  ") or line.startswith("\t")):
@@ -249,7 +296,7 @@ class SkillValidator:
                 items = self.frontmatter.get(current_key)
                 if not isinstance(items, list):
                     items = self.frontmatter[current_key] = []
-                items.append(_unquote_scalar(line.lstrip()[2:].strip()))
+                items.append(_yaml_scalars.unquote_scalar(line.lstrip()[2:].strip()))
 
             elif line.startswith("  ") and current_key == "metadata":
                 # Basic nested parsing for metadata
@@ -285,47 +332,8 @@ class SkillValidator:
 
     def validate_frontmatter(self):
         """Validate frontmatter fields."""
-        # Import or define constants
-        try:
-            from _constants import (
-                ALLOWED_PROPERTIES,
-                COMPATIBILITY_MAX_LENGTH,
-                DESCRIPTION_MAX_LENGTH,
-                NAME_MAX_LENGTH,
-                NAME_REGEX,
-                RECOMMENDED_PROPERTIES,
-                REQUIRED_PROPERTIES,
-                SEMVER_REGEX,
-                VALID_AGENT_TYPES,
-            )
-        except ImportError:
-            ALLOWED_PROPERTIES = {  # noqa: N806
-                "name",
-                "description",
-                "license",
-                "allowed-tools",
-                "compatibility",
-                "metadata",
-                "model",
-                "context",
-                "agent",
-                "hooks",
-                "user-invocable",
-                "version",
-                "argument-hint",
-                "size-exception",
-            }
-            REQUIRED_PROPERTIES = {"name", "description"}  # noqa: N806
-            RECOMMENDED_PROPERTIES = {"license"}  # noqa: N806
-            VALID_AGENT_TYPES = {"Explore", "Plan", "general-purpose"}  # noqa: N806
-            NAME_MAX_LENGTH = 64  # noqa: N806
-            DESCRIPTION_MAX_LENGTH = 1024  # noqa: N806
-            COMPATIBILITY_MAX_LENGTH = 500  # noqa: N806
-            SEMVER_REGEX = r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(\+[0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*)?\Z"  # noqa: N806
-            NAME_REGEX = r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"  # noqa: N806
-
         # Check required fields
-        for field in REQUIRED_PROPERTIES:
+        for field in _constants.REQUIRED_PROPERTIES:
             self.check(
                 f"frontmatter.{field}",
                 field in self.frontmatter and self.frontmatter[field],
@@ -333,7 +341,7 @@ class SkillValidator:
             )
 
         # Warn about recommended fields (not required)
-        for field in RECOMMENDED_PROPERTIES:
+        for field in _constants.RECOMMENDED_PROPERTIES:
             self.check(
                 f"frontmatter.{field}",
                 field in self.frontmatter,
@@ -342,13 +350,13 @@ class SkillValidator:
             )
 
         # Validate allowed properties
-        unexpected_keys = set(self.frontmatter.keys()) - ALLOWED_PROPERTIES
+        unexpected_keys = set(self.frontmatter.keys()) - _constants.ALLOWED_PROPERTIES
         if unexpected_keys:
             self.check(
                 "frontmatter.allowed_properties",
                 False,
                 f"Unexpected frontmatter properties: {', '.join(sorted(unexpected_keys))}. "
-                f"Allowed: {', '.join(sorted(ALLOWED_PROPERTIES))}",
+                f"Allowed: {', '.join(sorted(_constants.ALLOWED_PROPERTIES))}",
             )
 
         # Validate name field (format and length)
@@ -356,14 +364,14 @@ class SkillValidator:
             name = str(self.frontmatter["name"])
             self.check(
                 "frontmatter.name.format",
-                re.match(NAME_REGEX, name) and "--" not in name,
+                re.match(_constants.NAME_REGEX, name) and "--" not in name,
                 "Skill name should be hyphen-case (lowercase letters, digits, hyphens; "
                 f"no leading, trailing, or consecutive hyphens): {name}",
             )
             self.check(
                 "frontmatter.name.length",
-                len(name) <= NAME_MAX_LENGTH,
-                f"Skill name too long ({len(name)} chars, max {NAME_MAX_LENGTH})",
+                len(name) <= _constants.NAME_MAX_LENGTH,
+                f"Skill name too long ({len(name)} chars, max {_constants.NAME_MAX_LENGTH})",
             )
             # Name must equal the containing directory name (agentskills.io
             # specification, name field). A mismatch breaks tooling that maps a
@@ -393,8 +401,8 @@ class SkillValidator:
             )
             self.check(
                 "frontmatter.description.length",
-                len(desc) <= DESCRIPTION_MAX_LENGTH,
-                f"Description too long ({len(desc)} chars, max {DESCRIPTION_MAX_LENGTH})",
+                len(desc) <= _constants.DESCRIPTION_MAX_LENGTH,
+                f"Description too long ({len(desc)} chars, max {_constants.DESCRIPTION_MAX_LENGTH})",
             )
             word_count = len(desc.split())
             self.check(
@@ -406,7 +414,7 @@ class SkillValidator:
         # Validate compatibility (agentskills.io spec: optional string, 1-500 chars)
         if "compatibility" in self.frontmatter:
             self._validate_compatibility(
-                self.frontmatter["compatibility"], COMPATIBILITY_MAX_LENGTH
+                self.frontmatter["compatibility"], _constants.COMPATIBILITY_MAX_LENGTH
             )
 
         # Validate version format (top-level or in metadata)
@@ -414,7 +422,7 @@ class SkillValidator:
             version = self.frontmatter["version"]
             self.check(
                 "frontmatter.version.format",
-                re.match(SEMVER_REGEX, str(version)),
+                re.match(_constants.SEMVER_REGEX, str(version)),
                 f"Version should be semver format (e.g., 1.0.0 or 1.0.0-beta.1): {version}",
                 warning=True,
             )
@@ -423,7 +431,7 @@ class SkillValidator:
             if version:
                 self.check(
                     "metadata.version.format",
-                    re.match(SEMVER_REGEX, str(version)),
+                    re.match(_constants.SEMVER_REGEX, str(version)),
                     f"Version should be semver format (e.g., 1.0.0 or 1.0.0-beta.1): {version}",
                     warning=True,
                 )
@@ -443,8 +451,8 @@ class SkillValidator:
             agent = self.frontmatter["agent"]
             self.check(
                 "frontmatter.agent.value",
-                agent in VALID_AGENT_TYPES,
-                f"agent should be one of {VALID_AGENT_TYPES} (got '{agent}')",
+                isinstance(agent, str) and bool(agent.strip()),
+                f"agent should name a built-in or custom subagent (got '{agent}')",
                 warning=True,
             )
             # Agent requires context: fork
@@ -456,17 +464,18 @@ class SkillValidator:
                     warning=True,
                 )
 
-        # Validate user-invocable field
-        if "user-invocable" in self.frontmatter:
-            value = self.frontmatter["user-invocable"]
-            self.check(
-                "frontmatter.user-invocable.type",
-                isinstance(value, bool),
-                f"user-invocable must be a boolean (got {type(value).__name__})",
-            )
+        # Validate the boolean fields
+        for key in ("user-invocable", "disable-model-invocation", "background"):
+            if key in self.frontmatter:
+                value = self.frontmatter[key]
+                self.check(
+                    f"frontmatter.{key}.type",
+                    _yaml_scalars.documented_bool(value) is not None,
+                    f"{key} must be a boolean (got {type(value).__name__})",
+                )
 
-        # Validate allowed-tools field
-        self.validate_allowed_tools()
+        # Validate the tool list fields
+        self.validate_tool_lists()
 
         # Validate hooks field
         self.validate_hooks()
@@ -493,53 +502,37 @@ class SkillValidator:
             f"compatibility too long ({len(text)} chars, max {max_length})",
         )
 
-    def validate_allowed_tools(self):
-        """Validate allowed-tools field if present."""
-        if "allowed-tools" not in self.frontmatter:
-            return
+    def validate_tool_lists(self):
+        """Validate allowed-tools and disallowed-tools, which take the same shapes."""
+        for field in ("allowed-tools", "disallowed-tools"):
+            if field in self.frontmatter:
+                self._validate_tool_list(field)
 
-        tools_value = self.frontmatter["allowed-tools"]
+    def _validate_tool_list(self, field: str):
+        """Check one tool list field's type, and warn on a tool name it does not know."""
+        tools_value = self.frontmatter[field]
 
         # Parse as space-separated string (spec), comma-separated string, or YAML list
         if isinstance(tools_value, str):
             tools = split_allowed_tools(tools_value)
-        elif isinstance(tools_value, list):
-            tools = [str(t) for t in tools_value]
+        elif isinstance(tools_value, list) and all(isinstance(t, str) for t in tools_value):
+            tools = tools_value
         else:
             self.check(
-                "frontmatter.allowed-tools.type",
+                f"frontmatter.{field}.type",
                 False,
-                f"allowed-tools should be string or list (got {type(tools_value).__name__})",
+                f"{field} should be string or list of strings (got {tools_value!r})",
             )
             return
 
-        # Import known tools
-        try:
-            from _constants import KNOWN_TOOLS
-        except ImportError:
-            KNOWN_TOOLS = {  # noqa: N806
-                "Read",
-                "Glob",
-                "Grep",
-                "Write",
-                "Edit",
-                "Bash",
-                "Task",
-                "WebFetch",
-                "WebSearch",
-                "TodoWrite",
-                "NotebookEdit",
-                "AskUserQuestion",  # Claude Code tool name
-            }
-
         # Check for unknown tools (warning only - custom tools may exist)
         # A scoped entry such as Bash(git:*) is checked by its base tool name.
-        unknown_tools = [t for t in tools if t.split("(", 1)[0] not in KNOWN_TOOLS]
+        unknown_tools = [t for t in tools if t.split("(", 1)[0] not in _constants.KNOWN_TOOLS]
         if unknown_tools:
             self.check(
-                "frontmatter.allowed-tools.values",
+                f"frontmatter.{field}.values",
                 False,
-                f"Unknown tool(s): {unknown_tools}. Known tools: {sorted(KNOWN_TOOLS)}. "
+                f"Unknown tool(s) in {field}: {unknown_tools}. Known tools: {sorted(_constants.KNOWN_TOOLS)}. "
                 "This may be intentional for custom tools.",
                 warning=True,
             )
@@ -560,20 +553,13 @@ class SkillValidator:
             )
             return
 
-        # Import valid hook events
-        try:
-            from _constants import VALID_HOOK_EVENTS, VALID_HOOK_TYPES
-        except ImportError:
-            VALID_HOOK_EVENTS = {"PreToolUse", "PostToolUse", "Stop"}  # noqa: N806
-            VALID_HOOK_TYPES = {"command", "prompt"}  # noqa: N806
-
         # Validate each hook event
         for hook_name, hook_config in hooks.items():
             # Check hook name is valid
             self.check(
                 f"frontmatter.hooks.{hook_name}.name",
-                hook_name in VALID_HOOK_EVENTS,
-                f"Unknown hook event: '{hook_name}'. Valid events: {VALID_HOOK_EVENTS}",
+                hook_name in _constants.VALID_HOOK_EVENTS,
+                f"Unknown hook event: '{hook_name}'. Valid events: {sorted(_constants.VALID_HOOK_EVENTS)}",
             )
 
             # Hook config should be a list
@@ -595,12 +581,12 @@ class SkillValidator:
                     )
                     continue
 
-                # PreToolUse and PostToolUse require matcher field
+                # Claude Code runs a tool hook that has no matcher for every tool
                 if hook_name in {"PreToolUse", "PostToolUse"}:
                     self.check(
                         f"frontmatter.hooks.{hook_name}[{i}].matcher",
                         "matcher" in matcher_config,
-                        f"'{hook_name}' hook requires 'matcher' field",
+                        f"'{hook_name}' hook has no 'matcher', so it runs for every tool",
                         warning=True,
                     )
 
@@ -621,10 +607,14 @@ class SkillValidator:
                     # Validate hook type
                     hook_type = inner_hook.get("type")
                     if hook_type:
+                        valid_types = _constants.HOOK_TYPES_BY_EVENT.get(
+                            hook_name, _constants.VALID_HOOK_TYPES
+                        )
                         self.check(
                             f"frontmatter.hooks.{hook_name}[{i}].hooks[{j}].type",
-                            hook_type in VALID_HOOK_TYPES,
-                            f"Hook type should be one of {VALID_HOOK_TYPES} (got '{hook_type}')",
+                            isinstance(hook_type, str) and hook_type in valid_types,
+                            f"Hook type should be one of {sorted(valid_types)} "
+                            f"on {hook_name} (got '{hook_type}')",
                         )
 
                     # command type requires command field
@@ -639,9 +629,22 @@ class SkillValidator:
                     if "once" in inner_hook:
                         self.check(
                             f"frontmatter.hooks.{hook_name}[{i}].hooks[{j}].once",
-                            isinstance(inner_hook["once"], bool),
+                            _yaml_scalars.documented_bool(inner_hook["once"]) is not None,
                             "'once' field must be a boolean",
                         )
+
+    def _is_reference_skill(self) -> bool:
+        """Report whether the skill holds background knowledge, not a task.
+
+        Claude Code documents ``user-invocable: false`` for knowledge that is not
+        actionable as a command. Such a skill has no steps to list or verify, so a
+        missing task section is a warning for it.
+
+        Returns:
+            True only for a documented spelling of false.
+        """
+        invocable = _yaml_scalars.documented_bool(self.frontmatter.get("user-invocable"))
+        return invocable is not None and not invocable
 
     def validate_triggers(self):
         """Validate trigger phrases section."""
@@ -650,7 +653,12 @@ class SkillValidator:
             r"##\s*Triggers\s*\n(.*?)(?=\n##|\Z)", self.content, re.DOTALL | re.IGNORECASE
         )
 
-        self.check("section.triggers", triggers_match is not None, "Missing Triggers section")
+        self.check(
+            "section.triggers",
+            triggers_match is not None,
+            "Missing Triggers section",
+            warning=self._is_reference_skill(),
+        )
 
         if triggers_match:
             triggers_section = triggers_match.group(1)
@@ -687,6 +695,7 @@ class SkillValidator:
             "section.process",
             has_process or has_phases,
             "Missing Process section or Phase definitions",
+            warning=self._is_reference_skill(),
         )
 
         # Count phases if present
@@ -711,6 +720,7 @@ class SkillValidator:
             "section.verification",
             has_verification,
             "Missing Verification/Success Criteria section",
+            warning=self._is_reference_skill(),
         )
 
         # Check for checkboxes
@@ -769,19 +779,16 @@ class SkillValidator:
         loads on activation, so keep it under about 5,000 tokens and move
         detail to references/. Tokens are estimated as characters / 4.
         """
-        try:
-            from _constants import BODY_TOKEN_BUDGET, CHARS_PER_TOKEN_ESTIMATE
-        except ImportError:
-            BODY_TOKEN_BUDGET = 5000  # noqa: N806
-            CHARS_PER_TOKEN_ESTIMATE = 4  # noqa: N806
+        budget = _constants.BODY_TOKEN_BUDGET
+        per_token = _constants.CHARS_PER_TOKEN_ESTIMATE
         split = split_frontmatter(self.content)
         body = self.content[split.fence_end :] if split.found else self.content
-        estimate = len(body) // CHARS_PER_TOKEN_ESTIMATE
+        estimate = len(body) // per_token
         self.check(
             "structure.body_token_budget",
-            estimate <= BODY_TOKEN_BUDGET,
+            estimate <= budget,
             f"SKILL.md body is about {estimate} tokens (characters / "
-            f"{CHARS_PER_TOKEN_ESTIMATE}); keep it under {BODY_TOKEN_BUDGET} and "
+            f"{per_token}); keep it under {budget} and "
             "move detail to references/",
             warning=True,
         )
@@ -795,7 +802,7 @@ class SkillValidator:
         """
         if not os.path.lexists(dir_path):
             return True
-        if contained_realpath(dir_path, self.root) is not None:
+        if _path_guard.contained_realpath(dir_path, self.root) is not None:
             return True
         self.check(
             f"{label}.contained",
@@ -896,7 +903,7 @@ class SkillValidator:
     def _validate_script(self, script_path: Path):
         """Validate a single Python script file."""
         # SECURITY (CWE-22): a scripts/*.py symlink can point outside the root.
-        read_target = contained_realpath(script_path, self.root)
+        read_target = _path_guard.contained_realpath(script_path, self.root)
         if read_target is None:
             self.check(
                 f"script.{script_path.name}.contained",
@@ -1077,7 +1084,7 @@ def main():
         )
         sys.exit(0)
 
-    parsed = parse_args(sys.argv[1:])
+    parsed = _path_guard.parse_args(sys.argv[1:])
     if parsed is None:
         print(
             "Usage: python validate-skill.py <path-to-skill-directory> [--root DIR]",

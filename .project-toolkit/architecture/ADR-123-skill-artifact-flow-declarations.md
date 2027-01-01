@@ -1,7 +1,7 @@
 ---
 id: ADR-123
 status: accepted
-date: 2026-11-19
+date: 2026-12-31
 decision-makers:
   - rjmurillo
 supersedes: []
@@ -233,6 +233,7 @@ Declarations stay inside the frontmatter subset that `skillforge` parses without
 That subset has block mappings and flow lists of plain scalars.
 It has no flow mappings and no mappings inside a sequence.
 The parser's docstring calls the subset deliberate, so this record does not widen it.
+The 2026-12-31 amendment below covers the one field that later became an exception.
 At `b8bedf583` on 2026-11-19, flow collections broke conformance on 16 skills.
 Measured by parsing each `src/claude/skills/*/SKILL.md` with `load_skill`: 16 of 110 failed.
 Thirteen were artifact declarations, and three were one-line `capability` blocks.
@@ -265,6 +266,17 @@ No data migration is required.
 The new gate runs over the full corpus and prints its examined counts.
 Tests cover each invariant with a passing and a failing fixture.
 `eval_autoplan_routes.py` scored 38 of 38 at `ae5acffcb`; it must stay at 100 percent.
+
+## Amendment 2026-12-31: `hooks` May List Mappings
+
+This is a new, narrow decision, not a correction. The parser now reads mappings inside a sequence for one field, the top-level `hooks`.
+Claude Code documents that shape for hooks in skill frontmatter
+(<https://code.claude.com/docs/en/hooks>), and the parser refused it.
+
+Artifact declarations keep the subset from Consequences. A list of mappings under
+`metadata` still raises `UnsupportedError`, so the keyed shape in Decision item 1 stands.
+`tests/skills/skillforge/test_documented_frontmatter.py` covers both cases, and
+`test_corpus_frontmatter_subset.py` checks the refusal under `metadata`.
 
 ## Related Decisions
 

@@ -54,10 +54,12 @@ Merge rules for shim stdout (per run):
    context part.
 3. Other plain text, non-object JSON, and JSON objects with no protocol keys
    contribute verbatim as context. Malformed object-shaped JSON does not.
-4. Context parts are joined with a blank line. For events where the host
-   treats plain stdout as context (``UserPromptSubmit``, ``SessionStart``,
-   ``Stop``, ``SubagentStop``, ``PreCompact``) the joined text is printed
-   as plain text. For ``PreToolUse``/``PostToolUse`` it is wrapped in a
+4. Context parts are joined with a blank line. For ``UserPromptSubmit``,
+   ``SessionStart``, ``Stop``, ``SubagentStop``, and ``PreCompact`` the
+   joined text is printed as plain text. The host adds it to Claude's context
+   on the first two only. On ``PreCompact`` it becomes instructions for the
+   compaction summary, and on ``Stop``/``SubagentStop`` Claude never sees it
+   (ADR-035). For ``PreToolUse``/``PostToolUse`` it is wrapped in a
    single ``hookSpecificOutput.additionalContext`` JSON document.
 
 Advisory groups (``advisory=True``, REQ-048 AC-26 and AC-27). Only a ``Stop``
@@ -118,8 +120,9 @@ _MODE_BY_EVENT = {
     "PreCompact": OBSERVE,
 }
 
-# Events whose plain stdout the host injects as context directly; JSON
-# wrapping there would surface raw JSON text to the model.
+# Events whose merged text prints as plain stdout. The host adds it to Claude's
+# context on UserPromptSubmit and SessionStart, and uses it as compaction
+# instructions on PreCompact. On Stop and SubagentStop Claude never sees it.
 _PLAIN_CONTEXT_EVENTS = frozenset(
     {"UserPromptSubmit", "SessionStart", "Stop", "SubagentStop", "PreCompact"}
 )

@@ -51,7 +51,7 @@ This concept aligns with [GitHub MCP Server toolsets](https://github.blog/change
 | `github-code` | 8 GitHub repo management tools | implementer |
 | `github-cicd` | 5 GitHub CI/CD tools | devops |
 | `github-security` | 4 GitHub security scanning tools | security |
-| `research` | web, deepwiki, context7, perplexity | analyst |
+| `research` | web, context7, perplexity | analyst |
 
 **Usage in templates**: Reference with `$toolset:name` in the tools array:
 

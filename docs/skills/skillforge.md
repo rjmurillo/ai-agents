@@ -77,7 +77,7 @@ Other scripts: `init_skill.py` (scaffold, `--path`, `--dry-run`, `--docs-section
 
 `lint_skill_frontmatter.py` runs nine deterministic rules: frontmatter the stdlib parser can read, the 24576-byte cap with 256 bytes of headroom for generated mirrors, artifact and capability shapes, routable trigger phrases, the Handoff line, and a description redirect. It exits `0` with no MUST failure, `1` on a MUST failure (or any SHOULD warning with `--strict`), and `2` on a usage error. `--list` prints the rules. [`references/frontmatter-and-limits.md`](../../src/claude/skills/skillforge/references/frontmatter-and-limits.md) explains each rule and its fix.
 
-Checklist limits: name is hyphen-case and 64 characters or fewer, description is 1024 characters or fewer, `SKILL.md` stays under 500 lines, and the skill defines 3 to 5 trigger phrases. Start with least-privilege tools (`Read`, `Glob`, `Grep`, `Write`, `Edit`) and add others only when the skill needs them. Write only what the model cannot already know.
+Checklist limits: name is hyphen-case and 64 characters or fewer, description is 1024 characters or fewer, `SKILL.md` stays under 500 lines, and the skill defines 3 to 5 trigger phrases. In `allowed-tools`, start with `Read`, `Glob`, `Grep`, `Write`, and `Edit`, and add others only when the skill needs them. The field pre-approves the listed tools and blocks nothing. Write only what the model cannot already know.
 
 Without PyYAML, `quick_validate.py` and `validate-skill.py` share `_yaml_scalars.py`.
 That internal helper handles scalar typing and unquoting for their fallback parsers.

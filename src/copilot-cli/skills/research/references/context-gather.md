@@ -2,7 +2,7 @@
 
 Folded into the `research` skill as its context gather procedure (ADR-131 Amendment 2026-12-08). Commands below run from the `research` skill directory.
 
-Collect multi-source context before planning or implementation. Searches Serena, Context7, DeepWiki, and web sources, then returns a focused summary. The closing `CONTEXT_LOADED:` marker is read only by this procedure's own Phase 1 scan, which skips a repeat fetch for the same topic in one conversation.
+Collect multi-source context before planning or implementation. Searches Serena, Context7, and web sources, then returns a focused summary. The closing `CONTEXT_LOADED:` marker is read only by this procedure's own Phase 1 scan, which skips a repeat fetch for the same topic in one conversation.
 
 > **Model choice (behavior change from the prior `/context-gather` slash command)**: the `research` frontmatter carries no `model` field, so it inherits the harness default rather than the slash command's pinned `opus`. Context retrieval is search-and-synthesis work, not deep reasoning. Skill behavior is otherwise unchanged.
 
@@ -55,8 +55,7 @@ citation discipline.
 1. Search the following tiers, in parallel where possible:
    - **Serena Memory**: Always first. Read this project's memories for prior decisions, patterns, and ADRs on the topic.
    - **Context7**: Query framework-specific documentation if the topic involves a known library or SDK.
-   - **DeepWiki**: Read repository-level documentation for relevant GitHub repos.
-   - **Web Search**: Fall back to web sources only when memory and docs are insufficient.
+   - **Web Search**: Fall back to web sources only when memory and docs are insufficient. For an external GitHub repo, read its own README and docs.
 2. Stop early once the queried tiers give sufficient coverage for the request.
 3. For each tier actually queried, emit a marker line:
 
@@ -64,7 +63,7 @@ citation discipline.
 TIER_QUERIED: <tier>
 ```
 
-Where `<tier>` is one of: `serena`, `context7`, `deepwiki`, `web`. Emit one `TIER_QUERIED:` line per tier actually queried.
+Where `<tier>` is one of: `serena`, `context7`, `web`. Emit one `TIER_QUERIED:` line per tier actually queried.
 
 ### Phase 3: Synthesize, Emit Marker, and Return
 
@@ -94,7 +93,6 @@ This skill searches the knowledge tiers using:
 
 - `mcp__serena__read_memory`, `mcp__serena__list_memories`
 - `mcp__context7__resolve-library-id`, `mcp__context7__get-library-docs`
-- `mcp__deepwiki__read_wiki_structure`, `mcp__deepwiki__read_wiki_contents`, `mcp__deepwiki__ask_question`
 - `WebSearch`, `WebFetch`
 
 ## Anti-Patterns

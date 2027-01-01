@@ -428,8 +428,8 @@ class ExitCode(IntEnum):
     SUCCESS = 0  # including an idempotent no-op
     LOGIC = 1  # a failed check or validation finding
     CONFIG = 2  # bad arguments, missing input, missing dependency
-    EXTERNAL = 3  # API, network, timeout, or subprocess failure
-    AUTH = 4  # expired token, denied permission, rate limit
+    EXTERNAL = 3  # API, network, timeout, rate limit, or subprocess failure
+    AUTH = 4  # expired token, denied permission
 
 
 def main(argv: list[str] | None = None) -> int:

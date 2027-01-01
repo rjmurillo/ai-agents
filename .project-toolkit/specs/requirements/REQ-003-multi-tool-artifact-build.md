@@ -144,7 +144,7 @@ guide, and official CLI changelog. Pinned URLs live in
 | **hooks path** | `.claude/hooks/<Event>/<script>.py` + `.claude/settings.json` | `src/copilot-cli/hooks/hooks.json` + `src/copilot-cli/hooks/<event>/<script>.py` |
 | **hooks JSON top-level wrapper** | `{hooks: {...}}` (Claude `hooks/hooks.json` format) | `{version: 1, hooks: {...}}` (Copilot requires `version: 1`) |
 | **hook event name casing** | PascalCase | PascalCase compatibility names for shared events; native-only events remain camelCase |
-| **hook event coverage gaps** | 30 documented events | 14 native events. Current source events PreToolUse, PostToolUse, Stop, SessionStart, UserPromptSubmit, and PreCompact all have Copilot equivalents. PermissionRequest is supported but currently unregistered. |
+| **hook event coverage gaps** | 35 documented events (2026-12-31) | 14 native events. Current source events PreToolUse, PostToolUse, Stop, SessionStart, UserPromptSubmit, and PreCompact all have Copilot equivalents. PermissionRequest is supported but currently unregistered. |
 | **hook entry matcher** | Event-specific exact or regex matcher, with handler-level `if` for argument conditions | Native anchored regex or PascalCase Claude-compatible tool matcher, plus generated script-side argument filter |
 | **hook script invocation** | `python3 -u "${CLAUDE_PLUGIN_ROOT}/hooks/<Event>/<script>.py"` | `python3 -u "${COPILOT_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT}}/hooks/<Event>/<script>.py"` for bash, with the equivalent PowerShell expression. |
 | **bash + powershell parity** | n/a (Claude uses single command string) | `bash` uses `python3 -u`; `powershell` uses `py -3 -u`; both resolve the same plugin-root-relative script |

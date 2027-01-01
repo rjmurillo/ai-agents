@@ -54,7 +54,7 @@ _WRAPPERS = {
 # These flags of ``uv`` and ``npm`` say where the program runs.
 _FOLDER_FLAGS = {"--directory", "--prefix"}
 # These programs take such an option before the verb, as in ``npm --prefix web test``.
-_ENTERS_FOLDER = {"bun", "make", "npm", "pnpm", "yarn"}
+_ENTERS_FOLDER = {"bun", "go", "make", "npm", "pnpm", "yarn"}
 _ENTER_FLAG = re.compile(r"(-C|--(?:cwd|dir|directory|prefix))(?:=(.{1,400}))?")
 _RUNNERS = {"uv", "poetry", "pipenv", "hatch", "rye", "pdm"}
 _VALUE_FLAGS = {

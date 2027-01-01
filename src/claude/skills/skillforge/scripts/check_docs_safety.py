@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-check_docs_safety.py - Guard against unsafe hook command examples in docs.
+check_docs_safety.py - Guard against wrong hook command examples in docs.
 
-Flags markdown lines where $TOOL_INPUT or $TOOL_OUTPUT appear in command
-strings without explicit quoting.
+Flags markdown lines where a command string reads $TOOL_INPUT or $TOOL_OUTPUT,
+quoted or not. Claude Code sets neither one: a hook reads one JSON object from
+stdin (https://code.claude.com/docs/en/hooks). Quotes do not repair the example.
 
 Usage:
     python scripts/check_docs_safety.py
@@ -23,8 +24,11 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
+
+_TOOL_VARIABLE = re.compile(r"\$\{?TOOL_(?:IN|OUT)PUT\b")
 
 
 def default_targets(repo_root: Path) -> list[Path]:
@@ -35,32 +39,17 @@ def default_targets(repo_root: Path) -> list[Path]:
     ]
 
 
-def is_unquoted_tool_var(line: str, var: str) -> bool:
-    token_a = f"${var}"
-    token_b = f"${{{var}}}"
-    if token_a not in line and token_b not in line:
-        return False
-
-    safe_forms = (
-        f'"${var}"',
-        f'"${{{var}}}"',
-    )
-    return not any(safe in line for safe in safe_forms)
-
-
 def scan_file(path: Path) -> list[str]:
-    issues: list[str] = []
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except Exception as exc:
         raise RuntimeError(f"Cannot read {path}: {exc}") from exc
 
-    for idx, line in enumerate(lines, start=1):
-        if "command:" not in line:
-            continue
-        if is_unquoted_tool_var(line, "TOOL_INPUT") or is_unquoted_tool_var(line, "TOOL_OUTPUT"):
-            issues.append(f"{path}:{idx}: {line.strip()}")
-    return issues
+    return [
+        f"{path}:{idx}: {line.strip()}"
+        for idx, line in enumerate(lines, start=1)
+        if "command:" in line and _TOOL_VARIABLE.search(line)
+    ]
 
 
 def expand_target(target: Path) -> list[Path]:
@@ -100,8 +89,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="check_docs_safety.py",
         description=(
-            "Flag unquoted $TOOL_INPUT or $TOOL_OUTPUT in markdown command "
-            "examples. With no argument, scans this skill's default docs."
+            "Flag $TOOL_INPUT or $TOOL_OUTPUT in markdown command examples. A hook "
+            "reads its input from stdin. With no argument, scans this skill's default docs."
         ),
         epilog=_HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -145,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     if all_issues:
-        print("Unsafe command interpolation found:")
+        print("Unsafe command interpolation found. A hook reads its input from stdin:")
         for issue in all_issues:
             print(f"  - {issue}")
         return 1
