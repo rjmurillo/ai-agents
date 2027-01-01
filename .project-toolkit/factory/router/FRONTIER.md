@@ -73,11 +73,11 @@ window. [deliveries.jsonl](frontier/deliveries.jsonl) holds the input.
 
 ### Switch from high to medium
 
-| Route and model | Window | Runs at high and medium | Drop of the accepted rate | USD per merged PR at high and medium | Saving | Meets the rule |
-| --- | --- | --- | --- | --- | --- | --- |
-| `worker`, `claude-opus-5-6` | current | 28 and 3 | 0.0 points | 63.52 and 41.23 | 35% | No: 28 of 30 runs at high; 3 of 30 runs at medium |
-| `worker_harder`, `claude-opus-5-6` |  |  |  |  |  | No: harder tasks stay at high |
-| `worker_fallback`, `gpt-6.2-sol` | earlier | 2 and 2 | 0.0 points | 6.06 and 2.13 | 65% | No: 2 of 30 runs at high; 2 of 30 runs at medium |
+| Route and model | Worker runs at high and medium | Drop of the accepted rate, points | USD per merged PR at high and medium | Saving, % | Meets the rule |
+| --- | --- | --- | --- | --- | --- |
+| `worker`, `claude-opus-5-6` | 2 and 0 |  | 37.32 and none |  | No: 2 of 30 runs at high; 0 of 30 runs at medium; no merged PR to price at one level |
+| `worker_harder`, `claude-opus-5-6` |  |  |  |  | No: harder tasks stay at high |
+| `worker_fallback`, `gpt-6.2-sol` | 0 and 0 |  | none and none |  | No: 0 of 30 runs at high; 0 of 30 runs at medium; no merged PR to price at one level |
 
 ### Current window by repository
 
@@ -199,24 +199,30 @@ The spend of open PRs in a counted delivery stays in its total spend.
 ### The rule for a switch to medium
 
 June, who owns the router policy, set this rule on 2027-01-01. A worker route may switch from high
-to medium only when all of these hold in one window:
+to medium only when all of these hold on paired data:
 
 1. Each thinking level has 30 or more completed runs.
-2. The accepted rate drops by 2 percentage points or less.
+2. The accepted rate, which is the accepted results per run, drops by 2 percentage points or less.
 3. The cost per accepted outcome drops by 25% or more.
 
 Harder tasks stay at high: P0 and P1 issues, repeat attempts, and takeover or modernize pickups.
 So `worker_harder` never qualifies. The report names a route. It does not change `router.yaml`.
 
-- **A run is a delivery here.** It counts when a PR of it merged or closed. The `Runs` column of
-  the first table counts T3 turns, and a turn has no result to accept. On 2027-01-01, a count by
-  turns let `worker` pass with only 3 merged PRs at medium.
-- **An accepted outcome** is a merged PR. The rate is merged PRs of decided PRs. Threads with no PR
-  are not in it, because the log does not say if they were worker tasks.
-- **The saving** compares the high price at medium with the low price at high.
-- **This data is not assigned work.** A pass here can come from easier tasks at medium.
-- **`worker_fallback` also takes harder tasks** when the Anthropic provider fails. If the report
-  names it, keep those tasks at high.
+This page reads the rule in the strict way below. June has not confirmed the reading yet.
+
+- **Paired data** is both thinking levels of one model in the current window.
+- **A run** is a delivery of the class `worker` with a merged or closed PR. The `Runs` column of the
+  first table counts T3 turns of all classes, and a turn has no result to accept.
+- **A run is accepted** when at least one of its PRs merged. Threads with no PR are not runs here,
+  because the log does not say what their result was.
+- **The cost** is the spend of those runs per merged PR, as in the first table. The saving compares
+  the high price at medium with the low price at high.
+
+The rule cannot show two things:
+
+- **Easier tasks at medium.** Nobody assigned this work at random, so they can cause a pass.
+- **Harder tasks in `worker_fallback`.** It takes them too when the Anthropic provider fails. If the
+  report names it, keep those tasks at high.
 
 ### The two windows
 
