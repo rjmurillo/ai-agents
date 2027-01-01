@@ -339,6 +339,7 @@ class TestBuildParser:
         copies it to ``ValidationState.compact``, which ``run_validation``,
         ``_print_summary``, and ``run_all_validations`` read. ``jobs`` joined
         with the gate workers; ``pre_pr_jobs.requested_jobs`` reads it.
+        ``ci_owner`` joined with ADR-135; ``pre_pr_sequence.skip_reason`` reads it.
         """
         dests = {action.dest for action in build_parser()._actions if action.dest != "help"}
         assert dests == {
@@ -348,6 +349,7 @@ class TestBuildParser:
             "summary_json",
             "compact",
             "jobs",
+            "ci_owner",
         }
 
 
