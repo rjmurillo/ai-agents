@@ -118,7 +118,7 @@ def test_template_and_docs_page_are_absent(name: str) -> None:
 def test_context_optimizer_stays_a_separate_skill() -> None:
     template = _ROOT / "templates" / "skills" / "context-optimizer.SKILL.md.tmpl"
     description = frontmatter_description(read_text(template))
-    _verify("gathering (use research)" in description, f"gathering pointer: {description!r}")
+    _verify("gathering (research)" in description, f"gathering pointer: {description!r}")
     for root in _RENDERED_ROOTS[:-1]:
         path = root / "context-optimizer" / "SKILL.md"
         _verify(path.is_file(), f"missing {path.relative_to(_ROOT)}")
