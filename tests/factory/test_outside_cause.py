@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 import pytest
@@ -61,7 +62,7 @@ class Hub(NamedTuple):
             "client_status": self.client_status,
             "statuses": list(self.statuses),
             "provider": self.provider,
-            "msg_class": self.sample.partition("(")[0].strip().lower(),
+            "msg_class": re.sub("[0-9]+", "#", self.sample.partition("(")[0].strip().lower()),
             "sample": self.sample,
             "n": self.failed,
             "sessions": 10,
@@ -161,6 +162,7 @@ def test_the_plugin_fixture_has_the_key_of_the_real_issue() -> None:
         OVERLOAD_HUB._replace(never_sent=1).body(),
         SLOW_DOWN_HUB.body(),
         DEVIN_HUB._replace(never_sent=12).body(),
+        DEVIN_HUB._replace(sample=DEVIN_HUB.sample.replace("gemini-4-neon", "claude-opus")).body(),
         DEVIN_HUB._replace(statuses=(429,)).body(),
         DEVIN_HUB._replace(sample=DEVIN_HUB.sample.replace("usage quota", "sign-in")).body(),
         Hub("", 400, never_sent=40, failed=40, sample="unknown provider for model x").body(),
@@ -179,6 +181,7 @@ def test_the_plugin_fixture_has_the_key_of_the_real_issue() -> None:
         "overload-some-never-sent",
         "overload-same-key-other-text",
         "devin-some-sent",
+        "devin-model-of-the-router",
         "devin-upstream-answered",
         "devin-same-key-other-error",
         "unknown-provider",

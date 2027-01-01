@@ -46,13 +46,13 @@ config:
       error: "Post "
       cause: "The model hub got no HTTP response from the provider. Its network path failed."
       proof: [8353, 8389]
-    - key: "hub:error:502:codex:our-servers-are-currently-overloaded-*"
+    - key: "hub:error:502:codex:our-servers-are-currently-overloaded-ple"
       upstream_status: "200"
       never_sent: none
       error: "Our servers are currently overloaded. Please try again later."
-      cause: "The model provider is overloaded. Only the model hub could retry the request."
+      cause: "The model provider is overloaded. The retry setting for this error is in the model hub."
       proof: [8697]
-    - key: "hub:error:429:none:all-credentials-for-model-devin-*"
+    - key: "hub:error:429:none:all-credentials-for-model-devin-gemini-n"
       upstream_status: "0"
       never_sent: all
       error: "Your weekly usage quota has been exhausted."
