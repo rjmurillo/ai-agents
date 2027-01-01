@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 skill_description.py - Read what a skill description claims, for discovery and triage
 
