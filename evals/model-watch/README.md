@@ -279,7 +279,7 @@ second copy exists. Each run does this:
 
 | State | What the run does |
 |---|---|
-| No open watch issue | One issue list call. No checkout change, no model call. |
+| No open watch issue | One queue read. No checkout change, no model call. |
 | Open issue, no attempt yet | A `--live --smoke` check, then a claim comment, then the full run of the oldest model. |
 | The smoke check fails | A comment with the cause. No claim, so the next run tries again. |
 | The full run fails | The claim comment says FAILED or stopped. No scheduled run tries that model again. |
@@ -287,7 +287,10 @@ second copy exists. Each run does this:
 | A claim from a run that ended early | It waits for that job or posts its result. It never starts the job again. |
 
 The comment marker `model-watch-live-rerun` is the record of the attempt. Delete that
-comment to allow one more. A corpus with `auto_run: false` on `origin/main` makes no
+comment to allow one more. The repository is public and the session holds logins, so the
+session never reads an issue or a comment. `scripts/eval/model_watch_queue.py` reads them,
+counts a marker only from an owner, member, or collaborator, and prints numbers, ids, and
+states without text. The account that `gh` uses must be one of those. A corpus with `auto_run: false` on `origin/main` makes no
 call, and its row reads OPTED OUT. The job does not close the watch issue.
 
 To create the task on a host:
