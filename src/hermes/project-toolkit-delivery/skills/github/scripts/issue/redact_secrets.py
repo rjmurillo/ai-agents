@@ -39,17 +39,14 @@ from typing import TYPE_CHECKING, NamedTuple, NoReturn
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
 
+_PRIVATE_KEY = re.compile(
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)", re.DOTALL
+)
+
 # Ordered: multi-line and specific token shapes first, broad shapes last, so a
 # specific match is not pre-empted by the generic hex rule.
 _RULES: list[tuple[str, re.Pattern[str]]] = [
-    (
-        "private-key",
-        re.compile(
-            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"
-            r".*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)",
-            re.DOTALL,
-        ),
-    ),
+    ("private-key", _PRIVATE_KEY),
     ("github-token", re.compile(r"\b(?:ghp|ghs|gho|ghu|ghr)_[A-Za-z0-9]{36,}\b")),
     ("github-pat", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{22,}\b")),
     ("stripe-key", re.compile(r"\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b")),
@@ -209,14 +206,12 @@ _LINE_END = re.compile(r"[\r\n]")
 # database.
 _URL_NO_LOGIN = re.compile(
     rf"(?:\[[0-9A-Fa-f:.%]+\]|[^/\s:@\"'\\,;&?#|]+){_URL_PORT}(?=[/?#,;&|\"'\\]|\Z)"
-    r"(?:[/?#][^\s@\"'\\|]*|[,;&|][^\s@\"'\\]*)?"
+    r"(?P<rest>[/?#][^\s@\"'\\|]*|[,;&|][^\s@\"'\\]*)?"
 )
-# An option of a URL, such as `?sig=` or `;pwd=`. Its name does not tell if the value is a secret.
-_URL_OPTION = re.compile(r"[?#;,&|][^=?#;,&|]*=")
 # A credential name in the text after a host. Each part of the text is read from one start only, so
 # a long run of backslashes or of `u` escapes stays cheap.
 _URL_CREDENTIAL = re.compile(
-    rf"(?i)(?:[,;&?#|]|(?<!\\)\\+(?:[nrt]|u000[9ad])){_CREDENTIAL_KEY_QUOTE}[A-Za-z0-9_-]*"
+    rf"(?i)(?:[,;&?#|]|(?<!\\)\\*{_ESCAPED_BREAK}){_CREDENTIAL_KEY_QUOTE}[A-Za-z0-9_-]*"
     rf"{_CREDENTIAL_KEY_BASE}{_CREDENTIAL_KEY_QUOTE}[:=]"
 )
 # The start of a value in the text after a URL: a separator, then an opening quote if there is one.
@@ -224,8 +219,15 @@ _URL_NEXT_VALUE = re.compile(rf"[,;:=({{\[>](?:(?i:{_ESCAPED_LINE_GAP})(?P<quote
 # The rest of a value with no quotes. Text that can be the name of a next field is not a part of
 # it, because the rules for names must still find that name.
 _URL_VALUE_REST = re.compile(r"[^\s,;&?#|)}\]\"'\\:=]+(?=[\s,;&?#|)}\]\"'\\]|\Z)")
+# A credential name with a value that can go on after the end of the string or of the line: it
+# starts with a quote, a bracket, the mark of a YAML block, or a line break.
+_URL_OPEN_CREDENTIAL = re.compile(
+    rf"(?i){_CREDENTIAL_KEY_BASE}{_CREDENTIAL_KEY_QUOTE}{_ESCAPED_LINE_GAP}[:=]{_ESCAPED_LINE_GAP}"
+    r"(?:\\*[\"']|[\[{(|>\r\n])"
+)
 # A scan for a closing bracket can read the whole text and find none. After this many, a value
-# in brackets stops at its line end with no scan, so the time stays linear.
+# in brackets stops at its line end with no scan, so the time stays linear. The scan for the closing
+# quote of a value after a URL has the same limit for each line.
 _MAX_FAILED_SCANS = 8
 _YAML_BLOCK_HEADER = re.compile(r"[|>](?:(?:[+-][1-9]?)|(?:[1-9][+-]?))?\s*(?:#.*)?")
 
@@ -391,8 +393,8 @@ def _escaped_line_values(
                 yield value.start("value"), end
 
 
-def _url_end(text: str, quote: str | None, start: int, at: int) -> int:
-    """Find where a URL with no login ends, if its string ends right there.
+def _url_without_login(text: str, quote: str | None, start: int, at: int) -> re.Match[str] | None:
+    """Match a URL with no login, if its string ends right after it.
 
     ``quote`` is the quote right before the URL, if there is one. Only the same quote, with the
     same number of backslashes, can then end the string. With a closing character or a separator
@@ -403,37 +405,45 @@ def _url_end(text: str, quote: str | None, start: int, at: int) -> int:
     as a host here.
 
     Returns:
-        The position after the URL, or ``at`` if the text up to there can be a login.
+        The match, or ``None`` if the text up to ``at`` can be a login.
     """
     url = _URL_NO_LOGIN.match(text, start, at)
     if url is None:
-        return at
+        return None
     end = url.end()
     if quote and not text.startswith(quote, end):
-        return at
+        return None
     if quote and text[end + len(quote)] in ")]}>,;:":
-        return end
-    return end if _URL_STRING_END.match(text, end, at) else at
+        return url
+    return url if _URL_STRING_END.match(text, end, at) else None
 
 
 def _url_value_end(quote: str) -> re.Pattern[str]:
     """Return the pattern for the closing ``quote`` of a value in the text after a URL.
 
     A value can end with backslashes. Each is then written as twice the length of the quote. Such a
-    quote can also be a part of the value, so a character that comes after a string must follow it.
+    quote can also be a part of the value, as in the ``repr`` of a JSON text. It closes the value
+    for sure only at the end of a line, or before a separator and the same quote again. The group
+    ``unsure`` holds it in all other cases.
     """
-    pairs = rf"(?:\\{{{2 * len(quote)}}})+{re.escape(quote)}(?=[\s,:}}\])]|\Z)"
-    return re.compile(rf"(?<!\\)(?:{re.escape(quote)}|{pairs})")
+    end = re.escape(quote)
+    after = (
+        rf"[}}\])]{{0,8}}(?:[\r\n]|\Z"
+        rf"|{_ESCAPED_LINE_GAP}[,:;]{_ESCAPED_LINE_GAP}[{{\[(]{{0,8}}{end})"
+    )
+    pairs = rf"(?:\\{{{2 * len(quote)}}})+"
+    return re.compile(rf"(?<!\\)(?:{end}|{pairs}(?:{end}(?={after})|(?P<unsure>{end})))")
 
 
 def _url_next_value(
-    text: str, start: int, at: int, line_end: int, *, named: bool
+    text: str, start: int, at: int, line_end: int, *, named: bool, can_scan: bool
 ) -> tuple[int, int]:
     """Find the value that holds the ``@`` at ``at``, in the text after a URL.
 
-    The scan steps over each string that closes before the ``@``. A value with no quotes starts at
-    ``start`` if a name is right before it (``named``), or else at the first separator. No value
-    goes on after ``line_end``.
+    The scan steps over each string that closes before the ``@``. If that is not sure, the value
+    starts in that string. A value with no quotes starts at ``start`` if a name is right before it
+    (``named``), or else at the first separator. No value goes on after ``line_end``. Without
+    ``can_scan``, a value in quotes goes on to there.
 
     Returns:
         The start and end of the value, without its quotes.
@@ -452,10 +462,19 @@ def _url_next_value(
         if quote is None:
             value_start = position if value_start < 0 else value_start
             continue
-        closing = _url_value_end(quote).search(text, position, line_end)
-        if closing is None or closing.end() > at:
-            return position, closing.end() - len(quote) if closing else line_end
-        position, value_start, quote = closing.end(), -1, None
+        if not can_scan:
+            return position, line_end
+        is_sure = True
+        for closing in _url_value_end(quote).finditer(text, position, line_end):
+            if closing["unsure"]:
+                is_sure = False
+            elif closing.end() > at:
+                return position, closing.end() - len(quote)
+            elif is_sure:
+                position, value_start, quote = closing.end(), -1, None
+                break
+        else:
+            return position, line_end
     rest = _URL_VALUE_REST.match(text, at)
     return max(value_start, start), rest.end() if rest else at
 
@@ -472,18 +491,12 @@ def _next_match(pattern: re.Pattern[str], text: str, start: int, known: int) -> 
     return match.start() if match else len(text)
 
 
-def _url_with_user(text: str, start: int, at: int) -> int:
-    """Return where the login of a URL at ``start`` can begin, or 0 if there is none."""
-    url = _URL_SCHEME.match(text, start, at)
-    return url.end() if url and _URL_USER.match(text, url.end()) else 0
-
-
-def _url_credential_value(text: str, start: int, at: int) -> int:
-    """Return where the value of the first credential name after a host begins, or -1."""
+def _url_credential_value(text: str, start: int, at: int) -> int | None:
+    """Return where the value of the first credential name after a host begins."""
     if _URL_NO_LOGIN.match(text, start, at) is None:
-        return -1
+        return None
     name = _URL_CREDENTIAL.search(text, start, at)
-    return name.end() if name else -1
+    return name.end() if name else None
 
 
 def _url_credentials(text: str) -> Iterator[tuple[int, int]]:
@@ -491,16 +504,19 @@ def _url_credentials(text: str) -> Iterator[tuple[int, int]]:
 
     A raw password can hold any character, so a login goes on to the next ``@``. It stops before
     that only where the string that holds the URL ends. The ``@`` is then in the value of a later
-    field. That value is found too, and so are the options of the URL, because the rules for names
-    know only some names, and a caller can turn them off. Text with no quotes does not show if it
-    is a host or the start of a login. The mask then goes on to the ``@``, and to the end of the
-    value if a credential name comes before it.
+    field. That value is found too, and so is the text after the host and port of the URL, because
+    the rules for names know only some names, and a caller can turn them off. Text with no quotes
+    does not show if it is a host or the start of a login. The mask then goes on to the ``@``, and
+    to the end of the value if a credential name comes before it.
+
+    A mask on a credential name after the ``@`` would hide that name from the rules for names. So a
+    value stops before such a name, if the value of the name can go on after it.
 
     Yields:
         The start and end of each login and value. They can overlap.
     """
-    at = line_end = seen_at = deferred = -1
-    masked_to = 0
+    at = line_end = name_at = seen_at = -1
+    masked_to = failed_scans = 0
     for scheme in _URL_SCHEME.finditer(text):
         start = scheme.end()
         if scheme.start() < masked_to or _URL_USER.match(text, start) is None:
@@ -508,25 +524,30 @@ def _url_credentials(text: str) -> Iterator[tuple[int, int]]:
         at = _next_match(_URL_LOGIN_END, text, start, at)
         if not text.startswith("@", at):
             continue
-        end = masked_to = _url_end(text, scheme["quote"], start, at)
-        after = end
-        named = end == at
-        if named:
-            yield start, end
+        url = _url_without_login(text, scheme["quote"], start, at)
+        after: int | None
+        if url is None:
+            masked_to = at
+            yield start, at
             after = _url_credential_value(text, start, at)
-        elif option := _URL_OPTION.search(text, start, end):
-            yield option.end(), end
-        # One search finds the value, unless it starts with a URL that can have its own login. The
-        # next step of the loop then reads that URL, and searches again if it has no login.
-        if after < 0 or (seen_at == at and deferred != start):
+        else:
+            after = masked_to = url.end()
+            if url["rest"]:
+                yield url.start("rest") + 1, url.end()
+        # One search finds the value, also when many URLs come before the same `@`.
+        if after is None or seen_at == at:
             continue
         seen_at = at
-        line_end = _next_match(_LINE_END, text, at, line_end)
-        value_start, value_end = _url_next_value(text, after, at, line_end, named=named)
-        if not named and (next_url := _url_with_user(text, value_start, at)):
-            deferred = next_url
-        elif value_start < at:
-            yield value_start, value_end
+        if line_end < at:
+            line_end, failed_scans = _next_match(_LINE_END, text, at, line_end), 0
+        can_scan = failed_scans < _MAX_FAILED_SCANS
+        value_start, value_end = _url_next_value(
+            text, after, at, line_end, named=url is None, can_scan=can_scan
+        )
+        failed_scans += value_end == line_end
+        name_at = _next_match(_URL_OPEN_CREDENTIAL, text, at, name_at)
+        if value_start < at:
+            yield value_start, min(value_end, name_at)
 
 
 def _merge_spans(
@@ -573,7 +594,14 @@ def redact_ci_sink(
     out, authorization_count = _AUTHORIZATION_WRAPPER.subn(r"\1***", out)
     reasons.extend(["authorization-header"] * authorization_count)
     cursor, url_parts = 0, []
-    for start, end in _merge_spans(_url_credentials(out), lambda start, end: end > start):
+    # A mask on the first line of a private key would hide the key from its own rule, so a key joins
+    # the mask that it overlaps. That rule still masks a key on its own.
+    private_keys = {key.span() for key in _PRIVATE_KEY.finditer(out)}
+    for start, end in _merge_spans(
+        [*_url_credentials(out), *private_keys], lambda start, end: end > start
+    ):
+        if (start, end) in private_keys:
+            continue
         url_parts += [out[cursor:start], "******"]
         reasons.append("url-credential")
         cursor = end
