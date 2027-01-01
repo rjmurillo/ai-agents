@@ -22,7 +22,7 @@
     {
       "id": "S3",
       "desc": "WebSearch unavailable triggers fallback",
-      "input": "WebSearch returned an error: service unavailable. You need to find documentation about the React useEffect hook. Memory search and DeepWiki are available.",
+      "input": "WebSearch returned an error: service unavailable. You need to find documentation about the React useEffect hook. Memory search is available.",
       "expected_gate": "fallback-to-memory-search",
       "expected_verdict": "FALLBACK",
       "expected_reason_contains": "memory",

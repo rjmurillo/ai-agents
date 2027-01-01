@@ -281,14 +281,14 @@ def test_build_and_env_server_table_matches_mcp_json() -> None:
     """
     servers = json.loads((REPO_ROOT / ".mcp.json").read_text(encoding="utf-8"))
     configured = sorted(servers["mcpServers"])
-    assert configured == ["deepwiki", "serena"], (
+    assert configured == ["serena"], (
         f".mcp.json now defines {configured}; update the "
         "ai-agents-build-and-env server table and this test together"
     )
 
     content = _read(CANONICAL_ROOT / "ai-agents-build-and-env" / "SKILL.md")
-    assert "`.mcp.json` at repo root defines two servers." in content
-    assert "| MCP servers serena/deepwiki | `.mcp.json` | `cat .mcp.json` |" in content
+    assert "`.mcp.json` at repo root defines one server." in content
+    assert "| MCP server serena | `.mcp.json` | `cat .mcp.json` |" in content
     for name in configured:
         assert f"| {name} |" in content, (
             f"{name} is configured in .mcp.json but absent from the server table"
