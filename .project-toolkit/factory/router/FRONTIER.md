@@ -13,6 +13,7 @@ samples cost less.
   - `worker_harder`, Opus 5.6 / high, current window, by GPT-6.2-sol / medium and Opus 5.6 / medium (provisional: only small samples dominate it).
   - `worker_fallback`, GPT-6.2-sol / high, earlier window, by GPT-6.2-sol / medium (provisional: small sample).
 - **Routes not measured.** `judge`; `loop`; `orchestrator`; `verify`; `other`.
+- **Worker routes that may switch from high to medium.** None.
 
 <!-- verdict:end -->
 
@@ -69,6 +70,14 @@ window. [deliveries.jsonl](frontier/deliveries.jsonl) holds the input.
 | `orchestrator` | Fable 5.2 / high | Not measured: `accepted_workflow_and_delegation_receipts` is not a merged PR |  |  |  | 15 |  |
 | `verify` | GPT-6.3-astra / high | Not measured: `independently_reproduced_required_check_result` is not a merged PR |  |  |  | 1 |  |
 | `other` | GPT-6.2-sol / high | Not measured: `accepted_result_against_recorded_task_criterion` is not a merged PR |  |  |  | 5 |  |
+
+### Switch from high to medium
+
+| Route and model | Window | Runs at high and medium | Drop of the accepted rate | USD per merged PR at high and medium | Saving | Meets the rule |
+| --- | --- | --- | --- | --- | --- | --- |
+| `worker`, `claude-opus-5-6` | current | 28 and 3 | 0.0 points | 63.52 and 41.23 | 35% | No: 28 of 30 runs at high; 3 of 30 runs at medium |
+| `worker_harder`, `claude-opus-5-6` |  |  |  |  |  | No: harder tasks stay at high |
+| `worker_fallback`, `gpt-6.2-sol` | earlier | 2 and 2 | 0.0 points | 6.06 and 2.13 | 65% | No: 2 of 30 runs at high; 2 of 30 runs at medium |
 
 ### Current window by repository
 
@@ -186,6 +195,28 @@ The spend of open PRs in a counted delivery stays in its total spend.
 - **Intervals.** The rate has a Wilson interval, which treats each PR as independent and is too
   narrow. The cost interval is a jackknife: it leaves out one delivery at a time and measures how
   much the log of the price moves. It needs 5 or more deliveries, and with so few it is too narrow.
+
+### The rule for a switch to medium
+
+June, who owns the router policy, set this rule on 2027-01-01. A worker route may switch from high
+to medium only when all of these hold in one window:
+
+1. Each thinking level has 30 or more completed runs.
+2. The accepted rate drops by 2 percentage points or less.
+3. The cost per accepted outcome drops by 25% or more.
+
+Harder tasks stay at high: P0 and P1 issues, repeat attempts, and takeover or modernize pickups.
+So `worker_harder` never qualifies. The report names a route. It does not change `router.yaml`.
+
+- **A run is a delivery here.** It counts when a PR of it merged or closed. The `Runs` column of
+  the first table counts T3 turns, and a turn has no result to accept. On 2027-01-01, a count by
+  turns let `worker` pass with only 3 merged PRs at medium.
+- **An accepted outcome** is a merged PR. The rate is merged PRs of decided PRs. Threads with no PR
+  are not in it, because the log does not say if they were worker tasks.
+- **The saving** compares the high price at medium with the low price at high.
+- **This data is not assigned work.** A pass here can come from easier tasks at medium.
+- **`worker_fallback` also takes harder tasks** when the Anthropic provider fails. If the report
+  names it, keep those tasks at high.
 
 ### The two windows
 
