@@ -157,7 +157,7 @@ never starts more workers than the host has CPUs.
      multiplies the 210 s by the load per CPU, by at least 1 and at most 2
      (`pre_pr_headroom.MAX_LOAD_FACTOR`). A note gives the load and the limit.
      Worker startup never grows it, and a load that cannot be read leaves it at
-     210 s. A pooled run started directly, in CI or in a container keeps 210 s.
+     210 s. Direct runs, CI and detected containers keep 210 s.
    - Where the factor 2 comes from: Lefthook's own timeout for the job is 20
      minutes (1200 s), and the slot wait takes at most 720 s of it. Of the
      480 s left, 420 s for the pool leaves 60 s for launch, the report and a
@@ -388,17 +388,17 @@ order with the same state, reason and finding count
 ## Amendment 2027-01-01, the limit grows with the host load
 
 PR #8707 (`7e9a567a1f`, 2027-01-01) made the flat 210 s of Decision item 4 a
-base that grows with the host load. On a loaded host of 8 CPUs, healthy gates
-did not finish in 210 s and pushes failed. Item 4 now also gives the current
-Lefthook timeout and slot wait, 1200 s and 720 s, in place of 540 s and 60 s.
-The load is read when the base runs out, because late load slows gates too.
+base that grows with the host load. Item 4 now also gives the current Lefthook
+timeout and slot wait, 1200 s and 720 s, in place of 540 s and 60 s.
 
-- A hung gate on a busy host can take 420 s, past the 300 s target of ADR-104.
-- A longer run holds its slot longer, so a queued push can run out of slot wait.
-- After a full 720 s slot wait and growth to 420 s, a late rerun of a gate
-  shares 60 s with launch and the report, and Lefthook can kill it.
-- That gates slow down with load per CPU is an inference. The failed pushes
-  were not replayed; PR #8707 tested the growth with the base patched to 90 s.
+| Topic | Evidence, cost or limit |
+|---|---|
+| Reason | Four pushes failed before one passed. One saved log shows that 1 of 139 checks timed out, at a load of about 20 on 8 CPUs (2027-01-01). The PR author did not replay them. That gates slow down with load per CPU is an inference |
+| Test | With the base patched to 90 s, 4 of 130 gates timed out without the growth and none with it (2027-01-01). That code was from before a refactor in the same PR |
+| Load | It is read when the base runs out, not at the start, so a run that finishes in time does not change. The load of the run itself counts, so its own workers can raise the limit. Load that fell well before that moment barely counts |
+| Other designs | The PR turns down a read at the start, and a cap above 2, for which the Lefthook timeout has no room. It also adds no override setting and no growth during worker startup |
+| Costs | A hung gate on a busy host can take 420 s, past the 300 s target of ADR-104. A longer run holds its slot longer, so a queued push can run out of slot wait. After a full 720 s slot wait and growth to 420 s, a late rerun of a gate shares 60 s with launch and the report, and Lefthook can kill it |
+| Open gap | No re-evaluation trigger names a push that fails at the grown limit after a start load of 16.0 or more |
 
 ## Consequences
 
