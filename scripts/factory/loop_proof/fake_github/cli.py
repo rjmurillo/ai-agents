@@ -29,7 +29,8 @@ _SWITCHES = {
     "--paginate", "--slurp", "--squash", "--merge", "--rebase", "--draft", "--name-only",
     "--silent", "--comments", "--web", "--delete-branch", "--include", "-i", "-d", "--undo",
     "--required", "--patch", "--remove-milestone", "--yes", "--log", "--log-failed",
-    "--exit-status", "--verbose", "-v", "--allow-escape-sequences",
+    "--exit-status", "--verbose", "-v", "--allow-escape-sequences", "--version", "--help", "-h",
+    "--create-if-none", "--edit-last", "--delete-last",
 }  # fmt: skip
 
 
@@ -51,7 +52,7 @@ class Options:
         rest = iter(args)
         for arg in rest:
             name, equals, inline = arg.partition("=")
-            if arg[:2] in aliases and len(arg) > 2:  # -XPOST is -X POST
+            if arg[2:] and arg[:2] in aliases:  # -XPOST is -X POST
                 name, equals, inline = arg[:2], "=", arg[2:].removeprefix("=")
             name = aliases.get(name, name)
             if not arg.startswith("-") or arg == "-":
@@ -95,8 +96,10 @@ class Gh:
         options = Options(call.args, api=False)
         verbs, options.words = options.words[:2], options.words[2:]
         words = " ".join(verbs)
-        if words.startswith("--version") or call.args[:1] == ["version"]:
+        if "--version" in options.flags or verbs[:1] == ["version"]:
             return 0, VERSION, ""
+        if not {"--help", "-h"}.isdisjoint(options.flags):
+            return 0, f"Usage: gh {words} [flags]\n", ""
         if words == "auth status":
             return 0, f"github.com\n  Logged in to github.com account {self.store.login}\n", ""
         if call.args[:1] == ["api"]:
@@ -128,7 +131,7 @@ class Gh:
         return 0, _printed(pages), ""
 
     def _answer(self, call: Call, options: Options) -> Value:
-        fields = self._fields(call, options)
+        fields = self.fields(call, options)
         endpoint = options.words[0]
         if endpoint == "graphql":
             text = fields.pop("query")
@@ -137,7 +140,11 @@ class Gh:
         return self.rest.call(method.upper(), endpoint, fields)
 
     @staticmethod
-    def _fields(call: Call, options: Options) -> Item:
+    def fields(call: Call, options: Options) -> Item:
+        """
+        Returns:
+            What a call of ``gh api`` sends: its input file and its field flags.
+        """
         given = options.one("--input")
         fields: Item = json.loads(call.files[given]) if given else {}
         rows = [(pair, False) for pair in options.flags["--raw-field"]]

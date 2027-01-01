@@ -145,6 +145,17 @@ class _Parser:
         return fields
 
 
+def mutated(text: str, variables: Item) -> set[str]:
+    """
+    Returns:
+        The names of the changes that a document asks for. A query asks for none.
+    """
+    parser = _Parser(text, variables)
+    if "mutation" not in parser.tokens:
+        return set()
+    return {field.name for field in parser.document()[1]}
+
+
 class GraphQL:
     """Answers queries for one store. ``search`` finds items for a search text."""
 
@@ -182,9 +193,9 @@ class GraphQL:
                 self.check(self.fragments[name[4:]], self.kinds[name[4:]])
             elif name.startswith("..."):
                 self.check(children, name[3:])
-            elif name in TYPES[kind]["links"]:
-                self.check(children, TYPES[kind]["links"][name])
-            elif name not in {"__typename", *TYPES[kind]["plain"]}:
+            elif name in TYPES[kind].links:
+                self.check(children, TYPES[kind].links[name])
+            elif name not in {"__typename", *TYPES[kind].plain}:
                 raise ServiceError(200, f"Field {name!r} doesn't exist on type {kind!r}")
 
     def node(self, item: Item) -> Item:

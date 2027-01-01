@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.factory.loop_proof.fake_github.store import NOT_SERVED, ServiceError
 
@@ -19,10 +19,17 @@ if TYPE_CHECKING:
     from scripts.factory.loop_proof.fake_github.store import Item
 
 _REAL = json.loads(Path(__file__).with_name("fields.json").read_text(encoding="utf-8"))
-#: The fields of each type. ``links`` name the type behind a field.
-TYPES: dict[str, dict[str, dict[str, str]]] = {
-    name: {"links": kind["links"], "plain": {field: "" for field in kind["plain"].split()}}
-    for name, kind in _REAL["graphql"].items()
+
+
+class Kind(NamedTuple):
+    """The fields of one GraphQL type. ``links`` name the type behind a field."""
+
+    links: dict[str, str]
+    plain: list[str]
+
+
+TYPES: dict[str, Kind] = {
+    name: Kind(kind["links"], kind["plain"].split()) for name, kind in _REAL["graphql"].items()
 }
 #: The fields that each command takes for ``--json``.
 COMMANDS: dict[str, list[str]] = {name: text.split() for name, text in _REAL["gh"].items()}

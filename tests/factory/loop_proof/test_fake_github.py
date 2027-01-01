@@ -70,6 +70,9 @@ def test_gh_reads_a_flag_in_each_place_and_form(repository: Repository) -> None:
     check_equal(repository.call("api", "-X=PATCH", path, "-f", "body=text")[0], 0)
     item = repository.gh.store.item(9001)
     check_equal((item["title"], item["body"]), ("new", "text"))
+    check_contains(repository.call("--version")[1], "gh version")
+    check_equal(repository.call("issue", "close", "9001", "--help")[0], 0)
+    check_equal(repository.gh.store.item(9001)["state"], "open")
 
 
 def test_a_defect_of_the_fake_keeps_its_call(repository: Repository, tmp_path: Path) -> None:

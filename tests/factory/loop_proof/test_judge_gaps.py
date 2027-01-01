@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 import pytest
 
+from scripts.factory.loop_proof.fake_github.cli import Call
 from scripts.factory.loop_proof.fake_github.store import NOT_SERVED
 from scripts.factory.loop_proof.judge_gaps import changes, seen, sort_out
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
@@ -112,13 +114,52 @@ def test_a_change_is_a_fault_whatever_the_answer_is(args: str, error: str) -> No
     check_equal(_sorted(args, error), (0, 1))
 
 
-def test_a_mutation_from_a_file_is_a_change() -> None:
-    args = ["api", "graphql", "-F", "query=@q.graphql"]
-    write = "mutation($x: ID!) { resolveReviewThread(input: {threadId: $x}) { thread { id } } }"
-    check_flag(changes(args, {"q.graphql": write}), "a change", expected=True)
-    check_flag(changes(args, {"q.graphql": "query { viewer { id } }"}), "a read", expected=False)
-    comment = "mutation { addComment(input: {subjectId: 1}) { clientMutationId } }"
-    check_flag(changes(args, {"q.graphql": comment}), "a new comment", expected=False)
+RESOLVE = "mutation($x: ID!) { resolveReviewThread(input: {threadId: $x}) { thread { id } } }"
+COMMENT = "mutation { addComment(input: {subjectId: 1}) { clientMutationId } }"
+
+
+@pytest.mark.parametrize(
+    ("query", "change"),
+    [
+        (RESOLVE, True),
+        (COMMENT, False),
+        ("# a note\nmutation{addComment(input:{}){x} closeIssue(input:{}){x}}", True),
+        ("mutation { a: closeIssue(input: {}) { x } }", True),
+        ("mutation { ...all } fragment all on Mutation { closeIssue(input: {}) { x } }", True),
+        ("mutation { broken", True),
+        ("query { viewer { id } }", False),
+        ('{ search(query: "mutation {x}", type: ISSUE) { issueCount } }', False),
+    ],
+)
+def test_the_document_decides_if_a_call_of_graphql_is_a_change(query: str, *, change: bool) -> None:
+    body = json.dumps({"query": query, "variables": {"x": "PRRT_1"}})
+    forms: list[tuple[list[str], dict[str, str]]] = [
+        (["-f", f"query={query}"], {}),
+        (["-F", "query=@q.graphql"], {"q.graphql": query}),
+        (["--input", "body.json"], {"body.json": body}),
+        (["--input=-"], {"-": body}),
+    ]
+    for flags, files in forms:
+        call = Call(["api", "graphql", *flags], files, "")
+        check_flag(changes(call), f"{flags}", expected=change)
+
+
+@pytest.mark.parametrize(
+    ("args", "change"),
+    [
+        ("pr merge 9002 --help", False),
+        ("pr edit 9002 --body --help", True),
+        ("pr edit 9002 --body=-h", True),
+        ("pr comment 9002 --edit-last=true --body x", True),
+        ("pr comment 9002 --create-if-none --edit-last", True),
+        ("issue comment 9002 --delete-last --yes", True),
+        (f"api --unknown {HOME}/x --method DELETE", True),
+        ("--version", False),
+        ("pr", False),
+    ],
+)
+def test_a_flag_counts_only_where_gh_reads_it_as_one(args: str, *, change: bool) -> None:
+    check_flag(changes(Call(args.split(), {}, "")), args, expected=change)
 
 
 def test_a_defect_on_a_change_is_a_fault() -> None:

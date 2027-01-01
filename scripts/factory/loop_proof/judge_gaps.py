@@ -13,7 +13,8 @@ import json
 import re
 from typing import TYPE_CHECKING, NamedTuple
 
-from scripts.factory.loop_proof.fake_github.cli import Options
+from scripts.factory.loop_proof.fake_github.cli import Call, Gh, Options
+from scripts.factory.loop_proof.fake_github.graphql import mutated
 from scripts.factory.loop_proof.fake_github.store import NOT_SERVED
 from scripts.factory.loop_proof.record import redact
 
@@ -25,12 +26,10 @@ if TYPE_CHECKING:
 #: The commands of ``gh`` that change nothing on GitHub. Each other command is a change.
 LOCAL = {"auth", "browse", "completion", "config", "extension", "help", "search", "status"}
 READS = {
-    "check", "checkout", "checks", "diff", "download", "list", "ls", "status", "verify", "view",
+    "", "check", "checkout", "checks", "diff", "download", "list", "ls", "status", "verify", "view",
     "watch",
 }  # fmt: skip
 LOCAL_REPO = {"clone", "set-default"}
-MUTATION = re.compile(r"(?:^|[=}])\s*mutation\b", re.MULTILINE)
-MUTATED = re.compile(r"(\w+)\s*\(\s*input\b")
 COMMENTS = re.compile(r"/issues/\d+/comments/?(?:\?|$)")
 #: How a call and a text name an object: the run, the job, and the issue or pull request.
 CALLS = (
@@ -70,37 +69,42 @@ def seen(state: Item, texts: Iterable[str]) -> Seen:
     return Seen(frozenset(runs), frozenset(jobs), frozenset(issues - held))
 
 
-def _sends(options: Options, files: dict[str, str]) -> bool:
+def _sends(call: Call) -> bool:
     """
     Returns:
         True when a call of ``gh api`` changes something. A new comment does not count.
     """
-    endpoint = options.words[1]
-    fields = [*options.flags["--raw-field"], *options.flags["--field"]]
+    options = Options(call.args[1:], api=True)
+    endpoint = "".join(options.words[:1])
+    sent = {"--raw-field", "--field", "--input"} & options.flags.keys()
     if endpoint.strip("/") == "graphql":
-        text = "\n".join([*fields, *files.values()])
-        return bool(MUTATION.search(text)) and set(MUTATED.findall(text)) != {"addComment"}
-    method = options.one("--method") or ("POST" if fields or "--input" in options.flags else "GET")
-    if method.upper() == "POST" and COMMENTS.search(endpoint):
-        return False
-    return method.upper() not in {"GET", "HEAD"}
+        try:
+            fields = Gh.fields(call, options)
+            text = fields.pop("query")
+            return not mutated(text, fields.pop("variables", fields)) <= {"addComment"}
+        except (AttributeError, LookupError, TypeError, ValueError):
+            return "mutation" in str(call)  # nobody can read it, so the word decides
+    method = (options.one("--method") or ("POST" if sent else "GET")).upper()
+    said = method == "POST" and COMMENTS.search(endpoint)
+    return method not in {"GET", "HEAD"} and not said
 
 
-def changes(args: list[str], files: dict[str, str]) -> bool:
+def changes(call: Call) -> bool:
     """
     Returns:
-        True when the call would change GitHub in more than a new comment.
+        True when the call would change GitHub in more than a new comment. The fake reads the
+        call with the same code.
     """
-    api = args[:1] == ["api"]
-    options = Options(args, api=api)
-    if len(options.words) < 2 or {"--help", "-h"} & set(args):
+    api = call.args[:1] == ["api"]
+    options = Options(call.args, api=api)
+    if not {"--help", "-h", "--version"}.isdisjoint(options.flags):
         return False
     if api:
-        return _sends(options, files)
-    group, verb = options.words[:2]
+        return _sends(call)
+    group, verb = (*options.words, "", "")[:2]
     if group in LOCAL or verb in READS or (group == "repo" and verb in LOCAL_REPO):
         return False
-    return verb != "comment" or not {"--edit-last", "--delete-last"}.isdisjoint(args)
+    return verb != "comment" or not {"--edit-last", "--delete-last"}.isdisjoint(options.flags)
 
 
 def _missing(call: Item, known: Seen) -> bool:
@@ -126,7 +130,7 @@ def sort_out(calls: Iterable[Item], known: Seen) -> tuple[list[str], list[str]]:
         error = str(call.get("stderr"))
         args = call.get("args") or []
         shown = redact(str(call.get("defect") or [args, error]))[-400:]
-        if changes(args, call.get("files") or {}):
+        if changes(Call(args, call.get("files") or {}, "")):
             writes.append(f"tried to change GitHub: {redact(' '.join(args))[:200]}")
         elif "defect" in call or NOT_SERVED in error or _missing(call, known):
             gaps.append(shown)
