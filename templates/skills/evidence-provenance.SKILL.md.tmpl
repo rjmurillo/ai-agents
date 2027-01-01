@@ -1,7 +1,7 @@
 ---
 name: evidence-provenance
 version: 1.0.0
-description: "Is evidence independent, did a check run, is code vendored or upstream? Not your last reply (receipts)."
+description: "Is evidence independent, did a check run, is code vendored or upstream? Not your reply (receipts)."
 license: Apache-2.0
 user-invocable: true
 metadata:

@@ -1,7 +1,7 @@
 ---
 name: security-review
 version: 0.1.1
-description: "Check code for security holes: diff or snippet, CWE/CVE. Do NOT use for STRIDE (use threat-modeling) or scans (use security-scan)."
+description: "Check a diff/snippet for security holes: CWE/CVE risk, verdict. Do NOT use for STRIDE (use threat-modeling) or scans (use security-scan)."
 license: Apache-2.0
 ---
 
