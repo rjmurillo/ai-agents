@@ -88,7 +88,7 @@ def hide_gateway(text: str, environ: Mapping[str, str]) -> str:
     """Remove the gateway's address, custom header values, and URL credentials.
 
     Only for stderr, which is free text. The report takes named fields from stdout.
-    `redact_gateway_secrets` already removes an address that cannot be parsed.
+    `redact_gateway_secrets` already removes an address that `urlsplit` refuses.
 
     Returns:
         The text with each of them replaced.

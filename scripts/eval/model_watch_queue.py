@@ -28,13 +28,16 @@ import importlib
 import json
 import re
 import sys
+from operator import itemgetter
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict
 
 from model_watch_issues import ISSUE_LABEL, ISSUE_TITLE_PREFIX
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+
+    from scripts.factory.loop_core import Comment, JsonObject
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
@@ -51,7 +54,41 @@ WATCH_AUTHOR = "github-actions[bot]"
 MODEL_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,45}", re.ASCII)
 
 
-def watched_model(issue: dict[str, Any]) -> str | None:
+class Author(TypedDict):
+    """The account that filed an issue."""
+
+    login: str
+
+
+class LabeledIssue(TypedDict, total=False):
+    """A GitHub REST issue, reduced to the fields the queue reads."""
+
+    number: int
+    title: str
+    created_at: str
+    user: Author | None
+    pull_request: JsonObject
+
+
+class QueueItem(TypedDict):
+    """One watched model, without any text from its issue."""
+
+    issue: int
+    model: str
+    state: str
+    comment_id: int | None
+    precheck_comment_id: int | None
+
+
+class Queue(TypedDict):
+    """What the scheduled session reads."""
+
+    next: QueueItem | None
+    items: list[QueueItem]
+    dropped: list[int]
+
+
+def watched_model(issue: LabeledIssue) -> str | None:
     """Read the model id of an issue that the daily workflow filed.
 
     Returns:
@@ -59,12 +96,13 @@ def watched_model(issue: dict[str, Any]) -> str | None:
     """
     title = str(issue.get("title", ""))
     model = title.removeprefix(ISSUE_TITLE_PREFIX)
-    author = (issue.get("user") or {}).get("login")
+    user = issue.get("user")
+    author = user["login"] if user else None
     fits = author == WATCH_AUTHOR and "pull_request" not in issue and model != title
     return model if fits and MODEL_RE.fullmatch(model) else None
 
 
-def marked(comments: Sequence[dict[str, Any]], marker: str) -> list[dict[str, Any]]:
+def marked(comments: Sequence[Comment], marker: str) -> list[Comment]:
     """Pick the trusted comments that start with `marker`.
 
     Returns:
@@ -77,7 +115,7 @@ def marked(comments: Sequence[dict[str, Any]], marker: str) -> list[dict[str, An
     ]
 
 
-def is_claim(comment: dict[str, Any]) -> bool:
+def is_claim(comment: Comment) -> bool:
     """Say whether the first line of text after the marker is the claim, not a result.
 
     Returns:
@@ -88,9 +126,7 @@ def is_claim(comment: dict[str, Any]) -> bool:
     return CLAIM_TEXT in first
 
 
-def describe(
-    issue: dict[str, Any], model: str, comments: Sequence[dict[str, Any]]
-) -> dict[str, Any]:
+def describe(issue: LabeledIssue, model: str, comments: Sequence[Comment]) -> QueueItem:
     """Reduce one issue and its comments to a state without text.
 
     Returns:
@@ -111,8 +147,8 @@ def describe(
 
 
 def build_queue(
-    issues: Sequence[dict[str, Any]], read_comments: Callable[[int], Sequence[dict[str, Any]]]
-) -> dict[str, Any]:
+    issues: Sequence[LabeledIssue], read_comments: Callable[[int], Sequence[Comment]]
+) -> Queue:
     """List the watched models, oldest issue first, and pick the next one.
 
     Returns:
@@ -120,7 +156,7 @@ def build_queue(
         `dropped`, the numbers of labeled issues that are not watch issues.
     """
     items, dropped = [], []
-    for issue in sorted(issues, key=lambda i: (i["created_at"], i["number"])):
+    for issue in sorted(issues, key=itemgetter("created_at", "number")):
         model = watched_model(issue)
         if model is None:
             dropped.append(issue["number"])
