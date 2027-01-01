@@ -113,11 +113,13 @@ def intake_labels(config: Config) -> tuple[tuple[str, str], ...]:
 
 
 def _comment_for(state: str, item: JsonObject, config: Config) -> str:
-    if state == "needs_format":
-        return needs_format_comment(item, config["state_labels"]["needs_format"])
-    if state == "outside_cause":
-        return outside_cause_comment(item, config["state_labels"]["outside_cause"])
-    return below_threshold_comment(item, config)
+    match state:
+        case "needs_format":
+            return needs_format_comment(item, config["state_labels"]["needs_format"])
+        case "outside_cause":
+            return outside_cause_comment(item, config["state_labels"]["outside_cause"])
+        case _:
+            return below_threshold_comment(item, config)
 
 
 def _removal(number: int, label: str) -> JsonObject:

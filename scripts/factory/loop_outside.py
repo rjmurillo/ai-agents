@@ -38,12 +38,11 @@ class _Evidence(NamedTuple):
 def _read(text: str) -> _Evidence | None:
     if tool := _TOOL_RE.match(text):
         return _Evidence(tool["error"])
-    hub = _HUB_RE.fullmatch(text)
-    if hub is None:
-        return None
-    unsent, failed = int(hub["unsent"]), int(hub["failed"])
-    shares = {0: "none", failed: "all"} if failed else {}
-    return _Evidence(hub["error"], hub["status"], shares.get(unsent))
+    if hub := _HUB_RE.fullmatch(text):
+        unsent, failed = int(hub["unsent"]), int(hub["failed"])
+        shares = {0: "none", failed: "all"} if failed else {}
+        return _Evidence(hub["error"], hub["status"], shares.get(unsent))
+    return None
 
 
 def _fits(entry: OutsideCause, key: str, seen: _Evidence) -> bool:
@@ -67,6 +66,5 @@ def outside_cause(key: str, finding: ParsedFinding, config: Config) -> OutsideCa
         The first entry that fits, or None.
     """
     seen = _read(finding.suspected_root_cause) if finding.source == JUDGE_SOURCE else None
-    if seen is None:
-        return None
-    return next((e for e in config.get("outside_causes", []) if _fits(e, key, seen)), None)
+    entries = config.get("outside_causes") or ()
+    return next((e for e in entries if seen is not None and _fits(e, key, seen)), None)

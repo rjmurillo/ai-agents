@@ -62,7 +62,7 @@ class Hub(NamedTuple):
             "client_status": self.client_status,
             "statuses": list(self.statuses),
             "provider": self.provider,
-            "msg_class": re.sub("[0-9]+", "#", self.sample.partition("(")[0].strip().lower()),
+            "msg_class": re.sub(r"[0-9]+", "#", self.sample.partition("(")[0].strip().lower()),
             "sample": self.sample,
             "n": self.failed,
             "sessions": 10,
