@@ -10,11 +10,13 @@ Records this repository's settled battles. Each major incident maps to a symptom
 
 - You ask whether something failed before: `has this failed before`, `why does this rule exist`.
 - You want the history of a decision: `failure archaeology`, `what happened with the customer wedge`, `are we re-litigating a settled decision`.
+- You ask `have we hit this error before`.
 
 ## When not to use it
 
 - You are triaging a live failure: use [`ai-agents-debugging-playbook`](ai-agents-debugging-playbook.md) instead.
 - You want learnings from the current session: use [`retrospective`](retrospective.md) instead.
+- You want a past decision, not a past failure: use [`memory-search`](memory-search.md).
 
 ## Quick start
 

@@ -1,7 +1,7 @@
 ---
 name: receipts
 version: 1.0.0
-description: "Check the last reply's claims against tool results. Use for `show receipts`."
+description: "Did you really run the tests, or fix it? Check claims. Not CI proof (evidence-provenance)."
 license: Apache-2.0
 argument-hint: "[--turn N --transcript PATH]"
 user-invocable: true

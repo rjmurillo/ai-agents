@@ -1,0 +1,128 @@
+[
+  {
+    "id": "h-w01",
+    "skill": "debug",
+    "kind": "unseen",
+    "query": "this unit test only breaks on my laptop, CI is fine. why?"
+  },
+  {
+    "id": "h-w02",
+    "skill": "ai-agents-debugging-playbook",
+    "kind": "unseen",
+    "query": "git push is blocked by the pre-push hook, it complains about drift"
+  },
+  {
+    "id": "h-w03",
+    "skill": "ai-agents-failure-archaeology",
+    "kind": "unseen",
+    "query": "didn't a hook die with exit 143 once before? what was it that time"
+  },
+  {
+    "id": "h-w04",
+    "skill": "memory-search",
+    "kind": "unseen",
+    "query": "remind me what we settled on for the memory backend"
+  },
+  {
+    "id": "h-w08",
+    "skill": "security-review",
+    "kind": "unseen",
+    "query": "is there anything unsafe in this snippet: subprocess.run(cmd, shell=True)"
+  },
+  {
+    "id": "h-w10",
+    "skill": "skillforge",
+    "kind": "unseen",
+    "query": "the github skill is kind of clunky, can you fix it up"
+  },
+  {
+    "id": "h-w12",
+    "skill": "prompt-engineer",
+    "kind": "unseen",
+    "query": "my support bot's system prompt rambles, cut it down without losing the rules"
+  },
+  {
+    "id": "h-w13",
+    "skill": "technical-writing",
+    "kind": "unseen",
+    "query": "I think some of the docs are out of date, check them against the code"
+  },
+  {
+    "id": "h-w17",
+    "skill": "programming-advisor",
+    "kind": "unseen",
+    "query": "before I write a cron parser in python, does one exist already?"
+  },
+  {
+    "id": "h-w18",
+    "skill": "decision-critic",
+    "kind": "unseen",
+    "query": "argue against swapping Postgres for SQLite, I want to know if my reasoning is bad"
+  },
+  {
+    "id": "h-w19",
+    "skill": "stuck-detection",
+    "kind": "unseen",
+    "query": "you ran the same grep again. are you stuck in a loop?"
+  },
+  {
+    "id": "h-w20",
+    "skill": "receipts",
+    "kind": "unseen",
+    "query": "prove it. where did you see the tests pass?"
+  },
+  {
+    "id": "h-r01",
+    "skill": "ai-agents-debugging-playbook",
+    "kind": "unseen",
+    "query": "why did our git hooks let a ruff failure through to main"
+  },
+  {
+    "id": "h-r03",
+    "skill": "receipts",
+    "kind": "unseen",
+    "query": "you told me you fixed all the review comments. did you, or did you only say so?"
+  },
+  {
+    "id": "h-r05",
+    "skill": "memory",
+    "kind": "unseen",
+    "query": "write down in serena memory that the linter ignores our config from subfolders"
+  },
+  {
+    "id": "h-r06",
+    "skill": "code-qualities-assessment",
+    "kind": "unseen",
+    "query": "how hard is scripts/eval to test and maintain? score it"
+  },
+  {
+    "id": "h-r11",
+    "skill": "retrospective",
+    "kind": "unseen",
+    "query": "no, wrong, you should have used the github skill. learn from that"
+  },
+  {
+    "id": "h-r12",
+    "skill": "github",
+    "kind": "unseen",
+    "query": "compare PR 1200 with PR 1215 and close the second if it's the same thing"
+  },
+  {
+    "id": "h-r13",
+    "skill": "pr",
+    "kind": "unseen",
+    "query": "keep an eye on PR 1200 and merge it when CI passes"
+  },
+  {
+    "id": "h-r16",
+    "skill": "github",
+    "kind": "unseen",
+    "query": "did the pytest workflow pass on main for 584366d1b"
+  },
+  {
+    "id": "h-r17",
+    "skill": "debug",
+    "kind": "unseen",
+    "query": "the parity test takes forever and main is red because of it, fix it"
+  }
+]

@@ -9,6 +9,7 @@ Finds the root cause of a bug, crash, or flaky test, then fixes it and checks th
 - Something worked before and does not work now.
 - You want to know why something happens, with proof, and no code change.
 - You say `debug this`, `find the root cause`, `why does this fail`, `this test is flaky`, or `it worked yesterday`.
+- A test fails, is flaky, or is slow, and you want the cause found and fixed.
 
 ## When not to use it
 

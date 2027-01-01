@@ -14,6 +14,7 @@ Helps you decide where guidance belongs (a skill, always-on passive context, or 
 - You want to gather knowledge before a task: use the context gather in [`research`](research.md) instead.
 - You want to create or improve a skill: use [`skillforge`](skillforge.md) instead.
 - You want a measured, eval-gated improvement of a skill: use [`skillopt`](skillopt.md) instead.
+- You want a system prompt or agent instructions reworded: use [`prompt-engineer`](prompt-engineer.md).
 
 ## Quick start
 

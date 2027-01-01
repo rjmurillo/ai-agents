@@ -10,11 +10,13 @@ Maps a recurring failure in this repository to a first command, a discriminating
 
 - A push is blocked, a drift gate is red, the plugin bump gate is red, a coverage pin tripped, a hook exited 143, or a session was marked NON_COMPLIANT.
 - You say `triage this failure`, `why is my push blocked`, `debug this CI red`, `what does this gate failure mean`, or `hook blocked my tool call`.
+- A push is rejected, or a git hook or gate failed or let an error through.
 
 ## When not to use it
 
 - You want the full history of an incident: use [`ai-agents-failure-archaeology`](ai-agents-failure-archaeology.md) instead.
 - You want to measure something: use [`ai-agents-diagnostics-toolkit`](ai-agents-diagnostics-toolkit.md) instead.
+- You have a bug or a failing test in the code itself: use [`debug`](debug.md).
 
 ## Quick start
 

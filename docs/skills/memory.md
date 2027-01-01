@@ -8,6 +8,7 @@ One skill for the tiered memory system. It runs the BLOCKING memory-first gate b
 - You want to retain a verified decision, result, or reusable lesson.
 - You want to record a finished session as an episode, or check memory health, token cost, or size.
 - Trigger phrases include `remember this`, `memory-first gate`, `log this contradiction`, `check memory tier health`, `extract episode from session`, `consolidate memory`, `add a citation`, `run the supersession sweep`, `evidence-based report`. A measured result that contradicts a memory routes to the gate operation's contradiction log. That procedure records five fields, writes the repository store first, and writes to a memory service only when it is bound to this checkout.
+- You want a fact or a finding saved to Serena.
 
 ## When not to use it
 

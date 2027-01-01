@@ -239,8 +239,7 @@ def _statuses(rows: list[HubRow]) -> list[str]:
 
 def _error_key(row: HubRow) -> str:
     provider = _clean(row["provider"] or "none")
-    statuses = _statuses([row])
-    msg_class = _clean(row["msg_class"] or "status-" + "-".join(statuses))
+    msg_class = _clean(row["msg_class"] or "status-" + "-".join(_statuses([row])))
     return f"hub:error:{row['client_status']}:{slug(provider, 16)}:{slug(msg_class, 40)}"
 
 
@@ -258,11 +257,13 @@ def _error_finding(key: str, members: list[HubRow], totals: Mapping[str, int]) -
     msg_class = _clean(lead["msg_class"] or "status-" + "-".join(_statuses([lead])))
     # One line: an error page line such as "Blocked by #1" must not start a body line.
     sample = " ".join(redact_text(lead["sample"] or "").split())[:400]
+    # The sample is one error. Say so when the requests of this key can have another one.
+    alone = len(members) == 1 and str(lead.get("errors")) == "1"
+    more = "" if alone else " Requests with this key can have other errors."
     failed = sum(int(row["n"]) for row in members)
     never = sum(int(row["never_sent"]) for row in members)
     models = ", ".join(sorted(_distinct([m for row in members for m in row["models"]], 5)))
     who = "requests no provider accepted" if provider == "none" else f"{provider} requests"
-    providers = {row["provider"] or "" for row in members}
     return Finding(
         key=key,
         friction_class="model-provider",
@@ -271,14 +272,13 @@ def _error_finding(key: str, members: list[HubRow], totals: Mapping[str, int]) -
         cost=Cost(unit="failed_requests", value=failed),
         fix_detail=f"{provider} status {lead['client_status']}",
         root_cause=(
-            f"The hub answered {lead['client_status']} "
-            f"(upstream status {', '.join(statuses)}). "
+            f"The hub answered {lead['client_status']} (upstream status {', '.join(statuses)}). "
             f"{never} of {failed} requests never reached a provider (attempts = 0). "
-            f"Requested models: {models or 'none recorded'}. Representative error: `{sample}`"
+            f"Requested models: {models or 'none recorded'}. Representative error: `{sample}`{more}"
         ),
         counts={
             "failed_runs": failed,
-            "total_runs": _requests_to_any(totals, providers),
+            "total_runs": _requests_to_any(totals, {row["provider"] or "" for row in members}),
             "failed_requests": failed,
             "sessions": sum(int(row["sessions"]) for row in members),
             "never_sent": never,
