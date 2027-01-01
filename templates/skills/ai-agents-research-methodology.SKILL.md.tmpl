@@ -94,7 +94,9 @@ made after seeing the data is a description, not a test. Concretely:
    interval or margin with every comparison. A directional delta alone does not
    promote an ADR or justify a model pin: rerun it to confirm. ADR-111 rule 2
    sets the bar for agent pins (delta, paired bootstrap interval, at least 8
-   shared fixtures).
+   shared fixtures). Before the result ships as a claim in a post, PR, ADR, or
+   pitch, meet the measured-effect protocol in `ai-agents-external-claims`
+   (`references/measured-effect-claims.md`).
 
 Available instruments (all under `scripts/eval/`, verified 2026-07-03):
 `eval-prompt-change.py` (before/after scenario judgment per ADR-057),

@@ -128,7 +128,8 @@ ledger, because each one restates a different set of claims.
 1. List each claim the artifact will state that rests on an outside source: a
    vendor or product behavior, an external API or compatibility fact, a
    statistic, a legal or standards assertion, a third-party project's status,
-   or a comparison of external tools. Decide on what the text claims, not on
+   or a comparison of external tools. A measured cost, speed, or quality effect
+   of our own work goes on the list too. Decide on what the text claims, not on
    the file type.
 2. If the list is empty, the artifact is internal-only. Record `decision:
    skip` and the reason in its ledger, and skip the verification step. Cite
