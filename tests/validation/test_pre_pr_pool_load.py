@@ -183,8 +183,12 @@ def test_a_wait_that_may_not_grow_times_out_at_the_base_on_a_busy_host(host: _Ho
     host.load = _BUSY
     began = host.now
 
+    deadline = PoolDeadline()
+
     with pytest.raises(PoolTimeoutError, match="exceeded while waiting for worker shutdown"):
-        PoolDeadline().read(_Gate(host, POOL_SECONDS + 1), "worker shutdown", grow=False)
+        deadline.read(_Gate(host, POOL_SECONDS + 1), "worker shutdown", grow=False)
+    with pytest.raises(PoolTimeoutError, match="interrupted Slow Gate"):  # Expired stays expired.
+        deadline.read(_Gate(host, POOL_SECONDS + 1), "Slow Gate")
 
     expect_equal((host.now - began, host.load_reads), (POOL_SECONDS, 0))
 
