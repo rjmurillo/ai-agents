@@ -77,7 +77,7 @@ Source for S rows: <https://code.claude.com/docs/en/skills>, fetched 2026-12-31.
 
 ## Not checked
 
-- Copilot CLI rows of the cross-harness table: `UNAVAILABLE`. This audit read no Copilot source and changed no Copilot claim.
+- Copilot CLI rows of the cross-harness table that C1 to C3 do not cover: `NOT RUN`. They stay as they were.
 - Live `onFailure` behavior: `NOT RUN`. The claim rests on the hooks reference.
 
 ## Living text that still repeats an old claim
