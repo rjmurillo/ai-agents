@@ -52,11 +52,13 @@ Design review frontmatter carries `status`, `priority`, `blocking`, `reviewer`, 
 | --- | --- | --- |
 | `APPROVED` | Design meets all criteria | false |
 | `NEEDS_CHANGES` | Minor issues, proceed with fixes | false |
-| `NEEDS_ADR` | An ADR is required first | true |
-| `BLOCKED` | Major issues, cannot proceed | true |
+| `NEEDS_ADR` | An ADR is required: run `adr-generator`, then `adr-review`, update the review, and continue | false |
+| `BLOCKED` | Rare: the action is irreversible or impossible, with proof | true |
 | `REJECTED` | The design is flawed at its base | true |
 
-CI enforces this: [`scripts/validation/pre_pr.py`](../../scripts/validation/pre_pr.py) checks the required frontmatter fields, and the `synthesis-panel-gate.yml` workflow blocks PRs whose verdict is `NEEDS_CHANGES`, `FAIL`, or `REJECTED`.
+Two checks enforce this. In the pre-push hook, [`scripts/validation/pre_pr.py`](../../scripts/validation/pre_pr.py) checks the required frontmatter fields and the proof in a `BLOCKED` review. In CI, the `synthesis-panel-gate.yml` workflow fails on a PR that changes a review file when a verdict is `NEEDS_CHANGES`, `FAIL`, `BLOCKED`, or `REJECTED`.
+
+A `BLOCKED` review needs a `## Hard Block Proof` section with two filled lines: `**Exact action**:` and `**Irreversible or impossible because**:`. Without them `pre_pr.py` fails, and the workflow still fails too.
 
 ## Advanced use
 
