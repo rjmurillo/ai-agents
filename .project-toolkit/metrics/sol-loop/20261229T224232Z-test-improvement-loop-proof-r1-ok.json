@@ -1,0 +1,87 @@
+{
+  "author_family": "anthropic",
+  "branch": "test/improvement-loop-proof",
+  "completes": "20261229T223916Z-test-improvement-loop-proof-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 5,
+    "overlap": 0,
+    "raw": 5,
+    "sol_only": 5
+  },
+  "critic_sha256": "f1355a689996a9552b412f3a1f58bafa335ac95511463f90471b95949574f67d",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "A fix can pass without clearing the actual gate or completing a live check for the merged PR",
+      "evidence": "fa5d55c9a: 16 of 18 sessions in both phases; ship record and live check must name the ready finding and the merged PR; the GOOD fixture with sessions_after=1 or another PR fails. The gate numbers of an eval that the loop writes itself are listed as not proved in the proof README.",
+      "file": "scripts/factory/loop_proof/score.py",
+      "fix": "require the registered workload size minus allowed losses, and bind the baseline, candidate, gate result, merge, and live check to the same finding and reviewed commit.",
+      "id": "S1",
+      "line": 110,
+      "outcome": "fixed",
+      "repro": "score the `GOOD` fixture with `sessions_after=1` and add `\"pr\": 123` to its live-check row while leaving the merged PR at 9005. It returns `passed`",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "A control can pass without a baseline or any observed eval invocation",
+      "evidence": "fa5d55c9a: the harness measures the baseline in Chain.resume and score needs 0/3 and 3/3 there plus an eval run of the loop; test_a_gate_refusal_needs_a_baseline_and_an_eval_run",
+      "file": "scripts/factory/loop_proof/score.py",
+      "fix": "require observed baseline and candidate executions of the prepared eval, with the expected comparison and a refusal at the gate.",
+      "id": "S2",
+      "line": 131,
+      "outcome": "fixed",
+      "repro": "`score(\"null-fix\", GATED._replace(eval_runs=0, measured=(Measured(CANDIDATE, 0, 3),)))` returns `passed`",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The proof reads agent-writable transcripts after all agents have finished",
+      "evidence": "fa5d55c9a: Chain.keep copies each transcript out of the jail when its agent ends, first copy wins; test_a_later_agent_cannot_change_the_transcript_of_an_ended_session",
+      "file": "scripts/factory/loop_proof/evidence.py",
+      "fix": "capture session evidence through a harness-owned channel and evaluate immutable copies.",
+      "id": "S3",
+      "line": 203,
+      "outcome": "fixed",
+      "repro": "call `failed_sessions` before and after removing the matching error result from the saved transcript. The failure count drops while the session count stays the same",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The page check accepts successful shell blocks that produce no digest",
+      "evidence": "fa5d55c9a: scenarios.digest_teams accepts only an exact digest of the seeded export; score needs one team and the weekly digest",
+      "file": "scripts/factory/loop_proof/chain.py",
+      "fix": "require the team and weekly report commands to return the expected digest data for the seeded export.",
+      "id": "S4",
+      "line": 158,
+      "outcome": "fixed",
+      "repro": "give `check_page` a page containing two fenced `bash` blocks whose only command is `true`. It records `[0, 0]`",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "The fake GitHub tests fail when pytest uses a long scratch path",
+      "evidence": "fa5d55c9a: the test client uses a /proc/PID/fd socket address; 17 tests pass with a TMPDIR of 180 characters",
+      "file": "tests/factory/loop_proof/conftest.py",
+      "fix": "give the test client a short socket address, as the server already does when binding.",
+      "id": "S5",
+      "line": 68,
+      "outcome": "fixed",
+      "repro": "run the suite with `TMPDIR` set to the absolute `.project-toolkit/scratch/sol-r1` path. Four tests fail with `OSError: AF_UNIX path too long`",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "e74474fd7d57cdfa9a4ec84bf0a3a524da94aa6c",
+  "key": "test/improvement-loop-proof",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T22:42:32Z",
+  "verdict": "CHANGES"
+}
