@@ -148,7 +148,8 @@ def test_skill_hook_template_blocks_when_its_check_raises(stdin: str, code: int)
     result = _run(_skill_template('tool_input["command"][0]'), stdin)
 
     expect_equal(result.returncode, code)
-    expect(("Blocked" in result.stderr) == (code == BLOCKS), result.stderr)
+    for text in ("Blocked", "To recover"):
+        expect((text in result.stderr) == (code == BLOCKS), result.stderr)
 
 
 def test_skill_hook_template_shows_its_bypass() -> None:

@@ -846,16 +846,22 @@ def main() -> int:
   keep `No such file` and `can't open` out of stderr.** There, Claude Code reads exit 2 with blank
   stdout and either phrase as a missing script, and it does not block. So the `except` above prints
   the exception type without its message. Do not echo input text, and capture the stderr of a child
-  process. Put the full message in the audit record.
+  process. Put the full message in the audit record. A gate that cannot keep stderr clean prints
+  `json.dumps({"decision": "block", "reason": reason})` as its only stdout and returns 0, to deny
+  and on its own error, here and in steps 6 and 9. Capture the stdout of each child process too. In
+  a dispatch group, use that form on `Stop` and `SubagentStop` only (ADR-035).
 - **Show each bypass.** Stderr at exit 0 goes only to the debug log. The `systemMessage` shows the
   user a warning, but some events discard it, so write the step 4 audit record for a bypass too.
   The bypass returns before the stdin read, so leave `session_id` and `tool_use_id` empty there.
-  An audit write that fails must not change the decision: catch it and print it to stderr.
+  An audit write that fails must not change the decision: catch it and print its type,
+  without the message, to stderr.
 - **Give two ways out.** The `SKIP_<GATE>_GATE` variable is the first. A gate that cannot start does
   not read it, so the file header also names
   `claude --settings '{"disableAllHooks": true}'` (ADR-066 D8).
 - **Test the failure paths.** Empty stdin, bad stdin, and an internal error each return 2 with the hook name on
-  stderr. On the events that read a phrase as a missing script, also check that stderr has neither phrase.
+  stderr, or return 0 with block JSON that names the hook. A failed audit write leaves the decision as
+  it was. On the events that read a phrase as a missing script, also check that stderr has neither
+  phrase, or that stdout is only the block JSON.
 
 ## Session Protocol
 

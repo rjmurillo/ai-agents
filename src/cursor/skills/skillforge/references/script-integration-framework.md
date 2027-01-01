@@ -561,6 +561,11 @@ script honor a `SKIP_<GATE>_GATE` variable, and name
 `claude --settings '{"disableAllHooks": true}'` in its header for a script that cannot start.
 Show each bypass with a JSON `systemMessage`. On an event that discards it, write a log record.
 
+The template below is for `PreToolUse`. On `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle`,
+and a plugin's `UserPromptSubmit`, exit 2 does not block when stdout is blank and stderr holds
+`No such file` or `can't open`. There, print the exception type without its message. Or print
+`json.dumps({"decision": "block", "reason": reason})` as the only stdout and exit 0.
+
 ### Hook Script Template
 
 ```python

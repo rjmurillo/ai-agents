@@ -72,7 +72,7 @@ The default for hooks is:
 - **Prevent the bad artifact at generation time.** Generated hook launchers MUST anchor to the repository root through the canonical generation path.
 - **Validate anchoring before release.** `scripts/validation/validate_hook_anchoring.py` MUST run in pre-push and CI for hook artifacts.
 - **Test the runtime contract.** A runtime-contract test MUST prove that generated hooks resolve their anchored targets correctly and do not depend on caller working directory accidents.
-- **Fail closed and loud on novel escapes.** If a runtime error still escapes, the hook exits non-zero and emits stderr that names the hook, the failed invariant, and the recovery path.
+- **Fail closed and loud on novel escapes.** If a runtime error still escapes, the hook exits non-zero and emits stderr that names the hook, the failed invariant, and the recovery path. D2 names one exception.
 - **No silent success on hook failure.** `try/except: pass`, `|| true`, unconditional `exit 0`, or success-shaped fallback behavior in hook failure paths violates this ADR.
 
 This replaces the prior ADR-008 statement that runtime and I/O errors during hook execution are fail-open.
@@ -94,7 +94,7 @@ Notes:
 - Exit 3 separates external dependency failures from logic errors. It is not permission to fail open: on Claude exit 3 does not block, so a gate maps that failure to exit 2.
 - Blocking hooks, including PreToolUse policy gates, use exit 2 to block unsafe actions. On Claude a new gate MUST also set `onFailure: "block"`, so a gate that crashes, times out, or cannot start still blocks (Amendment 2026-12-31). The field has no effect on Stop, SubagentStop, TaskCompleted, or TeammateIdle hooks, or on hooks that set `async` or `asyncRewake`. A gate there cannot fail closed on a crash or a timeout, so back it with pre-push or CI.
 - Non-blocking lifecycle hook hosts that ignore non-zero exits do not change the policy. The repository still treats the hook as failed. Pre-push and CI MUST catch bad artifacts before release, and runtime-contract tests MUST prove the generated hook path is valid.
-- Which exit code BLOCKS is host-specific, so "fail closed" is not a single number. On a Claude blocking event (PreToolUse and the other blocking events) only exit 2, or a blocking JSON decision such as a nested `hookSpecificOutput.permissionDecision:"deny"`, blocks by default; exit 1 with no JSON lets the tool proceed (see the ADR-035 Claude hook section). On Copilot preToolUse any non-zero exit denies. A gate that must fail closed on a blocking event therefore MUST use exit 2, never exit 1: an exit-1 "fail closed" on a Claude PreToolUse gate is the #2205 silent-disable in a new place.
+- Which exit code BLOCKS is host-specific, so "fail closed" is not a single number. On a Claude blocking event (PreToolUse and the other blocking events) only exit 2, or a blocking JSON decision such as a nested `hookSpecificOutput.permissionDecision:"deny"`, blocks by default; exit 1 with no JSON lets the tool proceed (see the ADR-035 Claude hook section). On Copilot preToolUse any non-zero exit denies. A gate that must fail closed on a blocking event therefore MUST use exit 2, never exit 1: an exit-1 "fail closed" on a Claude PreToolUse gate is the #2205 silent-disable in a new place. One exception: on Stop, SubagentStop, TaskCompleted, TeammateIdle, and a plugin's UserPromptSubmit, block JSON at exit 0 also meets this rule, because text on stderr can cancel exit 2 there (ADR-035, Missing scripts).
 
 #### D3. ADR-062 reconciliation (completed)
 
@@ -108,7 +108,7 @@ Hook authors MUST NOT cite graceful degradation as a reason to return success af
 
 **Three hook classes, three failure modes.** Fail-closed-and-loud is the default for hooks that ASSERT AN INVARIANT. It is not universal. Classify a hook before choosing its failure mode:
 
-1. **Invariant / policy gate** (blocks a specific unsafe action: a secret commit, a protected-branch push, a completion claim with no test evidence). Fail closed and loud. On a blocking event use exit 2. A silent success disables the gate (#2205).
+1. **Invariant / policy gate** (blocks a specific unsafe action: a secret commit, a protected-branch push, a completion claim with no test evidence). Fail closed and loud. On a blocking event use exit 2 (D2 names one exception). A silent success disables the gate (#2205).
 2. **Integration point** (a user-facing call where a reduced response is meaningful to the caller). Graceful degradation is allowed, scoped to the caller per the guidance above.
 3. **Advisory / steering / precondition hook** (injects context, nudges a preference, or checks a soft precondition, and does NOT block a specific unsafe action). Fail OPEN. A false block from an advisory hook wedges the agent loop with no safety benefit. This is the #3247 and #3232 class: the LSP runtime-enforcement family was retired (ADR-062 amendment #3214) because a false block on a core tool cost more than its one true positive in 6.5 weeks (ADR-084 ROI bar). An advisory hook that hits its own error MUST write a stderr note and MUST NOT deny. On Claude, stderr at exit 0 reaches only the debug log, so a new or changed hook SHOULD also print a `systemMessage` where the event keeps it. Where a class-3 concern genuinely needs enforcement, move it to generation-time, pre-push, and CI, where a block cannot wedge a live loop.
 
@@ -140,11 +140,11 @@ This ADR mandates a prevention contract:
 4. A repo-wide governance test rejects success-shaped suppression in hook failure paths. It scans by AST, scoped to failure branches (except handlers and post-invariant-check branches), for:
    - bare `try/except: pass` in a failure path,
    - `|| true` after a hook invocation,
-   - `exit 0` or `return 0` in a failure branch of a class-1 invariant gate (D4),
+   - `exit 0` or `return 0` in a failure branch of a class-1 invariant gate (D4), unless that branch prints the block JSON that D2 allows,
    - a `permissionDecision: "allow"` or top-level `decision: "allow"` printed to stdout from an except handler. The exit code alone does not catch this: a hook can exit non-zero yet have already emitted an allow decision, which the host honors. The scan MUST inspect stdout decisions emitted from error paths, not exit codes alone,
    - comments that endorse hook fail-open or graceful degradation for invariant enforcement.
 5. Legitimate class-3 exit-0 (D4) is distinguished from banned fail-open by a REQUIRED structured marker, not by inference. A class-3 advisory hook, a consumer-repo skip (`guards.py` `skip_if_consumer_repo`), or a bounded telemetry fail-open (`push_guard_base.py` and the roughly ten guards behind it) that legitimately exits 0 on its own path MUST carry a machine-readable marker (for example `# fail-open: class-3 advisory, ADR-066 D4`) and appear on the governance-test allowlist. The scan treats an unmarked, unlisted exit-0-in-failure-path as banned. This keeps the legitimate guards from tripping the lint while still catching a new silent fail-open.
-6. Any exception beyond the item-5 marked-and-allowlisted class-3 case requires a later ADR. Inline comments alone are not enough.
+6. Any exception beyond the item-5 marked-and-allowlisted class-3 case and the D2 block JSON case requires a later ADR. Inline comments alone are not enough.
 
 #### D7. Scope exclusion
 
@@ -224,6 +224,6 @@ An audit checked D2 and D4 against the [Claude Code hooks reference](https://cod
 2. A stderr note at exit 0 is not loud. Claude never sees it, and a user reads it only through debug logging. `systemMessage` shows the user a warning, and some events discard it.
 3. `onFailure: "block"` (Claude Code v2.1.295 or later) makes a hook failure or timeout block the action. It covers cases that the script's own exit code cannot: a timeout, or a gate that cannot start. The field has no effect on Stop, SubagentStop, TaskCompleted, TeammateIdle, or background hooks.
 
-New decisions in this amendment: a new class 1 gate on Claude MUST set that field where it has an effect, and D8 names the recovery path for such a gate. ADR-035 gives the rejected alternative and the limit on older versions. No registered hook sets the field on 2026-12-31.
+New decisions in this amendment: a new class 1 gate on Claude MUST set that field where it has an effect, and D8 names the recovery path for such a gate. D2 also accepts block JSON at exit 0 on the events where stderr text can cancel exit 2. ADR-035 gives the rejected alternatives and the limit on older versions. No registered hook sets the field on 2026-12-31.
 
 The three hook classes, the prevention-first policy, and the D6 marker do not change. ADR-035, Amendment 2026-12-31, holds the per-event table and links the evidence.
