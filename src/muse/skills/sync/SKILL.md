@@ -1,7 +1,7 @@
 ---
 name: sync
 version: 1.0.0
-description: "Spec-to-code drift: REQ, DESIGN, TASK specs citing missing code. Use for `detect spec drift`."
+description: "Does code match the spec? Drift: REQ/DESIGN/TASK cite missing code. Not docs (technical-writing)."
 license: Apache-2.0
 metadata:
   routing:

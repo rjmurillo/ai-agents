@@ -7,6 +7,7 @@ Takes any input (a goal, a question, an error message, a URL) and decides what t
 - You want to create a skill, or ask whether you already have one.
 - You want to improve a skill's structure.
 - Trigger phrases: `create a skill`, `do I have a skill for`, `which skill should I use`, `improve the X skill`, `SkillForge: {goal}`.
+- You say `make this skill better` and have no scored eval set.
 
 ## When not to use it
 

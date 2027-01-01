@@ -1,7 +1,7 @@
 ---
 name: debug
 version: 1.0.0
-description: "Root-cause a bug, crash, or flaky test; fix and verify. Use for `debug this`."
+description: "Root-cause and fix a bug, crash, or failing, flaky, slow test. Not blocked pushes or CI gates."
 license: Apache-2.0
 argument-hint: symptom-error-or-failing-command
 user-invocable: true

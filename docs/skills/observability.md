@@ -19,6 +19,7 @@ Queries and analyzes agent JSONL event logs. You use it to find errors and slow 
 - You are checking a single known event in a small log, or the log has fewer than 10 events: read the log file directly.
 - You are investigating one commit's agent attribution or one CI run: read the git log or the run directly.
 - You want code quality grades: use [`quality-grades`](quality-grades.md).
+- The agent repeats itself right now: use [`stuck-detection`](stuck-detection.md).
 
 ## Quick start
 

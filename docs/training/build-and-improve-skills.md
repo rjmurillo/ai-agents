@@ -37,9 +37,9 @@ Part 1 is choosing the skill (steps 1 to 3).
 
    | You have | Use | Start it with | Do not use it for |
    |----------|-----|---------------|-------------------|
-   | A goal. You want a new skill, or want to know if one exists. | [`skillforge`](../../src/claude/skills/skillforge/SKILL.md) | `create a skill`, `do I have a skill for`, `improve the X skill` | Scored tuning (`skillopt`). Saving finished work (`skillify`). Placement or markdown compression (`context-optimizer`). |
+   | A goal. You want a new skill, or want to know if one exists. | [`skillforge`](../../src/claude/skills/skillforge/SKILL.md) | `create a skill`, `do I have a skill for`, `improve the X skill`, `make this skill better` | Scored tuning (`skillopt`). Saving finished work (`skillify`). Placement or markdown compression (`context-optimizer`). |
    | A workflow you just finished and want to keep. | [`skillify`](../../src/claude/skills/skillify/SKILL.md) | `skillify this`, `save this as a skill` | Designing a skill from a goal (`skillforge`). |
-   | A skill, agent file, or prompt that must get measurably better. | [`skillopt`](../../src/claude/skills/skillopt/SKILL.md) | `optimize this skill`, `make this skill better` | Creating or routing skills (`skillforge`). Compressing markdown with no eval (`context-optimizer`). |
+   | A skill, agent file, or prompt that must get measurably better. | [`skillopt`](../../src/claude/skills/skillopt/SKILL.md) | `optimize this skill` | Creating or routing skills (`skillforge`). Compressing markdown with no eval (`context-optimizer`). |
    | A whole project with unwritten workflow knowledge. | [`skill-bootstrap`](../../src/claude/skills/skill-bootstrap/SKILL.md) | `bootstrap skills`, `build this repo's skill library` | One skill (`skillforge`). Scored tuning (`skillopt`). Session diagnosis (`skill-doctor`). |
    | A question about how your setup performs. | [`skill-doctor`](../../src/claude/skills/skill-doctor/SKILL.md) | `diagnose skill usage`, `grade my agent setup` | Creating skills (`skill-bootstrap`). Tuning (`skillopt`). |
 

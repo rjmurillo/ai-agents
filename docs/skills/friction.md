@@ -6,7 +6,7 @@ The one home for the friction issue schema, the filing gate, and the native-stat
 
 - You file a `friction` issue and need the body to match schema v1.
 - You check whether an issue body parses before the factory loop reads it.
-- You read a friction issue's state (closed, blocked, unmeasured, needs-format, attempted, below-threshold, open).
+- You read a friction issue's state (closed, blocked, unmeasured, needs-format, attempted, below-threshold, outside-cause, open).
 - Trigger phrases: `file a friction issue`, `friction issue schema`, `friction filing gate`, `read friction issue state`.
 
 ## When not to use it
@@ -42,7 +42,7 @@ The `friction` label puts the issue in the factory queue, so an issue with a mis
 
 If `new_issue.py` reports `Data.issue_number` after a post-create failure, or `Data.existing_issue` after a timeout, the gate prints the issue number as `created` and exits 1.
 
-`read_state.py --issue N` prints `{"state": ..., "blocked_by": [...], "labels": [...]}`. It reads the issue state, labels, and relationships only, never comments. State precedence: `closed` (the issue is closed), `blocked`, `unmeasured`, `needs-format`, `attempted`, `below-threshold`, `open`.
+`read_state.py --issue N` prints `{"state": ..., "blocked_by": [...], "labels": [...]}`. It reads the issue state, labels, and relationships only, never comments. State precedence: `closed` (the issue is closed), `blocked`, `unmeasured`, `needs-format`, `attempted`, `below-threshold`, `outside-cause`, `open`.
 
 Labels:
 
@@ -52,6 +52,7 @@ Labels:
 | `friction:unmeasured` | Cost is unmeasured. The loop does not work the issue. |
 | `friction:needs-format` | The body fails schema v1. |
 | `friction:below-threshold` | Neither gate path holds. A finding qualifies with at least 10 failed runs, or with at least 5 total runs and a failure rate of 50% or more. Four failures in four runs is below threshold. |
+| `friction:outside-cause` | The cause is outside the repository: the finding matches a reviewed entry of `outside_causes` in the loop's blueprint. One comment gives the cause and its proof. |
 | `friction:attempted` | The loop tried and opened no PR. |
 
 ## Advanced use

@@ -29,6 +29,7 @@ AFTER_COUNTS = {
     "unmeasured": 0,
     "needs_format": 9,
     "below_threshold": 4,
+    "outside_cause": 0,
     "ready": 5,
     "total": 18,
 }

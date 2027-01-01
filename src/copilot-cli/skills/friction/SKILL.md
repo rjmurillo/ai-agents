@@ -138,6 +138,7 @@ Fix targets, one per issue:
 | `friction:unmeasured` | cost is unmeasured; the loop does not work the issue | the filing gate | a later edit that measures the cost |
 | `friction:needs-format` | the body fails schema v1; one comment names the fields | the loop | the loop, when the body parses |
 | `friction:below-threshold` | gate: `failed_runs >= 10`, or `failed_runs/total_runs >= 0.5` with `total_runs >= 5` | loop intake | loop intake |
+| `friction:outside-cause` | a reviewed entry in the loop's blueprint puts the cause outside the repository | loop intake | loop intake |
 | `friction:attempted` | the loop tried and opened no PR | the loop | a human |
 
 ## State lives in native fields
@@ -154,7 +155,7 @@ Blocked is never a label or a comment. The validator rejects a line such as `Blo
 
 ## Read state
 
-Run `read_state.py --issue N`. It reads the issue state, labels, and relationships only, never comments, and prints one state by this precedence: `closed` (the issue is closed), `blocked` (any open blocked-by issue), `unmeasured`, `needs-format`, `attempted`, `below-threshold`, `open`.
+Run `read_state.py --issue N`. It reads the issue state, labels, and relationships only, never comments, and prints one state by this precedence: `closed` (the issue is closed), `blocked` (any open blocked-by issue), `unmeasured`, `needs-format`, `attempted`, `below-threshold`, `outside-cause`, `open`.
 
 ## Verification
 
