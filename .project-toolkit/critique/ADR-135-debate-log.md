@@ -82,4 +82,4 @@ Declined:
 
 ## Correction after the debate (2027-01-01)
 
-A later refactor gave the 39 rows of `pre-pr-gates` a short form, `_CI_Gate`, and moved the pinned names to `test_pre_pr_ci_owned_gates.py`. The code review found that two parts of the record then named the wrong file: the table of dependent components and the revert path. Both now name the right one. The decision, its gates and its consequences did not change, so no new round was needed.
+A later refactor gave the 39 rows of `pre-pr-gates` a short form, `_CI_Gate`, and moved the pinned names to `test_pre_pr_ci_owned_gates.py`. The code review found that two parts of the record then named the wrong file: the table of dependent components and the revert path. Both now name the right one. The revert path also names the one step that differs for `Index Line Endings`, which has its own owner. The decision, its gates and its consequences did not change, so no new round was needed.

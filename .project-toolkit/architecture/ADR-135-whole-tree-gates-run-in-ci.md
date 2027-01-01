@@ -227,9 +227,9 @@ pool. One run on 2027-01-01 at a load of 32 did: 32 gates passed and 7 reported
 ## Revert Path
 
 Revert the squash-merge commit of the pull request that added this record. To
-move one gate back, change its row from `_CI_Gate` to `_Gate` and remove its
-name from `test_pre_pr_ci_owned_gates.py`: the hook then runs the gate, and the
-CI job does not.
+move one gate back, change its row from `_CI_Gate` to `_Gate` (for `Index Line
+Endings`, remove its `ci_owned_by` value) and remove its name from
+`test_pre_pr_ci_owned_gates.py`: the hook then runs the gate.
 
 ## Related Decisions
 
