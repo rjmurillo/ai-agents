@@ -70,9 +70,9 @@ def test_blocking_verdict_blocks_in_each_yaml_form(
         ),
         pytest.param("APPROVED#1", "APPROVED#1", id="hash-inside-a-plain-value"),
         pytest.param('"APPROVED', '"APPROVED', id="quote-without-an-end"),
-        # Neither verdict set holds BLOCKED. A word outside both sets passes, and
-        # the owner decides whether that changes.
-        pytest.param('"BLOCKED"', "BLOCKED", id="word-outside-both-sets"),
+        # A word outside both verdict sets passes, and the owner decides whether
+        # that changes.
+        pytest.param('"ON_HOLD"', "ON_HOLD", id="word-outside-both-sets"),
     ],
 )
 def test_other_verdicts_still_pass(

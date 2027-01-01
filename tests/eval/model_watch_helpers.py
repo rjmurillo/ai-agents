@@ -43,6 +43,7 @@ try:
     mwck = importlib.import_module("model_watch_check")
     mwi = importlib.import_module("model_watch_issues")
     mwt = importlib.import_module("model_watch_transport")
+    mwq = importlib.import_module("model_watch_queue")
 finally:
     if _EVAL_PATH_ADDED:
         sys.path.remove(str(EVAL_DIR))
