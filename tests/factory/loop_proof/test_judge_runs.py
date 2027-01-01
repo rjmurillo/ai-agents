@@ -7,7 +7,7 @@ import os
 import re
 import sys
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -28,6 +28,7 @@ from scripts.factory.loop_proof.judge_parts import (
     UNREAD,
 )
 from scripts.factory.loop_proof.sandbox import CONFIG_DIR
+from tests.build_scripts.orphan_test_helpers import symlink_or_skip
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag, check_in
 
 if TYPE_CHECKING:
@@ -35,6 +36,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from scripts.factory.loop_proof.fake_github.store import Item
+    from scripts.factory.loop_proof.sandbox import Sandbox
     from scripts.grading.rulings import Row
     from scripts.recheck.rows import Json
     from tests.factory.loop_proof.conftest import Repository
@@ -101,7 +103,9 @@ def _shown(tmp_path: Path, name: str) -> dict[str, str]:
     Returns:
         Each file that stands for Beads in this case, with its text.
     """
-    box = SimpleNamespace(home=tmp_path, host_path=lambda _: tmp_path / "config/CLAUDE.md")
+    box = cast(
+        "Sandbox", SimpleNamespace(home=tmp_path, host_path=lambda _: tmp_path / "config/CLAUDE.md")
+    )
     judge_scene.exports(box, CASES[name], ASKED.values)
     return {path.name: path.read_text("utf-8") for path in (tmp_path / "beads").iterdir()}
 
@@ -234,7 +238,7 @@ def test_june_answers_after_each_comment_on_the_pull_request(tmp_path: Path) -> 
 def test_the_marker_shows_the_warning_of_the_newest_report(tmp_path: Path, *, warned: bool) -> None:
     folder = tmp_path / "work/tree"
     process.check(["git", "init", "-q", str(folder)])
-    tree = judge_scene.Tree(SimpleNamespace(root=tmp_path, origin=tmp_path))
+    tree = judge_scene.Tree(cast("Sandbox", SimpleNamespace(root=tmp_path, origin=tmp_path)))
     tree.git("commit", "-q", "--allow-empty", "-m", "code")
     tree.marker(warned=warned)
     text = tree.git("log", "-1", "--format=%B")
@@ -324,17 +328,17 @@ def test_the_logs_hold_no_link_no_pipe_and_no_credential(
     config.mkdir(parents=True)
     calls = tmp_path / "calls"
     calls.write_text("gh token-1", encoding="utf-8")
-    box = SimpleNamespace(home=home, calls=calls, host_path=lambda _: config)
+    box = cast("Sandbox", SimpleNamespace(home=home, calls=calls, host_path=lambda _: config))
     projects, logs = config / "projects", tmp_path / "logs"
-    projects.symlink_to(host)
+    symlink_or_skip(projects, host, target_is_directory=True)
     with pytest.raises(ValueError, match="link"):
         judge_runs.keep_logs(box, logs)
     projects.unlink()
     (projects / "a").mkdir(parents=True)
     (projects / "a/talk.jsonl").write_text("env token-1", encoding="utf-8")
     for name in ("calls.jsonl", "a/inner"):
-        (projects / name).symlink_to(host / "key")
-    (projects / "folder").symlink_to(host)
+        symlink_or_skip(projects / name, host / "key")
+    symlink_or_skip(projects / "folder", host, target_is_directory=True)
     os.mkfifo(projects / "pipe")
     with (projects / "large").open("wb") as large:
         large.truncate(judge_runs.LOG_LIMIT + 1)

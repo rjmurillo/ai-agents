@@ -123,23 +123,34 @@ def test_each_page_names_the_judge_first(page: str, phrase: str) -> None:
 
 
 def test_the_thread_table_holds_the_address_of_the_judge() -> None:
-    rows = [line for line in (FACTORY / "threads.md").read_text().splitlines() if "|" in line]
+    rows = [
+        line for line in (FACTORY / "threads.md").read_text("utf-8").splitlines() if "|" in line
+    ]
     expect_equal([JUDGE_THREAD in row for row in rows if "| Factory judge |" in row], [True])
+
+
+def _form(pattern: str, page: str) -> str:
+    """Find a form of the charter.
+
+    Returns:
+        Its text.
+    """
+    found = re.search(pattern, page, re.DOTALL)
+    if found is None:
+        pytest.fail(f"the charter lost the form {pattern}")
+    return found[1]
 
 
 def test_the_checker_reads_the_form_in_the_charter() -> None:
     page = (FACTORY / "judge.md").read_text(encoding="utf-8")
-    form = re.search(r"```text\n(Factory ruling: HOLD .*?)```", page, re.DOTALL)
-    expect(form is not None, "the charter lost the form of a ruling")
-    replaces = re.search(r"```text\n(Replaces: .*?)```", page, re.DOTALL)
-    expect(replaces is not None, "the charter lost the form of a replaced HOLD")
+    form = _form(r"```text\n(Factory ruling: HOLD .*?)```", page)
+    replaces = _form(r"```text\n(Replaces: .*?)```", page)
     text = (
-        form[1]
-        .replace("<full SHA>", SHA)
+        form.replace("<full SHA>", SHA)
         .replace("HOLD", "MERGE", 1)
         .replace("<your thread id>", "mcp:judge")
         .replace("<thread id from the request>", "mcp:worker")
-    ) + replaces[1].replace("<comment id>", "7")
+    ) + replaces.replace("<comment id>", "7")
     row: rulings.Row = {
         "id": 9,
         "body": text,
@@ -153,11 +164,10 @@ def test_the_checker_reads_the_form_in_the_charter() -> None:
 
 def test_the_grader_reads_the_grade_form_in_the_charter() -> None:
     page = (FACTORY / "judge.md").read_text(encoding="utf-8")
-    form = re.search(r"````text\n(.*?)````", page, re.DOTALL)
-    expect(form is not None, "the charter lost the form of a grade ruling")
+    form = _form(r"````text\n(.*?)````", page)
     row: rulings.Row = {
         "id": 9,
-        "body": form[1],
+        "body": form,
         "author_association": "OWNER",
         "created_at": "1",
         "updated_at": "1",

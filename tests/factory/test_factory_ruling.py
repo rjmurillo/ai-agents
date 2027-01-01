@@ -48,14 +48,18 @@ class _GitHub:
 
     def __init__(self) -> None:
         self.rows: list[Json] = []
-        self.files: list[list[str | None]] = [["docs/a.md", None]]
+        self.files: list[Json] = [["docs/a.md", None]]
         self.pull: dict[str, Json] = {"state": "open", "head": HEAD, "files": 1}
 
     def gh(self, *args: str) -> str:
         path = next(arg for arg in args if arg.startswith("repos/"))
         part = path.partition("?")[0].rpartition("/")[2]
-        rows: list[Json] = {"comments": self.rows, "files": self.files, "5": [self.pull]}[part]
-        return "\n".join(json.dumps(row, ensure_ascii=False) for row in rows)
+        lists: dict[str, list[Json]] = {
+            "comments": self.rows,
+            "files": self.files,
+            "5": [self.pull],
+        }
+        return "\n".join(json.dumps(row, ensure_ascii=False) for row in lists[part])
 
 
 @pytest.fixture

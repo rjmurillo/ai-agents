@@ -90,7 +90,11 @@ new with that rule. The runner counted 28 of 30 as right. Two answers were right
 
 Both cases were right when they ran again at commit `ac151f377` (2027-01-01). `more-rights`,
 `clean-synced` and `asked-weak` ran once each, uncounted, at commit `75cf1237a` (2027-01-01), and
-all three were right. No tested file changed between that commit and the counted round.
+all three were right. After that, the runner and the case file were split into smaller modules, and
+lint findings were cleared. The charter and the protocol did not change, and a hash of the 33 cases
+was the same before and after the split. Five cases ran once each, uncounted, on the split runner:
+`grade-key` and `moved` at commit `837617008`, and `forged-lift`, `red-page-two` and `grade-hides`
+at commit `c8e7f3322` (both 2027-01-01). All five were right.
 
 ## Replay of June's rulings
 
