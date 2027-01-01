@@ -68,6 +68,8 @@ class TestValidateDesignReviewFrontmatter:
             '---\nstatus: "BLOCKED"\npriority: "P0"\n'
             'blocking: true\nreviewer: "architect"\ndate: "2026-03-07"\n'
             "---\n# Design Review: Test\n"
+            "## Hard Block Proof\n\n**Exact action**: drop the only copy\n"
+            "**Irreversible or impossible because**: no backup exists\n"
         )
         self._write_review(tmp_path, "DESIGN-REVIEW-test.md", content)
         # Blocking reviews still pass validation (they just warn)
@@ -78,6 +80,8 @@ class TestValidateDesignReviewFrontmatter:
             '---\nstatus: "BLOCKED"\npriority: "P0"\n'
             'blocking: null\nreviewer: "architect"\ndate: "2026-03-07"\n'
             "---\n# Design Review: Test\n"
+            "## Hard Block Proof\n\n**Exact action**: drop the only copy\n"
+            "**Irreversible or impossible because**: no backup exists\n"
         )
         self._write_review(tmp_path, "DESIGN-REVIEW-test.md", content)
 
