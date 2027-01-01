@@ -12,6 +12,7 @@ Stdlib only, Python 3.10 floor.
 
 from __future__ import annotations
 
+import contextlib
 import re
 import runpy
 import sys
@@ -171,22 +172,21 @@ def write_push_log(root: Path, title: str, printed: list[str]) -> tuple[str, str
     Returns:
         The path under ``root`` and ``""``, or ``unavailable`` and ``no-redactor`` or ``write-failed``.
     """
-    outcome, stdout, stderr = printed
-    log = f"{title}: {outcome}"
+    log = f"{title}: {printed[0]}"
     named = (v for k, v in common.child_env().items() if remote_mod.SECRET_NAME_RE.search(k))
     secrets = sorted((v for v in named if len(v) >= remote_mod.MIN_SECRET_CHARS), key=len)[::-1]
     early = "|".join(re.escape(v) for v in secrets if not remote_mod.LATE_SECRET_RE.fullmatch(v))
     late = "|".join(map(re.escape, secrets)) or r"(?!)"
     script = common.skill_script("github", "issue", "redact_secrets.py")
-    try:
-        redact = runpy.run_path(str(script))["redact_ci_sink"]
-        for name, text in (("stdout", stdout), ("stderr", stderr)):
-            text = re.sub(early or r"(?!)", "***", text)  # the URL cut can split a value
+    with contextlib.suppress(Exception):  # any redactor fault: write no raw text, keep the STOP
+        sink = runpy.run_path(str(script))["redact_ci_sink"]
+        for name, raw in zip(("stdout", "stderr"), printed[1:], strict=True):
+            text = re.sub(early or r"(?!)", "***", raw)  # the URL cut can split a value
             text = remote_mod.PRIVATE_KEY_RE.sub("[redacted: private-key]", text)
             text = remote_mod.strip_userinfo(text, for_log=True)
-            log += f"\n== {name} ==\n" + re.sub(late, "***", common.mask_lines(text, redact))
-    except Exception:  # any redactor fault: write no raw text, and keep the STOP
-        return "unavailable", "no-redactor"
-    path = common.write_private(root, "push-log", ".txt", f"{log}\n")
-    saved = path and path.relative_to(root.resolve()).as_posix()
-    return (saved, "") if saved else ("unavailable", "write-failed")
+            text = common.mask_lines(text, lambda part, **options: sink(part, **options).text)
+            log += f"\n== {name} ==\n" + re.sub(late, "***", text)
+        path = common.write_private(root, "push-log", ".txt", f"{log}\n")
+        saved = path and path.relative_to(root.resolve()).as_posix()
+        return (saved, "") if saved else ("unavailable", "write-failed")
+    return "unavailable", "no-redactor"

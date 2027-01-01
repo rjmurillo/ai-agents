@@ -20,6 +20,7 @@ loads this file by absolute path, leaving ``sys.path`` alone.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
@@ -396,10 +397,10 @@ def run(
     if timeout <= 0:
         return Completed(TIMEOUT_CODE, "", f"{argv[0]}: no time left in the call budget")
     deadline = time.monotonic() + timeout
-    if not group:
-        return _spawn(argv, cwd, timeout, stdin_text, env, None, deadline, printed)
-    with _signals.Cancellation() as cancel:
-        return _spawn(argv, cwd, timeout, stdin_text, env, cancel, deadline, printed)
+    with _signals.Cancellation() if group else contextlib.nullcontext() as cancel:
+        return _spawn(
+            argv, cwd, timeout, stdin_text, env, cancel=cancel, deadline=deadline, printed=printed
+        )
 
 
 def _spawn(
@@ -408,6 +409,7 @@ def _spawn(
     timeout: float,
     stdin_text: str | None,
     env: dict[str, str] | None,
+    *,
     cancel: _signals.Cancellation | None,
     deadline: float,
     printed: list[str] | None,
@@ -437,14 +439,14 @@ def _spawn(
                     cancel.arm(child)
                 wait = min(deadline - time.monotonic(), remaining_seconds())
                 out, err = child.communicate(stdin_text, timeout=max(0.0, wait))
-            except subprocess.TimeoutExpired:
+            except BaseException as exc:  # a timeout or a trapped signal: never orphan the child
+                expired = isinstance(exc, subprocess.TimeoutExpired)
+                outcome = f"timed out after {timeout:g}s" if expired else "interrupted"
                 _signals.kill_child(child, cancel)
-                _signals.drain(child, printed, f"timed out after {timeout:g}s")
-                return Completed(TIMEOUT_CODE, "", f"{argv[0]}: timed out after {timeout:g}s")
-            except BaseException:  # KeyboardInterrupt or a trapped signal: never orphan it
-                _signals.kill_child(child, cancel)
-                _signals.drain(child, printed, "interrupted")
-                raise
+                _signals.drain(child, printed, outcome, subprocess.TimeoutExpired)
+                if not expired:
+                    raise
+                return Completed(TIMEOUT_CODE, "", f"{argv[0]}: {outcome}")
     except FileNotFoundError:
         return Completed(127, "", f"{argv[0]}: not found")
     except OSError as exc:

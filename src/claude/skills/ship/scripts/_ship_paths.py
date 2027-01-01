@@ -14,9 +14,11 @@ import contextlib
 import os
 import re
 import uuid
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 SCRATCH_REL = Path(".project-toolkit") / "scratch"
 MAX_LOG_LINES = 20_000  # per stream, from the end, where a hook runner names the failure
@@ -29,8 +31,7 @@ _CHUNK_RE = re.compile(
     r"\\*[\"']?[ \t]*[:=][ \t]*(?:([\"'])[^\"'\n]*\n(?:[ \t]*[^\s\"']*\n){0,99}[ \t]*[^\s\"']*\2"
     r"(?:(?<!\\[\"'])(?=[\s,;}\])]|\Z)|[^\n]*\n?)"  # a quote inside the value takes the line
     r"|(?:[|>][-+\d]*[ \t]*(?:#[^\n]*)?|(?:[\"'(\[{\\]+[ \t]*)?(?:(?i:bearer|basic|token)[ \t]*)?)\n"
-    r"(?:(?:[ \t]*\n)*[^\n]+(?:\n|\Z)(?:\1[ \t]+[^\n]+(?:\n|\Z)|[ \t]*\n)*)?)"
-    r"|[^\n]*\n?"  # any other line
+    r"(?:(?:[ \t]*\n)*[^\n]+(?:\n|\Z)(?:\1[ \t]+[^\n]+(?:\n|\Z)|[ \t]*\n)*)?)|[^\n]*\n?"
 )
 
 
@@ -105,7 +106,7 @@ def write_private(root: Path, prefix: str, suffix: str, text: str) -> Path | Non
     return path if _create_private(path, text) else None
 
 
-def mask_lines(text: str, redact: Callable[..., Any]) -> str:
+def mask_lines(text: str, redact: Callable[..., str]) -> str:
     """Redact about the last ``MAX_LOG_LINES`` lines of ``text`` for a scratch file, line by line.
 
     One mask of the whole text would take every line after an unclosed quote or bracket. A named
@@ -123,8 +124,8 @@ def mask_lines(text: str, redact: Callable[..., Any]) -> str:
     text = re.sub(r"(?<![^\s@])[^\s@]+(?!\S)", lambda run: run[0].replace("://", _HIDDEN), text)
     lines = [match[0] for match in _CHUNK_RE.finditer(text) if match[0]]
     cut = "[earlier output cut]\n" if len(lines) > MAX_LOG_LINES else ""
-    masked = "".join(redact(line).text for line in lines[-MAX_LOG_LINES:])
-    return cut + redact(masked, redact_assignments=False).text.replace(_HIDDEN, "://")
+    masked = "".join(redact(line) for line in lines[-MAX_LOG_LINES:])
+    return cut + redact(masked, redact_assignments=False).replace(_HIDDEN, "://")
 
 
 def stored_int(root: Path, name: str, initial: int, *, store: bool = True) -> int | None:

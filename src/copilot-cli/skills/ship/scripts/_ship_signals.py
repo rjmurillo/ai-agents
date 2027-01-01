@@ -39,10 +39,10 @@ from __future__ import annotations
 import contextlib
 import os
 import signal
-import subprocess
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    import subprocess
     from collections.abc import Callable
     from types import FrameType, TracebackType
     from typing import Self
@@ -217,20 +217,25 @@ def kill_child(child: subprocess.Popen[str], cancel: Cancellation | None) -> Non
 DRAIN_SECONDS = 2.0
 
 
-def drain(child: subprocess.Popen[str], printed: list[str] | None, outcome: str) -> None:
+def drain(
+    child: subprocess.Popen[str],
+    printed: list[str] | None,
+    outcome: str,
+    expired: type[subprocess.TimeoutExpired],
+) -> None:
     """Add ``outcome`` and what the killed ``child`` printed to ``printed``. Never raises.
 
-    A second ``communicate`` returns the output the first one had read. After a signal
-    this is best effort: a chunk read at that instant can be lost.
+    A second ``communicate`` returns the output the first one had read, or raises ``expired``
+    with it. After a signal this is best effort: a chunk read at that instant can be lost.
     """
     if printed is None:
         return
     streams: tuple[str | bytes | None, str | bytes | None] = (None, None)
-    try:
-        streams = child.communicate(timeout=DRAIN_SECONDS)
-    except subprocess.TimeoutExpired as exc:  # holds bytes, even for a text-mode child
-        streams = (exc.stdout, exc.stderr)
-    except (Exception, KeyboardInterrupt):  # any fault of a half-closed child
-        pass  # the caller's result stands
+    # On any fault of a half-closed child, the caller's result stands.
+    with contextlib.suppress(Exception, KeyboardInterrupt):
+        try:
+            streams = child.communicate(timeout=DRAIN_SECONDS)
+        except expired as exc:  # holds bytes, even for a text-mode child
+            streams = (exc.stdout, exc.stderr)
     raw = [s.decode("utf-8", "replace") if isinstance(s, bytes) else s or "" for s in streams]
     printed += [outcome, *(text.replace("\r\n", "\n") for text in raw)]
