@@ -31,7 +31,7 @@ What this means:
   `worker` route: the same model at a lower thinking level. Its 3 merged PRs come from tasks of
   the class `other`, so the test starts from zero: 30 decided PRs and 10 deliveries of worker tasks,
   assigned without regard to size or repository. That is only the floor for a large sample. It does
-  not promise a firm position.
+  not promise a firm position. The [worker effort test](WORKER-EFFORT-TEST.md) does this.
 
 ![Two scatter panels of merge rate against list-price USD per merged PR, one per window. The table below has every number.](frontier/frontier.svg)
 

@@ -91,6 +91,32 @@ A task is harder when at least one of these is true:
 
 Every other task takes the default pick.
 
+### Worker effort test
+
+Richard started this test on 2027-01-01. It gives each new default worker one of two
+thinking levels: `high`, which is the default pick, or `medium`. Harder tasks and the OpenAI
+fallback keep their picks. The rule holds for each launcher of a worker lane: the
+dispatcher, a supervisor thread, and a person's agent.
+
+1. Before the launch, run this from a current checkout, with the title of the thread:
+
+   ```sh
+   uv run --frozen python -m scripts.factory.effort_test assign --key "<thread title>"
+   ```
+
+   For a harder task, add `--exclude harder`. For a launch on a `quota_route`, add
+   `--exclude quota`.
+2. Launch with the printed `model_selection`. For this worker it is the class pick. When it
+   is null, use the `quota_route`.
+3. Put the printed `brief_line` on its own line at the end of the brief. When it is null, the
+   test is stopped: add no line.
+
+Use the first result. Do not change a title to get the other level. If the command fails,
+launch with the class pick of the table, add no line, and report the error. Before a nudge,
+read the level from the brief line. A repeat attempt on a new thread is a harder task.
+
+[The test page](../router/WORKER-EFFORT-TEST.md) says how the test is measured and how it ends.
+
 Before any nudge, including a quota canary or recovery nudge, configure the
 idle thread to its [saved route](#saved-routes) with `t3_thread_configure`. Then send the nudge.
 A canary takes its route from the full outage rule below instead.

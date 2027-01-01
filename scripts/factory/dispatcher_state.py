@@ -62,12 +62,16 @@ CONFIG_PATHS = (
     f"{FACTORY}/router/router.yaml",
     f"{FACTORY}/router/QUOTA.md",
     f"{FACTORY}/router/ANALYSIS.md",
+    f"{FACTORY}/router/WORKER-EFFORT-TEST.md",
+    f"{FACTORY}/router/worker-effort-test.yaml",
     "scripts/factory/dispatch_guard.py",
     "scripts/factory/dispatch_kinds.py",
     "scripts/factory/dispatch_owed.py",
     "scripts/factory/dispatch_recheck.py",
     "scripts/factory/dispatch_rules.py",
     "scripts/factory/dispatch_state.py",
+    "scripts/factory/effort_test.py",
+    "scripts/factory/effort_test_config.py",
 )
 NOT_CONFIG = f":(exclude,glob){FACTORY}/**/*.schema.json"
 # An empty value here says "nothing happened", so a person looks for lost history first.

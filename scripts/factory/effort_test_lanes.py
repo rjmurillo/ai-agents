@@ -1,0 +1,169 @@
+"""Read the lanes of the worker effort test from a local T3 Code state database.
+
+The first message of a lane holds the line that ``effort_test assign`` printed. T3 keeps
+that message unchanged, so the line is the record of the assignment.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from contextlib import closing
+from typing import TYPE_CHECKING, NamedTuple, cast
+
+from scripts.factory.router_capture import route
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from scripts.factory.router_types import SourceLink
+
+REPOSITORY = "rjmurillo/ai-agents"
+MARK = re.compile(
+    r"^Worker effort test: id=(?P<id>\S+) (?P<kind>arm|excluded)=(?P<value>\S+) "
+    r"key=(?P<key>.+?)\s*$",
+    re.MULTILINE,
+)
+
+THREADS = """
+SELECT t.thread_id, t.created_at,
+       json_extract(t.payload_json, '$.pullRequests') AS links,
+       json_extract(t.payload_json, '$.createdBy') = 'agent'
+         AND json_extract(t.payload_json, '$.creationSource') = 'mcp' AS launched,
+       (SELECT json_extract(m.payload_json, '$.text')
+        FROM orchestration_v2_projection_messages m
+        WHERE m.thread_id = t.thread_id AND m.role = 'user'
+        ORDER BY m.created_at, m.message_id LIMIT 1) AS brief
+FROM orchestration_v2_projection_threads t
+WHERE t.project_id = :project
+ORDER BY t.created_at, t.thread_id
+"""
+
+RUNS = """
+SELECT r.thread_id, json_extract(r.payload_json, '$.modelSelection') AS selection
+FROM orchestration_v2_projection_runs r
+JOIN orchestration_v2_projection_threads t USING (thread_id)
+WHERE t.project_id = :project
+ORDER BY r.thread_id, r.ordinal
+"""
+
+SESSIONS = """
+SELECT DISTINCT r.thread_id, json_extract(a.payload_json, '$.nativeThreadId') AS session
+FROM orchestration_v2_projection_run_attempts a
+JOIN orchestration_v2_projection_runs r USING (run_id)
+JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
+WHERE t.project_id = :project AND session IS NOT NULL
+ORDER BY r.thread_id, session
+"""
+
+
+class Mark(NamedTuple):
+    """The assignment line of one lane."""
+
+    test: str
+    arm: str | None
+    excluded: str | None
+    key: str
+
+
+class Lane(NamedTuple):
+    """One thread that an agent launched, with what the report needs from it."""
+
+    created_at: str
+    mark: Mark | None
+    routes: tuple[tuple[str | None, str | None], ...]
+    sessions: tuple[str, ...]
+    states: tuple[str, ...]
+
+
+def find_mark(brief: str | None) -> Mark | None:
+    """Read the last assignment line of a launch brief.
+
+    Returns:
+        The line in parts, or None when the brief has none.
+    """
+    found = list(MARK.finditer(brief or ""))
+    if not found:
+        return None
+    last = found[-1]
+    arm = last["value"] if last["kind"] == "arm" else None
+    excluded = last["value"] if last["kind"] == "excluded" else None
+    return Mark(last["id"], arm, excluded, last["key"])
+
+
+class _Claim(NamedTuple):
+    """One thread's link to one PR. The smallest claim on a PR gets the credit."""
+
+    linked_only: bool
+    linked_at: str
+    thread: str
+    state: str
+
+
+def _claims(row: sqlite3.Row) -> dict[int, _Claim]:
+    claims = {}
+    for link in cast("list[SourceLink]", json.loads(row["links"] or "[]")):
+        source = link.get("source")
+        ours = str(link.get("repository", "")).lower() == REPOSITORY
+        if not ours or source not in {"agent", "created"}:
+            continue
+        snapshot = link.get("snapshot") or {}
+        closed = snapshot.get("mergedAt") or snapshot.get("closedAt")
+        if closed and closed < row["created_at"]:
+            continue
+        state = "merged" if snapshot.get("mergedAt") else "closed" if closed else "open"
+        claims[link["number"]] = _Claim(
+            source != "created", link["linkedAt"], row["thread_id"], state
+        )
+    return claims
+
+
+def credit(threads: list[sqlite3.Row]) -> dict[str, list[str]]:
+    """Give each PR to one thread: the one that made it, else the first that linked it.
+
+    Two lanes can share a PR. With one owner per PR, a shared PR does not join an arm to
+    the other one. A PR that ended before the lane started is not work of the lane.
+
+    Returns:
+        The PR states per thread.
+    """
+    best: dict[int, _Claim] = {}
+    for row in threads:
+        for number, claim in _claims(row).items():
+            best[number] = min(claim, best.get(number, claim))
+    states: dict[str, list[str]] = {}
+    for _, claim in sorted(best.items()):
+        states.setdefault(claim.thread, []).append(claim.state)
+    return states
+
+
+def read_lanes(database: Path, project: str) -> list[Lane]:
+    """Read every lane that an agent launched in the project, in one read-only snapshot.
+
+    Returns:
+        The lanes, oldest first.
+    """
+    args = {"project": project}
+    with closing(sqlite3.connect(f"{database.resolve().as_uri()}?mode=ro", uri=True)) as source:
+        source.row_factory = sqlite3.Row
+        source.execute("BEGIN")
+        threads = list(source.execute(THREADS, args))
+        routes: dict[str, list[tuple[str | None, str | None]]] = {}
+        for row in source.execute(RUNS, args):
+            routes.setdefault(row["thread_id"], []).append(route(row["selection"]))
+        sessions: dict[str, list[str]] = {}
+        for row in source.execute(SESSIONS, args):
+            sessions.setdefault(row["thread_id"], []).append(row["session"])
+    states = credit(threads)
+    return [
+        Lane(
+            row["created_at"],
+            find_mark(row["brief"]),
+            tuple(routes.get(row["thread_id"], ())),
+            tuple(sessions.get(row["thread_id"], ())),
+            tuple(states.get(row["thread_id"], ())),
+        )
+        for row in threads
+        if row["launched"]
+    ]

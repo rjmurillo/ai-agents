@@ -28,6 +28,7 @@ policy:
       proposed_max_usd_per_success: 1
 # After a change here, run `uv run --frozen python -m scripts.factory.model_frontier`.
 routes:
+  # worker-effort-test.yaml gives some default workers another effort while its status is active.
   worker:
     status: provisional
     target_tier: worker
