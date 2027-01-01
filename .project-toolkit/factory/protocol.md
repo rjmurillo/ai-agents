@@ -81,6 +81,7 @@ Ask the judge first:
    Issue or order: <link, or thread and message ID>
    Review report: <for warn, the file or thread that holds it>
    Dispute: <for grade, the comment ID>
+   June items: <the ID of each Beads item for this PR, open or closed, or none>
    HOLD to replace: <comment ID and the fact that changed since then, or none>
    Requester thread: <your thread ID>
    ```
@@ -89,8 +90,9 @@ Ask the judge first:
    message there is a ruling. A `Factory ruling:` comment without it is not one. Never
    write a ruling yourself, through any client or subagent.
 4. For a merge, run `python3 -m scripts.factory.factory_ruling` from `origin/main` with
-   June's Beads items for the PR. Merge only after exit code 0, and only that head. A
-   HOLD wins over a MERGE, also between the judge and June. Cite the comment ID.
+   June's Beads items for the PR. Read each one by its ID, because `beads_list` shows
+   only open items. Merge only after exit code 0, and only that head. A HOLD wins over
+   a MERGE, also between the judge and June. Cite the comment ID.
 5. A new push voids the ruling, so send a new case. After a HOLD, do what it names. Ask
    again on the same head only when you can name the fact that changed since then.
 
