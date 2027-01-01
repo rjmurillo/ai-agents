@@ -188,12 +188,6 @@
   {
    "kind": "contains",
    "path": ".mcp.json",
-   "text": "deepwiki",
-   "id": "R34"
-  },
-  {
-   "kind": "contains",
-   "path": ".mcp.json",
    "text": "serena",
    "id": "R35"
   },

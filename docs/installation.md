@@ -169,14 +169,14 @@ The [marketplace install](#fastest-start) already includes `business-strategy`.
 The `github` and `pr` skills and agents such as `analyst`, `failure-analyst` and `failure-mode-judge`
 use `mcp__github__*` tools. The plugin does not provide the server behind them. Claude Code has no
 built-in `github` MCP server, and this repository's `.mcp.json` registers only
-`serena` and `deepwiki`.
+`serena`.
 
 An agent's `tools:` list only filters tools that a connected server supplies.
 With no server named `github`, Claude Code drops the `mcp__github__*` names
 without an error. The agent still runs, on its other tools. Measured on
 2026-10-11 with `claude -p --agent analyst` and no `github` server: the init
-event listed only `mcp__serena__*`, `mcp__deepwiki__*`, `Read`, `Glob`, and
-`Grep`.
+event listed only MCP tools from the servers registered then, plus `Read`,
+`Glob`, and `Grep`.
 
 The plugin cannot close this gap for you. A plugin-bundled server is named
 `mcp__plugin_<plugin>_<server>__<tool>`, which never matches `mcp__github__`.

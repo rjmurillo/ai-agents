@@ -282,7 +282,7 @@ Action:
 Input: "analyze https://github.com/modu-ai/moai-adk for insights"
 
 Action:
-  1. Use deepwiki MCP or gh api to get repo info
+  1. Use gh api to get repo info
   2. Call: gh api "repos/modu-ai/moai-adk" (NOT web_fetch!)
 ```
 

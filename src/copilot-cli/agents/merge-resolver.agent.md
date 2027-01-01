@@ -15,7 +15,6 @@ tools:
   - github/get_file_contents
   - github/list_commits
   - web
-  - cognitionai/deepwiki/*
   - context7/*
   - perplexity/*
   - serena/*

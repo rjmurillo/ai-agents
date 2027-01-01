@@ -46,10 +46,9 @@ Search in this order. Stop when you have enough for the requested context.
 |----------|--------|------|------|
 | 1 | Serena memories (this project) | `mcp__serena__read_memory`, `mcp__serena__list_memories` | Always first. Prior decisions, patterns, ADRs for this repo. |
 | 2 | Context7 library docs | `mcp__context7__resolve-library-id`, `mcp__context7__get-library-docs` | When task involves a specific library or framework. |
-| 3 | DeepWiki repo docs | `mcp__deepwiki__ask_question`, `mcp__deepwiki__read_wiki_contents` | When researching an external open-source repo. |
-| 4 | WebSearch/WebFetch | `WebSearch`, `WebFetch` | Last resort for recent info not in other sources. |
+| 3 | WebSearch/WebFetch | `WebSearch`, `WebFetch` | An external open-source repo's own README and docs. Otherwise the last resort, for recent info not in other sources. |
 
-The table had a fifth source, semantic search across all projects on a second
+The table once had another source, semantic search across all projects on a second
 memory backend. ADR-106 removed that backend (#5574), so cross-project recall
 is no longer available from any source in this list.
 
@@ -86,7 +85,7 @@ is no longer available from any source in this list.
 - [PR/issue/commit]: [how it relates]
 
 ## Framework Guidance
-- [Context7/DeepWiki reference]: [relevant recommendation]
+- [Context7 reference]: [relevant recommendation]
 
 ## Gaps
 [What you searched for but did not find. Explicit negatives prevent redundant searches later.]
