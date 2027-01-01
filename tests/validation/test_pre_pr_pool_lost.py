@@ -162,6 +162,7 @@ def test_a_pool_timeout_in_a_gate_is_a_timeout_row_that_blocks(
 def test_the_stderr_of_a_stalled_worker_is_replayed_under_the_gate_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    monkeypatch.delenv(pre_pr_headroom.FAST_STAGE_RAN_ENV, raising=False)
     monkeypatch.setattr(pre_pr_pool_deadline, "POOL_SECONDS", 0.0)
     stderr = tmp_path / "0.stderr"
     stderr.write_text("still fetching\n", encoding="utf-8")
@@ -228,10 +229,11 @@ def test_the_pool_deadline_leaves_the_cleanup_reserve_in_the_hook_budget() -> No
         f"{_CLEANUP_RESERVE_SECONDS} s of the {budgets[0]} s budget",
     )
     # On a host the pool clock starts after the slot wait, and lefthook kills
-    # the job at its timeout.
-    host = pre_pr_headroom.SLOT_WAIT_SECONDS + needed
+    # the job at its timeout. Only there does the limit grow with the load.
+    grown = pre_pr_pool_deadline.POOL_SECONDS * pre_pr_headroom.MAX_LOAD_FACTOR
+    host = pre_pr_headroom.SLOT_WAIT_SECONDS + grown + _CLEANUP_RESERVE_SECONDS
     expect(
         host <= pre_pr_headroom.LEFTHOOK_TIMEOUT_SECONDS,
-        f"the slot wait and the pool need {host} s of the "
+        f"the slot wait and the grown pool limit need {host} s of the "
         f"{pre_pr_headroom.LEFTHOOK_TIMEOUT_SECONDS} s lefthook timeout",
     )
