@@ -230,6 +230,26 @@ class TestRedaction:
         verify("hunter2" not in log, log)
         verify("FAILED-JOB ruff\n" in log, log)
 
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "password: |  # note\n  {0}\n\n  {1}\n",
+            "env:\n  password: >-\n    {0}\n    {1}\n",
+            "token = (\n    '{0}'\n    '{1}'\n)\n",
+            "Authorization: Bearer\n  {0}\n",
+            "private_key =\n-----BEGIN "
+            + "PRIVATE KEY-----\n{0}\n{1}\n-----END "
+            + "PRIVATE KEY-----\n",
+            '{{"h": "Authorization: Bearer {0}\\\\nnext"}}\n',
+            "highs_x_client_secret={0}\n",
+        ],
+    )
+    def test_a_value_on_later_lines_is_removed(self, scripts, tmp_path, text):
+        text = text.format("hunter2" * 2, "swordfish" * 2)
+        log = _write(scripts, tmp_path, f"{text}FAILED-JOB ruff\nsummary: 1 failed\n")
+        verify("hunter2" not in log and "swordfish" not in log, log)
+        verify("FAILED-JOB ruff\nsummary: 1 failed\n" in log, log)
+
     def test_a_long_stream_keeps_its_end(self, scripts, tmp_path, monkeypatch):
         monkeypatch.setattr(scripts[0]._paths, "MAX_LOG_LINES", 3)
         log = _write(scripts, tmp_path, "first\nsecond\nthird\nFAILED-JOB ruff\n", "short\n")

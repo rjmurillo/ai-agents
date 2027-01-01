@@ -19,8 +19,14 @@ from pathlib import Path
 
 SCRATCH_REL = Path(".project-toolkit") / "scratch"
 MAX_LOG_LINES = 20_000  # per stream, from the end, where a hook runner names the failure
-_LINE_RE = re.compile(  # one line, joined to the next while a value can start there
-    r"(?:[^\n]*[:=][ \t]*(?:(?:[|>][-+\d]*|[\"'(\[{]+)[ \t]*)?\n)*[^\n]*\n?"
+_CHUNK_RE = re.compile(  # a private key; or a credential name with its value on later lines; or a line
+    r"[^\n]*-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?s:.*?)"
+    r"(?:-----END [A-Z0-9 ]*PRIVATE KEY-----[^\n]*\n?|\Z)"
+    r"|(?=[^\n]*\n)(?=[^\n]*(?i:key|secret|token|passw|authorization|\\u00))(?=([ \t]*))"
+    r"[^\n]*[:=][ \t]*"
+    r"(?:[|>][-+\d]*[ \t]*(?:#[^\n]*)?|[\"'(\[{\\]+[ \t]*|(?i:bearer|basic|token)[ \t]*)?\n"
+    r"(?:(?:[ \t]*\n)*(?![^\n]*-----BEGIN )[^\n]+(?:\n|\Z)(?:\1[ \t]+[^\n]+(?:\n|\Z)|[ \t]*\n)*)?"
+    r"|[^\n]*\n?"
 )
 
 
@@ -98,12 +104,13 @@ def write_private(root: Path, prefix: str, suffix: str, text: str) -> Path | Non
 def mask_lines(text: str, mask: Callable[[str], str]) -> str:
     """Mask the last ``MAX_LOG_LINES`` lines of ``text`` for a scratch file, line by line.
 
-    One mask of the whole text would take every line after an unclosed quote or bracket.
+    One mask of the whole text would take every line after an unclosed quote or bracket. A named
+    value that starts on the next line goes with its name, and so do the deeper lines after it.
 
     Returns:
         The masked lines, after a marker when earlier lines were cut.
     """
-    lines = _LINE_RE.findall(text)
+    lines = [match[0] for match in _CHUNK_RE.finditer(text)]
     cut = "[earlier output cut]\n" if len(lines) > MAX_LOG_LINES else ""
     return cut + "".join(map(mask, lines[-MAX_LOG_LINES:]))
 

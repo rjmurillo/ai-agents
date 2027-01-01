@@ -181,7 +181,7 @@ def write_push_log(root: Path, title: str, printed: list[str]) -> tuple[str, str
         for name, text in (("stdout", stdout), ("stderr", stderr)):
             for secret in secrets:  # before the URL cut, which can split a value that holds ``@``
                 text = text.replace(secret, "***")
-            text = redact(remote_mod.strip_userinfo(text), redact_assignments=False).text
+            text = remote_mod.strip_userinfo(text)
             log += f"\n== {name} ==\n" + common.mask_lines(text, lambda line: redact(line).text)
     except Exception:  # any redactor fault: write no raw text, and keep the STOP
         return "unavailable", "no-redactor"
