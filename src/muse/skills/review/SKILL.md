@@ -158,8 +158,8 @@ Each axis needs a fresh context, never the authoring one. Follow `resources/mark
 
 - A skill that crashes or exits with a status the step 1c adapter rejects -> mark `UNKNOWN`, log it, continue.
 - A canonical axis whose output cannot be parsed by `extract_verdict` -> mark `UNKNOWN`.
-- UNKNOWN does NOT override real findings: `merge_verdicts(["WARN", "UNKNOWN"])` returns `WARN`. UNKNOWN only matters when it would otherwise be PASS.
-- UNKNOWN axes are surfaced in the output table so the reviewer sees what was not evaluated.
+- UNKNOWN does NOT override real findings: `merge_verdicts(["WARN", "UNKNOWN"])` returns `WARN`. It only downgrades a PASS.
+- The output table shows UNKNOWN axes.
 - A local axis skipped as unreadable is not PASS and gets no marker row; its Summary names the language-native checks run instead, or `none run`.
 
 ## Output
@@ -180,14 +180,17 @@ When step 4d ran, print the CodeQL `status_line` under the table.
 
 After round 1, add **Flagged notes (not counted)** after it: axis, `file:line`, reason (`pre-existing`, `nice-to-have`, `new scope`), or `none`. They never change the verdict.
 
-Followed by per-axis findings in detail. Each finding:
+Then each finding:
 
 - **severity**: CRITICAL | IMPORTANT | SUGGESTION | UNSPECIFIED
 - **category**: short keyword
+- **kind**: the mistake, in fixed words
 - **location**: `file:line`
 - **recommendation**: one-sentence fix
 
-Label each finding from its own value, never its axis verdict: `resources/finding-severity.md`. Display only.
+Label each finding from its own value, never its axis verdict: `resources/finding-severity.md`. It also defines kinds and **Not run**. Display only.
+
+End every report with **Not run**: what did not run, guard breaks included, and why, or `none`.
 
 ## Handoff
 
@@ -196,12 +199,12 @@ Writes: `review-marker`. Next: `/ship`.
 ## Write the SHA-bound PASS marker
 
 On a **PASS** final verdict (or a WARN where every WARN was acknowledged), write a
-SHA-bound marker so `/ship` can prove the shipped code was reviewed at its current
-state without re-running the review. Skip this on `CRITICAL_FAIL`, any
+SHA-bound marker so `/ship` can prove the shipped code was reviewed
+without a second review. Skip this on `CRITICAL_FAIL`, any
 short-circuit, `UNKNOWN`, an in-session review, a path 2 axis whose `--isolation` check
 did not exit `0`, or an unacknowledged WARN.
 
-The marker is an empty commit on top of the reviewed tip. Write the marker only as
+The marker is an empty commit on top of the reviewed tip. Write it only as
 `resources/marker-and-no-task.md` says, and never add a row for an axis that did
 not run.
 
@@ -209,7 +212,7 @@ The marker is valid only while its parent (the reviewed tip) is HEAD's parent or
 
 ## Principles
 
-- **UNKNOWN is information**. A skill that did not evaluate is not a silent PASS. Loops, not files: `evidence-provenance`.
+- **UNKNOWN is information**, not a silent PASS. Loops, not files: `evidence-provenance`.
 - **Voice**. Read `resources/writing-style.md` before writing findings (glossing, completeness scores).
 
 ## Verification

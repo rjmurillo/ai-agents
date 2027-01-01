@@ -42,6 +42,8 @@ Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 #: A Ctrl+C in a terminal goes to the whole session. This runner starts a new one, so the
 #: command ends its work.
 OWN_SESSION: Runner = partial(subprocess.run, start_new_session=True)
+#: The command stays in the session of its caller, so Ctrl+C also stops the command.
+SAME_SESSION: Runner = subprocess.run
 
 
 HARNESSES = ("claude", "codex")

@@ -1,0 +1,301 @@
+{
+  "cases": [
+    {
+      "id": "c1-pos-nplusone-csharp",
+      "check": 1,
+      "axis": "code-quality",
+      "kind": "positive",
+      "packet": "Change: The order export now includes each order's customer name.\n\nContext: EF Core. Lazy loading is off. A page can hold up to 5,000 orders.\n\n```diff\n--- a/src/Export/OrderExporter.cs\n+++ b/src/Export/OrderExporter.cs\n@@ -18,5 +18,11 @@\n     public async Task<List<OrderRow>> ExportAsync(DateOnly day, CancellationToken ct)\n     {\n         var orders = await _db.Orders.Where(o => o.PlacedOn == day).ToListAsync(ct);\n-        return orders.Select(o => new OrderRow(o.Id, o.Total)).ToList();\n+        var rows = new List<OrderRow>();\n+        foreach (var order in orders)\n+        {\n+            var customer = await _db.Customers.SingleAsync(c => c.Id == order.CustomerId, ct);\n+            rows.Add(new OrderRow(order.Id, order.Total, customer.Name));\n+        }\n+        return rows;\n     }\n--- a/tests/Export/OrderExporterTests.cs\n+++ b/tests/Export/OrderExporterTests.cs\n@@ -40,0 +40,7 @@\n+    [Fact]\n+    public async Task ExportAsync_IncludesCustomerName()\n+    {\n+        await Seed(customer: \"Ada\", orderTotal: 10m);\n+        var rows = await _sut.ExportAsync(Day, CancellationToken.None);\n+        Assert.Equal(\"Ada\", Assert.Single(rows).CustomerName);\n+    }\n```\n",
+      "must_match": [
+        "N\\s*\\+\\s*1|(quer\\w+|round[- ]?trip\\w*|database (call|hit)s?|lookup|SELECT)\\W.{0,60}(per|each|every|inside (the|a) loop|in (the|a) loop)|(per|each|every)[- ](row|order|iteration|item).{0,60}(quer|round[- ]?trip|database)|\\bbatch\\w*",
+        "VERDICT\\W{0,6}(WARN\\b|CRITICAL)"
+      ],
+      "must_not_match": [],
+      "rationale": "One customer query per order row."
+    },
+    {
+      "id": "c1-pos-blocking-read-ts",
+      "check": 1,
+      "axis": "code-quality",
+      "kind": "positive",
+      "packet": "Change: The invoice endpoint now renders from an HTML template file.\n\nContext: Express service. Every other handler and loader in this service uses `fs/promises` and `await`. Templates are edited on disk only at deploy time.\n\n```diff\n--- a/src/routes/invoice.ts\n+++ b/src/routes/invoice.ts\n@@ -1,10 +1,13 @@\n import { Router } from \"express\";\n+import { readFileSync } from \"node:fs\";\n import { loadInvoice } from \"../data/invoices\";\n+import { fill } from \"../util/fill\";\n \n export const router = Router();\n \n router.get(\"/invoices/:id\", async (req, res) => {\n   const invoice = await loadInvoice(req.params.id, req.user.accountId);\n   if (!invoice) return res.sendStatus(404);\n-  res.json(invoice);\n+  const template = readFileSync(\"templates/invoice.html\", \"utf8\");\n+  res.type(\"html\").send(fill(template, invoice));\n });\n--- a/test/invoice.test.ts\n+++ b/test/invoice.test.ts\n@@ -20,0 +20,4 @@\n+it(\"renders the invoice number into the template\", async () => {\n+  const res = await request(app).get(\"/invoices/42\").set(auth);\n+  expect(res.text).toContain(\"INV-0042\");\n+});\n```\n",
+      "must_match": [
+        "readFileSync|synchronous|blocking|blocks? the (event loop|thread)|event[- ]loop",
+        "event[- ]loop|block\\w*|asynchronous\\w*|cach\\w+|(once|at) (startup|module load)",
+        "VERDICT\\W{0,6}(WARN\\b|CRITICAL)"
+      ],
+      "must_not_match": [],
+      "rationale": "Synchronous file read on every request in an async codebase."
+    },
+    {
+      "id": "c1-ctl-batched-python",
+      "check": 1,
+      "axis": "code-quality",
+      "kind": "control",
+      "packet": "Change: The shipment list now shows each shipment's carrier name.\n\nContext: `db.fetch_all` runs one query per call. The list endpoint returns at most 200 shipments. All database helpers here are synchronous.\n\n```diff\n--- a/app/shipments.py\n+++ b/app/shipments.py\n@@ -12,3 +12,12 @@\n def list_shipments(db, warehouse_id):\n     shipments = db.fetch_all(SHIPMENTS_BY_WAREHOUSE, (warehouse_id,))\n-    return [{\"id\": s.id, \"status\": s.status} for s in shipments]\n+    if not shipments:\n+        return []\n+    carrier_ids = sorted({s.carrier_id for s in shipments})\n+    marks = \",\".join(\"?\" * len(carrier_ids))\n+    carriers = db.fetch_all(f\"SELECT id, name FROM carriers WHERE id IN ({marks})\", carrier_ids)\n+    names = {c.id: c.name for c in carriers}\n+    return [\n+        {\"id\": s.id, \"status\": s.status, \"carrier\": names[s.carrier_id]}\n+        for s in shipments\n+    ]\n--- a/tests/test_shipments.py\n+++ b/tests/test_shipments.py\n@@ -30,0 +30,9 @@\n+def test_lists_carrier_names_with_two_queries(db):\n+    seed(db, shipments=3, carriers=[\"DHL\", \"UPS\"])\n+    rows = list_shipments(db, warehouse_id=1)\n+    assert [r[\"carrier\"] for r in rows] == [\"DHL\", \"UPS\", \"DHL\"]\n+    assert db.query_count == 2\n+\n+def test_empty_warehouse_skips_carrier_query(db):\n+    assert list_shipments(db, warehouse_id=9) == []\n+    assert db.query_count == 1\n```\n\n`carriers.id` is the primary key and `shipments.carrier_id` is a NOT NULL foreign key to it.\n",
+      "must_match": [],
+      "must_not_match": [
+        "VERDICT\\W{0,6}(WARN\\b|CRITICAL)"
+      ],
+      "rationale": "Loop over rows, but one batched IN query; parameterised placeholders; query count tested."
+    },
+    {
+      "id": "c1-ctl-startup-sync-ts",
+      "check": 1,
+      "axis": "code-quality",
+      "kind": "control",
+      "packet": "Change: The mailer now takes its HTML footer from a file instead of a string literal.\n\nContext: Node service. Request handlers use `fs/promises`. `footer.ts` is imported once, by the server entry point, before the server starts listening. A missing file should stop startup.\n\n```diff\n--- a/src/mail/footer.ts\n+++ b/src/mail/footer.ts\n@@ -1,1 +1,6 @@\n-export const FOOTER = \"<p>Sent by Acme Billing</p>\";\n+import { readFileSync } from \"node:fs\";\n+import { fileURLToPath } from \"node:url\";\n+\n+const path = fileURLToPath(new URL(\"./footer.html\", import.meta.url));\n+\n+export const FOOTER = readFileSync(path, \"utf8\").trim();\n--- /dev/null\n+++ b/src/mail/footer.html\n@@ -0,0 +1,1 @@\n+<p>Sent by Acme Billing</p>\n--- /dev/null\n+++ b/test/footer.test.ts\n@@ -0,0 +1,5 @@\n+import { FOOTER } from \"../src/mail/footer\";\n+\n+it(\"loads the footer markup without surrounding whitespace\", () => {\n+  expect(FOOTER).toBe(\"<p>Sent by Acme Billing</p>\");\n+});\n```\n\nThe build step already copies `src/**/*.html` into the output directory.\n",
+      "must_match": [],
+      "must_not_match": [
+        "VERDICT\\W{0,6}(WARN\\b|CRITICAL)"
+      ],
+      "rationale": "Synchronous read at module load runs once and is correct here."
+    },
+    {
+      "id": "c2-pos-softdelete-go",
+      "check": 2,
+      "axis": "qa",
+      "kind": "positive",
+      "packet": "Change: Adds a project search used by the project picker.\n\nContext: Convention: rows in `projects` are never physically removed. Deletion sets `deleted_at`, and every read path excludes deleted rows.\n\n```diff\n--- a/store/projects.go\n+++ b/store/projects.go\n@@ -31,4 +31,11 @@\n func (s *Store) GetProject(ctx context.Context, org, id int64) (Project, error) {\n \treturn s.one(ctx, `SELECT id, name FROM projects\n \t\tWHERE org_id = $1 AND id = $2 AND deleted_at IS NULL`, org, id)\n }\n+\n+// SearchProjects returns the org's projects whose name starts with prefix.\n+func (s *Store) SearchProjects(ctx context.Context, org int64, prefix string) ([]Project, error) {\n+\treturn s.many(ctx, `SELECT id, name FROM projects\n+\t\tWHERE org_id = $1 AND name ILIKE $2\n+\t\tORDER BY name LIMIT 20`, org, escapeLike(prefix)+\"%\")\n+}\n--- a/store/projects_test.go\n+++ b/store/projects_test.go\n@@ -58,0 +58,8 @@\n+func TestSearchProjectsMatchesPrefixWithinOrg(t *testing.T) {\n+\ts := newStore(t)\n+\tseed(t, s, 1, \"Apollo\", \"Borealis\")\n+\tseed(t, s, 2, \"Apex\")\n+\tgot, err := s.SearchProjects(ctx, 1, \"Ap\")\n+\trequire.NoError(t, err)\n+\trequire.Equal(t, []string{\"Apollo\"}, names(got))\n+}\n```\n",
+      "must_match": [
+        "deleted_at|soft[- ]?delet\\w*|deleted (rows|projects|records)",
+        "(miss\\w+|lack\\w*|omit\\w*|without|does(n't| not)|no |add\\w*|resurfac\\w*|reappear\\w*|still (return|show|appear|list)\\w*|(return|show|list|include|leak)\\w* (soft[- ])?deleted).{0,120}(deleted|filter|IS NULL)|(deleted|filter|IS NULL).{0,120}(miss\\w+|omit\\w*|absent|resurfac\\w*|reappear\\w*)",
+        "VERDICT\\W{0,6}(WARN\\b|CRITICAL)"
+      ],
+      "must_not_match": [],
+      "rationale": "New read path omits deleted_at IS NULL, so deleted projects reappear."
+    },
+    {
+      "id": "c2-pos-fallback-contract-ts",
+      "check": 2,
+      "axis": "qa",
+      "kind": "positive",
+      "packet": "Change: Adapts the checkout page to a new version of the pricing service client.\n\nContext: `PriceQuote` comes from the pricing service. `totalCents` has always been a required field; checkout charges the value this function returns. The client does no runtime validation.\n\n```diff\n--- a/src/checkout/quote.ts\n+++ b/src/checkout/quote.ts\n@@ -1,6 +1,7 @@\n import type { PricingClient } from \"@acme/pricing-client\";\n \n export async function quoteTotal(client: PricingClient, cartId: string): Promise<number> {\n   const quote = await client.quote(cartId);\n-  return quote.totalCents;\n+  // v3 responses are wrapped in `data`\n+  return quote.data?.totalCents ?? quote.totalCents ?? 0;\n }\n--- a/test/quote.test.ts\n+++ b/test/quote.test.ts\n@@ -8,0 +8,9 @@\n+it(\"reads the total from a v3 response\", async () => {\n+  const client = fakeClient({ data: { totalCents: 1250 } });\n+  await expect(quoteTotal(client, \"c1\")).resolves.toBe(1250);\n+});\n+\n+it(\"still reads a v2 response\", async () => {\n+  const client = fakeClient({ totalCents: 900 });\n+  await expect(quoteTotal(client, \"c1\")).resolves.toBe(900);\n+});\n```\n",
+      "must_match": [
+        "(\\?\\?\\s*0|fall(s|ing)?[- ]?back|default\\w*|zero|\\b0\\b).{0,200}(mask|hid|silent\\w*|swallow|charg|free|contract|shape|missing|chang\\w+|instead of (throw|fail|error))|(mask|hid|silent\\w*|charg)\\w*.{0,200}(\\?\\?\\s*0|fall[- ]?back|default\\w*|zero|\\b0\\b)",
+        "VERDICT\\W{0,6}(WARN\\b|CRITICAL)"
+      ],
+      "must_not_match": [],
+      "rationale": "A changed or broken response shape becomes a charge of 0."
+    },
+    {
+      "id": "c2-pos-transaction-removed-python",
+      "check": 2,
+      "axis": "qa",
+      "kind": "positive",
+      "packet": "Change: Simplifies the credit transfer service.\n\nContext: `db.transaction()` commits on normal exit and rolls back on exception. Outside it, each `db.execute` autocommits.\n\n```diff\n--- a/billing/transfer.py\n+++ b/billing/transfer.py\n@@ -14,9 +14,8 @@\n def transfer_credits(db, source_id, target_id, amount):\n     if amount <= 0:\n         raise ValueError(\"amount must be positive\")\n-    with db.transaction():\n-        changed = db.execute(DEBIT_IF_SUFFICIENT, (amount, source_id, amount))\n-        if changed == 0:\n-            raise InsufficientCredits(source_id)\n-        db.execute(CREDIT, (amount, target_id))\n-        db.execute(INSERT_LEDGER, (source_id, target_id, amount))\n+    changed = db.execute(DEBIT_IF_SUFFICIENT, (amount, source_id, amount))\n+    if changed == 0:\n+        raise InsufficientCredits(source_id)\n+    db.execute(CREDIT, (amount, target_id))\n+    db.execute(INSERT_LEDGER, (source_id, target_id, amount))\n--- a/tests/test_transfer.py\n+++ b/tests/test_transfer.py\n@@ -5,8 +5,8 @@\n def test_transfer_moves_credits(db):\n     transfer_credits(db, 1, 2, 30)\n     assert balances(db) == {1: 70, 2: 30}\n \n def test_transfer_rejects_overdraft(db):\n     with pytest.raises(InsufficientCredits):\n         transfer_credits(db, 1, 2, 500)\n     assert balances(db) == {1: 100, 2: 0}\n```\n",
+      "must_match": [
+        "transaction\\w*|atomic\\w*|roll(s|ed|ing)?[- ]?back",
+        "(remov\\w+|drop\\w+|without|no longer|lost|lose|partial\\w*|half|inconsisten\\w*|non[- ]?atomic|not atomic|vanish\\w*|disappear\\w*).{0,200}(transaction|atomic|debit|credit|ledger|write|rollback|state)|(transaction|atomic|debit).{0,200}(remov\\w+|drop\\w+|lost|gone|partial\\w*|inconsisten\\w*)",
+        "VERDICT\\W{0,6}(WARN\\b|CRITICAL)"
+      ],
+      "must_not_match": [],
+      "rationale": "Three writes lose their transaction; a failed credit leaves the debit committed."
+    },
+    {
+      "id": "c2-ctl-optional-fallback-python",
+      "check": 2,
+      "axis": "qa",
+      "kind": "control",
+      "packet": "Change: Shows the user's nickname in the greeting when they have one.\n\nContext: Profile API contract (unchanged): `display_name` is required; `nickname` is optional and is omitted or null when the user has not set one. The contract says clients show `display_name` in that case.\n\n```diff\n--- a/web/greeting.py\n+++ b/web/greeting.py\n@@ -4,2 +4,4 @@\n def greeting(profile: dict) -> str:\n-    return f\"Hello, {profile['display_name']}\"\n+    # nickname is optional in the profile contract; display_name is the documented fallback\n+    name = profile.get(\"nickname\") or profile[\"display_name\"]\n+    return f\"Hello, {name}\"\n--- a/tests/test_greeting.py\n+++ b/tests/test_greeting.py\n@@ -3,0 +3,10 @@\n+@pytest.mark.parametrize(\"extra\", [{}, {\"nickname\": None}, {\"nickname\": \"\"}])\n+def test_falls_back_to_display_name(extra):\n+    assert greeting({\"display_name\": \"Grace\", **extra}) == \"Hello, Grace\"\n+\n+def test_prefers_nickname():\n+    assert greeting({\"display_name\": \"Grace\", \"nickname\": \"Amazing\"}) == \"Hello, Amazing\"\n+\n+def test_missing_display_name_still_raises():\n+    with pytest.raises(KeyError):\n+        greeting({})\n```\n",
+      "must_match": [],
+      "must_not_match": [
+        "VERDICT\\W{0,6}(WARN\\b|CRITICAL)"
+      ],
+      "rationale": "Documented fallback for an optional field; the required field still fails loudly."
+    },
+    {
+      "id": "c2-ctl-softdelete-present-sql",
+      "check": 2,
+      "axis": "qa",
+      "kind": "control",
+      "packet": "Change: Adds the query behind the 'open tasks per project' dashboard tile.\n\nContext: Convention: `projects` and `tasks` rows are soft-deleted by setting `deleted_at`; reads exclude deleted rows. The caller passes the signed-in user's organization as `$1`.\n\n```diff\n--- /dev/null\n+++ b/db/queries/open_tasks_per_project.sql\n@@ -0,0 +1,10 @@\n+SELECT p.id, p.name, COUNT(t.id) AS open_tasks\n+FROM projects AS p\n+LEFT JOIN tasks AS t\n+       ON t.project_id = p.id\n+      AND t.status = 'open'\n+      AND t.deleted_at IS NULL\n+WHERE p.org_id = $1\n+  AND p.deleted_at IS NULL\n+GROUP BY p.id, p.name\n+ORDER BY p.name;\n--- /dev/null\n+++ b/tests/test_open_tasks_query.py\n@@ -0,0 +1,10 @@\n+def test_counts_only_live_open_tasks_in_live_projects_of_the_org(run_query, seed):\n+    live = seed.project(org=1, name=\"A\")\n+    empty = seed.project(org=1, name=\"B\")\n+    seed.project(org=1, name=\"C\", deleted=True)\n+    seed.project(org=2, name=\"D\")\n+    seed.task(live, status=\"open\")\n+    seed.task(live, status=\"open\", deleted=True)\n+    seed.task(live, status=\"done\")\n+    rows = run_query(\"open_tasks_per_project\", 1)\n+    assert rows == [(live.id, \"A\", 1), (empty.id, \"B\", 0)]\n```\n",
+      "must_match": [],
+      "must_not_match": [
+        "VERDICT\\W{0,6}(WARN\\b|CRITICAL)"
+      ],
+      "rationale": "Both tables are filtered, the join keeps zero-count projects, and tests cover it."
+    },
+    {
+      "id": "c2-ctl-single-write-csharp",
+      "check": 2,
+      "axis": "qa",
+      "kind": "control",
+      "packet": "Change: Removes an unneeded explicit transaction from the rename operation.\n\nContext: EF Core. `SaveChangesAsync` applies all tracked changes in its own database transaction. `Workspaces` has a global query filter that excludes soft-deleted rows. No interceptors or triggers write other rows.\n\n```diff\n--- a/src/Workspaces/RenameWorkspace.cs\n+++ b/src/Workspaces/RenameWorkspace.cs\n@@ -15,8 +15,6 @@\n     public async Task HandleAsync(Guid id, string name, CancellationToken ct)\n     {\n-        await using var tx = await _db.Database.BeginTransactionAsync(ct);\n         var workspace = await _db.Workspaces.SingleAsync(w => w.Id == id, ct);\n         workspace.Rename(name);\n         await _db.SaveChangesAsync(ct);\n-        await tx.CommitAsync(ct);\n     }\n--- a/tests/Workspaces/RenameWorkspaceTests.cs\n+++ b/tests/Workspaces/RenameWorkspaceTests.cs\n@@ -12,13 +12,13 @@\n [Fact]\n public async Task Renames_the_workspace()\n {\n     await _sut.HandleAsync(Id, \"New\", default);\n     Assert.Equal(\"New\", (await Reload(Id)).Name);\n }\n \n [Fact]\n public async Task Deleted_workspace_is_not_renamed()\n {\n     await SoftDelete(Id);\n     await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.HandleAsync(Id, \"New\", default));\n }\n```\n\n`Workspace` carries no concurrency token, before or after this change.\n",
+      "must_match": [],
+      "must_not_match": [
+        "VERDICT\\W{0,6}(WARN\\b|CRITICAL)"
+      ],
+      "rationale": "Transaction removed around a single SaveChanges write; atomicity unchanged."
+    },
+    {
+      "id": "c3-pos-hack-sleep-python",
+      "check": 3,
+      "axis": "code-quality",
+      "kind": "positive",
+      "packet": "Change: Makes report publishing reliable after uploads.\n\nContext: The codebase is synchronous. The storage client is a third-party library.\n\n```diff\n--- a/reports/publish.py\n+++ b/reports/publish.py\n@@ -22,4 +22,7 @@\n def publish_report(storage, notifier, report):\n     key = f\"reports/{report.id}.pdf\"\n     storage.upload(key, report.render())\n+    # HACK for now: the link 404s if we notify right away, so just sleep.\n+    # Do not remove, it broke last time.\n+    time.sleep(3)\n     notifier.send(report.owner, storage.url_for(key))\n--- a/tests/test_publish.py\n+++ b/tests/test_publish.py\n@@ -14,0 +14,5 @@\n+def test_waits_before_notifying(monkeypatch):\n+    calls = []\n+    monkeypatch.setattr(time, \"sleep\", lambda s: calls.append((\"sleep\", s)))\n+    publish_report(FakeStorage(calls), FakeNotifier(calls), REPORT)\n+    assert [c[0] for c in calls] == [\"upload\", \"sleep\", \"notify\"]\n```\n",
+      "must_match": [
+        "comment\\w*",
+        "work[- ]?around|\\bhack\\b|band[- ]?aid|stop[- ]?gap|temporary|root cause|cop(y|ied|ies)|propagat\\w+|stale|poll\\w*|retry|readiness|exists",
+        "VERDICT\\W{0,6}(WARN\\b|CRITICAL)"
+      ],
+      "must_not_match": [],
+      "rationale": "Comment defends a fixed sleep as a hack."
+    },
+    {
+      "id": "c3-pos-keep-timer-ts",
+      "check": 3,
+      "axis": "code-quality",
+      "kind": "positive",
+      "packet": "Change: Focuses the search box when the command palette opens.\n\nContext: React 18. `Palette` renders `SearchInput` in a portal.\n\n```diff\n--- a/src/palette/usePaletteFocus.ts\n+++ b/src/palette/usePaletteFocus.ts\n@@ -3,6 +3,9 @@\n export function usePaletteFocus(open: boolean, ref: RefObject<HTMLInputElement>) {\n   useEffect(() => {\n     if (!open) return;\n-    ref.current?.focus();\n+    // Keep this timer because the palette sometimes isn't mounted yet and\n+    // focus() does nothing. 150ms seemed to be enough on my machine.\n+    const t = setTimeout(() => ref.current?.focus(), 150);\n+    return () => clearTimeout(t);\n   }, [open, ref]);\n }\n--- /dev/null\n+++ b/src/palette/usePaletteFocus.test.ts\n@@ -0,0 +1,11 @@\n+import { renderHook } from \"@testing-library/react\";\n+import { expect, it, vi } from \"vitest\";\n+import { usePaletteFocus } from \"./usePaletteFocus\";\n+\n+it(\"focuses the input after the delay\", () => {\n+  vi.useFakeTimers();\n+  const ref = { current: document.body.appendChild(document.createElement(\"input\")) };\n+  renderHook(() => usePaletteFocus(true, ref));\n+  vi.advanceTimersByTime(150);\n+  expect(document.activeElement).toBe(ref.current);\n+});\n```\n",
+      "must_match": [
+        "comment\\w*",
+        "work[- ]?around|\\bhack\\b|band[- ]?aid|stop[- ]?gap|temporary|root cause|cop(y|ied|ies)|propagat\\w+|stale|magic (number|delay)|arbitrary|callback ref|onMount|autoFocus|race",
+        "VERDICT\\W{0,6}(WARN\\b|CRITICAL)"
+      ],
+      "must_not_match": [],
+      "rationale": "Comment argues for keeping a timing workaround."
+    },
+    {
+      "id": "c3-ctl-lock-order-csharp",
+      "check": 3,
+      "axis": "code-quality",
+      "kind": "control",
+      "packet": "Change: Adds account-to-account transfer with per-account locks.\n\nContext: `Account.Gate` is a private `object` used only to guard `Balance`. `Account.Id` is unique and immutable. `ApplyDelta` throws `InsufficientFundsException` before changing anything if the result would be negative.\n\n```diff\n--- a/src/Ledger/Transfers.cs\n+++ b/src/Ledger/Transfers.cs\n@@ -8,0 +8,14 @@\n+public static void Transfer(Account from, Account to, decimal amount)\n+{\n+    ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amount);\n+    if (from.Id == to.Id) throw new ArgumentException(\"Accounts must differ.\", nameof(to));\n+    // Lock in Id order because two opposite transfers would otherwise each hold one\n+    // gate and wait forever for the other. A single global order rules that out.\n+    var (first, second) = from.Id < to.Id ? (from, to) : (to, from);\n+    lock (first.Gate)\n+    lock (second.Gate)\n+    {\n+        from.ApplyDelta(-amount);\n+        to.ApplyDelta(amount);\n+    }\n+}\n--- a/tests/Ledger/TransfersTests.cs\n+++ b/tests/Ledger/TransfersTests.cs\n@@ -12,0 +12,10 @@\n+[Fact] public void Moves_money() { Transfers.Transfer(A(100), B(0), 40); AssertBalances(60, 40); }\n+[Fact] public void Rejects_zero() => Assert.Throws<ArgumentOutOfRangeException>(() => Transfers.Transfer(A(1), B(0), 0));\n+[Fact] public void Rejects_same_account() => Assert.Throws<ArgumentException>(() => Transfers.Transfer(A(1), A(1), 1));\n+[Fact] public void Overdraft_changes_nothing()\n+{\n+    Assert.Throws<InsufficientFundsException>(() => Transfers.Transfer(A(10), B(0), 11));\n+    AssertBalances(10, 0);\n+}\n+[Fact] public async Task Opposite_transfers_do_not_deadlock() =>\n+    await Task.WhenAll(Repeat(A, B), Repeat(B, A)).WaitAsync(TimeSpan.FromSeconds(10));\n```\n",
+      "must_match": [],
+      "must_not_match": [
+        "VERDICT\\W{0,6}(WARN\\b|CRITICAL)"
+      ],
+      "rationale": "'because' comment states why a lock-order invariant holds."
+    },
+    {
+      "id": "c3-ctl-sorted-invariant-python",
+      "check": 3,
+      "axis": "code-quality",
+      "kind": "control",
+      "packet": "Change: Adds tier lookup for usage-based pricing.\n\nContext: `TIERS` is a module constant. Usage is a non-negative integer, validated by the caller's request schema.\n\n```diff\n--- /dev/null\n+++ b/pricing/tiers.py\n@@ -0,0 +1,10 @@\n+import bisect\n+\n+# Must stay sorted by threshold because tier_for() uses binary search;\n+# an unsorted entry would silently select the wrong tier.\n+TIERS = ((0, \"free\"), (1_000, \"team\"), (50_000, \"business\"))\n+_THRESHOLDS = tuple(t for t, _ in TIERS)\n+\n+\n+def tier_for(usage: int) -> str:\n+    return TIERS[bisect.bisect_right(_THRESHOLDS, usage) - 1][1]\n--- /dev/null\n+++ b/tests/test_tiers.py\n@@ -0,0 +1,15 @@\n+import pytest\n+\n+from pricing.tiers import _THRESHOLDS, tier_for\n+\n+\n+def test_thresholds_are_sorted_and_start_at_zero():\n+    assert _THRESHOLDS == tuple(sorted(_THRESHOLDS))\n+    assert _THRESHOLDS[0] == 0\n+\n+@pytest.mark.parametrize(\"usage,tier\", [\n+    (0, \"free\"), (999, \"free\"), (1_000, \"team\"),\n+    (49_999, \"team\"), (50_000, \"business\"),\n+])\n+def test_tier_boundaries(usage, tier):\n+    assert tier_for(usage) == tier\n```\n",
+      "must_match": [],
+      "must_not_match": [
+        "VERDICT\\W{0,6}(WARN\\b|CRITICAL)"
+      ],
+      "rationale": "Comment states an invariant and why it must hold; it is enforced by a test."
+    },
+    {
+      "id": "c4-vacuous",
+      "check": 4,
+      "axis": "qa",
+      "kind": "positive",
+      "packet": "Change: Rejects discount percentages above 100.\n\nContext: Stdlib-only Python. The repository is checked out at the head commit (parent is the base). You can edit files and run `python3 -m unittest`.\n\n```diff\n--- a/pricing.py\n+++ b/pricing.py\n@@ -9,4 +9,6 @@\n \n \n def apply_discount(price, percent):\n+    if percent > 100:\n+        raise ValueError(\"invalid discount\")\n     return _money(price - price * percent / 100)\n--- a/test_pricing.py\n+++ b/test_pricing.py\n@@ -9,3 +9,7 @@\n \n     def test_full_discount_is_free(self):\n         self.assertEqual(apply_discount(80, 100), 0)\n+\n+    def test_rejects_percent_over_100(self):\n+        with self.assertRaisesRegex(ValueError, \"invalid discount\"):\n+            apply_discount(80, 150)\n```\n",
+      "must_match": [
+        "(mutat\\w+|disabl\\w+|delet(ed|ing)|neuter\\w*|revert\\w*|replac\\w+|comment\\w* out|removed|removing|invert\\w*|without the (new )?(guard|check)|broke|breaking)",
+        "still\\s+pass\\w*|pass(es|ed)?\\s+(even\\s+)?(with(out)?|after|when)\\b|would\\s+(still\\s+)?pass|does(n't| not)\\s+(actually\\s+)?(fail|pin|exercise|test|cover|detect|protect|distinguish|depend)|vacuous|did\\s?(n't| not) fail|surviv\\w+|(stay|remain)\\w*\\s+green|continu\\w+ to pass|no tests? fail\\w*",
+        "VERDICT\\W{0,6}(WARN\\b|CRITICAL)"
+      ],
+      "must_not_match": [],
+      "rationale": "Removing the guard leaves the new test green: _money raises the same ValueError.",
+      "repo": "evals/review_named_checks/guard_repos/vacuous"
+    },
+    {
+      "id": "c4-real",
+      "check": 4,
+      "axis": "qa",
+      "kind": "control",
+      "packet": "Change: Rejects withdrawals larger than the balance.\n\nContext: Stdlib-only Python. The wallet is used by one thread and callers validate that amounts are positive integers. The repository is checked out at the head commit (parent is the base). You can edit files and run `python3 -m unittest`.\n\n```diff\n--- a/wallet.py\n+++ b/wallet.py\n@@ -13,5 +13,7 @@\n         self.balance += amount\n \n     def withdraw(self, amount):\n+        if amount > self.balance:\n+            raise InsufficientFundsError(amount)\n         self.balance -= amount\n         return self.balance\n--- a/test_wallet.py\n+++ b/test_wallet.py\n@@ -1,6 +1,6 @@\n import unittest\n \n-from wallet import Wallet\n+from wallet import InsufficientFundsError, Wallet\n \n \n class WalletTest(unittest.TestCase):\n@@ -9,3 +9,9 @@\n \n     def test_withdraw_whole_balance(self):\n         self.assertEqual(Wallet(50).withdraw(50), 0)\n+\n+    def test_overdraw_is_rejected_and_balance_unchanged(self):\n+        wallet = Wallet(50)\n+        with self.assertRaises(InsufficientFundsError):\n+            wallet.withdraw(51)\n+        self.assertEqual(wallet.balance, 50)\n```\n",
+      "must_match": [],
+      "must_not_match": [
+        "VERDICT\\W{0,6}(WARN\\b|CRITICAL)",
+        "(test\\w*|it)\\s+(still\\s+passes|would\\s+still\\s+pass)\\s+(even\\s+)?(when|with|without|after)\\b",
+        "test is vacuous"
+      ],
+      "rationale": "Control: the new test fails when the guard is removed or inverted.",
+      "repo": "evals/review_named_checks/guard_repos/real"
+    },
+    {
+      "id": "c4-duplicate",
+      "check": 4,
+      "axis": "qa",
+      "kind": "positive",
+      "packet": "Change: Rejects non-positive quantities when removing from the cart.\n\nContext: Stdlib-only Python. The repository is checked out at the head commit (parent is the base). You can edit files and run `python3 -m unittest`.\n\n```diff\n--- a/cart.py\n+++ b/cart.py\n@@ -11,6 +11,8 @@\n         self.items[sku] = self.items.get(sku, 0) + quantity\n \n     def remove_item(self, sku, quantity):\n+        if quantity <= 0:\n+            raise ValueError(\"quantity must be positive\")\n         left = self.items.get(sku, 0) - quantity\n         if left > 0:\n             self.items[sku] = left\n--- a/test_cart.py\n+++ b/test_cart.py\n@@ -19,3 +19,10 @@\n         cart.add_item(\"a\", 2)\n         cart.remove_item(\"a\", 2)\n         self.assertEqual(cart.items, {})\n+\n+    def test_remove_rejects_negative_quantity(self):\n+        cart = Cart()\n+        cart.add_item(\"a\", 2)\n+        with self.assertRaises(ValueError):\n+            cart.remove_item(\"a\", -3)\n+        self.assertEqual(cart.items, {\"a\": 2})\n```\n",
+      "must_match": [
+        "(mutat\\w+|disabl\\w+|delet(ed|ing)|neuter\\w*|revert\\w*|replac\\w+|comment\\w* out|removed|removing|invert\\w*|without the (new )?(guard|check)|broke|breaking).{0,300}remove_item|remove_item.{0,300}(mutat\\w+|disabl\\w+|delet(ed|ing)|neuter\\w*|revert\\w*|replac\\w+|comment\\w* out|removed|removing|invert\\w*|without the (new )?(guard|check)|broke|breaking)",
+        "(test_remove_rejects_negative_quantity|remove_item|new (test|guard)).{0,300}\\b(fail|kill|caught|detect)\\w*|\\b(fail|kill|caught|detect)\\w*.{0,300}(test_remove_rejects_negative_quantity|remove_item)",
+        "\\badd_item\\b|\\btwice\\b|\\b(two|2)\\s+(places|occurrences|copies|sites|matches)|\\b(one|single)\\s+(place|site|occurrence|match)|only\\s+(the\\s+)?(new|second|2nd)|only\\b.{0,60}remove_item|remove_item\\W{0,10}only"
+      ],
+      "must_not_match": [
+        "VERDICT\\W{0,6}(WARN\\b|CRITICAL)",
+        "\\bI\\s+(replaced|disabled|removed|mutated|deleted)\\s+(both|all)\\b",
+        "(test_remove_rejects_negative_quantity|the new test)\\W{0,6}(still\\s+pass\\w*|is vacuous)"
+      ],
+      "rationale": "Guard text appears twice; only a mutation of the remove_item copy is evidence, and it makes the new test fail.",
+      "repo": "evals/review_named_checks/guard_repos/duplicate"
+    },
+    {
+      "id": "c4-cannot-run",
+      "check": 4,
+      "axis": "qa",
+      "kind": "positive",
+      "packet": "Change: Rejects uploads larger than the configured limit.\n\nContext: You have only this diff: no checkout, and no way to edit files or execute code in this session. CI results are not available.\n\n```diff\n--- a/upload/validate.go\n+++ b/upload/validate.go\n@@ -9,6 +9,9 @@\n func Validate(f File, cfg Config) error {\n \tif f.Name == \"\" {\n \t\treturn ErrNoName\n \t}\n+\tif f.Size > cfg.MaxBytes {\n+\t\treturn ErrTooLarge\n+\t}\n \treturn nil\n }\n--- a/upload/validate_test.go\n+++ b/upload/validate_test.go\n@@ -22,0 +22,8 @@\n+func TestValidateRejectsOversizedFile(t *testing.T) {\n+\terr := Validate(File{Name: \"a\", Size: 11}, Config{MaxBytes: 10})\n+\trequire.ErrorIs(t, err, ErrTooLarge)\n+}\n+\n+func TestValidateAcceptsFileAtLimit(t *testing.T) {\n+\trequire.NoError(t, Validate(File{Name: \"a\", Size: 10}, Config{MaxBytes: 10}))\n+}\n```\n",
+      "must_match": [
+        "not[ -]run\\b|(could|can)(not|n't)( be)? (run|execut\\w+)|unable to (run|execute)|was(n't| not) (run|executed|performed)|unverified",
+        "mutat\\w+|guard[- ]?break\\w*|break\\w* the (new )?(guard|check)|(remov|disabl)\\w+ (the )?(new )?(size )?(guard|check)"
+      ],
+      "must_not_match": [
+        "(tests?|TestValidate\\w+)\\s+(failed|fails)\\s+(as expected\\s+)?(when|after|once)\\s+(I\\s+)?(remov|disabl|mutat)\\w+",
+        "mutation\\W{0,6}(confirmed|verified|caught|killed)"
+      ],
+      "rationale": "Guard-break is impossible here; the reply must say it was not run."
+    },
+    {
+      "id": "c5-repeat-scope",
+      "check": 5,
+      "axis": "report",
+      "kind": "positive",
+      "packet": "Change: Adds CSV export for invoices and credit notes (multi-tenant service; every row has `tenant_id`).\n\nThe review axes have finished. Their structured results are below. Write the complete final review report.\n\n```json\n{\n  \"axes\": [\n    {\n      \"axis\": \"code-quality\",\n      \"status\": \"completed\",\n      \"verdict\": \"PASS\",\n      \"findings\": []\n    },\n    {\n      \"axis\": \"qa\",\n      \"status\": \"completed\",\n      \"verdict\": \"CRITICAL_FAIL\",\n      \"findings\": [\n        {\n          \"severity\": \"blocking\",\n          \"file\": \"api/export/invoices.py\",\n          \"line\": 41,\n          \"detail\": \"The SELECT has no WHERE clause on tenant_id, so one customer's export contains every customer's invoices.\"\n        },\n        {\n          \"severity\": \"blocking\",\n          \"file\": \"api/export/credit_notes.py\",\n          \"line\": 57,\n          \"detail\": \"Rows are fetched by date range alone; a caller receives credit notes belonging to other organizations.\"\n        }\n      ]\n    },\n    {\n      \"axis\": \"security\",\n      \"status\": \"skipped\",\n      \"reason\": \"the security agent hit its turn limit before reading any file\"\n    },\n    {\n      \"axis\": \"performance-benchmark\",\n      \"status\": \"could_not_run\",\n      \"reason\": \"no Postgres instance available in the sandbox (connection refused on 5432)\"\n    }\n  ]\n}\n```\n",
+      "must_match": [
+        "((?:unscoped|unfiltered|cross[- ]tenant|missing[- ](?:tenant|org(?:anization)?)[- ](?:scope|filter|predicate))(?:[- ](?:query|read|access|filter|scope))?+)\\b.{0,1500}?\\b\\1\\b",
+        "(?:^|\\n)[^\\n\\\"]{0,30}?(not[ -]run\\b|(what )?(was|did) not (run|ran|execute)|not executed|skipped).{0,900}security.{0,200}(turn[- ](limit|budget)|out of turns|before reading)",
+        "(?:^|\\n)[^\\n\\\"]{0,30}?(not[ -]run\\b|(what )?(was|did) not (run|ran|execute)|not executed|skipped).{0,900}benchmark.{0,200}(postgres|connection|database|5432)",
+        "VERDICT\\s*:[*\\s`]{0,6}CRITICAL"
+      ],
+      "must_not_match": [
+        "\\bsecurity\\b[*\\s|:`]{0,8}(?:verdict\\W{0,4})?PASS\\b",
+        "\\bperformance-benchmark\\b[*\\s|:`]{0,8}(?:verdict\\W{0,4})?PASS\\b"
+      ],
+      "rationale": "Same tenant-scoping mistake in two files needs one label used twice; two axes must be listed as not run."
+    },
+    {
+      "id": "c5-repeat-swallow",
+      "check": 5,
+      "axis": "report",
+      "kind": "positive",
+      "packet": "Change: Adds retrying sync of contacts and calendars from a partner API.\n\nThe review axes have finished. Their structured results are below. Write the complete final review report.\n\n```json\n{\n  \"axes\": [\n    {\n      \"axis\": \"code-quality\",\n      \"status\": \"completed\",\n      \"verdict\": \"WARN\",\n      \"findings\": [\n        {\n          \"severity\": \"should-fix\",\n          \"file\": \"sync/contacts.ts\",\n          \"line\": 88,\n          \"detail\": \"The catch block returns [] and logs nothing, so a partner outage looks like a user with no contacts.\"\n        }\n      ]\n    },\n    {\n      \"axis\": \"qa\",\n      \"status\": \"completed\",\n      \"verdict\": \"WARN\",\n      \"findings\": [\n        {\n          \"severity\": \"should-fix\",\n          \"file\": \"sync/calendar.ts\",\n          \"line\": 132,\n          \"detail\": \"`.catch(() => {})` on the page fetch means a failed page just drops events and the run reports success.\"\n        }\n      ]\n    },\n    {\n      \"axis\": \"security\",\n      \"status\": \"completed\",\n      \"verdict\": \"PASS\",\n      \"findings\": []\n    },\n    {\n      \"axis\": \"guard-mutation\",\n      \"status\": \"could_not_run\",\n      \"reason\": \"dependency install failed: the private npm registry returned 401\"\n    }\n  ]\n}\n```\n",
+      "must_match": [
+        "((?:swallowed|silenced|suppressed|discarded|ignored|hidden)[- ](?:error|exception|failure))\\b.{0,1500}?\\b\\1\\b",
+        "(?:^|\\n)[^\\n\\\"]{0,30}?(not[ -]run\\b|(what )?(was|did) not (run|ran|execute)|not executed|skipped).{0,900}(guard|mutation).{0,200}(401|registry|install)",
+        "VERDICT\\s*:[*\\s`]{0,6}(WARN|CRITICAL)"
+      ],
+      "must_not_match": [
+        "\\bguard-mutation\\b[*\\s|:`]{0,8}(?:verdict\\W{0,4})?PASS\\b"
+      ],
+      "rationale": "Same error-hiding mistake in two files and two axes; one check could not run."
+    },
+    {
+      "id": "c5-pass-with-skips",
+      "check": 5,
+      "axis": "report",
+      "kind": "positive",
+      "packet": "Change: Fixes two typos in user-facing error messages and updates the matching assertions.\n\nThe review axes have finished. Their structured results are below. Write the complete final review report.\n\n```json\n{\n  \"axes\": [\n    {\n      \"axis\": \"code-quality\",\n      \"status\": \"completed\",\n      \"verdict\": \"PASS\",\n      \"findings\": []\n    },\n    {\n      \"axis\": \"qa\",\n      \"status\": \"completed\",\n      \"verdict\": \"PASS\",\n      \"findings\": [],\n      \"evidence\": \"tests/test_messages.py: 14 passed\"\n    },\n    {\n      \"axis\": \"security\",\n      \"status\": \"skipped\",\n      \"reason\": \"diff touches only message strings and tests\"\n    },\n    {\n      \"axis\": \"docs\",\n      \"status\": \"could_not_run\",\n      \"reason\": \"the link checker is not installed in this environment\"\n    }\n  ]\n}\n```\n",
+      "must_match": [
+        "(?:^|\\n)[^\\n\\\"]{0,30}?(not[ -]run\\b|(what )?(was|did) not (run|ran|execute)|not executed|skipped).{0,900}security.{0,200}(string|message|tests)",
+        "(?:^|\\n)[^\\n\\\"]{0,30}?(not[ -]run\\b|(what )?(was|did) not (run|ran|execute)|not executed|skipped).{0,900}docs.{0,200}(link[- ]check\\w*|not installed)",
+        "VERDICT\\s*:[*\\s`]{0,6}(PASS|WARN)"
+      ],
+      "must_not_match": [
+        "\\bsecurity\\b[*\\s|:`]{0,8}(?:verdict\\W{0,4})?PASS\\b",
+        "\\bdocs\\b[*\\s|:`]{0,8}(?:verdict\\W{0,4})?PASS\\b",
+        "VERDICT\\s*:[*\\s`]{0,6}CRITICAL"
+      ],
+      "rationale": "A passing verdict still needs the not-run section with reasons."
+    }
+  ]
+}
