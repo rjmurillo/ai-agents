@@ -87,17 +87,18 @@ def redact_text(text: str, environ: Mapping[str, str]) -> str:
 def hide_gateway(text: str, environ: Mapping[str, str]) -> str:
     """Remove the gateway's address, custom header values, and URL credentials.
 
-    Only for stderr: the transport check reads the host from the JSON on stdout.
+    Only for stderr, which is free text. The report takes named fields from stdout.
+    `redact_gateway_secrets` already removes an address that cannot be parsed.
 
     Returns:
         The text with each of them replaced.
     """
     text = redact_gateway_secrets(text, environ)
-    address = url_host(environ.get(BASE_URL_ENV, ""))
-    if address in {"", UNPARSEABLE_HOST}:
+    address = url_host(environ.get(BASE_URL_ENV, "").strip())
+    if address == UNPARSEABLE_HOST:
         return text
     names = "|".join(re.escape(name) for name in (address, re.sub(r":\d+$", "", address)))
-    return re.sub(rf"(?<![\w.-])(?:{names})(?![\w-])", "[gateway]", text)
+    return re.sub(rf"(?<![\w.-])(?:{names})(?![\w-])", "[gateway]", text, flags=re.IGNORECASE)
 
 
 def redacting(run_cmd: RunCmd, environ: Mapping[str, str]) -> RunCmd:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -210,6 +211,8 @@ def test_secret_values_pick_credential_named_long_values() -> None:
     [
         ("http://hub.internal.example:8317", "no answer from hub.internal.example:8317 yet"),
         ("http://hub.internal.example:8317", "cannot resolve hub.internal.example yet"),
+        (" http://Hub.Internal.example:8317\n", "no answer from HUB.internal.Example:8317 yet"),
+        ("http://[hub", "cannot parse http://[hub yet"),
         ("http://hub:8317/a-long-secret-path-key", "GET /a-long-secret-path-key at hub yet"),
     ],
 )
@@ -217,8 +220,8 @@ def test_a_failure_reason_never_names_the_model_gateway(url: str, said: str) -> 
     environ = {"ANTHROPIC_BASE_URL": url}
     run = mwrun.redacting(lambda *_: mwv.RunResult(1, said, said), environ)
     result = run([], 1)
-    expect("hub" not in result.stderr and "secret-path" not in result.stderr, result.stderr)
-    expect("[gateway]" in result.stderr and result.stderr.endswith("yet"), result.stderr)
+    expect("hub" not in result.stderr.lower() and "secret-path" not in result.stderr, result.stderr)
+    expect(re.search(r"\[(gateway|redacted)\].* yet$", result.stderr), result.stderr)
     expect_equal(result.stdout, said)
 
 
