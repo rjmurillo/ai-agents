@@ -175,7 +175,11 @@ def write_push_log(root: Path, title: str, printed: list[str]) -> tuple[str, str
     log = f"{title}: {printed[0]}"
     named = (v for k, v in common.child_env().items() if remote_mod.SECRET_NAME_RE.search(k))
     secrets = sorted((v for v in named if len(v) >= remote_mod.MIN_SECRET_CHARS), key=len)[::-1]
-    early = "|".join(re.escape(v) for v in secrets if not remote_mod.LATE_SECRET_RE.fullmatch(v))
+    # A value that can be a name is cut late, but not before an `@`: the mail rule takes its end.
+    ends = {
+        v: r"(?=[\w.%+-]{0,64}@)" if remote_mod.LATE_SECRET_RE.fullmatch(v) else "" for v in secrets
+    }
+    early = "|".join(re.escape(v) + end for v, end in ends.items())
     late = "|".join(map(re.escape, secrets)) or r"(?!)"
     script = common.skill_script("github", "issue", "redact_secrets.py")
     with contextlib.suppress(Exception):  # any redactor fault: write no raw text, keep the STOP

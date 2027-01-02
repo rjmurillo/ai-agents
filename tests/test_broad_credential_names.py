@@ -208,6 +208,17 @@ def test_ordinary_text_after_a_broad_name_stays(text):
     verify(not result.redacted, text)
 
 
+@pytest.mark.parametrize("line_break", ["\n", r"\n", r"\u000a"])
+@pytest.mark.parametrize("name", ["credentials", "creds", "webhook"])
+def test_a_quote_that_closes_the_string_of_a_name_starts_no_value(name, line_break):
+    for text in (
+        f"['Loading {name}:{line_break}', 'FAILED tests/a.py::t', 'x']",
+        f'{{"msg":"Missing {name}:{line_break}","error":"boom in src/a.py"}}',
+    ):
+        verify_equal(redact_ci_sink(text).text, text)
+    verify(VALUE not in redact_ci_sink(f"{name}:{line_break}'{VALUE}', 'x'").text, "a value stays")
+
+
 def test_source_text_keeps_its_broad_assignments():
     text = "creds = load_from_store(path)"
     verify_equal(redact_ci_sink(text, redact_assignments=False).text, text)
@@ -223,6 +234,9 @@ def test_source_text_keeps_its_broad_assignments():
         *(("\x1b[10G", " "), ("\x1b[1;1H", " "), ("\x1b[?25h", " ")),
         *(("\x1b[?25l", " "), ("\x1b[?7l", " "), ("\x1b[u", " "), ("\x1b[m\x1b(B", " ")),
         *(("\x1b8", " "), (r"\x20", " "), (r"\a", " ")),
+        *((r"\v", " "), (r"\0", " "), ("\x1b)0", " "), ("\x1bM", " "), ("\x1b[1;24r", " ")),
+        *(("\x1b[4:3m", " "), ("\x1b[38:5:1m", " "), ("\x1b[>0c", " "), ("%ad", " "), ("=3D", " ")),
+        *((r"\xad", " "), (r"\u00ad", " "), ("%3a", " "), ("\x1b[5a", " ")),
     ],
 )
 def test_a_bare_key_is_masked(reason, key, before, after):
@@ -260,6 +274,8 @@ def test_a_key_that_holds_a_hex_run_is_masked_whole():
     [
         "task-" + "ant-colony-optimization-long-name",
         "task-" + "proj-2027-plan-the-long-thing",
+        "risk-" + "ant-colony-optimization-long-name",
+        "test_a[ask-" + "proj-lead-for-the-approval-now]",
         "sk-" + "ant-short",
         "the prefix AI" + "za is not a key",
     ],

@@ -32,6 +32,8 @@ LINES = [
     f"AWS_CREDS: |\n  {VALUE}\n  creds:\n  {VALUE * 2}\n  {VALUE}",
     f'credentials: "{VALUE}\nwebhook:\n{VALUE * 2}\n{VALUE}"',
     "AWS_CREDS=\nDB2_CREDS: " + VALUE * 2,
+    f"SLACK_WEBHOOK_URL:\nhttps://h/{VALUE * 2}/x?webhook=1",
+    f"AWS_CREDS:\nhttps://h/{VALUE * 2}?credential=abcdefgh",
     'creds: "a\npassword:"\n  ' + VALUE * 2,
     'password: "ab\ncd":' + VALUE * 2,
 ]
@@ -50,6 +52,15 @@ def test_a_broad_name_or_bare_key_is_removed(scripts, tmp_path, line):
     log = (tmp_path / path).read_text(encoding="utf-8")
     verify(VALUE not in log, log)
     verify("FAILED tests/test_x.py::test_token\n" in log, log)
+
+
+@pytest.mark.parametrize("end", ["credential", "webhook", "token"])
+def test_a_variable_value_before_an_at_sign_is_masked_whole(scripts, tmp_path, monkeypatch, end):
+    monkeypatch.setenv("MY_TOKEN", f"{VALUE}/b9{end}")
+    text = f"login {VALUE}/b9{end}@db.example failed"
+    path, _ = scripts[3].create_mod.write_push_log(tmp_path, "push", ["exit 1", text, ""])
+    log = (tmp_path / path).read_text(encoding="utf-8")
+    verify(VALUE not in log, log)
 
 
 def test_a_long_indent_before_a_second_name_is_read_in_linear_time(scripts, tmp_path):

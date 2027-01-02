@@ -82,13 +82,12 @@ _EMBEDDED_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("github-pat", re.compile(r"github_pat_[A-Za-z0-9_]{22,}")),
 ]
 
-# The start of a key. A terminal code, such as the `ESC[K` of grep, or an escaped character can come
-# right before it, and its last character reads as a letter or a digit. Any other letter there is
-# prose, such as `task-ant-`.
+# The start of a key. It is not in a word of prose, such as `task-ant-` or `ask-ant-`. So two
+# letters, or one `a`, can come right before a key only as the end of an escaped character. One
+# other letter or a digit can: it ends a terminal code, such as the `ESC[K` of grep.
 _KEY_START = (
-    r"(?:(?<![A-Za-z0-9])|(?<=\\[nrtbfav0])|(?<=\\u[0-9a-fA-F]{4})|(?<=%[0-9a-fA-F]{2})"
-    r"|(?<=\\x[0-9a-fA-F]{2})"
-    r"|(?<=[\[;?\d]\d[A-Za-z])|(?<=\[[A-Za-z])|(?<=\x1b[A-Z0-9])|(?<=\x1b[()][A-Z0-9]))"
+    r"(?:(?<![A-Za-z]{2})(?:(?<![Aa])|(?<=[0-9\\][Aa]))"
+    r"|(?<=\\u[0-9a-fA-F]{4})|(?<=\\x[0-9a-fA-F]{2})|(?<=%[0-9a-fA-F]{2}))"
 )
 # These run after the names too: a key can touch a name, and a mask on both would hide the name.
 _API_KEY_RULES: list[tuple[str, re.Pattern[str]]] = [
@@ -282,6 +281,8 @@ _BROAD_NAME_BODY = (
 _BROAD_NAME = re.compile(rf"(?i){_BROAD_NAME_BODY}")
 # The same name as the start of a value, such as `webhook-url:` on the line after `credentials:`.
 _INNER_BROAD_NAME = re.compile(rf"(?i)[\w.-]*{_BROAD_NAME_BODY}(?=[^\s,;}}\]])")
+# After a line break, such a quote closes the string that holds the name.
+_CLOSING_QUOTE = re.compile(r"\\*[\"'](?=[\s,;:}\])]|\Z)")
 # CI reads the verdict of a review from the masked text, so a mask must not take a form that
 # `scripts/ci/parse_ai_review_output.py` reads.
 _VERDICT = re.compile(
@@ -769,7 +770,8 @@ def _broad_name_values(text: str, value_end: Callable[[int], int]) -> Iterator[t
     In ``name: word`` with no quotes, a short word or one that is the next name is ordinary text.
     In an assignment, or after a name in quotes, only a literal such as ``false`` is. An inner name
     with a value of its own is not a value. After an assignment on the same line it is a part of
-    that value. A verdict inside a value is not masked.
+    that value. A quote that closes the string of the name is not the start of a value. A verdict
+    inside a value is not masked.
     ``value_end`` gives the end of the value in ``text`` at its argument.
 
     Yields:
@@ -781,6 +783,9 @@ def _broad_name_values(text: str, value_end: Callable[[int], int]) -> Iterator[t
         is_plain = name["separator"] == ":" and not name["quote"]
         inner = _INNER_BROAD_NAME.match(text, start)
         if inner and (is_plain or "\n" in name[0]):
+            continue
+        gap = text[name.end("separator") : start]
+        if ("\n" in gap or "\\" in gap) and _CLOSING_QUOTE.match(text, start):
             continue
         last_part = start
         while inner:
