@@ -31,6 +31,8 @@ import re
 import sys
 from pathlib import Path
 
+from scripts.utils.binary_detection import is_binary_file
+
 SCANNED_TREES = (Path("templates/skills"), Path("templates/agents"))
 
 _NUM = r"\d+"
@@ -61,7 +63,9 @@ def find_repo_refs(repo_root: Path) -> list[tuple[Path, int, str]]:
             try:
                 text = path.read_text(encoding="utf-8")
             except UnicodeDecodeError:
-                continue
+                if is_binary_file(path):
+                    continue
+                raise
             for lineno, line in enumerate(text.splitlines(), start=1):
                 for match in REF_PATTERN.finditer(line):
                     findings.append((path.relative_to(repo_root), lineno, match.group(0)))
@@ -92,7 +96,7 @@ def validate_template_repo_refs(repo_root: Path) -> bool:
     """
     try:
         findings = find_repo_refs(repo_root)
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, OSError, UnicodeDecodeError) as exc:
         print(f"[FAIL] {exc}", file=sys.stderr)
         return False
     if findings:
@@ -109,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         findings = find_repo_refs(repo_root)
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, OSError, UnicodeDecodeError) as exc:
         print(f"[FAIL] {exc}", file=sys.stderr)
         return 2
     if findings:

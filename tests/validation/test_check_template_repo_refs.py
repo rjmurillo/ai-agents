@@ -93,8 +93,17 @@ def test_invalid_root_is_config_error(tmp_path: Path) -> None:
 
 def test_non_utf8_file_is_skipped(tmp_path: Path) -> None:
     root = _tree(tmp_path)
-    (root / "templates" / "skills" / "blob.bin").write_bytes(b"\xff\xfe issue #5")
+    (root / "templates" / "skills" / "blob.bin").write_bytes(b"\xff\xfe\x00 issue #5")
     assert gate.validate_template_repo_refs(root) is True
+
+
+def test_non_utf8_text_file_fails_closed(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    (root / "templates" / "skills" / "bad.md").write_bytes(b"\xff\xfe issue #5")
+    with pytest.raises(UnicodeDecodeError):
+        gate.find_repo_refs(root)
+    assert gate.validate_template_repo_refs(root) is False
+    assert gate.main([str(root)]) == 2
 
 
 def test_cli_exit_codes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

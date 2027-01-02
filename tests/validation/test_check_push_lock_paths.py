@@ -408,3 +408,10 @@ def test_the_shipped_corpus_has_no_violation() -> None:
 
     assert violations == []
     assert examined > 0
+
+
+def test_missing_or_unreadable_file_fails_closed(tmp_path: Path) -> None:
+    violations, examined = checker.check_paths(tmp_path, ["missing.md"])
+    assert examined == 0
+    assert len(violations) == 1
+    assert "missing.md: could not read file:" in violations[0]

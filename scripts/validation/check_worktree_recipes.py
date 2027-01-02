@@ -268,10 +268,7 @@ def check_repository(repo_root: Path) -> tuple[list[Violation], int]:
         if not is_scanned(relative):
             continue
         full = repo_root / relative
-        try:
-            text = full.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
+        text = full.read_text(encoding="utf-8", errors="replace")
         examined += 1
         violations.extend(scan_text(relative, text))
     return violations, examined

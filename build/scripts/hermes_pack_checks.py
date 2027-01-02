@@ -25,6 +25,7 @@ the regexes cannot see (a path assembled at run time) is outside this check.
 from __future__ import annotations
 
 import re
+import sys
 from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
@@ -37,6 +38,11 @@ from hermes_pack_config import (
     HermesConfig,
     HermesPackError,
 )
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+from scripts.utils.binary_detection import is_binary_file  # noqa: E402
 
 _SUBDIRS = r"(?:scripts|references|lib|templates|assets|resources)"
 _NAME = r"([a-z0-9][a-z0-9-]*)"
@@ -102,8 +108,12 @@ def find_references(
                 continue
             try:
                 text = path.read_text(encoding="utf-8")
-            except UnicodeDecodeError:
-                continue
+            except UnicodeDecodeError as exc:
+                if is_binary_file(path):
+                    continue
+                raise HermesPackError(
+                    [f"{name}/{where}: could not decode as UTF-8: {exc}"]
+                ) from exc
             for pattern in REFERENCE_PATTERNS:
                 for match in pattern.finditer(text):
                     target = match.group(1)

@@ -214,7 +214,7 @@ def test_validate_returns_true_on_the_real_repository() -> None:
     assert checker.validate_worktree_recipes(REPO_ROOT) is True
 
 
-def test_an_unreadable_tracked_file_is_skipped_not_counted(
+def test_an_unreadable_tracked_file_fails_closed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def explode(*_args: object, **_kwargs: object) -> str:
@@ -222,10 +222,9 @@ def test_an_unreadable_tracked_file_is_skipped_not_counted(
 
     monkeypatch.setattr(Path, "read_text", explode)
 
-    violations, examined = checker.check_repository(REPO_ROOT)
-
-    assert violations == []
-    assert examined == 0, "an unreadable file must not count as examined"
+    with pytest.raises(OSError, match="permission denied"):
+        checker.check_repository(REPO_ROOT)
+    assert checker.validate_worktree_recipes(REPO_ROOT) is False
 
 
 def test_validate_returns_false_when_the_inventory_cannot_be_read(tmp_path: Path) -> None:
