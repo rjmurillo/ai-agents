@@ -36,16 +36,25 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.validation.portability_git import (
+    GIT_TIMEOUT_RETURN_CODE,
+    run_git,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 EXIT_SUCCESS = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
 EXIT_EXTERNAL = 3
 
-GIT_TIMEOUT_SECONDS = 60
 HOOK_TIMEOUT_SECONDS = 900
 RUNNER = "scripts/validation/lefthook_runner.py"
 HOOK_ARGUMENTS = (
@@ -64,34 +73,49 @@ class ReplayError(Exception):
 
 
 def _git(root: Path, *arguments: str) -> str:
-    """Return the output of one git command. Raises ReplayError when git refuses."""
-    result = subprocess.run(
-        ["git", *arguments],
-        cwd=root,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=GIT_TIMEOUT_SECONDS,
-        check=False,
-    )
+    """Run one git command.
+
+    Returns:
+        Its standard output.
+
+    Raises:
+        OSError: Git did not start, or it passed its deadline.
+        ReplayError: Git refused the command.
+    """
+    result = run_git(root, *arguments)
+    command = f"git {' '.join(arguments)}"
+    if result is None:
+        message = f"{command}: git did not start"
+        raise OSError(message)
     if result.returncode != 0:
-        raise ReplayError(f"git {' '.join(arguments)}: {result.stderr.strip()}")
-    return result.stdout
+        message = f"{command}: {result.stderr.decode(errors='replace').strip()}"
+        if result.returncode == GIT_TIMEOUT_RETURN_CODE:
+            raise TimeoutError(message)
+        raise ReplayError(message)
+    return result.stdout.decode("utf-8", errors="replace")
 
 
 def _status(root: Path) -> list[str]:
-    """Return the porcelain status entries, untracked files included."""
+    """Read the working tree status, untracked files included.
+
+    Returns:
+        One porcelain entry for each changed path.
+    """
     output = _git(root, "status", "--porcelain=v1", "-z", "--no-renames", "-uall")
     return [entry for entry in output.split("\0") if entry]
 
 
 def unfixed_paths(root: Path, head: str) -> list[str]:
-    """Return each path whose index, working tree, or presence differs from ``head``."""
+    """Compare the index, the working tree, and the untracked files with ``head``.
+
+    Returns:
+        Each path that differs, sorted.
+    """
     in_index = _git(root, "diff", "--cached", "--no-renames", "--name-only", "-z", head)
     in_tree = _git(root, "diff", "--no-renames", "--name-only", "-z", head)
     untracked = _git(root, "ls-files", "--others", "--exclude-standard", "-z")
-    names = "\0".join((in_index, in_tree, untracked)).split("\0")
-    return sorted({name for name in names if name})
+    names = {name for output in (in_index, in_tree, untracked) for name in output.split("\0")}
+    return sorted(names - {""})
 
 
 @contextmanager
@@ -109,7 +133,11 @@ def staged_on(root: Path, head: str, merge_base: str) -> Generator[None]:
 
 
 def _run_hook(root: Path) -> int:
-    """Run the pre-commit hook with autofix on, and return its exit status."""
+    """Run the pre-commit hook with autofix on.
+
+    Returns:
+        The exit status of the hook.
+    """
     environment = {**os.environ, "SKIP_AUTOFIX": "0"}
     return subprocess.run(
         [sys.executable, RUNNER, *HOOK_ARGUMENTS],
@@ -121,10 +149,18 @@ def _run_hook(root: Path) -> int:
 
 
 def replay(root: Path, base: str) -> int:
-    """Replay the hook over ``base...HEAD``. Returns an ADR-035 exit code."""
+    """Replay the hook over ``base...HEAD``.
+
+    Returns:
+        An ADR-035 exit code.
+
+    Raises:
+        ReplayError: The checkout holds uncommitted work.
+    """
     dirty = _status(root)
     if dirty:
-        raise ReplayError(f"commit or remove this work first: {', '.join(dirty[:5])}")
+        message = f"commit or remove this work first: {', '.join(dirty[:5])}"
+        raise ReplayError(message)
     head = _git(root, "rev-parse", "--verify", "HEAD^{commit}").strip()
     merge_base = _git(root, "merge-base", base, head).strip()
     if not _git(root, "diff", "--name-only", merge_base, head).strip():
@@ -144,7 +180,11 @@ def replay(root: Path, base: str) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Parse the arguments and replay the hook. Returns an ADR-035 exit code."""
+    """Parse the arguments and replay the hook.
+
+    Returns:
+        An ADR-035 exit code.
+    """
     parser = argparse.ArgumentParser(description="Replay the pre-commit hook over a change.")
     parser.add_argument("--base", required=True, help="Revision the change is measured from.")
     parser.add_argument("--require-tool", action="append", default=[], metavar="NAME")

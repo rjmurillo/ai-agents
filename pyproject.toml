@@ -729,9 +729,8 @@ module = [
 ]
 disable_error_code = ["type-arg"]
 
-# Module boundaries, enforced by `lint-imports` (import-linter) in the pre-push
-# `import-boundaries` job and the pytest workflow. Each contract states a rule
-# the repository already documents; tests/test_import_linter_contracts.py ties
+# Module boundaries, enforced by `lint-imports` (import-linter) in the pytest
+# workflow. Each contract states a rule the repository already documents; tests/test_import_linter_contracts.py ties
 # the module lists to their sources and pins the ignore count.
 [tool.importlinter]
 root_packages = ["scripts", "memory_enhancement", "tests"]

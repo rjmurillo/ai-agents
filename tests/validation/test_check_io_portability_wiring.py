@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-
-import pytest
+from typing import TYPE_CHECKING
 
 from scripts.validation import check_io_portability as checker
+
+if TYPE_CHECKING:
+    import pytest
 
 GATE = "IO Portability (added lines)"
 

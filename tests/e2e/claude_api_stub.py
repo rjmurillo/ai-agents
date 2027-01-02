@@ -47,7 +47,11 @@ def _has_tool_result(message: dict[str, Any]) -> bool:
 
 
 def reply_block(request: dict[str, Any]) -> dict[str, Any]:
-    """Return the one content block that answers ``request``."""
+    """Choose the answer to ``request``.
+
+    Returns:
+        One content block: a tool call, or text.
+    """
     messages = request.get("messages", [])
     if not any(_has_tool_result(message) for message in messages):
         prompt = "\n".join(_texts(message) for message in messages if message["role"] == "user")
@@ -65,7 +69,11 @@ def reply_block(request: dict[str, Any]) -> dict[str, Any]:
 
 
 def event_stream(request: dict[str, Any]) -> bytes:
-    """Return the server-sent events of one streamed answer."""
+    """Write one answer as a stream.
+
+    Returns:
+        The server-sent events.
+    """
     block = reply_block(request)
     if block["type"] == "tool_use":
         empty, stop = {**block, "input": {}}, "tool_use"
@@ -101,7 +109,7 @@ def event_stream(request: dict[str, Any]) -> bytes:
 
 
 class _Handler(BaseHTTPRequestHandler):
-    def log_message(self, format: str, *args: object) -> None:
+    def log_message(self, *_args: object) -> None:
         """Keep the request log out of the test output."""
 
     def do_POST(self) -> None:
@@ -139,13 +147,21 @@ def local_claude_api() -> Generator[dict[str, str]]:
 
 
 def github_registration(checkout: Path) -> dict[str, Any]:
-    """Return a Claude profile that registers the local GitHub server for ``checkout``."""
+    """Register the local GitHub server for ``checkout``.
+
+    Returns:
+        A Claude profile.
+    """
     server = {"command": sys.executable, "args": ["-I", str(Path(__file__).resolve())]}
     return {"projects": {str(checkout.resolve()): {"mcpServers": {"github": server}}}}
 
 
 def mcp_result(request: dict[str, Any]) -> dict[str, Any] | None:
-    """Return the result of one MCP request, or None for a method this server lacks."""
+    """Answer one MCP request.
+
+    Returns:
+        The result, or None for a method this server lacks.
+    """
     params = request.get("params", {})
     if request["method"] == "initialize":
         return {

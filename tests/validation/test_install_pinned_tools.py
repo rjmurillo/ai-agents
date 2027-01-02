@@ -7,6 +7,7 @@ import io
 import re
 import tarfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -32,7 +33,11 @@ def _archive(members: dict[str, bytes], *, link: str | None = None) -> bytes:
 
 
 def _use(monkeypatch, archive: bytes, *, digest: str | None = None) -> list[str]:
-    """Serve ``archive`` as the only pinned tool, and return the list of fetched URLs."""
+    """Serve ``archive`` as the only pinned tool.
+
+    Returns:
+        The URLs that the installer reads, in order.
+    """
     pin = installer.Pin(
         version="1.2.3",
         url="https://example.test/{version}/{arch}.tar.gz",
@@ -41,13 +46,13 @@ def _use(monkeypatch, archive: bytes, *, digest: str | None = None) -> list[str]
     )
     fetched: list[str] = []
 
-    def serve(url: str, timeout: float) -> io.BytesIO:
+    def serve(url: str) -> bytes:
         fetched.append(url)
-        return io.BytesIO(archive)
+        return archive
 
     monkeypatch.setattr(installer, "PINS", {"hooktool": pin})
     monkeypatch.setattr(installer.platform, "machine", lambda: "x86_64")
-    monkeypatch.setattr(installer.urllib.request, "urlopen", serve)
+    monkeypatch.setattr(installer, "fetch", serve)
     monkeypatch.delenv("GITHUB_PATH", raising=False)
     return fetched
 
@@ -93,17 +98,16 @@ def test_a_tool_at_another_version_is_replaced(tmp_path, monkeypatch) -> None:
 
 
 @pytest.mark.parametrize(
-    ("archive", "digest", "message"),
+    ("served", "message"),
     [
-        pytest.param(_archive({"hooktool": BODY}), "0" * 64, "the pin is", id="wrong-digest"),
-        pytest.param(_archive({"other": BODY}), None, "no file named", id="no-such-member"),
-        pytest.param(_archive({}, link="hooktool"), None, "no file named", id="a-directory"),
-        pytest.param(b"not an archive", None, "ERROR:", id="not-an-archive"),
+        pytest.param((_archive({"hooktool": BODY}), "0" * 64), "the pin is", id="wrong-digest"),
+        pytest.param((_archive({"other": BODY}), None), "no file named", id="no-such-member"),
+        pytest.param((_archive({}, link="hooktool"), None), "no file named", id="a-directory"),
+        pytest.param((b"not an archive", None), "ERROR:", id="not-an-archive"),
     ],
 )
-def test_a_bad_archive_installs_nothing(
-    tmp_path, monkeypatch, capsys, archive, digest, message
-) -> None:
+def test_a_bad_archive_installs_nothing(tmp_path, monkeypatch, capsys, served, message) -> None:
+    archive, digest = served
     _use(monkeypatch, archive, digest=digest)
     bin_dir = tmp_path / "bin"
 
@@ -112,7 +116,7 @@ def test_a_bad_archive_installs_nothing(
     expect(status == 2, f"exit {status}")
 
     expect_in(message, capsys.readouterr().err)
-    expect_equal(bin_dir.exists(), False)
+    expect(not bin_dir.exists(), "the installer made the directory")
 
 
 def test_an_oversized_download_is_refused(tmp_path, monkeypatch, capsys) -> None:
@@ -145,18 +149,34 @@ def test_a_failed_download_is_retried_a_fixed_number_of_times(
     _use(monkeypatch, archive)
     attempts: list[str] = []
 
-    def flaky(url: str, timeout: float) -> io.BytesIO:
+    def flaky(url: str) -> bytes:
         attempts.append(url)
         if len(attempts) <= failures:
-            raise OSError("connection reset")
-        return io.BytesIO(archive)
+            raise ConnectionResetError
+        return archive
 
-    monkeypatch.setattr(installer.urllib.request, "urlopen", flaky)
+    monkeypatch.setattr(installer, "fetch", flaky)
     monkeypatch.setattr(installer, "RETRY_DELAY_SECONDS", 0)
 
     expect_equal(installer.main(["--bin-dir", str(tmp_path / "bin")]), status)
 
     expect_equal(len(attempts), 3)
+
+
+def test_the_reader_stops_one_byte_past_the_limit_and_refuses_other_schemes(
+    tmp_path, monkeypatch
+) -> None:
+    """The size limit holds for the real reader, and a ``file:`` or ``http:`` URL fails."""
+    source = tmp_path / "archive"
+    source.write_bytes(b"0123456789")
+    for url in (source.as_uri(), "http://example.test/archive"):
+        with pytest.raises(OSError, match="unknown url type"):
+            installer.fetch(url)
+
+    opener = SimpleNamespace(open=lambda _url, **_options: source.open("rb"))
+    monkeypatch.setattr(installer, "_https_opener", lambda: opener)
+    monkeypatch.setattr(installer, "MAX_ARCHIVE_BYTES", 4)
+    expect_equal(installer.fetch("https://example.test/archive"), b"01234")
 
 
 def test_every_real_pin_names_both_runner_machines_over_https() -> None:

@@ -30,7 +30,6 @@ Coverage:
 from __future__ import annotations
 
 import io
-import subprocess
 import sys
 from collections.abc import Callable
 from contextlib import redirect_stdout
@@ -130,7 +129,7 @@ class TestExitCodes:
             def communicate(self, timeout: float | None = None) -> tuple[str, str]:
                 self.calls += 1
                 if self.calls == 1:
-                    raise subprocess.TimeoutExpired(
+                    raise check_generated_staleness.subprocess.TimeoutExpired(
                         cmd=["build_all"],
                         timeout=timeout or 0.0,
                         output=b"partial diagnosis\n",

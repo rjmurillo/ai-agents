@@ -11,14 +11,17 @@ import argparse
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from scripts.ci import count_ratchet
 
 
 def init_repo(repo: Path) -> None:
     """A repository with an identity and a deterministic default branch."""
-    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
-    subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
-    subprocess.run(["git", "-C", str(repo), "config", "user.name", "t"], check=True)
+    repo.mkdir(parents=True, exist_ok=True)
+    git_checked(repo, "init", "-q", "-b", "main")
+    git_checked(repo, "config", "user.email", "t@example.com")
+    git_checked(repo, "config", "user.name", "t")
 
 
 def git(repo: Path, *argv: str) -> subprocess.CompletedProcess[str]:
@@ -35,29 +38,26 @@ def git(repo: Path, *argv: str) -> subprocess.CompletedProcess[str]:
 
 def commit_all(repo: Path, message: str) -> None:
     """Stage everything in ``repo`` and commit it."""
-    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
-    subprocess.run(["git", "-C", str(repo), "commit", "-qm", message], check=True)
+    git_checked(repo, "add", "-A")
+    git_checked(repo, "commit", "-qm", message)
 
 
 def checkout(repo: Path, *argv: str) -> None:
     """Check out in ``repo``, failing the test if git refuses."""
-    subprocess.run(["git", "-C", str(repo), "checkout", "-q", *argv], check=True)
+    git_checked(repo, "checkout", "-q", *argv)
 
 
 def git_checked(repo: Path, *args: str) -> None:
     """Run git in ``repo``, failing the test if it refuses."""
-    subprocess.run(["git", "-C", str(repo), *args], check=True)
+    git_stdout(repo, *args)
 
 
 def git_stdout(repo: Path, *args: str) -> str:
     """Stripped stdout of a git command, failing the test if git refuses."""
-    return subprocess.run(
-        ["git", "-C", str(repo), *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=True,
-    ).stdout.strip()
+    result = git(repo, *args)
+    if result.returncode != 0:
+        pytest.fail(f"git {' '.join(args)}: {result.stderr.strip()}")
+    return result.stdout.strip()
 
 
 def main_lowered_to_99(tmp_path: Path) -> tuple[Path, Path, str]:

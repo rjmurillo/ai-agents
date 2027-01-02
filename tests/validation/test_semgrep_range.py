@@ -6,23 +6,17 @@ tree-copy code runs.
 
 from __future__ import annotations
 
-import subprocess
-from pathlib import Path
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.validation import git_hook_policy as policy
-from tests.lib.expectations import expect_equal, expect_in
+from tests.ci.count_ratchet_git_harness import git_stdout as _git
+from tests.lib.expectations import expect, expect_equal, expect_in
 
-
-def _git(repo: Path, *argv: str) -> str:
-    return subprocess.run(
-        ["git", "-C", str(repo), *argv],
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        check=True,
-    ).stdout.strip()
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _commit(repo: Path, name: str, text: str) -> str:
@@ -45,13 +39,17 @@ def repo(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def scanned(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Replace the Semgrep child. It reports a finding for the word ``dangerous``."""
+    """Replace the Semgrep child. It reports a finding for the word ``dangerous``.
+
+    Returns:
+        The paths that the child got.
+    """
     seen: list[str] = []
 
-    def fake(tree, paths, _root, **_kwargs) -> subprocess.CompletedProcess[str]:
+    def fake(tree, paths, _root, **_kwargs) -> SimpleNamespace:
         seen.extend(paths)
         found = any("dangerous" in (tree / path).read_text(encoding="utf-8") for path in paths)
-        return subprocess.CompletedProcess(["semgrep"], int(found), "", "")
+        return SimpleNamespace(returncode=int(found), stdout="", stderr="")
 
     monkeypatch.setattr(policy, "_run_semgrep_tree", fake)
     return seen
@@ -72,7 +70,8 @@ def test_only_the_changed_file_is_scanned(repo, scanned, text, status) -> None:
     expect_equal(scanned, ["new.py"])
 
 
-def test_the_scan_reads_the_commit_and_not_the_working_tree(repo, scanned) -> None:
+@pytest.mark.usefixtures("scanned")
+def test_the_scan_reads_the_commit_and_not_the_working_tree(repo) -> None:
     _commit(repo, "new.py", "dangerous = 1\n")
     (repo / "new.py").write_text("safe = 1\n", encoding="utf-8")
 
@@ -102,7 +101,8 @@ def test_a_shallow_clone_is_refused(repo, scanned, tmp_path) -> None:
     shallow = tmp_path / "shallow"
     _git(tmp_path, "clone", "-q", "--depth=1", repo.as_uri(), str(shallow))
 
-    expect_equal(_scan(shallow, "--base", "HEAD") != 0, True)
+    status = _scan(shallow, "--base", "HEAD")
+    expect(status != 0, "a shallow clone passed")
 
     expect_equal(scanned, [])
 

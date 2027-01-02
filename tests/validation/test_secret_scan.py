@@ -9,27 +9,21 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.validation import secret_scan
-from tests.lib.expectations import expect_equal, expect_in, expect_not_in
+from tests.ci.count_ratchet_git_harness import git
+from tests.ci.count_ratchet_git_harness import git_stdout as _git
+from tests.lib.expectations import expect, expect_equal, expect_in, expect_not_in
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 needs_gitleaks = pytest.mark.skipif(
     shutil.which("gitleaks") is None, reason="gitleaks is not installed"
 )
-
-
-def _git(repo: Path, *argv: str) -> str:
-    return subprocess.run(
-        ["git", "-C", str(repo), *argv],
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        check=True,
-    ).stdout.strip()
 
 
 def _commit(repo: Path, text: str) -> str:
@@ -53,7 +47,11 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture
 def stub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Put a fake gitleaks first on PATH. It logs its arguments and exits STUB_STATUS."""
+    """Put a fake gitleaks first on PATH. It logs its arguments and exits STUB_STATUS.
+
+    Returns:
+        The log of the arguments.
+    """
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     log = tmp_path / "argv.json"
@@ -95,16 +93,18 @@ def test_the_range_scan_passes_commit_ids_and_not_the_given_names(repo, stub) ->
 
 
 @pytest.mark.parametrize(
-    ("status", "expected", "message"),
+    ("status", "outcome"),
     [
-        (secret_scan.LEAK_STATUS, 1, "found a secret"),
-        (1, 3, "The scan is incomplete"),
-        (126, 3, "The scan is incomplete"),
+        (secret_scan.LEAK_STATUS, (1, "found a secret")),
+        (1, (3, "The scan is incomplete")),
+        (126, (3, "The scan is incomplete")),
     ],
 )
+@pytest.mark.usefixtures("stub")
 def test_a_leak_and_a_broken_scan_have_different_codes(
-    repo, stub, monkeypatch, capsys, status, expected, message
+    repo, monkeypatch, capsys, status, outcome
 ) -> None:
+    expected, message = outcome
     monkeypatch.setenv("STUB_STATUS", str(status))
 
     expect_equal(_scan(repo, "--staged"), expected)
@@ -117,11 +117,15 @@ def test_a_base_that_is_not_a_commit_is_refused(repo, stub, capsys, revision) ->
     expect_equal(_scan(repo, f"--base={revision}"), 2)
 
     expect_in("cannot resolve the range", capsys.readouterr().err)
-    expect_equal(stub.exists(), False)
+    expect(not stub.exists(), "a scan ran")
 
 
 def _merge_side_branches(repo: Path, count: int) -> str:
-    """Merge ``count`` side branches into the current one in one commit. Returns the base."""
+    """Merge ``count`` side branches into the current one in one commit.
+
+    Returns:
+        The commit that the branches start from.
+    """
     base = _git(repo, "rev-parse", "HEAD")
     sides = [f"side-{number}" for number in range(count)]
     for side in sides:
@@ -141,7 +145,7 @@ def test_a_merge_of_more_than_two_parents_is_refused(repo, stub, capsys) -> None
     expect_equal(_scan(repo, "--base", base), secret_scan.EXIT_CONFIG)
 
     expect_in(_git(repo, "rev-parse", "HEAD"), capsys.readouterr().err)
-    expect_equal(stub.exists(), False)
+    expect(not stub.exists(), "a scan ran")
 
 
 def test_a_merge_of_two_parents_is_scanned(repo, stub) -> None:
@@ -149,7 +153,7 @@ def test_a_merge_of_two_parents_is_scanned(repo, stub) -> None:
 
     expect_equal(_scan(repo, "--base", base), secret_scan.EXIT_SUCCESS)
 
-    expect_equal(stub.exists(), True)
+    expect(stub.exists(), "no scan ran")
 
 
 def test_a_failed_merge_listing_is_external(repo, stub, monkeypatch, capsys) -> None:
@@ -162,14 +166,15 @@ def test_a_failed_merge_listing_is_external(repo, stub, monkeypatch, capsys) -> 
     expect_equal(_scan(repo, "--base", "HEAD"), secret_scan.EXIT_EXTERNAL)
 
     expect_in("cannot list the merges", capsys.readouterr().err)
-    expect_equal(stub.exists(), False)
+    expect(not stub.exists(), "a scan ran")
 
 
-@pytest.mark.parametrize(("ci", "expected", "label"), [("", 0, "NOTICE"), ("true", 3, "ERROR")])
+@pytest.mark.parametrize(("ci", "outcome"), [("", (0, "NOTICE")), ("true", (3, "ERROR"))])
 def test_an_absent_gitleaks_passes_on_a_workstation_and_fails_in_ci(
-    repo, tmp_path, monkeypatch, capsys, ci, expected, label
+    repo, monkeypatch, capsys, ci, outcome
 ) -> None:
-    monkeypatch.setenv("PATH", str(tmp_path))
+    expected, label = outcome
+    monkeypatch.setattr(secret_scan.shutil, "which", lambda _name: None)
     monkeypatch.setenv("CI", ci)
 
     expect_equal(_scan(repo, "--staged"), expected)
@@ -218,7 +223,7 @@ def test_real_gitleaks_finds_a_secret_that_a_later_commit_removed(repo, capfd) -
 @needs_gitleaks
 @pytest.mark.parametrize("conflict", [True, False])
 def test_real_gitleaks_finds_a_secret_that_only_the_merge_commit_adds(
-    repo, capfd, conflict: bool
+    repo, capfd, conflict
 ) -> None:
     base = _commit(repo, "start = 1\n")
     _git(repo, "checkout", "-q", "-b", "side")
@@ -226,7 +231,7 @@ def test_real_gitleaks_finds_a_secret_that_only_the_merge_commit_adds(
     _git(repo, "checkout", "-q", "work")
     if conflict:
         _commit(repo, "main = 1\n")
-    subprocess.run(["git", "merge", "--no-commit", "--no-ff", "side"], cwd=repo, check=False)
+    git(repo, "merge", "--no-commit", "--no-ff", "side")
     _commit(repo, f'TOKEN = "{_secret()}"\n')
     expect_equal(len(_git(repo, "rev-list", "--parents", "-1", "HEAD").split()), 3)
 

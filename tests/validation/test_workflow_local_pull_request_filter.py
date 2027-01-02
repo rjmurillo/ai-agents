@@ -6,12 +6,12 @@ YAML trigger code run.
 
 from __future__ import annotations
 
-import subprocess
+from types import SimpleNamespace
 
 import pytest
 
 from scripts.validation import git_hook_policy as policy
-from tests.lib.expectations import expect_equal, expect_in
+from tests.lib.expectations import expect, expect_equal, expect_in
 
 WORKFLOW = ".github/workflows/changed.yml"
 
@@ -52,17 +52,22 @@ def test_only_a_trigger_that_no_pull_request_into_main_escapes_counts(
 
 
 def test_a_deleted_workflow_does_not_count(tmp_path) -> None:
-    expect_equal(policy._runs_on_every_pull_request(tmp_path / "absent.yml"), False)
+    counts = policy._runs_on_every_pull_request(tmp_path / "absent.yml")
+    expect(not counts, "an absent file counted as a workflow that CI runs")
 
 
 @pytest.fixture
 def act_calls(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
-    """Select every path as pushed, and record each ``act`` runner call."""
+    """Select every path as pushed.
+
+    Returns:
+        Each ``act`` runner call.
+    """
     calls: list[list[str]] = []
 
-    def fake(command, _root, **_kwargs) -> subprocess.CompletedProcess[str]:
+    def fake(command, _root, **_kwargs) -> SimpleNamespace:
         calls.append([str(part) for part in command])
-        return subprocess.CompletedProcess(command, 0, "", "")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     monkeypatch.setattr(policy, "_select_pushed_workflows", lambda paths, _root: list(paths))
     monkeypatch.setattr(policy, "_run_command", fake)

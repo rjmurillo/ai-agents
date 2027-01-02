@@ -31,8 +31,7 @@ import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
-
-import pytest
+from typing import TYPE_CHECKING
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -46,6 +45,9 @@ import pre_pr
 import pre_pr_sequence
 
 from scripts.validation.pre_pr import ValidationState
+
+if TYPE_CHECKING:
+    import pytest
 
 EXPECTED_ORDER: tuple[str, ...] = (
     "Python Syntax (compile gate)",

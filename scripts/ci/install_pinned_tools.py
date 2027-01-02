@@ -99,7 +99,11 @@ PINS = {
 
 
 def is_installed(tool: str, pin: Pin) -> bool:
-    """Return True when the tool on PATH reports the pinned version."""
+    """Compare the version of the tool on PATH with the pin.
+
+    Returns:
+        True when they are the same.
+    """
     binary = shutil.which(tool)
     if binary is None:
         return False
@@ -118,40 +122,87 @@ def is_installed(tool: str, pin: Pin) -> bool:
     return first_line.strip() == pin.version
 
 
+def _https_opener() -> urllib.request.OpenerDirector:
+    """Build an opener that follows redirects and refuses any scheme but HTTPS.
+
+    Returns:
+        An opener with no ``file:``, ``ftp:``, or ``http:`` handler.
+    """
+    opener = urllib.request.OpenerDirector()
+    opener.add_handler(urllib.request.UnknownHandler())
+    opener.add_handler(urllib.request.HTTPRedirectHandler())
+    opener.add_handler(urllib.request.ProxyHandler())
+    opener.add_handler(urllib.request.HTTPSHandler())
+    opener.add_handler(urllib.request.HTTPDefaultErrorHandler())
+    opener.add_handler(urllib.request.HTTPErrorProcessor())
+    return opener
+
+
+def fetch(url: str) -> bytes:
+    """Read ``url`` once, and stop one byte past the size limit.
+
+    Returns:
+        The body, cut at ``MAX_ARCHIVE_BYTES + 1``.
+    """
+    with _https_opener().open(url, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response:
+        body: bytes = response.read(MAX_ARCHIVE_BYTES + 1)
+    return body
+
+
 def download(url: str) -> bytes:
-    """Return the body of ``url``. Retries a failed read a fixed number of times."""
-    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+    """Read ``url``, and retry a failed read a fixed number of times.
+
+    Returns:
+        The whole body.
+
+    Raises:
+        PinError: The body is larger than ``MAX_ARCHIVE_BYTES``.
+    """
+    for attempt in range(1, DOWNLOAD_ATTEMPTS):
         try:
-            with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response:
-                body: bytes = response.read(MAX_ARCHIVE_BYTES + 1)
+            body = fetch(url)
+            break
         except OSError:
-            if attempt == DOWNLOAD_ATTEMPTS:
-                raise
             time.sleep(RETRY_DELAY_SECONDS * attempt)
-            continue
-        if len(body) > MAX_ARCHIVE_BYTES:
-            raise PinError(f"{url} is larger than {MAX_ARCHIVE_BYTES} bytes")
-        return body
-    raise AssertionError("unreachable: the last attempt returns or raises")
+    else:
+        body = fetch(url)
+    if len(body) > MAX_ARCHIVE_BYTES:
+        message = f"{url} is larger than {MAX_ARCHIVE_BYTES} bytes"
+        raise PinError(message)
+    return body
 
 
 def read_binary(archive: bytes, tool: str, digest: str) -> bytes:
-    """Check the archive digest, then return the one member named ``tool``."""
+    """Check the archive digest, then read the one member named ``tool``.
+
+    Returns:
+        The content of that member.
+
+    Raises:
+        PinError: The digest differs, or the archive holds no such file.
+    """
     actual = hashlib.sha256(archive).hexdigest()
     if actual != digest:
-        raise PinError(f"{tool}: the archive has SHA-256 {actual}, and the pin is {digest}")
+        message = f"{tool}: the archive has SHA-256 {actual}, and the pin is {digest}"
+        raise PinError(message)
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as bundle:
         for member in bundle:
             source = bundle.extractfile(member) if member.name == tool else None
             if source is not None:
                 return source.read()
-    raise PinError(f"{tool}: the archive holds no file named {tool}")
+    message = f"{tool}: the archive holds no file named {tool}"
+    raise PinError(message)
 
 
 def install(tool: str, pin: Pin, machine: str, bin_dir: Path) -> None:
-    """Download, check, and place one binary. The final rename is atomic."""
+    """Download, check, and place one binary. The final rename is atomic.
+
+    Raises:
+        PinError: No archive is pinned for ``machine``, or the archive is wrong.
+    """
     if machine not in pin.archives:
-        raise PinError(f"{tool}: no pinned archive for machine {machine!r}")
+        message = f"{tool}: no pinned archive for machine {machine!r}"
+        raise PinError(message)
     arch, digest = pin.archives[machine]
     content = read_binary(download(pin.url.format(version=pin.version, arch=arch)), tool, digest)
     bin_dir.mkdir(parents=True, exist_ok=True)
@@ -163,7 +214,11 @@ def install(tool: str, pin: Pin, machine: str, bin_dir: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Install each requested tool. Returns an ADR-035 exit code."""
+    """Install each requested tool.
+
+    Returns:
+        An ADR-035 exit code.
+    """
     parser = argparse.ArgumentParser(description="Install the pinned hook and CI binaries.")
     parser.add_argument("tools", nargs="*", metavar="TOOL", help=f"default: {', '.join(PINS)}")
     parser.add_argument("--bin-dir", type=Path, default=Path.home() / ".local" / "bin")
@@ -190,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
 
     path_file = os.environ.get("GITHUB_PATH")
     if path_file:
-        with open(path_file, "a", encoding="utf-8") as handle:
+        with Path(path_file).open("a", encoding="utf-8") as handle:
             handle.write(f"{args.bin_dir}\n")
     return EXIT_SUCCESS
 

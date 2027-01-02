@@ -8,13 +8,16 @@ real git steps and the real subprocess call.
 from __future__ import annotations
 
 import json
-import subprocess
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.ci import replay_pre_commit
+from tests.ci.count_ratchet_git_harness import git_stdout as _git
 from tests.lib.expectations import expect, expect_equal, expect_in, expect_not_in
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 STUB = """\
 import json, os, subprocess, sys
@@ -25,16 +28,6 @@ with open(os.environ["STUB_LOG"], "w", encoding="utf-8") as log:
     json.dump({"argv": sys.argv[1:], "staged": staged, "fix": os.environ["SKIP_AUTOFIX"]}, log)
 exec(os.environ.get("STUB_ACTION", ""))
 """
-
-
-def _git(repo: Path, *argv: str) -> str:
-    return subprocess.run(
-        ["git", "-C", str(repo), *argv],
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        check=True,
-    ).stdout.strip()
 
 
 def _commit(repo: Path, files: dict[str, str]) -> str:
@@ -49,7 +42,11 @@ def _commit(repo: Path, files: dict[str, str]) -> str:
 
 @pytest.fixture
 def change(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, str, Path]:
-    """Return a repository with one commit to replay, its base, and the stub's log."""
+    """Build a repository with one commit to replay.
+
+    Returns:
+        The repository, its base commit, and the log of the stub.
+    """
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "work")
@@ -150,7 +147,7 @@ def test_an_empty_change_passes_without_the_hook(change, capsys) -> None:
     expect_equal(_replay(repo, "HEAD"), 0)
 
     expect_in("Nothing to replay", capsys.readouterr().out)
-    expect_equal(log.exists(), False)
+    expect(not log.exists(), "the hook ran")
 
 
 @pytest.mark.parametrize("name", ["a.txt", "stray.txt"])
@@ -162,7 +159,7 @@ def test_uncommitted_work_is_refused_and_kept(change, capsys, name) -> None:
 
     expect_in(name, capsys.readouterr().err)
     expect_equal((repo / name).read_text(encoding="utf-8"), "mine\n")
-    expect_equal(log.exists(), False)
+    expect(not log.exists(), "the hook ran")
 
 
 def test_an_unknown_base_is_a_usage_error(change, capsys) -> None:
@@ -194,4 +191,4 @@ def test_an_absent_required_tool_fails_before_the_hook(change, capsys) -> None:
 
     expect(status == 3, f"exit {status}")
     expect_in("not on PATH: no-such-tool", capsys.readouterr().err)
-    expect_equal(log.exists(), False)
+    expect(not log.exists(), "the hook ran")

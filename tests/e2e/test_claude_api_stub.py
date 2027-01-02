@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
-import urllib.error
-import urllib.request
-from pathlib import Path
-
-import pytest
+from http.client import HTTPConnection
+from typing import TYPE_CHECKING
 
 from tests.e2e import claude_api_stub
 from tests.lib.expectations import expect_equal, expect_in
+from tests.lib.python_process import run_python
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _TOOL = {"name": "mcp__github__get_file_contents"}
 _ORDER = (
@@ -21,19 +21,23 @@ _ORDER = (
 )
 
 
-def _post(base: str, path: str, body: dict[str, object]) -> str:
-    request = urllib.request.Request(base + path, data=json.dumps(body).encode())
-    with urllib.request.urlopen(request, timeout=5) as response:
-        return response.read().decode()
+def _post(base: str, path: str, body: dict[str, object]) -> tuple[int, str]:
+    connection = HTTPConnection(base.removeprefix("http://"), timeout=5)
+    try:
+        connection.request("POST", path, body=json.dumps(body))
+        response = connection.getresponse()
+        return response.status, response.read().decode()
+    finally:
+        connection.close()
 
 
 def test_the_server_answers_a_streamed_message_and_refuses_other_paths() -> None:
     body = {"messages": [{"role": "user", "content": "Reply exactly READY."}]}
     with claude_api_stub.local_claude_api() as variables:
         base = variables["ANTHROPIC_BASE_URL"]
-        stream = _post(base, "/v1/messages?beta=true", body)
-        with pytest.raises(urllib.error.HTTPError, match="404"):
-            _post(base, "/v1/other", body)
+        status, stream = _post(base, "/v1/messages?beta=true", body)
+        refused, _ = _post(base, "/v1/other", body)
+    expect_equal((status, refused), (200, 404))
     expect_in('"text": "READY."', stream)
     expect_in("event: message_stop", stream)
 
@@ -68,15 +72,13 @@ def test_the_github_server_answers_over_stdio(tmp_path: Path) -> None:
         {"id": 3, "method": "tools/call", "params": {"arguments": arguments}},
         {"id": 4, "method": "prompts/list"},
     ]
-    run = subprocess.run(
-        [server["command"], *server["args"]],
-        input="".join(json.dumps(request) + "\n" for request in requests),
-        capture_output=True,
-        encoding="utf-8",
+    expect_equal((server["command"], server["args"][0]), (sys.executable, "-I"))
+    run = run_python(
+        *server["args"][1:],
+        stdin="".join(json.dumps(request) + "\n" for request in requests),
         timeout=20,
-        check=True,
     )
-    expect_equal(server["command"], sys.executable)
+    expect_equal(run.returncode, 0)
     replies = {reply["id"]: reply for reply in map(json.loads, run.stdout.splitlines())}
     expect_equal(sorted(replies), [1, 2, 3, 4])
     expect_equal(replies[2]["result"]["tools"][0]["name"], "get_file_contents")

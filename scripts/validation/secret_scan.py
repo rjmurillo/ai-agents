@@ -27,6 +27,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.validation.portability_git import run_git
+
 EXIT_SUCCESS = 0
 EXIT_FOUND = 1
 EXIT_CONFIG = 2
@@ -35,7 +39,6 @@ EXIT_EXTERNAL = 3
 # gitleaks exits 1 both for a finding and for its own failure. A separate code for
 # a finding keeps a broken scan from being reported as a leak.
 LEAK_STATUS = 9
-GIT_TIMEOUT_SECONDS = 30
 SCAN_TIMEOUT_SECONDS = 300
 INSTALL_COMMAND = "python3 scripts/ci/install_pinned_tools.py gitleaks"
 
@@ -51,28 +54,34 @@ RANGE_REMEDY = (
 
 
 def _git_output(root: Path, *argv: str) -> str | None:
-    """Return what git prints for ``argv``, or None when git fails."""
-    result = subprocess.run(
-        ["git", *argv],
-        cwd=root,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=GIT_TIMEOUT_SECONDS,
-        check=False,
-    )
-    return result.stdout.strip() if result.returncode == 0 else None
+    """Run one git command.
+
+    Returns:
+        What git prints, or None when git fails.
+    """
+    result = run_git(root, *argv)
+    if result is None or result.returncode != 0:
+        return None
+    return result.stdout.decode("utf-8", errors="replace").strip()
 
 
 def _resolve(root: Path, revision: str) -> str | None:
-    """Return the commit SHA of ``revision``, or None when it does not resolve."""
+    """Resolve ``revision`` to a commit.
+
+    Returns:
+        The commit SHA, or None when git does not resolve it.
+    """
     return _git_output(
         root, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{revision}^{{commit}}"
     )
 
 
 def _scan(root: Path, binary: str, scope: list[str], remedy: str) -> int:
-    """Run gitleaks over ``scope`` and map its status to an ADR-035 exit code."""
+    """Run gitleaks over ``scope``, and print ``remedy`` when it finds a secret.
+
+    Returns:
+        An ADR-035 exit code.
+    """
     command = [binary, "git", *scope, "--verbose", "--redact", "--no-banner", "--no-color"]
     sys.stdout.flush()
     status = subprocess.run(
@@ -91,7 +100,11 @@ def _scan(root: Path, binary: str, scope: list[str], remedy: str) -> int:
 
 
 def scan(root: Path, base: str | None, head: str) -> int:
-    """Scan the staged lines, or ``base..head`` when ``base`` is given."""
+    """Scan the staged lines, or ``base..head`` when ``base`` is given.
+
+    Returns:
+        An ADR-035 exit code.
+    """
     binary = shutil.which("gitleaks")
     if binary is None:
         in_ci = bool(os.environ.get("CI"))
@@ -131,7 +144,11 @@ def scan(root: Path, base: str | None, head: str) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Parse the arguments and scan. Returns an ADR-035 exit code."""
+    """Parse the arguments and scan.
+
+    Returns:
+        An ADR-035 exit code.
+    """
     parser = argparse.ArgumentParser(description="Scan a change for secrets.")
     scope = parser.add_mutually_exclusive_group(required=True)
     scope.add_argument("--staged", action="store_true", help="Scan the staged lines.")

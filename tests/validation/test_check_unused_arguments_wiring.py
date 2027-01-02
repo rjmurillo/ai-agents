@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -91,10 +90,9 @@ def test_validate_unused_arguments_fails_closed_on_timeout(
     baseline = repo / BASELINE_RELPATH
     baseline.parent.mkdir(parents=True, exist_ok=True)
     baseline.write_text(f"{UNUSED_KEY}\n", encoding="utf-8")
-    expired = subprocess.TimeoutExpired(cmd="ruff", timeout=1)
-    monkeypatch.setattr(
-        check_unused_arguments.subprocess, "run", fake_run(subprocess.run, ruff=expired)
-    )
+    processes = check_unused_arguments.subprocess
+    expired = processes.TimeoutExpired(cmd="ruff", timeout=1)
+    monkeypatch.setattr(processes, "run", fake_run(processes.run, ruff=expired))
 
     assert validate_unused_arguments(repo) is False
 
