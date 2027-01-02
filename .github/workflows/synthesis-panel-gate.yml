@@ -13,9 +13,10 @@ on:
       - '.project-toolkit/architecture/DESIGN-REVIEW-*.md'
       # A change to the gate, or to code that it imports, runs the gate.
       - '.github/scripts/check_design_review_gate.py'
+      - 'scripts/__init__.py'
       - 'scripts/ai_review_common/**'
       - 'scripts/design_review_fields.py'
-      - 'scripts/hook_utilities/frontmatter_block.py'
+      - 'scripts/hook_utilities/**'
       - 'uv.lock'
       - '.github/workflows/synthesis-panel-gate.yml'
 

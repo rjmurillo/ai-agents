@@ -10,9 +10,9 @@ A flat reader reads each field that is one plain word on one line. A priority th
 cannot read counts as P0. If it cannot read the status, a FAIL or REJECTED that it finds
 counts as BLOCKED. A review that this lets through gets a second look, which reads any YAML
 spelling, such as a tag or a list, and can only add a block. There, a status that nobody can
-read counts as BLOCKED. In a frontmatter that is not valid YAML, a status that is not one
-plain word takes a blocking verdict from anywhere in the frontmatter. An unknown word, such
-as a misspelling, passes.
+read counts as BLOCKED. In a frontmatter that does not load as a YAML mapping, a status that
+is not one plain word takes a blocking verdict from anywhere in the frontmatter. An unknown
+word, such as a misspelling, passes.
 
 Exit codes (ADR-035):
     0 - All reviews pass (no blocking verdicts)
@@ -61,8 +61,8 @@ PASSING_VERDICTS = frozenset(
     }
 )
 
-# The verdict that the gate shows when nobody can read the status
-UNREADABLE = "UNREADABLE"
+# Shown when nobody can read the status. A status is in upper case, so none equals it.
+UNREADABLE = "(unreadable)"
 
 # CI cannot start a skill, so the gate names the work and lets the review pass
 NEEDS_ADR_NEXT_STEP = (
@@ -112,7 +112,11 @@ def extract_verdict(content: str) -> str:
 
 
 def extract_body_verdict(content: str) -> str:
-    """Extract the verdict from the markdown headers, or an empty string."""
+    """Extract the verdict from the markdown headers.
+
+    Returns:
+        The verdict in upper case, or an empty string when the headers have none.
+    """
     for pattern in (_VERDICT_RE, _STATUS_RE):
         match = pattern.search(content)
         if match:
@@ -122,15 +126,20 @@ def extract_body_verdict(content: str) -> str:
 
 
 def can_block_at(priority: str | None) -> bool:
-    """Tell if ADR-051 lets a review block at a priority. ``None`` is unreadable."""
+    """Tell if ADR-051 lets a review block at a priority.
+
+    Returns:
+        True for P0, for P1, and for ``None``, a priority that nobody can read.
+    """
     return priority is None or priority in BLOCKING_PRIORITIES
 
 
 def take_second_look(content: str) -> tuple[str, str | None, bool]:
     """Judge a review in any YAML spelling.
 
-    A review without a status takes the verdict of its body. A status that nobody can
-    read counts as BLOCKED. A priority counts as P0 unless it is absent or one plain word.
+    A review without a status takes the verdict of its body, unless its frontmatter does
+    not load as a YAML mapping and holds a blocking verdict. A status that nobody can read
+    counts as BLOCKED. A priority counts as P0 unless it is absent or one plain word.
 
     Returns:
         The verdict, the priority when it is readable, and whether the review blocks.
@@ -179,6 +188,7 @@ def check_review_file(file_path: str) -> ReviewResult:
     is_blocking = verdict in can_block and can_block_at(priority)
     unreadable = {name for name, value in fields.items() if value is None}
     if not is_blocking:
+        missed = "priority" if verdict in can_block else "status"
         verdict, priority, is_blocking = take_second_look(content)
         if not is_blocking:
             unreadable.clear()
@@ -186,6 +196,8 @@ def check_review_file(file_path: str) -> ReviewResult:
             unreadable.add("status")
         if priority is None:
             unreadable.add("priority")
+        if is_blocking and not unreadable:
+            unreadable.add(missed)
 
     return ReviewResult(
         file_path=file_path,
@@ -232,8 +244,9 @@ def run_gate(
         if r.is_blocking and r.unreadable:
             output.write(
                 f"    The gate cannot read the {' or the '.join(r.unreadable)}. Write each on "
-                "one plain line, such as priority: P1. Start each key at column 1, without "
-                "quotes.\n"
+                "one plain line, such as priority: P1. Write each key once, in lower case, at "
+                "column 1, without quotes. If the frontmatter does not load as a YAML mapping, "
+                "a blocking verdict anywhere in it can count.\n"
             )
         if r.is_advisory:
             shown = "cannot be read" if "priority" in r.unreadable else r.priority or "not set"

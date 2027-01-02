@@ -9,7 +9,8 @@ answer means.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from contextlib import suppress
+from typing import NamedTuple
 
 import yaml
 
@@ -23,13 +24,14 @@ _MARKS_RE = re.compile(r"(?:\s|#.*|[!&]\S*)*")
 _WORD_RE = re.compile(r"[^\W_]\w*")
 
 
-@dataclass(frozen=True)
-class FieldText:
+class FieldText(NamedTuple):
     """What a field says. Both parts are in upper case and empty when it is absent.
 
     ``words`` holds each name in a tag or an anchor, because YAML reads ``!BLOCKED`` as a
     tag. It also holds the first word of each value, and of each key and value in a list
-    or a mapping. ``text`` is the value as the gate shows it, on one line.
+    or a mapping. In a block that does not load as a YAML mapping, it can hold each word
+    of the block, even when the field is absent. ``text`` is the value as the gate shows
+    it, on one line.
     """
 
     words: tuple[str, ...] = ()
@@ -131,13 +133,22 @@ def _words(text: str) -> list[str]:
 
 
 def _names(source: str) -> list[str]:
-    """Name the tags and anchors that stand before a value."""
+    """Find the tags and anchors that stand before a value.
+
+    Returns:
+        Each word in their names, in upper case.
+    """
     marks = _MARKS_RE.match(source)
     return _words(re.sub(r"#.*", "", marks[0])) if marks else []
 
 
 def _one_line(text: str) -> str:
-    """Make a value safe to print: one line, and no character that UTF-8 cannot hold."""
+    """Make a value safe to print.
+
+    Returns:
+        The value in upper case, on one line, with an escape for each character that
+        UTF-8 cannot hold.
+    """
     return " ".join(text.split()).upper().encode("utf-8", "backslashreplace").decode()
 
 
@@ -147,18 +158,21 @@ def _compose(raw: str) -> yaml.MappingNode | None:
     Returns:
         The mapping, or ``None`` when the block is not valid YAML or not a mapping.
     """
-    try:
+    mapping = None
+    with suppress(yaml.YAMLError, RecursionError, ValueError):
         root = yaml.compose(raw, Loader=yaml.SafeLoader)
-        if not isinstance(root, yaml.MappingNode):
-            return None
-        yaml.SafeLoader("").flatten_mapping(root)  # apply each merge key
-    except (yaml.YAMLError, RecursionError, ValueError):
-        return None
-    return root
+        if isinstance(root, yaml.MappingNode):
+            yaml.SafeLoader("").flatten_mapping(root)  # apply each merge key
+            mapping = root
+    return mapping
 
 
 def _read_node(raw: str, node: yaml.Node) -> FieldText:
-    """Read a value and, for a list or a mapping, each part of it."""
+    """Read a value and, for a list or a mapping, each part of it.
+
+    Returns:
+        The words of all parts, and the value as one line of text.
+    """
     words: list[str] = []
     seen: set[int] = set()
     queue = [node]
@@ -189,7 +203,8 @@ def _read_unloadable(content: str, raw: str, name: str) -> FieldText | None:
     Returns:
         What the field says, or ``None`` when an escape can hide a word.
     """
-    if len(re.findall(rf"^{name}\s*:", raw, re.I | re.M)) == 1:
+    key = re.compile(rf"{name}\s*:", re.IGNORECASE)
+    if sum(1 for line in raw.splitlines() if key.match(line)) == 1:
         plain = read_field(content, name)
         if plain:
             return FieldText(tuple(_words(plain)), plain)
