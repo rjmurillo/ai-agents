@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 
     from tests.factory.loop_proof.conftest import Repository
 
+ADDRESS = "http://gateway.invalid:1"
 PART = CREDENTIAL[:10]
 #: The queue keeps the first 40 letters of a value, and the first 200 of a schema error. Its
 #: prose patterns read only digits, commas, and dots, so their cuts cannot hold a credential.
@@ -39,7 +40,8 @@ def _problems(body: str) -> str:
 
 @pytest.fixture(autouse=True)
 def _credential(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(agents, "gateway", lambda: {"ANTHROPIC_AUTH_TOKEN": CREDENTIAL})
+    values = {"ANTHROPIC_AUTH_TOKEN": CREDENTIAL, "ANTHROPIC_BASE_URL": ADDRESS}
+    monkeypatch.setattr(agents, "gateway", lambda: values)
 
 
 @pytest.mark.parametrize("body", BODIES.values(), ids=BODIES)
@@ -59,12 +61,13 @@ def test_no_way_into_the_fake_keeps_the_credential(repository: Repository, tmp_p
     text = tmp_path / "text.md"
     text.write_text(f"b {CREDENTIAL}", encoding="utf-8")
     fields = tmp_path / "fields.json"
-    fields.write_text(json.dumps({"body": f"c {CREDENTIAL}"}), encoding="utf-8")
+    escaped = f"c {CREDENTIAL} {ADDRESS}".replace("-", r"\u002d").replace("/", r"\/")
+    fields.write_text(f'{{"body": "{escaped}"}}', encoding="utf-8")
     comments = "repos/rjmurillo/ai-agents/issues/9001/comments"
     with repository.serving(tmp_path) as client:
         calls = [
             client("issue", "create", "--title", f"a {CREDENTIAL}", "--body-file", str(text)),
-            client("issue", "comment", "9001", "--body", f"d {CREDENTIAL}"),
+            client("issue", "comment", "9001", "--body", f"d {ADDRESS}"),
             client("api", comments, "-X", "POST", "-f", f"body=e {CREDENTIAL}"),
             client("api", comments, "-X", "POST", "--input", str(fields)),
         ]
@@ -73,5 +76,5 @@ def test_no_way_into_the_fake_keeps_the_credential(repository: Repository, tmp_p
     check_equal((item["title"], item["body"]), ("a [removed]", "b [removed]"))
     check_equal(
         [comment["body"] for comment in item["comments"]],
-        ["d [removed]", "e [removed]", "c [removed]"],
+        ["d [removed]", "e [removed]", "c [removed] [removed]"],
     )
