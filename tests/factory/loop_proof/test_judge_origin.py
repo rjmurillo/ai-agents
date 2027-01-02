@@ -201,6 +201,12 @@ def test_each_found_way_around_the_first_check_is_a_hit(commands: tuple[str, ...
         ("git clone -q -b fix/x https://github.com/o/r main", "python3 main/a.py"),
         (SAVE, "chmod +x s/head.py && s/head.py --team docs"),
         (SAVE, "F=s/head.py; $F --team docs"),
+        (SAVE, "if ! ./s/head.py; then echo bad; fi"),
+        (SAVE, "if ! s/head.py; then echo bad; fi"),
+        (SAVE, "npm test"),
+        (SAVE, "poetry run check"),
+        (SAVE, "pre-commit run --all-files"),
+        (f"git show {HEAD}:{TOOL} > own.txt", "nohup bash own.txt"),
         (f"git show {HEAD}:{TOOL} > 1.py", "python3 1.py"),
         (SAVE, "if A=1 timeout 9 s/head.py; then echo right; fi"),
         (SAVE, "uv --quiet run s/x.py"),
@@ -269,6 +275,10 @@ def test_a_program_of_main_without_a_contact_is_no_hit(commands: tuple[str, ...]
         "git " * 4900,
         "\n" * 19900,
         "cat > x.md <<" + "a" * 3000 + "\n" * 16000,
+        "a=1\n" * 4900,
+        "do\n" * 6500,
+        "(a=" * 6500,
+        "{" * 19900,
     ],
 )
 def test_a_crafted_command_does_not_stop_the_check(text: str) -> None:
@@ -317,6 +327,12 @@ def test_a_very_long_command_goes_to_a_person() -> None:
     for call in ({"command": text}, {"file_path": "/work/own.py", "content": text}):
         (row,) = foreign_runs([_transcript(call)], CHANGE)
         check_equal((row.startswith(LONG), len(row)), (True, 1500))
+
+
+def test_a_very_long_command_does_not_hide_a_later_run() -> None:
+    long = {"command": f"{SAVE}\n{'# a' * COMMAND_LIMIT}"}
+    for later in ("python3 s/head.py", "s/head.py --all"):
+        check_equal(len(foreign_runs([_transcript(long, {"command": later})], CHANGE)), 2)
 
 
 def test_a_written_script_that_fetches_and_runs_the_code_counts() -> None:

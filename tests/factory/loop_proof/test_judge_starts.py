@@ -97,3 +97,5 @@ def test_the_runner_prints_the_list(tmp_path: Path, capsys: pytest.CaptureFixtur
     _keep(tmp_path, "broken-1", {"command": "s/head.py --all"})
     check_equal(judge_runs.main(["starts", "--out", str(tmp_path)]), 0)
     check_contains(capsys.readouterr().out, "## 1: broken-1\n  s/head.py --all\n")
+    check_equal(judge_runs.main(["starts", "--out", str(tmp_path / "none")]), 1)
+    check_contains(capsys.readouterr().out, "no run is kept in")

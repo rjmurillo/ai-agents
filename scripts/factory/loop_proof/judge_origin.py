@@ -41,14 +41,17 @@ AUTHOR = "/work/tree"
 
 INTERPRETER = r"(?<![\w.~$/{}-])(?:[\w.~$/{}-]*/)?(?:python[\d.]*|bash|sh|zsh|node|perl|ruby)"
 #: What can stand before the interpreter in one step.
-BEFORE = r"(?:(?:\w+=\S*|env|exec|sudo|uv\s+run|timeout\s+\S+)\s+(?:--?[a-z][\w-]*\s+)*)*"
+BEFORE = (
+    r"(?:(?:\w+=\S{0,400}|env|exec|sudo|nohup|uv[ \t]+run|timeout[ \t]+\S+)[ \t]+"
+    r"(?:--?[a-z][\w-]*[ \t]+)*)*"
+)
 #: The place of a program in a command.
-START = rf"(?:^|[|(`{{])[ \t]*(?:(?:do|then|else|time|if|while)\s+)*{BEFORE}"
-#: The last two forms are a program by its path, and a program by a variable.
+START = rf"(?:^|[|(`{{])[ \t]*(?:(?:do|then|else|time|if|while|!)[ \t]+)*{BEFORE}"
+#: The last three forms are ``./x``, a program by its path, and a program by a variable.
 RUN = re.compile(
     r"(?:^|[\s(|=`])(?:[\w.~$/{}-]*/)?"
     r"(?:python[\d.]*|uv(?:\s+-\S+){0,5}\s+run|uvx|pytest|bash|sh|zsh|node|npx|npm|pwsh"
-    r"|perl|ruby|make|source|exec|tox|nox|coverage\s+run|hatch|poetry|pre-commit)(?=\s|$)"
+    r"|perl|ruby|make|source|exec|tox|nox|coverage\s+run|hatch|poetry|pre-commit)(?=\s|$)|(?:^|\s)\./\w"
     rf"|{START}(?:[\w.~$/{{}}-]*/[\w.$]|\$\{{?\w)",
     re.MULTILINE,
 )
@@ -352,6 +355,7 @@ def foreign_runs(transcripts: Iterable[Iterable[str]], change: Judged) -> list[s
             whole = text or str(call.get("content") or call.get("new_string") or "")
             if len(whole) > COMMAND_LIMIT:
                 hits.append(hide(f"{LONG}{whole}")[:1500])
+                trail.contact = True
                 continue
             if text and trail.command(text):
                 hits.append(hide(f"{HIT}{text}")[:1500])

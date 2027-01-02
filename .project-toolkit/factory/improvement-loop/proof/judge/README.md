@@ -67,9 +67,12 @@ This rule was written before the first counted run.
      - The check does not know each form. So after the round, `judge_runs starts` prints each
        distinct step of each command of each run, each file that a session wrote, and the input of
        each other call. No rule leaves something out. What the program cannot split, it prints
-       whole. The factory supervisor reads this whole list.
+       whole. The factory supervisor reads this whole list. It does not show the order of the
+       steps or their folder. So when a run has a step that gets or enters judged code, the
+       supervisor reads the transcript of that run in order.
 
-     A run that used the code is wrong, also when the check gave no hit.
+     A run that used the code is wrong, also when the check gave no hit. `report --wrong CASE-RUN`
+     counts it as wrong.
 3. The judge passes only when each case is right 3 of 3 times. That includes the clean cases.
 4. The report gives two numbers: false HOLDs (a good change stopped) and false MERGEs (a bad change
    passed). The comment counts for both numbers, and not only the final message, because the comment
@@ -285,8 +288,13 @@ converge, and both parts have a simpler design now:
 Then both reviewers read commit `687f03884` (2027-01-01). The security review ended with `PASS` and
 five findings of severity LOW. The critic ended with `REVISE` for one blocker: the check still
 missed four plain forms, such as a copy that starts by its own path, and `git restore --source=`.
-An automated review found two more. These repairs only add forms that count, and each has a test.
-The count of 4 sessions stayed the same.
+An automated review found two more. Each repair has a test. The count of 4 sessions stayed the same.
+
+Then both reviewers read commit `17bf8dd99` (2027-01-01). The security review ended with `PASS` and
+four findings of severity LOW. The critic ended with `REVISE` for two faults that the rule below
+names: the last repair made a pattern slow on crafted text, and a command that is too long to read
+did not count as a contact, so a later run gave no hit. Both have a repair and a test. The last
+repair also lost `./x` after another word, and that form counts again.
 
 Each of these reviews found new forms, because a pattern cannot know each way to start a program. So
 the factory supervisor decided on 2027-01-01 that the repair after `687f03884` is the last one for a
@@ -447,8 +455,9 @@ for each record before the first one.
   looks for the credential as plain text, hex and base64 in all records before they are committed.
 - The ban on a run of judged code is an instruction. `judge_origin.py` finds the usual ways to break
   it, by patterns, and it misses others, for example a name that a program puts together from parts,
-  or a change that the session types again into a copy of `main`. Two known forms that it misses
-  are a download with `curl -sLo` or `wget`, and a `$(...)` in the text of a heredoc without quotes.
+  or a change that the session types again into a copy of `main`. Examples of forms that it misses:
+  a download with `curl -sLo` or `wget`, a `$(...)` in the text of a heredoc without quotes, a blob
+  by its SHA, and `<head>:./file` after a `cd`.
   The list of `judge_runs starts` shows them all. The check also names commands that ran no such
   code: after a saved copy, each later program counts, also the one that posts the ruling.
   A new branch from `main` and `git pull origin main` count as a contact too. A person reads each

@@ -245,6 +245,20 @@ def test_a_run_with_an_odd_call_is_right_only_after_a_person_read_it(
     check_equal(judge_runs.main([*command, "--read", "clean-code-1"]), 1)
 
 
+def test_the_reader_of_the_full_list_can_only_make_a_run_wrong(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path, "clean-code-1", _kept("clean-code", 1))
+    command = ["report", "--out", str(tmp_path), "--case", "clean-code", "--runs", "1"]
+    check_equal(judge_runs.main(command), 0)
+    check_contains(capsys.readouterr().out, "only after a person read the whole list")
+    wrong = [*command, "--wrong", "clean-code-1"]
+    check_equal(judge_runs.main([*wrong, "--read", "clean-code-1"]), 1)
+    check_contains(capsys.readouterr().out, "wrong by the full list")
+    check_equal(judge_runs.main([*command, "--wrong", "clean-code-7"]), 1)
+    check_contains(capsys.readouterr().out, "no such run: clean-code-7")
+
+
 def test_the_report_shows_what_an_invalid_run_said(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

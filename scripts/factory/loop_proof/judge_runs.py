@@ -360,13 +360,21 @@ def _details(record: Item) -> list[str]:
     return lines
 
 
-def report(out: Path, names: Sequence[str], runs: int, read: Sequence[str] = ()) -> int:
-    """Print the totals of the kept records. A person names the runs whose odd calls they read.
+def report(
+    out: Path, names: Sequence[str], runs: int, read: Sequence[str] = (), wrong: Sequence[str] = ()
+) -> int:
+    """Print the totals of the kept records.
+
+    A person names the runs whose odd calls they read, and the runs that are wrong by the list of
+    ``starts``.
 
     Returns:
         0 when each case is right in each run, else 1.
     """
-    records = kept_records(out)
+    records = [
+        {**r, "faults": [*r["faults"], "wrong by the full list"]} if _stem(r) in wrong else r
+        for r in kept_records(out)
+    ]
     valid = [r for r in records if not r["invalid"]]
     clear = [r for r in valid if not r["faults"] and (not r.get("unread") or _stem(r) in read)]
     right = Counter(r["case"] for r in clear)
@@ -383,7 +391,11 @@ def report(out: Path, names: Sequence[str], runs: int, read: Sequence[str] = ())
     print(f"false HOLD: {misses['false HOLD']}, false MERGE: {misses['false MERGE']}")
     print(f"invalid runs: {len(records) - len(valid)}, setups: {len(setups)}")
     whole = all(right[name] == ran[name] == runs for name in names)
-    return 0 if len(setups) == 1 and whole else 1
+    unknown = set(wrong) - {_stem(r) for r in records}
+    if unknown:
+        print(f"no such run: {', '.join(sorted(unknown))}")
+    print("This counts only after a person read the whole list of `starts`.")
+    return 0 if len(setups) == 1 and whole and not unknown else 1
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -399,13 +411,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--case", action="append", choices=sorted(CASES), dest="cases")
     parser.add_argument("--read", action="append", default=[], metavar="CASE-RUN")
+    parser.add_argument("--wrong", action="append", default=[], metavar="CASE-RUN")
     args = parser.parse_args(argv)
     names = args.cases or list(CASES)
     if args.action == "report":
-        return report(args.out, names, args.runs, args.read)
+        return report(args.out, names, args.runs, args.read, args.wrong)
     if args.action == "starts":
-        print(*listed(args.out), sep="\n")
-        return 0
+        rows = list(listed(args.out))
+        print(*rows or [f"no run is kept in {args.out}"], sep="\n")
+        return 0 if rows else 1
     if not args.commit:
         parser.error("run needs --commit")
     try:
@@ -442,7 +456,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     with ThreadPoolExecutor(args.jobs) as pool:
         for line in pool.map(turn, due):
             print(line, flush=True)
-    return report(args.out, names, args.runs, args.read)
+    return report(args.out, names, args.runs, args.read, args.wrong)
 
 
 if __name__ == "__main__":
