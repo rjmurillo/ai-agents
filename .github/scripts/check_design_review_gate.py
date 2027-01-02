@@ -4,9 +4,9 @@
 Parses DESIGN-REVIEW-*.md files in .project-toolkit/architecture/ for blocking
 verdicts. Supports both YAML frontmatter and markdown header formats.
 ADR-051 limits the block to NEEDS_CHANGES or BLOCKED at priority P0 or P1. Every
-other review is advisory: the gate reports it and lets the merge go on. A field that
-the gate cannot read counts as a blocking value, because it can be one: an unreadable
-priority as P0, and an unreadable status as BLOCKED if the body asks for changes.
+other review is advisory: the gate reports it and lets the merge go on. A priority
+that the gate cannot read counts as P0. If it cannot read the status, a FAIL or
+REJECTED that it finds counts as BLOCKED. A status it takes for an unknown word passes.
 
 Exit codes (ADR-035):
     0 - All reviews pass (no blocking verdicts)
