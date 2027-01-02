@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 
 class Options(TypedDict, total=False):
-    """What a caller can set. The time limit is 60 seconds unless ``timeout`` is given."""
+    """The options of ``run_process`` that ``run_python`` passes on."""
 
     stdin: str | None
     cwd: Path | None
@@ -25,7 +25,12 @@ class Options(TypedDict, total=False):
 
 
 def run_process(
-    command: Sequence[str], **options: Unpack[Options]
+    command: Sequence[str],
+    *,
+    stdin: str | None = None,
+    cwd: Path | None = None,
+    env: Mapping[str, str] | None = None,
+    timeout: float = 60,
 ) -> subprocess.CompletedProcess[str]:
     """Run one command and capture both streams as text. Undecodable bytes become U+FFFD.
 
@@ -38,14 +43,14 @@ def run_process(
     try:
         return subprocess.run(
             command,
-            input=options.get("stdin"),
+            input=stdin,
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
-            cwd=options.get("cwd"),
-            env=options.get("env"),
-            timeout=options.get("timeout", 60),
+            cwd=cwd,
+            env=env,
+            timeout=timeout,
             check=False,
         )
     except subprocess.TimeoutExpired as error:

@@ -18,8 +18,10 @@ on:
       - '.factory/mcp.json'
       - '.vscode/mcp.json'
       - '.serena/*.yml'
+      - '.serena/.gitignore'
       - 'tests/integration/test_serena_start_clean_tree.py'
       - 'tests/lib/python_process.py'
+      - 'tests/require_support.py'
       - '.github/workflows/serena-start.yml'
   workflow_dispatch:
 
@@ -33,7 +35,7 @@ permissions:
 jobs:
   serena-start:
     name: Serena start leaves the tree clean
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 20
     steps:
       - name: Checkout code
