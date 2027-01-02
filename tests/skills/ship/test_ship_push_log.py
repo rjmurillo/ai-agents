@@ -1,0 +1,288 @@
+"""A failed push leaves its output, pre-push hook included, in a log whose path is printed.
+
+A pre-push hook failed on head dd1989bee (PR #8703) and its cause was lost: publish
+read only git's stderr, while a hook's stdout arrives on git's stdout. The publish
+tests run a real hook in a real push, because a fake push has no hook output to lose.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import signal
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
+from tests.skills.ship.conftest import REAL_PR_SCRIPTS, git
+from tests.skills.ship.ship_helpers import (
+    SCRIPTS,
+    default_signal_handlers,
+    fail_push,
+    publish,
+    reap,
+    remote_has_branch,
+    symlink_or_skip,
+    values,
+)
+from tests.skills.ship.test_ship_push_lock import _hook
+
+ROOT = Path(__file__).resolve().parents[3]
+SLEEP_SECONDS = 60  # far past every limit that a test waits for
+FAILING_HOOK = "echo 'job ruff failed'\necho 'E501 at a.py:3'\necho 'hook: see above' >&2\nexit 1\n"
+posix_only = pytest.mark.skipif(os.name == "nt", reason="POSIX process groups and modes")
+
+
+def install_redactor(fakes) -> None:
+    """Put the real redactor in the fake skill tree, as an install has it."""
+    real = REAL_PR_SCRIPTS.parent / "issue" / "redact_secrets.py"
+    target = fakes.skills / "github" / "scripts" / "issue" / real.name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(real, target)
+
+
+@pytest.fixture(autouse=True)
+def _redactor(fakes):
+    install_redactor(fakes)
+
+
+def _read_log(repo: Path, lines: list[str]) -> str:
+    (path,) = values(lines, "PUSH_LOG")
+    verify(path.startswith(".project-toolkit/scratch/push-log-"), path)
+    return (repo / path).read_text(encoding="utf-8")
+
+
+def _sections(log: str) -> tuple[str, str, str]:
+    head, rest = log.split("== stdout ==\n", 1)
+    out, err = rest.split("== stderr ==\n", 1)
+    return head, out, err
+
+
+def test_a_failing_hook_leaves_a_readable_log(owner, scripts, capsys, tmp_path):
+    repo, body = owner
+    _hook(repo, FAILING_HOOK)
+    code, lines = publish(scripts, capsys, body)
+    verify_equal(code, 3)
+    verify(lines[-1].startswith("STOP: push-failed"), str(lines))
+    verify_equal(values(lines, "PUSH_LOG_CAUSE"), [])
+    head, out, err = _sections(_read_log(repo, lines))
+    sha = git(repo, "rev-parse", "HEAD")
+    verify_equal(head, f"push {sha} to feat/ship-change: exit 1\n")
+    verify_equal(out, "job ruff failed\nE501 at a.py:3\n\n")
+    verify("hook: see above\n" in err, err)
+    verify(not remote_has_branch(tmp_path))
+
+
+@posix_only
+def test_only_the_owner_can_read_the_log(owner, scripts, capsys):
+    repo, body = owner
+    _hook(repo, FAILING_HOOK)
+    _code, lines = publish(scripts, capsys, body)
+    (path,) = values(lines, "PUSH_LOG")
+    verify_equal((repo / path).stat().st_mode & 0o777, 0o600)
+
+
+def test_json_output_carries_the_path(owner, scripts, capsys):
+    repo, body = owner
+    _hook(repo, FAILING_HOOK)
+    _code, lines = publish(scripts, capsys, body, "--output-format", "json")
+    envelope = json.loads(lines[0])
+    verify((repo / envelope["Data"]["PUSH_LOG"]).is_file(), str(envelope))
+
+
+@posix_only
+def test_a_timeout_keeps_what_the_hook_had_printed(owner, scripts, capsys, monkeypatch):
+    repo, body = owner
+    _hook(repo, "echo 'job one passed'\nsleep 60\n")
+    monkeypatch.setattr(scripts[3], "PUSH_TIMEOUT_SECONDS", 2)
+    code, lines = publish(scripts, capsys, body)
+    verify_equal(code, 3)
+    verify(lines[-1].endswith("check the remote, then rerun publish"), str(lines))
+    head, out, _err = _sections(_read_log(repo, lines))
+    verify(head.endswith(": timed out after 2s\n"), head)
+    verify("job one passed\n" in out, out)
+
+
+@posix_only
+def test_a_signal_keeps_what_the_hook_had_printed(owner, scripts, capsys):
+    with default_signal_handlers(signal.SIGTERM):
+        repo, body = owner
+        _hook(repo, f"echo 'job one passed'\nsleep 1\nkill -TERM {os.getpid()}\nsleep 60\n")
+        code, lines = publish(scripts, capsys, body)
+    verify_equal(code, 3)
+    verify(lines[-1].startswith("STOP: push-interrupted signal exit 143"), str(lines))
+    head, out, _err = _sections(_read_log(repo, lines))
+    verify(head.endswith(": interrupted\n"), head)
+    verify("job one passed\n" in out, out)
+
+
+@posix_only
+def test_a_signal_during_the_write_keeps_the_stop(owner, scripts, capsys, monkeypatch):
+    repo, body = owner
+    _hook(repo, FAILING_HOOK)
+    real = scripts[3].create_mod.write_push_log
+
+    def interrupted(*args):
+        os.kill(os.getpid(), signal.SIGTERM)
+        return real(*args)
+
+    monkeypatch.setattr(scripts[3].create_mod, "write_push_log", interrupted)
+    with default_signal_handlers(signal.SIGTERM):
+        signal.signal(signal.SIGTERM, lambda *_: pytest.fail("the signal ended the write"))
+        code, lines = publish(scripts, capsys, body)
+    verify_equal(code, 3)
+    verify(lines[-1].startswith("STOP: push-failed"), str(lines))
+    verify("job ruff failed\n" in _read_log(repo, lines))
+
+
+def test_hook_text_that_looks_like_an_auth_error_still_gets_a_log(owner, scripts, capsys):
+    repo, body = owner
+    _hook(repo, "echo 'open /etc/x: Permission denied' >&2\nexit 1\n")
+    code, lines = publish(scripts, capsys, body)
+    verify_equal(code, 4)
+    verify(lines[-1].startswith("STOP: auth-failed"), str(lines))
+    verify("open /etc/x: Permission denied" in _read_log(repo, lines))
+
+
+def test_a_push_that_works_prints_no_log(owner, scripts, capsys):
+    repo, body = owner
+    _hook(repo, "echo fine\n")
+    code, lines = publish(scripts, capsys, body)
+    verify_equal(code, 0)
+    verify_equal(values(lines, "PUSH_LOG"), [])
+    verify_equal(list((repo / ".project-toolkit/scratch").glob("push-log-*")), [])
+
+
+def test_a_push_that_never_started_prints_no_log(owner, scripts, capsys, monkeypatch):
+    _repo, body = owner
+    fail_push(monkeypatch, scripts[0], "git: no time left in the call budget")
+    code, lines = publish(scripts, capsys, body)
+    verify_equal(code, 3)
+    verify_equal(values(lines, "PUSH_LOG"), [])
+
+
+@pytest.mark.parametrize("fault", ["missing", "raises", "write"])
+def test_a_log_that_cannot_be_saved_names_the_cause_and_keeps_the_stop(
+    owner, scripts, capsys, monkeypatch, fault
+):
+    repo, body = owner
+    redactor = scripts[0].skill_script("github", "issue", "redact_secrets.py")
+    _hook(repo, FAILING_HOOK)
+    if fault == "missing":
+        redactor.unlink()
+    elif fault == "raises":
+        redactor.write_text("raise RuntimeError('broken')\n", encoding="utf-8")
+    else:
+        real = scripts[0].write_private
+        monkeypatch.setattr(
+            scripts[0],
+            "write_private",
+            lambda root, prefix, *rest: None if prefix == "push-log" else real(root, prefix, *rest),
+        )
+    code, lines = publish(scripts, capsys, body)
+    verify_equal(code, 3)
+    verify(lines[-1].startswith("STOP: push-failed"), str(lines))
+    verify_equal(values(lines, "PUSH_LOG"), ["unavailable"])
+    cause = "write-failed" if fault == "write" else "no-redactor"
+    verify_equal(values(lines, "PUSH_LOG_CAUSE"), [cause])
+    verify_equal(list((repo / ".project-toolkit/scratch").glob("push-log-*")), [])
+
+
+def test_a_repository_behind_a_symlink_still_gets_the_path(scripts, tmp_path):
+    (tmp_path / "real").mkdir()
+    link = tmp_path / "link"
+    symlink_or_skip(link, tmp_path / "real")
+    path, cause = scripts[3].create_mod.write_push_log(link, "push", ["exit 1", "ruff", ""])
+    verify_equal(cause, "")
+    verify("ruff" in (link / path).read_text(encoding="utf-8"), path)
+
+
+class _Child:
+    """A child whose second ``communicate`` raises ``error``."""
+
+    def __init__(self, error: BaseException) -> None:
+        self.error = error
+
+    def communicate(self, timeout: float | None = None) -> tuple[str, str]:
+        verify(timeout is not None, "the drain must be bounded")
+        raise self.error
+
+
+def test_partial_bytes_are_decoded(scripts):
+    expired = scripts[0].subprocess.TimeoutExpired
+    error = expired("git", 2, output=b"one\r\ncut \xe2\x82", stderr=None)
+    printed: list[str] = []
+    scripts[3].create_mod.signals_mod.drain(_Child(error), printed, "timed out after 2s", expired)
+    verify_equal(printed[1:], ["one\ncut \ufffd", ""])
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        *(OSError("io"), ValueError("closed"), KeyboardInterrupt()),
+        *(AttributeError("_fileobj2output"), KeyError("stdout")),  # a half-set-up communicate
+    ],
+)
+def test_a_drain_fault_never_replaces_the_result(scripts, error):
+    printed: list[str] = []
+    scripts[3].create_mod.signals_mod.drain(
+        _Child(error), printed, "interrupted", scripts[0].subprocess.TimeoutExpired
+    )
+    verify_equal(printed, ["interrupted", "", ""])
+
+
+@posix_only
+def test_a_process_that_left_the_group_cannot_hang_the_drain(scripts, tmp_path, monkeypatch):
+    monkeypatch.setattr(scripts[3].create_mod.signals_mod, "DRAIN_SECONDS", 0.5)
+    pid_file = tmp_path / "escaped.pid"
+    code = (
+        "import subprocess, sys, time\n"
+        "print('before', flush=True)\n"
+        f"p = subprocess.Popen(['sleep', '{SLEEP_SECONDS}'], start_new_session=True)\n"
+        f"open({os.fspath(pid_file)!r}, 'w').write(str(p.pid))\n"
+        "time.sleep(60)\n"
+    )
+    printed: list[str] = []
+    start = time.monotonic()
+    try:
+        done = scripts[0].run([sys.executable, "-c", code], timeout=3, group=True, printed=printed)
+        verify(
+            time.monotonic() - start < SLEEP_SECONDS / 2, "the drain waited for the escaped process"
+        )
+    finally:
+        reap(pid_file)
+    verify_equal(done.returncode, scripts[0].TIMEOUT_CODE)
+    verify(done.stderr.endswith(": timed out after 3s"), done.stderr)
+    verify_equal(printed[:2], ["timed out after 3s", "before\n"])
+
+
+def test_a_command_that_cannot_start_keeps_nothing(scripts):
+    printed: list[str] = []
+    done = scripts[0].run(["/nonexistent-ship-binary"], printed=printed)
+    verify_equal((done.returncode, printed), (127, []))
+
+
+def test_the_isolated_entry_point_runs(scripts, tmp_path):
+    """``python3 -I`` drops the script directory from ``sys.path``, as an install runs it."""
+    argv = [sys.executable, "-I", str(SCRIPTS / "ship_pr.py"), "check", "--nope"]
+    done = scripts[0].run(argv, cwd=tmp_path)
+    verify_equal(done.returncode, 2)
+    verify("bad-arguments" in done.stdout, done.stdout + done.stderr)
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        ".project-toolkit/specs/SPEC-ship-driver.md",
+        "docs/skills/ship.md",
+    ],
+)
+def test_the_log_keys_and_causes_are_documented(document):
+    text = (ROOT / document).read_text(encoding="utf-8")
+    for name in ("PUSH_LOG", "PUSH_LOG_CAUSE", "no-redactor", "write-failed"):
+        verify(name in text, f"{document} omits {name}")

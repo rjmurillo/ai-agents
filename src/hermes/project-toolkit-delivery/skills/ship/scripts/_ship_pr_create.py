@@ -1,4 +1,4 @@
-"""The host create call for ``ship_pr.py publish`` (ADR-127).
+"""The host create call and the failed-push log for ``ship_pr.py publish`` (ADR-127).
 
 Owns the GitHub create (``new_pr.py``) and the Azure DevOps create
 (``az repos pr create``), the parse of what each prints, and the STOP each
@@ -12,7 +12,9 @@ Stdlib only, Python 3.10 floor.
 
 from __future__ import annotations
 
+import contextlib
 import re
+import runpy
 import sys
 from typing import TYPE_CHECKING
 
@@ -21,12 +23,14 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     import _ship_common as common
+    import _ship_remote as remote_mod
     import _ship_signals as signals_mod
     import ship_detect as detect_mod
     from ship_detect import Context, Halt
 else:
     common = sys.modules["_ship_common"]  # ship_pr.py loads it first
     detect_mod = common.load_sibling("ship_detect")
+    remote_mod = common.load_sibling("_ship_remote")
     signals_mod = common.load_sibling("_ship_signals")
     Halt = detect_mod.Halt
 
@@ -157,3 +161,32 @@ def create_pr(
     if ctx.host == "github":
         return _create_github(ctx, args, body, result)
     return _create_ado(ctx, args, body, result)
+
+
+def write_push_log(root: Path, title: str, printed: list[str]) -> tuple[str, str]:
+    """Write the outcome, stdout, and stderr in ``printed`` to a new owner-only scratch file.
+
+    Secrets are masked by pattern and by this process's credential variables. Each stream is
+    redacted alone, because an unterminated private key takes all text after it.
+
+    Returns:
+        The path under ``root`` and ``""``, or ``unavailable`` and ``no-redactor`` or ``write-failed``.
+    """
+    log = f"{title}: {printed[0]}"
+    named = (v for k, v in common.child_env().items() if remote_mod.SECRET_NAME_RE.search(k))
+    secrets = sorted((v for v in named if len(v) >= remote_mod.MIN_SECRET_CHARS), key=len)[::-1]
+    early = "|".join(re.escape(v) for v in secrets if not remote_mod.LATE_SECRET_RE.fullmatch(v))
+    late = "|".join(map(re.escape, secrets)) or r"(?!)"
+    script = common.skill_script("github", "issue", "redact_secrets.py")
+    with contextlib.suppress(Exception):  # any redactor fault: write no raw text, keep the STOP
+        sink = runpy.run_path(str(script))["redact_ci_sink"]
+        for name, raw in zip(("stdout", "stderr"), printed[1:], strict=True):
+            text = re.sub(early or r"(?!)", "***", raw)  # the URL cut can split a value
+            text = remote_mod.PRIVATE_KEY_RE.sub("[redacted: private-key]", text)
+            text = remote_mod.strip_userinfo(text, for_log=True)
+            text = common.mask_lines(text, lambda part, **options: sink(part, **options).text)
+            log += f"\n== {name} ==\n" + re.sub(late, "***", text)
+        path = common.write_private(root, "push-log", ".txt", f"{log}\n")
+        saved = path and path.relative_to(root.resolve()).as_posix()
+        return (saved, "") if saved else ("unavailable", "write-failed")
+    return "unavailable", "no-redactor"

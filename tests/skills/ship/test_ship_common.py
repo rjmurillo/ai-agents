@@ -34,7 +34,8 @@ class TestClean:
     # values. Shipped CPU is 0.0113 s on the "a://" value, 0.0012 s and 0.0009 s on the other two.
     # The mutant took 0.0072 s at 4,000 characters, 1.11 s at 50,000, and ran past 8 s where an 8 s
     # wall-clock alarm stopped it on the 200,000 character "a://" value (2026-12-06), so the 1.0 s
-    # bound fails it. A loaded runner can fail this with correct code.
+    # bound fails it. A loaded runner can fail this with correct code. The shipped figures are from
+    # that date, when strip_userinfo read a token one character at a time; it now runs one search.
     def test_long_values_clean_in_linear_time(self):
         import time
 
