@@ -40,7 +40,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 import yaml
 
@@ -57,9 +57,6 @@ from scripts.utils.markdown_parser import (  # noqa: E402
     _create_parser,
     _raise_if_nesting_truncated,
 )
-
-if TYPE_CHECKING:
-    from markdown_it.token import Token
 
 # ---------------------------------------------------------------------------
 # Data structures
@@ -296,21 +293,14 @@ def _raw_html_depth(content: str, depth: int) -> int:
 
 
 @lru_cache(maxsize=8)
-def _parse_index(content: str) -> list[Token]:
-    """Parse one index. Several checks read ``memory-index.md``, so the last results stay.
-
-    Returns:
-        The Markdown tokens. Callers share the list, so they must not change it.
-    """
-    tokens = _MARKDOWN_PARSER.parse(content)
-    _raise_if_nesting_truncated(content, tokens, _MARKDOWN_PARSER)
-    return tokens
-
-
 def _extract_memory_reference_names(
     content: str,
 ) -> tuple[list[str], list[str], list[str]]:
-    """Extract references from the CommonMark token stream."""
+    """Extract references from the CommonMark token stream.
+
+    Several checks read ``memory-index.md``, so the last results stay. Callers
+    share the lists, so they must not change them.
+    """
     issues: list[str] = []
     destinations: list[str] = []
     linked_destinations: list[str] = []
@@ -318,7 +308,8 @@ def _extract_memory_reference_names(
     inside_file_cell = False
     table_cell_index = 0
     try:
-        tokens = _parse_index(content)
+        tokens = _MARKDOWN_PARSER.parse(content)
+        _raise_if_nesting_truncated(content, tokens, _MARKDOWN_PARSER)
     except (RuntimeError, ValueError) as exc:
         return [], [], [f"P1 VALIDITY: Markdown parse failed: {exc}"]
 
