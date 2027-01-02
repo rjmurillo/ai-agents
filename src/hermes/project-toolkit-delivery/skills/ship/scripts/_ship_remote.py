@@ -93,7 +93,8 @@ def classify_host(host: str) -> str:
 _SPACE_RE = re.compile(r"(?a)\s")
 
 SECRET_NAME_RE = re.compile(  # variables whose values must not reach a saved log
-    r"(?i)token|secret|passw|passphrase|key|auth|cookie|credential|connection|dsn|(^|_)pat$|pass$|_pwd$"
+    r"(?i)token|secret|passw|passphrase|key|auth|cookie|credential|creds|connection|dsn"
+    r"|(^|_)pat$|pass$|_pwd$|webhook(_ur[il])?$"
 )
 PRIVATE_KEY_RE = re.compile(  # a whole block, to its end or to the end of the text
     r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?"
@@ -108,6 +109,18 @@ LATE_SECRET_RE = re.compile(
     r"(?ai)[\w-]{1,39}|[\"']?[\w./:-]{0,39} ?(?:key|secret|token|passw(?:or)?d|authorization)"
     r"[\"'\s:=]*(?:(?:bearer|basic)[\"'\s:=]*)?"
 )
+BROAD_NAME_END_RE = re.compile(r"(?i)(?:creds|credentials?|webhook(?:[ _-]?ur[il])?)[\"'\s:=]*\Z")
+
+
+def mask_value(match: re.Match[str]) -> str:
+    """Mask the value of a variable, for the early cut of a saved log.
+
+    Returns:
+        ``***``, with the name at the end of the value if it ends in one such as ``creds``. The
+        redactor then still masks what comes after that name.
+    """
+    name = BROAD_NAME_END_RE.search(match[0])
+    return f"***{name[0]}" if name else "***"
 
 
 def strip_userinfo(text: str, *, for_log: bool = False) -> str:

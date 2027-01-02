@@ -1708,7 +1708,7 @@ def get_trusted_source_comments(
 # PR event waits (gh event listen, with a sleep fallback)
 # ---------------------------------------------------------------------------
 # It lives here, not in its own module, because each Hermes pack carries a
-# full lib/ copy and the delivery pack sits at Hermes' 400-file cap.
+# full lib/ copy and the delivery pack sits at this repository's 400-file cap.
 #
 # Wait for a pull request event, or sleep when event streams are unavailable.
 #

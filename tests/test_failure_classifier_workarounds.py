@@ -18,6 +18,8 @@ from scripts.failure_classifier import (
 from scripts.failure_classifier import workarounds as wa
 from scripts.redact_secrets import redact
 from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 
 def use(
@@ -298,6 +300,9 @@ SECRET_CORPUS = (
     "AKIA" + "IOSFODNN7EXAMPLE",
     "sk_live_" + "4eC39HqLyjWDarjtT1zdp7dc",
     "xoxb-" + "123456789012-abcdefghijklmnop",
+    "sk-ant-" + "api03-A1b2C3d4E5f6G7h8I9j0",
+    "sk-proj-" + "A1b2C3d4E5f6G7h8I9j0",
+    "AIza" + "SyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q",
     "Authorization: Bearer abcdefghijklmnop.qrstuvwx.yz0123456789",
     "https://user:s3cretpass@example.com/path",
 )
@@ -364,6 +369,30 @@ class TestRedactText:
             redact(sample, include_hex=True).redacted, "redact(sample, include_hex=True).redacted"
         )
         require(redact_text(sample) != sample, "redact_text(sample) != sample")
+
+    @staticmethod
+    @pytest.mark.parametrize(
+        "before",
+        [
+            *("\x1b[K", "\x1b[0m", "\x1b[1A", "\x1b[A", "\x1bA"),
+            *("%3D", "%AD", "\\u003d", "\\u00ad", "\\xad", "\\n"),
+            *("_", "x", "/"),
+        ],
+    )
+    @pytest.mark.parametrize("prefix", ["sk-ant-", "sk-proj-", "AIza"])
+    def test_lib_hides_a_key_that_touches_other_text(prefix: str, before: str) -> None:
+        """Both redactors hide a key right after a terminal code or an escaped character."""
+        body = "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6QrS"
+        sample = f"cmd {before}{prefix}{body} end"
+        verify(body not in redact(sample, include_hex=True).text, "the repo redactor left the key")
+        verify_equal(redact_text(sample), f"cmd {before}[redacted] end")
+
+    @staticmethod
+    @pytest.mark.parametrize("word", ["task-ant-", "hotsk-ant-", "ask-ant-"])
+    def test_a_key_prefix_inside_a_word_is_unchanged(word: str) -> None:
+        text = f"run [{word}colony-optimization-benchmark] now"
+        verify_equal(redact(text, include_hex=True).text, text)
+        verify_equal(redact_text(text), text)
 
 
 SLOT_REFUSAL = "pushing\nERROR: semgrep: no free heavy-stage slot after 420.001s\ndone"
