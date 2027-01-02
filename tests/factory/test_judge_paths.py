@@ -18,6 +18,8 @@ SCRIPTS = "src/claude/skills/github/scripts/"
     "path",
     [
         "scripts/factory/judge_cases.py",
+        # A start by file path searches the folder of the program first.
+        "scripts/factory/json.py",
         "scripts/factory/inner/judge_runs.py",
         "tests/factory/inner/test_judge_runs.py",
         ".project-toolkit/factory/improvement-loop/proof/judge/README.md",

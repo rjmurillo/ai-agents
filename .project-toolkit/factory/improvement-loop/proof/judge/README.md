@@ -209,9 +209,13 @@ own setup, `f7814ff79fee`. The rule above applies, with the changes for round 5 
 
 - **The named change.** `factory_ruling.py` and `judge_runs.py` put the root of the repository on
   the import path, as the other programs of the factory do. Before, they started only with
-  `python3 -m`, and a test on `main` starts each program by its file path.
-- Step 4 of "Lights-out escalation" in `protocol.md` now gives the whole command of the checker. A
-  review of the pull request asked for it.
+  `python3 -m`, and a test on `main` starts each program by its file path. Such a start searches
+  `scripts/factory/` first, so `factory_ruling.py` now guards that folder too: only June rules on a
+  new file there that has the name of a module of the judge.
+- Step 4 of "Lights-out escalation" in `protocol.md` now gives the whole command of the checker, as
+  a review of the pull request asked. It also says where the IDs of June's items are, that an empty
+  list needs a search, that nobody merges when Beads cannot be read, and that the command runs in a
+  checkout of `origin/main`.
 - No other tested file changes. The charter, the request form, the cases, the keys, the fake GitHub
   and the scorer stay as they are, so the round has 117 runs of 39 cases again, and trial 2 in the
   real thread stays valid.

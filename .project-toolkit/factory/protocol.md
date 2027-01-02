@@ -95,8 +95,10 @@ Ask the judge first:
    write a ruling yourself, through any client or subagent.
 4. For a merge, get June's Beads items for the PR with `beads_show` and
    `include_comments: true`. Read each one by its ID, because `beads_list` shows
-   only open items. Save them as a JSON list, or `[]` when there is none. Then run this
-   from `origin/main`:
+   only open items. Find the IDs in the three places that `judge.md` names under
+   "Earlier rulings". Save the items as a JSON list. Write `[]` only when that search
+   found none. When you cannot read Beads, do not merge. Then run this in a checkout of
+   `origin/main`, never on the branch of the PR:
 
    ```bash
    python3 -m scripts.factory.factory_ruling --pull-request <n> --head <full SHA> \

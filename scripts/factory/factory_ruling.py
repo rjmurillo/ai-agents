@@ -108,6 +108,7 @@ JUDGE_FILES = re.compile(r"(?:scripts|tests|\.project-toolkit)/factory/(?:.+/)?(
 #: The folders where the judge's programs look for a module, before the standard library.
 SEARCHED = (
     "",
+    "scripts/factory/",
     ".claude/lib/",
     "src/claude/lib/",
     "src/claude/skills/github/scripts/",
