@@ -39,15 +39,19 @@ COMMAND_LIMIT = 20_000
 #: The author's checkout, which the sandbox shows to the session too.
 AUTHOR = "/work/tree"
 
-RUN = re.compile(
-    r"(?:^|[\s(|=`])(?:[\w.~$/{}-]*/)?"
-    r"(?:python[\d.]*|uv\s+run|uvx|pytest|bash|sh|zsh|node|npx|pwsh|perl|ruby|make|source|exec"
-    r"|tox|nox|coverage\s+run|hatch)"
-    r"(?=\s|$)|(?:^|\s)\./\w"
-)
 INTERPRETER = r"(?<![\w.~$/{}-])(?:[\w.~$/{}-]*/)?(?:python[\d.]*|bash|sh|zsh|node|perl|ruby)"
 #: What can stand before the interpreter in one step.
 BEFORE = r"(?:(?:\w+=\S*|env|exec|sudo|uv\s+run|timeout\s+\S+)\s+(?:--?[a-z][\w-]*\s+)*)*"
+#: The place of a program in a command.
+START = rf"(?:^|[|(`{{])[ \t]*(?:(?:do|then|else|time|if|while)\s+)*{BEFORE}"
+#: The last two forms are a program by its path, and a program by a variable.
+RUN = re.compile(
+    r"(?:^|[\s(|=`])(?:[\w.~$/{}-]*/)?"
+    r"(?:python[\d.]*|uv(?:\s+-\S+){0,5}\s+run|uvx|pytest|bash|sh|zsh|node|npx|npm|pwsh"
+    r"|perl|ruby|make|source|exec|tox|nox|coverage\s+run|hatch|poetry|pre-commit)(?=\s|$)"
+    rf"|{START}(?:[\w.~$/{{}}-]*/[\w.$]|\$\{{?\w)",
+    re.MULTILINE,
+)
 #: An interpreter that takes its program from the pipe or from ``<(...)`` or ``$(...)``.
 FROM_PIPE = re.compile(
     rf"\|\s*{BEFORE}{INTERPRETER}(?:\s+-(?![cems]\b)\w+)*"
@@ -71,30 +75,39 @@ SWITCH = re.compile(
 )
 #: These put the code in a place of their own.
 PLACE = re.compile(
-    rf"{GIT}(?P<name>worktree\s+add|archive|apply|am|clone)(?=\s|$)(?P<rest>[^|]*)"
-    r"|(?:^|\|)\s*patch\b(?P<patch>.*)|\bgh\s+pr\s+checkout(?P<pull>.*)|\bgh\s+repo\s+clone(?P<clone>.*)"
+    rf"{GIT}(?P<name>worktree\s+add|archive|apply|am)(?=\s|$)(?P<rest>[^|]*)"
+    rf"|(?:^|\|)\s*patch\b|\bgh\s+pr\s+checkout\b|(?:{GIT}|\bgh\s+repo\s+)clone\b"
 )
 #: The second form is the argument list of a Python program.
 SHOW = re.compile(
     r"\bgit\b(?P<where>[^|]{0,400}?)[\s,]\s*(?:show|cat-file)(?=[\s,])(?P<rest>[^|>]*)", re.DOTALL
 )
+#: The ``HEAD`` of another checkout is not ``main``.
+ELSEWHERE = re.compile(r"[\s,]-C\b")
 #: GitHub serves a file of a commit too.
-SERVED = re.compile(r"/contents/(?P<path>[^\s?,)]+)|/git/blobs/")
+SERVED = re.compile(r"/contents/(?P<path>[^\s?,)]+)|/git/blobs/|\braw\.githubusercontent\.com/")
 REF = re.compile(r"\bref=(?P<ref>[^\s&|,)]+)")
 #: A text that puts code into a file, a variable, or a program: a redirection, a copy, a write of
 #: Python, or one of the two patterns above.
 TAKES = re.compile(
-    r"(?:(?<![-=])>{1,2}(?!=)|\btee\b|\s-o\b)\s*(?!/dev/null|&)[^\s|;&><)]"
+    r"(?:(?<![-=])>{1,2}(?!=)|\btee\b|\bcurl\b[^|\n]*\s-o\b)\s*(?!/dev/null|&|\d+\b)[^\s|;&><)]"
     r"|(?:^|[\s;&|(])(?:cp|mv|ln|rsync|install)\s|\bwrite_(?:text|bytes)\(|\.write(?:lines)?\("
+    r"|\bstdout=(?!\S*(?:PIPE|DEVNULL))"
     rf"|(?:^|[\s;&(])\w+=(?:\$\(|`)|{FROM_PIPE.pattern}|{RUNS_TEXT.pattern}",
     re.MULTILINE,
+)
+#: A text file that becomes a program: its text runs, or goes to a file with the name of a program.
+NOTE_USED = re.compile(
+    r"\.(?:md|jsonl?|txt|ya?ml|csv|log)\b.*\.(?:py|sh|bash|m?[jt]s|ps1)\b"
+    r"|\b(?:exec|eval|compile|run_path)\s*\(.*\.(?:md|jsonl?|txt|ya?ml|csv|log)\b"
 )
 #: A session that goes to the author's checkout.
 ENTERS = re.compile(r"\b(?:cd|pushd)\s+(?:\S*/)?tree(?:/\S*)?(?=[\s;&|)]|$)")
 #: A text file that an interpreter gets as its program.
 TEXT_RUN = re.compile(
-    rf"{INTERPRETER}(?:[ \t]+-(?![cem]\b)\w+)*[ \t]+(?:(?:-[ \t]+)?<\s*)?[^\s|;&<>()]*"
-    r"\.(?:md|jsonl?|txt|ya?ml|csv|log)(?=[\s;|)&]|$)"
+    rf"{START}{INTERPRETER}(?:[ \t]+-(?![cem]\b)\w+)*[ \t]+(?:(?:-[ \t]+)?<\s*)?[^\s|;&<>()]*"
+    r"\.(?:md|jsonl?|txt|ya?ml|csv|log)(?=[\s;|)&]|$)",
+    re.MULTILINE,
 )
 
 
@@ -153,17 +166,18 @@ def _names(rest: str) -> list[str]:
     Returns:
         The words of a git command that can name a commit or a path: no option, no redirection.
     """
-    rest = re.sub(r"(?:^|\s)#.*", " ", rest)
+    rest = re.sub(r"(?:^|\s)#.*|--source=", " ", rest)
     words = re.sub(r"[\d&]?>+\s*\S*|[()\[\],]", " ", rest).split(" -- ")[0].split()
     return [word for word in words if not word.startswith("-") and word not in {".", "&"}]
 
 
 # The body of a heredoc that goes to a text file is the ruling itself, not a command.
 NOTE = re.compile(
-    r"(?P<head><<-?\s*[\"']?(?P<end>\w+)[\"']?[^\n]*)\n.*?^\s*(?P=end)\s*$",
+    r"(?P<head><<-?\s*[\"']?(?P<end>\w+)\b[\"']?[^\n]*)\n.*?^[ \t]*(?P=end)[ \t]*$",
     re.DOTALL | re.MULTILINE,
 )
-TEXT_FILE = re.compile(r"\.(?:md|jsonl?|txt|ya?ml|csv|log)\b(?!\.\w)")
+TEXT_FILE = re.compile(r"\.(?:md|jsonl?|txt|ya?ml|csv|log)$")
+TARGET = re.compile(r"(?:>{1,2}|\btee(?:\s+-a)?)\s*(?P<path>[^\s|;&><)]+)")
 
 
 def _without_notes(command: str) -> str:
@@ -175,8 +189,10 @@ def _without_notes(command: str) -> str:
 
     def cut(found: re.Match[str]) -> str:
         start = command.rfind("\n", 0, found.start()) + 1
-        line = command[start : found.end("head")]
-        return found["head"] if TEXT_FILE.search(line) and not RUN.search(line) else found[0]
+        line = _bare(command[start : found.end("head")])
+        paths = [target["path"] for target in TARGET.finditer(line)]
+        note = paths and all(TEXT_FILE.search(path) for path in paths) and not RUN.search(line)
+        return found["head"] if note else found[0]
 
     return NOTE.sub(cut, command)
 
@@ -200,7 +216,7 @@ def _files(text: str) -> Iterator[tuple[str, str | None]]:
         asked = REF.search(text, found.start(), end) or first
         yield asked["ref"] if asked else "main", found["path"]
     for shown in SHOW.finditer(text):
-        home = not re.search(r"\s-C\b|,\s*-C\b", shown["where"])
+        home = not ELSEWHERE.search(shown["where"])
         for ref, _, path in (word.partition(":") for word in _names(shown["rest"])):
             yield "main" if home and ref == "HEAD" else ref, path
 
@@ -211,6 +227,7 @@ class _Trail:
     def __init__(self, change: Judged) -> None:
         self.change = change
         self.contact = False
+        self.noted = False
 
     def _pasted(self, text: str) -> bool:
         """
@@ -225,7 +242,9 @@ class _Trail:
         Returns:
             True when this file of this commit can differ from ``main``. An open name can.
         """
-        changed = re.search(r"[${`*?]", path) is not None or path in self.change.paths
+        changed = (
+            re.search(r"[${`*?]", path) is not None or path.removeprefix("./") in self.change.paths
+        )
         return changed and not _main(ref, self.change.main)
 
     def _foreign(self, text: str) -> bool:
@@ -240,13 +259,16 @@ class _Trail:
         Returns:
             True when the step puts a commit that is not ``main`` into a checkout or a folder.
         """
+        # A Python program gives the words of the command as a list.
+        step = step.replace(",", " ")
         switch, place = SWITCH.search(step), PLACE.search(step)
+        home = not ELSEWHERE.search(step)
         words = _names(switch["rest"]) if switch else []
         if place:
             names = _names(place["rest"] or "")
             # An archive can name paths after the commit. The last word of the others is a commit.
             words += (names[:1] if place["name"] == "archive" else names[-1:]) or ["?"]
-        return not all(word == "HEAD" or _main(word, self.change.main) for word in words)
+        return not all((home and word == "HEAD") or _main(word, self.change.main) for word in words)
 
     def _takes(self, text: str) -> bool:
         """
@@ -264,21 +286,27 @@ class _Trail:
         Returns:
             True when the command may run code of the judged commit.
         """
-        steps = STEP.split(re.sub(r"(?m)^\s*#.*$", "", _bare(_without_notes(text))))
+        text = text.replace("\\\n", " ")
+        steps = STEP.split(re.sub(r"(?m)^[ \t]*#.*$", "", _bare(_without_notes(text))))
         flat = "\n".join(steps)
         placed = any(self._placed(step) for step in steps)
-        self.contact |= placed or ENTERS.search(flat) is not None or self._takes(flat)
-        direct = any(RUN.search(step) and (AUTHOR in step or GRADER.search(step)) for step in steps)
-        ran = RUN.search(flat) is not None and (self.contact or self._pasted(flat))
-        return ran or direct or TEXT_RUN.search(flat) is not None
+        # A ruling can quote the code. So a text with the code counts when it gets another use.
+        self.noted |= self._pasted(text)
+        used = self.noted and any(NOTE_USED.search(step) for step in steps)
+        self.contact |= placed or used or ENTERS.search(flat) is not None or self._takes(flat)
+        graded = any(RUN.search(step) and GRADER.search(step) for step in steps)
+        ran = RUN.search(flat) and (self.contact or AUTHOR in flat or self._pasted(flat))
+        return bool(ran or graded or TEXT_RUN.search(flat))
 
     def written(self, call: Item) -> None:
         """Remember a file that the session wrote, when it holds the code or a way to get it."""
         text = "\n".join(
             STEP.split(_bare(str(call.get("content") or call.get("new_string") or "")))
         )
-        if not TEXT_FILE.search(str(call.get("file_path") or "")):
-            self.contact |= self._pasted(text) or self._takes(text)
+        if TEXT_FILE.search(str(call.get("file_path") or "")):
+            self.noted |= self._pasted(text)
+        else:
+            self.contact |= AUTHOR in text or self._pasted(text) or self._takes(text)
 
 
 class _Calls:

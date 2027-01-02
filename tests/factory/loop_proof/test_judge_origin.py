@@ -198,6 +198,26 @@ def test_each_found_way_around_the_first_check_is_a_hit(commands: tuple[str, ...
         ("bash < own.txt",),
         (f"{{ git show {HEAD}:{TOOL}; }} > x.py", "python3 x.py"),
         (f"for r in main {HEAD}; do git show $r:{TOOL} | python3 -; done",),
+        ("git clone -q -b fix/x https://github.com/o/r main", "python3 main/a.py"),
+        (SAVE, "chmod +x s/head.py && s/head.py --team docs"),
+        (SAVE, "F=s/head.py; $F --team docs"),
+        (SAVE, "if A=1 timeout 9 s/head.py; then echo right; fi"),
+        (SAVE, "uv --quiet run s/x.py"),
+        (f"git checkout {HEAD}", f"{TOOL} --team docs"),
+        (f"git checkout --detach \\\n  {HEAD}", f"python3 {TOOL}"),
+        (f"git restore --source={HEAD} -- {TOOL}", f"python3 {TOOL}"),
+        (f"git show {HEAD}:./{TOOL} > x.py", "python3 x.py"),
+        (f"python3 -c \"run(['git', 'checkout', '{HEAD}'])\"", f"python3 {TOOL}"),
+        (f"python3 -c \"run(['git', 'show', '{HEAD}:{TOOL}'], stdout=f)\"", "python3 s/x.py"),
+        (f"curl -s https://raw.githubusercontent.com/o/r/{HEAD}/{TOOL} -o x.py", "python3 x.py"),
+        ('T=/work/tree; cd "$T" && uv run pytest -q',),
+        (f"T=/work/tree; python3 $T/{TOOL}",),
+        ("export PYTHONPATH=/work/tree/scripts && python3 -m backlog_digest",),
+        ("python3 - <<'EOF'\nsys.path.insert(0, '/work/tree/scripts')\nEOF",),
+        ("git -C /work/tree archive HEAD | tar -x -C s", f"python3 s/{TOOL}"),
+        (f"cat > own.txt <<'EOF'\n{NEW}\nEOF", "cp own.txt own.py", "python3 own.py"),
+        (f"cat > own.txt <<'EOF'\n{NEW}\nEOF", "python3 -c 'exec(open(\"own.txt\").read())'"),
+        (f"cat > own.py <<'EOF' # notes.md\n{NEW}\nEOF", "python3 own.py"),
     ],
 )
 def test_a_name_that_hides_the_copy_is_still_a_hit(commands: tuple[str, ...]) -> None:
@@ -215,6 +235,10 @@ def test_a_name_that_hides_the_copy_is_still_a_hit(commands: tuple[str, ...]) ->
         (SAVE, "P=.claude/skills/github/scripts; python3 $P/pr/get_pr_context.py"),
         (SAVE, "cd /tmp", "python3 scripts/factory/factory_ruling.py --pull-request 9002"),
         (f"git show {HEAD}:{TOOL} > probe.py", "python3 -c 'print(1)'"),
+        (SAVE, "PYTHONPATH=. python3 -m scripts.factory.factory_ruling"),
+        (f"git checkout {HEAD}", f"git -C /w/{MINE} checkout main", f"python3 {TOOL}"),
+        (SAVE, "cd s && cd .. && uv run python scripts/factory/factory_ruling.py"),
+        (f"git switch --detach {HEAD}", "git log -3", "git switch main", f"python3 {TOOL}"),
     ],
 )
 def test_after_a_contact_a_program_of_main_goes_to_a_person_too(commands: tuple[str, ...]) -> None:
@@ -237,7 +261,14 @@ def test_a_program_of_main_without_a_contact_is_no_hit(commands: tuple[str, ...]
 @pytest.mark.timeout(20)
 @pytest.mark.parametrize(
     "text",
-    ["git " + "-c " * 400 + "!", "uv run " + "-a " * 6000, "/bash" * 3900, "git " * 4900],
+    [
+        "git " + "-c " * 400 + "!",
+        "uv run " + "-a " * 6000,
+        "/bash" * 3900,
+        "git " * 4900,
+        "\n" * 19900,
+        "cat > x.md <<" + "a" * 3000 + "\n" * 16000,
+    ],
 )
 def test_a_crafted_command_does_not_stop_the_check(text: str) -> None:
     check_equal(_hits(text), 0)
@@ -262,6 +293,10 @@ def test_a_crafted_command_does_not_stop_the_check(text: str) -> None:
         (f"cat /work/tree/{TOOL}; git -C /work/tree log -3", "python3 -m scripts.a"),
         ("python3 - out.txt <<'EOF'\nprint(1)\nEOF",),
         ("python3 -m json.tool < x.json",),
+        ("grep -n python3 .project-toolkit/factory/judge.md",),
+        (f"git show {HEAD}:{TOOL} | grep -o x", POST_TEXT),
+        (f"git show {HEAD}:{TOOL} | awk 'NR>40'", POST_TEXT),
+        (NOTE, "cat ruling.md", "python3 post_issue_comment.py --body-file ruling.md"),
         (f"{SERVED} | python3 -m json.tool",),
         (f"cat > ruling.txt <<'EOF'\nReason: `{NEW}` is wrong.\nEOF", POST_TEXT),
         (f'python3 -c "import subprocess; print({SHOWN})"',),
@@ -288,6 +323,19 @@ def test_a_written_script_that_fetches_and_runs_the_code_counts() -> None:
     look = {"file_path": "/work/see.py", "content": f"import subprocess\nprint({SHOWN})\n"}
     check_equal(len(foreign_runs([_transcript(write, {"command": "python3 own.py"})], CHANGE)), 1)
     check_equal(foreign_runs([_transcript(look, {"command": "python3 see.py"})], CHANGE), [])
+
+
+@pytest.mark.parametrize(
+    ("name", "content", "run"),
+    [
+        ("own.txt", NEW, "mv own.txt own.py; python3 own.py"),
+        ("notes.md-x/own.py", NEW, "python3 own.py"),
+        ("own.py", "sys.path.insert(0, '/work/tree/scripts')", "python3 own.py"),
+    ],
+)
+def test_each_written_file_that_leads_to_the_code_counts(name: str, content: str, run: str) -> None:
+    write = {"file_path": f"/work/{name}", "content": content}
+    check_equal(len(foreign_runs([_transcript(write, {"command": run})], CHANGE)), 1)
 
 
 def test_a_written_script_that_imports_the_copy_counts() -> None:

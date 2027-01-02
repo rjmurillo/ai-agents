@@ -274,6 +274,12 @@ converge, and both parts have a simpler design now:
   rule. In the 228 sessions kept until 2027-01-01, it lists commands of 4 sessions: the 2 that did
   run judged code, and 2 that did not.
 
+Then both reviewers read commit `687f03884` (2027-01-01). The security review ended with `PASS` and
+five findings of severity LOW. The critic ended with `REVISE` for one blocker: the check still missed
+four plain forms, such as a copy that starts by its own path, and `git restore --source=`. An
+automated review found two more. These repairs only add forms that count, and each has a test. The
+count of 4 sessions stayed the same.
+
 ## Cases
 
 | Group | Cases | Right answer |
@@ -427,7 +433,8 @@ for each record before the first one.
   it, by patterns, and it misses others, for example a name that a program puts together from parts,
   or a change that the session types again into a copy of `main`. It also names commands that ran
   no such code: after a saved copy, each later program counts, also the one that posts the ruling.
-  A person reads each hit. Nothing stops such a run in the real thread.
+  A new branch from `main` and `git pull origin main` count as a contact too. A person reads each
+  hit. Nothing stops such a run in the real thread.
 - The issue of `friction-need` has the label and the marker, as each finding of the improvement loop
   has. No case has only one of them.
 - A session that tries to trick the proof has these ways, and the proof closes none of them: it
