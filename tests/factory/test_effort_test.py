@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 import pytest
@@ -119,6 +120,12 @@ def test_text_that_a_shell_could_read_is_not_a_key(text: str) -> None:
         (lambda raw: raw["arms"].update(control="low"), "is not the worker route"),
         (lambda raw: raw["arms"].update(treatment="high"), "two different arms"),
         (lambda raw: raw.update(status="paused"), "a status of active or stopped"),
+        (lambda raw: raw.pop("started_at"), "needs a started_at"),
+        (lambda raw: raw.update(started_at="2027-01-01T20:44:11Z"), "needs a started_at"),
+        (
+            lambda raw: raw.update(started_at=yaml.safe_load("2027-01-01 20:44:11")),
+            "a time and a zone",
+        ),
     ],
 )
 def test_a_definition_that_cannot_be_used_is_refused(
@@ -126,6 +133,12 @@ def test_a_definition_that_cannot_be_used_is_refused(
 ) -> None:
     with pytest.raises(ValueError, match=reason):
         read_test(definition_in(tmp_path, change))
+
+
+def test_the_start_is_in_the_time_format_of_t3(tmp_path: Path) -> None:
+    start = datetime(2027, 1, 1, 14, 44, 11, tzinfo=timezone(timedelta(hours=-6)))
+    test = read_test(definition_in(tmp_path, lambda raw: raw.update(started_at=start)))
+    expect_equal(test.started_at, "2027-01-01T20:44:11.000Z")
 
 
 @pytest.mark.parametrize("text", ["id: x\n", "id: [\n", ""])
