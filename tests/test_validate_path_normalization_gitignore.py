@@ -145,6 +145,34 @@ def test_an_exported_index_path_does_not_hide_a_staged_violation(
     expect_equal(_gate(tmp_path), 1)
 
 
+def test_an_exported_work_tree_does_not_hide_a_staged_violation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Git lists no file when the scan root is not the top of the work tree."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    init_leaking_repo(root)
+    git(root, "add", "-f", IGNORED_REPORT)
+    monkeypatch.setenv("GIT_WORK_TREE", str(tmp_path))
+
+    expect_equal(_gate(root), 1)
+
+
+def test_an_exported_common_directory_does_not_replace_the_ignore_rules(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Git reads info/exclude from the common directory."""
+    root = tmp_path / "repo"
+    other = tmp_path / "other"
+    root.mkdir()
+    other.mkdir()
+    init_leaking_repo(root)
+    git(other, "init", "-q")
+    monkeypatch.setenv("GIT_COMMON_DIR", str(other / ".git"))
+
+    expect_equal(_gate(root), 0)
+
+
 def test_a_staged_violation_in_a_file_with_a_non_ascii_name_fails(tmp_path: Path) -> None:
     init_leaking_repo(tmp_path)
     (tmp_path / "\u00fcber.md").write_text(LEAK, encoding="utf-8")
