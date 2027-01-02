@@ -1,5 +1,5 @@
 # taste-lint: ignore file-size. The text redactor belongs in its own module, but a new lib
-# module takes the Hermes delivery pack to 400 files, over the 399-file budget (packMaxFiles).
+# module takes the Hermes delivery pack to 401 files, over the 400-file budget (packMaxFiles).
 """Workaround candidates, recurring inline programs, and the friction block check.
 
 The friction report asks a model to name, per workaround, what it hit, what it
