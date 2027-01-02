@@ -42,7 +42,12 @@ def _run_gh(args: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def _find_existing_issue(repository: str) -> int | None:
-    query = f"repo:{repository} is:issue is:open in:title Python Tests failed on main"
+    # Only an issue that this workflow filed counts. Anyone can open one with this title,
+    # and the alert must not land there.
+    query = (
+        f"repo:{repository} is:issue is:open author:app/github-actions"
+        ' in:title "Python Tests failed on main"'
+    )
     # `gh api` sends a POST when it gets a `-f` field and no method, and GitHub answers a
     # POST to `search/issues` with 404.
     result = _run_gh(

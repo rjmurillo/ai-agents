@@ -90,6 +90,20 @@ def test_issue_search_asks_for_get(monkeypatch):
     assert [args[1] for args in calls] == ["search/issues", "repos/o/r/issues"]
 
 
+def test_issue_search_takes_only_issues_the_workflow_filed(monkeypatch):
+    """A stranger's open issue with the alert title must not receive the alert."""
+    calls = []
+    monkeypatch.setattr(
+        alert, "_run_gh", lambda args: calls.append(args) or _completed('{"items": []}')
+    )
+
+    assert alert._find_existing_issue("o/r") is None
+
+    query = next(arg for arg in calls[0] if arg.startswith("q="))
+    assert "author:app/github-actions" in query.split()
+    assert '"Python Tests failed on main"' in query
+
+
 def test_existing_issue_gets_comment(monkeypatch):
     calls = []
 
