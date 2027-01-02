@@ -86,11 +86,20 @@ CLASS_MAP: list[dict[str, Any]] = [
     {
         "id": "adr-governance",
         "match": [r"(^|/)ADR-[^/]*\.md$"],
-        "obligation": "adr-review debate gate; debate log required; human approval for governance",
+        "obligation": "adr-review debate gate; debate log required",
         "gates": [
             "adr-review debate to consensus",
             "blocking git_hook_policy.py adr-review Lefthook job",
         ],
+    },
+    {
+        "id": "governance",
+        "match": [r"^\.agents/governance/"],
+        "obligation": (
+            "ADR-136: the human maintainer approves each rule, exception, owner, or date; "
+            "June or the factory judge approves a record edit; no auto-merge"
+        ),
+        "gates": ["approval by kind of edit, .claude/rules/governance.md MUST 1"],
     },
     {
         "id": "canonical-source",
@@ -106,7 +115,12 @@ CLASS_MAP: list[dict[str, Any]] = [
 
 _BY_ID = {c["id"]: c for c in CLASS_MAP}
 _MARKDOWN = re.compile(r"\.(md|mdx)$")
-_STRICTER_THAN_DOCS = {"plugin-content", "claude-lifecycle-hook", "canonical-source"}
+_STRICTER_THAN_DOCS = {
+    "plugin-content",
+    "claude-lifecycle-hook",
+    "canonical-source",
+    "governance",
+}
 
 
 def load_allowlist(repo: Path) -> list[re.Pattern[str]]:

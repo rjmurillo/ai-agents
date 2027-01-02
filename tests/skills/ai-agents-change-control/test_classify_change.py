@@ -56,6 +56,9 @@ def test_class_per_path_kind():
     assert _classes("lefthook.yml") == ["git-hook-config"]
     assert _classes(".github/workflows/ci.yml") == ["workflow"]
     assert _classes(".project-toolkit/architecture/ADR-999-x.md") == ["adr-governance"]
+    assert _classes(".agents/governance/CONSENSUS.md") == ["governance"]
+    assert _classes(".agents/governance/drift-allowlist.json") == ["governance"]
+    assert _classes("docs/governance/x.md") == ["docs-only"]
     assert "plugin-content" in _classes("src/claude/rules/x.md")
     assert "docs-only" not in _classes("src/claude/rules/x.md")
     assert {"code", "plugin-content", "claude-lifecycle-hook"} <= set(

@@ -91,8 +91,11 @@ workflow is independent of this setting; it controls CI cost regardless.
 
 ## Governance
 
-- Auto-merge is prohibited for PRs changing `.agents/governance/**` (requires
-  human maintainer approval).
+- Auto-merge is prohibited for PRs changing `.agents/governance/**`. A human
+  maintainer approves each change to a rule, exception, owner, or date. June or
+  the factory judge approves an edit that only points a reference at the same
+  content in its new place, or describes current behavior. Doubt, or both kinds
+  in one PR, goes to the maintainer ([ADR-136](../.project-toolkit/architecture/ADR-136-governance-approval-by-edit-kind.md)).
 - Dependent new work uses stacked PRs. Unrelated backlog work must not be
   stacked.
 - After merging a batch, run the suite against main before declaring the sweep

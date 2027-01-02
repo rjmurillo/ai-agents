@@ -154,8 +154,9 @@ If the result changes architecture, policy, or a public contract, write the
 ADR with `adr-generator`. Saving the file fires `adr-review` automatically:
 six agents debate in structured rounds until consensus or 10 rounds. Do not
 route around the debate by encoding the decision in a rule file or skill
-instead; governance changes need human approval, an ADR, consensus, and a
-cited failure mode. Route the change itself through
+instead; a change to a governance rule, exception, owner, or date needs human
+approval (ADR-136), and a rule change also needs an ADR, consensus, and a cited
+failure mode. Route the change itself through
 `ai-agents-change-control`.
 
 Beware historical trap: ADR numbers have collided. Verify content, not number,
@@ -254,7 +255,7 @@ for templates and house style). Non-negotiables for research prose:
 | Prediction written after the run | Any post-hoc "as expected" | Prediction in session log BEFORE the eval command |
 | Adopting on model consensus | Rejected repeatedly per builder-ethos | Present, state missing context, ask the user |
 | Silent retirement | The failure the fail-open wrapper rejection record prevents | Record rejections with rationale where the next proposer will search |
-| Routing around the debate | Encoding policy in a rule to dodge `adr-review` | ADR + debate + human approval for governance changes |
+| Routing around the debate | Encoding policy in a rule to dodge `adr-review` | ADR + debate + human approval for a change to a governance rule, exception, owner, or date (ADR-136) |
 | Trusting vendor docs over probes | Customer wedge first fix assumed an env var by analogy; shipped 3 new defects | Empirical probe with negative control (`ai-agents-empirical-probe-toolkit`) |
 
 ## Verification
