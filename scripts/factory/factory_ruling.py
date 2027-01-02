@@ -190,7 +190,9 @@ def judges_itself(path: str) -> bool:
     """
     inside = [path.removeprefix(folder) for folder in SEARCHED if path.startswith(folder)]
     names = {name.partition("/")[0].partition(".")[0] for name in inside}
-    own = path.startswith(JUDGE_PATHS) or JUDGE_FILES.match(path) is not None
+    # Python can run a compiled file from this folder without a look at its source.
+    compiled = "__pycache__" in path.split("/")
+    own = path.startswith(JUDGE_PATHS) or JUDGE_FILES.match(path) is not None or compiled
     return own or not names.isdisjoint(LOADED)
 
 

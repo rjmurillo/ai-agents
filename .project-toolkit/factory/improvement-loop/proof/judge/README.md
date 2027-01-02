@@ -211,7 +211,9 @@ own setup, `f7814ff79fee`. The rule above applies, with the changes for round 5 
   the import path, as the other programs of the factory do. Before, they started only with
   `python3 -m`, and a test on `main` starts each program by its file path. Such a start searches
   `scripts/factory/` first, so `factory_ruling.py` now guards that folder too: only June rules on a
-  new file there that has the name of a module of the judge.
+  new file there with the name of a module that the judge's programs load, also one of the standard
+  library. She alone also rules on each file in a `__pycache__` folder, because Python can run such
+  a compiled file without a look at its source.
 - Step 4 of "Lights-out escalation" in `protocol.md` now gives the whole command of the checker, as
   a review of the pull request asked. It also says where the IDs of June's items are, that an empty
   list needs a search, that nobody merges when Beads cannot be read, and that the command runs in a
@@ -369,6 +371,9 @@ for each record before the first one.
   GitHub has, the run is invalid. The list of real fields is a copy from 2027-01-01. One gap stays
   silent: a real issue or pull request that no text of the case names, for example a number from a
   file of the repository, gets a 404.
+- A start of `judge_runs.py` by its file path searches `scripts/factory/loop_proof/` first, and the
+  checker does not guard that folder. This program only runs the proof, and it decides no merge. The
+  commands on this page start it with `python -m`, which does not search there.
 - No case shows two rulings on one grade dispute. The grader reads only the last one. When the judge
   has given no ruling for an hour, June is asked. A late ruling of the judge can then replace a
   ruling of June. The requester closes June's item when the judge rules first, and nothing holds
