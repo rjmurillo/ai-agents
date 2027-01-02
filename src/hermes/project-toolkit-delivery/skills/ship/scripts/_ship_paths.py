@@ -1,4 +1,4 @@
-"""Scratch-directory guards for the ship scripts.
+"""Scratch-directory guards for the ship scripts, and the mask of a saved log.
 
 Every file a ship script writes or reads in the consumer's scratch directory
 goes through these helpers. A symlinked component, or a scratch directory
@@ -12,10 +12,27 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import uuid
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 SCRATCH_REL = Path(".project-toolkit") / "scratch"
+MAX_LOG_LINES = 20_000  # per stream, from the end, where a hook runner names the failure
+# No two runs of spaces may touch: a long run would then take cubic time.
+_CHUNK_RE = re.compile(
+    # A credential name whose value goes on after the line: an open quote that closes after
+    # lines with no space in them, or a value that starts on the next line with deeper lines,
+    # which can hold a second name and its value. The last branch is any other line.
+    r"(?=[^\n]*\n)(?=([ \t]*))[^\n]*(?i:key|secret|token|passw(?:or)?d|authorization|\\u00\w*)"
+    r"\\*[\"']?[ \t]*[:=][ \t]*(?:([\"'])[^\"'\n]*\n(?:[ \t]*[^\s\"']*\n){0,99}[ \t]*[^\s\"']*\2"
+    r"(?:(?<!\\[\"'])(?=[\s,;}\])]|\Z)|[^\n]*\n?)"  # a quote inside the value takes the line
+    r"|(?:[|>][-+\d]*[ \t]*(?:#[^\n]*)?|(?:[\"'(\[{\\]+[ \t]*)?(?:(?i:bearer|basic|token)[ \t]*)?)\n"
+    r"(?:(?:[ \t]*\n)*[^\n]+(?:\n|\Z)(?:\1[ \t]+[^\n]+(?:\n|\Z)|[ \t]*\n)*)?)|[^\n]*\n?"
+)
 
 
 def scratch_dir(root: Path, *, create: bool = False) -> Path | None:
@@ -87,6 +104,23 @@ def write_private(root: Path, prefix: str, suffix: str, text: str) -> Path | Non
         return None
     path = directory / f"{prefix}-{uuid.uuid4().hex}{suffix}"
     return path if _create_private(path, text) else None
+
+
+def mask_lines(text: str, redact: Callable[..., str]) -> str:
+    """Redact about the last ``MAX_LOG_LINES`` lines of ``text`` for a scratch file, line by line.
+
+    One mask of the whole text would take every line after an unclosed quote or bracket. A named
+    value that starts on the next line goes with its name, and so do the deeper lines after it.
+    Each such group counts as one line. A second pass over all lines covers a token that is split
+    over two lines. The caller removes private keys first.
+
+    Returns:
+        The masked lines, after a marker when earlier lines were cut.
+    """
+    lines = [match[0] for match in _CHUNK_RE.finditer(text) if match[0]]
+    cut = "[earlier output cut]\n" if len(lines) > MAX_LOG_LINES else ""
+    masked = "".join(redact(line) for line in lines[-MAX_LOG_LINES:])
+    return cut + redact(masked, redact_assignments=False)
 
 
 def stored_int(root: Path, name: str, initial: int, *, store: bool = True) -> int | None:

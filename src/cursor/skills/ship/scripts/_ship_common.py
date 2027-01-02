@@ -20,6 +20,7 @@ loads this file by absolute path, leaving ``sys.path`` alone.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
@@ -93,9 +94,11 @@ else:
     _push_lock = load_sibling("_ship_push_lock")
     _signals = load_sibling("_ship_signals")
     _windows = load_sibling("_ship_windows")
+cause_line = _remote.cause_line
 SCRATCH_REL = _paths.SCRATCH_REL
 scratch_dir = _paths.scratch_dir
 write_private = _paths.write_private
+mask_lines = _paths.mask_lines
 confine_body_file = _paths.confine_body_file
 stored_int = _paths.stored_int
 push_lock = _push_lock.push_lock
@@ -373,18 +376,6 @@ class RunBudget:
 run_budget = RunBudget(RUN_BUDGET_SECONDS)
 remaining_seconds = run_budget.remaining
 
-# Lines a helper prints after the real cause: they name the failure, not why.
-_FOOTER_RE = re.compile(
-    r"^(PR creation failed \(exit code|error: failed to push some refs|hint:|To \S)"
-)
-
-
-def cause_line(stderr: str, fallback: str) -> str:
-    """The last stderr line that states a cause, skipping helper footer lines."""
-    lines = [line.strip() for line in stderr.splitlines() if line.strip()]
-    causes = [line for line in lines if not _FOOTER_RE.match(line)]
-    return (causes or lines or [fallback])[-1]
-
 
 def run(
     argv: list[str],
@@ -394,21 +385,22 @@ def run(
     env: dict[str, str] | None = None,
     *,
     group: bool = False,
+    printed: list[str] | None = None,
 ) -> Completed:
     """Run ``argv`` without a shell. A missing binary is 127; a timeout is 124.
 
-    ``env`` extends ``child_env()``. ``group`` starts a POSIX session. Cleanup
-    uses ``kill_child``; Windows lookup refuses unsafe ``.cmd`` arguments (126).
-    Both deadlines bound the wait. A spent budget returns 124 without spawning.
+    ``env`` extends ``child_env()``. ``group`` starts a POSIX session. Cleanup uses ``kill_child``;
+    Windows lookup refuses unsafe ``.cmd`` arguments (126). Both deadlines bound the wait. A spent
+    budget returns 124 without spawning. ``printed`` gets the outcome, stdout, and stderr.
     """
     timeout = min(timeout, remaining_seconds())
     if timeout <= 0:
         return Completed(TIMEOUT_CODE, "", f"{argv[0]}: no time left in the call budget")
     deadline = time.monotonic() + timeout
-    if not group:
-        return _spawn(argv, cwd, timeout, stdin_text, env, cancel=None, deadline=deadline)
-    with _signals.Cancellation() as cancel:
-        return _spawn(argv, cwd, timeout, stdin_text, env, cancel=cancel, deadline=deadline)
+    with _signals.Cancellation() if group else contextlib.nullcontext() as cancel:
+        return _spawn(
+            argv, cwd, timeout, stdin_text, env, cancel=cancel, deadline=deadline, printed=printed
+        )
 
 
 def _spawn(
@@ -420,9 +412,9 @@ def _spawn(
     *,
     cancel: _signals.Cancellation | None,
     deadline: float,
+    printed: list[str] | None,
 ) -> Completed:
     """``run`` after the signals are set up; ``cancel`` is set exactly when the child is grouped."""
-    group = cancel is not None
     try:
         command = _windows.command(argv)
         if command is None:
@@ -440,31 +432,40 @@ def _spawn(
             errors="replace",
             shell=False,
             env={**child_env(), **(env or {})},
-            start_new_session=group,
+            start_new_session=cancel is not None,
         ) as child:
             try:
                 if cancel is not None:
                     cancel.arm(child)
                 wait = min(deadline - time.monotonic(), remaining_seconds())
                 out, err = child.communicate(stdin_text, timeout=max(0.0, wait))
-            except subprocess.TimeoutExpired:
+            except BaseException as exc:  # a timeout or a trapped signal: never orphan the child
+                expired = isinstance(exc, subprocess.TimeoutExpired)
+                outcome = f"timed out after {timeout:g}s" if expired else "interrupted"
                 _signals.kill_child(child, cancel)
-                return Completed(TIMEOUT_CODE, "", f"{argv[0]}: timed out after {timeout:g}s")
-            except BaseException:  # KeyboardInterrupt or a trapped signal: never orphan it
-                _signals.kill_child(child, cancel)
-                raise
+                _signals.drain(child, printed, outcome, subprocess.TimeoutExpired)
+                if not expired:
+                    raise
+                return Completed(TIMEOUT_CODE, "", f"{argv[0]}: {outcome}")
     except FileNotFoundError:
         return Completed(127, "", f"{argv[0]}: not found")
     except OSError as exc:
         # A binary that cannot run is a failed call, never a crash: still STOP.
         return Completed(126, "", f"{argv[0]}: cannot run: {exc.strerror or exc}")
+    if printed is not None:
+        printed += [f"exit {child.returncode}", out or "", err or ""]
     return Completed(child.returncode, out or "", err or "")
 
 
 def git(
-    args: list[str], cwd: Path | None = None, timeout: float = 60, *, group: bool = False
+    args: list[str],
+    cwd: Path | None = None,
+    timeout: float = 60,
+    *,
+    group: bool = False,
+    printed: list[str] | None = None,
 ) -> Completed:
-    return run(["git", *args], cwd=cwd, timeout=timeout, group=group)
+    return run(["git", *args], cwd=cwd, timeout=timeout, group=group, printed=printed)
 
 
 def repo_root(cwd: Path | None = None) -> Path | None:
