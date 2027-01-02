@@ -6,13 +6,12 @@
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-import scripts.validation.check_md_links as check_md_links
+from scripts.validation import check_adr_links, check_md_links
 from tests.lib.expectations import expect_equal
 from tests.validation.test_check_md_links import _git, make_repo
 
@@ -38,13 +37,13 @@ def test_inventory_reads_every_symlink_in_one_git_process(
     links = _track_links(repo, 5)
     _git(repo, "commit", "-q", "-m", "test: track links")
     calls: list[str] = []
-    real_run = subprocess.run
+    real_run = check_adr_links.subprocess.run
 
-    def recorded(command: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
+    def recorded(command: list[str], **options: Any) -> Any:
         calls.append(command[1])
         return real_run(command, **options)
 
-    monkeypatch.setattr(subprocess, "run", recorded)
+    monkeypatch.setattr(check_adr_links.subprocess, "run", recorded)
 
     inventory = check_md_links.tracked_inventory(repo, ref)
 
