@@ -98,27 +98,6 @@ CODE_FENCE_PATTERN = re.compile(r"^\s*(`{3,}|~{3,})")
 INLINE_CODE_PATTERN = re.compile(r"`[^`]+`")
 
 
-def _has_repository_data(root: Path) -> bool:
-    """Return whether git would find a repository here if it were not damaged.
-
-    Git says "not a git repository" for a damaged one too, for example when
-    ``.git/HEAD`` is empty. The search stops where git stops it, at a directory
-    in GIT_CEILING_DIRECTORIES.
-    """
-    ceilings = {
-        Path(item).resolve()
-        for item in os.environ.get("GIT_CEILING_DIRECTORIES", "").split(os.pathsep)
-        if item
-    }
-    for directory in (root, *root.parents):
-        if directory != root and directory in ceilings:
-            return False
-        entry = directory / ".git"
-        if entry.is_file() or (entry / "objects").is_dir():
-            return True
-    return False
-
-
 def _git_listing(root: Path) -> list[str] | None:
     """Return the paths below root that git does not ignore.
 
@@ -148,7 +127,11 @@ def _git_listing(root: Path) -> list[str] | None:
 
     message = result.stderr.decode("utf-8", "replace").strip()
     if result.returncode != 0:
-        if "not a git repository" in message and not _has_repository_data(root):
+        # Git uses the same words for a repository with a damaged .git entry. Only
+        # root is checked, because the hook, pre-PR, and CI scan the repository root.
+        entry = root / ".git"
+        damaged = entry.is_file() or (entry / "objects").is_dir()
+        if "not a git repository" in message and not damaged:
             print(f"WARNING: {root} is not a git repository. Scanning every file.")
             return None
         raise GitListingError(f"git ls-files exited {result.returncode}: {message}")
