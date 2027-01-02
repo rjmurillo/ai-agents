@@ -187,7 +187,7 @@ def write_push_log(root: Path, title: str, printed: list[str]) -> tuple[str, str
             text = remote_mod.strip_userinfo(text, for_log=True)
             # The mail rule takes the end of a value before an `@`, so the whole login is cut here.
             text = re.sub(rf"(?:{late})[\w.%+-]{{0,64}}(?=@)", "***", text)
-            text = re.sub(r"(?<![\w.%+-])[\w.%+-]+\*\*\*(?=@)", "***", text)
+            text = re.sub(r"(?<![\w.%+-])[\w.%+-]*\*\*\*[\w.%+-]*(?=@)", "***", text)
             text = common.mask_lines(text, lambda part, **options: sink(part, **options).text)
             log += f"\n== {name} ==\n" + re.sub(late, "***", text)
         path = common.write_private(root, "push-log", ".txt", f"{log}\n")

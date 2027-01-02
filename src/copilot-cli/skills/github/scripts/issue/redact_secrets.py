@@ -779,7 +779,7 @@ def _closes_string_of(name: re.Match[str]) -> bool:
     text = name.string
     quote = _QUOTE.match(text, name.end())
     is_heading = name["separator"] == ":" and not name["quote"]
-    if not (quote and is_heading and _AFTER_STRING.match(text, quote.end())):
+    if quote is None or not is_heading or not _AFTER_STRING.match(text, quote.end()):
         return False
     line = text[text.rfind("\n", 0, name.start()) + 1 : name.start()]
     if len(line) > _MAX_STRING_START or not _WORD_BEFORE_NAME.search(line, line.rfind(quote[0])):

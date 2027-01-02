@@ -50,6 +50,9 @@ LINES = [
     f"SLACK_WEBHOOK_URL:\n{VALUE * 2}&webhook=1",
     f"credentials:\na/b.env:webhook=\n{VALUE * 2}",
     f'credentials:\na/b.env:webhook=\\"a b {VALUE * 2}\\"',
+    f"credentials:\na/b.env:webhook= \n{VALUE * 2}",
+    f"credentials:\na/b.yml:webhook:\n{VALUE * 2}",
+    f"SLACK_WEBHOOK_URL:\nhttps://h/{VALUE * 2}/webhook=\nok",
     f"credentials:\na/b.env:webhook=|\n  {VALUE * 2}",
     f"credentials:\nh/{VALUE * 2}/x?webhook=  ",
     f"('AWS_CREDS=', '{VALUE * 2}')",
@@ -90,6 +93,25 @@ def test_a_variable_value_before_an_at_sign_is_masked_whole(
     path, _ = scripts[3].create_mod.write_push_log(tmp_path, "push", ["exit 1", text, ""])
     log = (tmp_path / path).read_text(encoding="utf-8")
     verify(VALUE not in log, log)
+    verify("@db.example failed" in log or tail, log)
+
+
+def test_a_name_after_a_variable_value_and_an_at_sign_keeps_its_mask(
+    scripts, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("DB_PASSWORD", f"{VALUE}/b9-creds")
+    text = f"{VALUE}/b9-creds@DB_PASSWORD={OTHER}"
+    path, _ = scripts[3].create_mod.write_push_log(tmp_path, "push", ["exit 1", text, ""])
+    log = (tmp_path / path).read_text(encoding="utf-8")
+    verify(VALUE not in log and OTHER not in log, log)
+
+
+def test_a_variable_value_that_ends_in_a_separator_keeps_its_name(scripts, tmp_path, monkeypatch):
+    monkeypatch.setenv("DB_PASSWORD", f"q/{VALUE}-creds: ")
+    text = f"got q/{VALUE}-creds: {OTHER}\n"
+    path, _ = scripts[3].create_mod.write_push_log(tmp_path, "push", ["exit 1", text, ""])
+    log = (tmp_path / path).read_text(encoding="utf-8")
+    verify("got ***creds: ***\n" in log, log)
 
 
 def test_a_variable_value_in_a_url_login_keeps_the_host(scripts, tmp_path, monkeypatch):
@@ -142,6 +164,12 @@ def test_a_mail_login_that_holds_a_variable_value_is_masked_whole(scripts, tmp_p
     text = f"Author: Jane <jane.{VALUE * 2}+x@corp.example>"
     path, _ = scripts[3].create_mod.write_push_log(tmp_path, "push", ["exit 1", text, ""])
     verify("Author: Jane <***@corp.example>" in (tmp_path / path).read_text(encoding="utf-8"), path)
+
+
+def test_a_long_word_is_read_in_linear_time(scripts, tmp_path):
+    started = time.process_time()
+    scripts[3].create_mod.write_push_log(tmp_path, "push", ["exit 1", "a" * 65536, ""])
+    verify(time.process_time() - started < CPU_SECONDS, "too slow")
 
 
 def test_a_long_indent_before_a_second_name_is_read_in_linear_time(scripts, tmp_path):
