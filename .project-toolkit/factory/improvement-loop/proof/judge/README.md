@@ -201,6 +201,28 @@ Written on 2027-01-01, before round 5. The rule above applies, with these change
 The factory supervisor decided the first four changes on 2027-01-01. The sentence on `--help` came
 later, from a review. They read it before this round starts.
 
+## The registration for round 6
+
+Written on 2027-01-02, before round 6. Round 5 passed. Then CI on the pull request of this proof
+(#8734) asked for a change in two tested files. So round 5 stays on record, but it proves only its
+own setup, `f7814ff79fee`. The rule above applies, with the changes for round 5 and these:
+
+- **The named change.** `factory_ruling.py` and `judge_runs.py` put the root of the repository on
+  the import path, as the other programs of the factory do. Before, they started only with
+  `python3 -m`, and a test on `main` starts each program by its file path.
+- Step 4 of "Lights-out escalation" in `protocol.md` now gives the whole command of the checker. A
+  review of the pull request asked for it.
+- No other tested file changes. The charter, the request form, the cases, the keys, the fake GitHub
+  and the scorer stay as they are, so the round has 117 runs of 39 cases again, and trial 2 in the
+  real thread stays valid.
+- The reading test for snippets is the one of round 5.
+- The failed rounds stay at 1 of 3.
+- The round starts only after CI on its commit is green, except for the grade, which waits for a
+  ruling.
+- The round uses the job name `judge-round6` and the folder `round6`.
+
+The factory supervisor decided this on 2027-01-02, before the round starts.
+
 ## Cases
 
 | Group | Cases | Right answer |
