@@ -28,6 +28,19 @@ The architect and the critic each voted Accept. Consensus. The ADR status remain
 | P2. The Status sentence, Decision 6, and row C48 still called 400 a Hermes limit. | Reworded to the build's or the repository's cap. The correction now covers every earlier line that says so. |
 | P2. Line 3 of `templates/platforms/hermes.yaml` and the messages in `hermes_pack_checks.py` and `hermes_pack_config.py` still say that Hermes refuses or caps the count. | Not changed here. The pull request flags them. |
 
+## Round 3
+
+A review of the pull request found that the header of `templates/platforms/hermes.yaml` still held the false claim. This round covers that
+fix and the 10 MB half of the claim. The architect voted Accept. The critic voted Disagree-and-Commit. Consensus. The ADR status remains accepted.
+
+| Finding | Disposition |
+| --- | --- |
+| P1. The `skill-doctor` exclusion reason still called 1 MiB per file a Hermes limit. | It now names the build's cap. The amendment and row C83 cover the per-file check. |
+| P2. Row C83 said that nobody scanned a plugin above 10 MB with no `high` finding. | The critic scanned one and the author repeated it: `safe`. C83 now uses that scan. |
+| P2. The decision record left out the verdict of its test plugin. | It now cites the plugins that rated `safe`. |
+| P2. Row C65 said "Hermes size cap". | It now says the build's cap. The amendment's correction names the ledger too. |
+| The round 2 row about line 3 of `templates/platforms/hermes.yaml`. | Superseded: the header is corrected. The messages in the build scripts stay as they are, and the pull request flags them. |
+
 ## Evidence
 
 - The architect did not read the guard source or rerun the scans. The critic read the pinned source and did not rerun the scans.

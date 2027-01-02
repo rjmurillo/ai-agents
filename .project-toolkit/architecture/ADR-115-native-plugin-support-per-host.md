@@ -289,10 +289,10 @@ A Hermes user could read that a measured claim needs a published protocol, but c
 
 400 is the cap the build accepts: `check_pack_limits` fails a pack above `packMaxFiles`, and the config loader
 rejects a `packMaxFiles` above 400. So no later raise is possible under the current build rule.
-Correction to every earlier line that calls 400 files a Hermes limit, such as the one under "Skill size": at the pin
-`63d0b94120`, a pack above 400 files gets one `medium` finding, `too_many_files`
-(`tools/plugin_guard.py` in `hermes-agent`), and `medium` findings alone leave the verdict `safe`.
-A 401-file test plugin scanned `safe` on 2027-01-02. The 400 cap is this repository's rule, and it stays.
+Correction to every earlier line, here and in the claims ledger, that calls 400 files or 10 MB a Hermes limit: at the pin
+`63d0b94120`, `tools/plugin_guard.py` in `hermes-agent` reports each as one `medium` finding, and so it does for a file
+over 1 MiB. `medium` findings alone leave the verdict `safe`. Three test plugins, each over one of these sizes,
+scanned `safe` on 2027-01-02. All three caps are this repository's rules, which the build enforces, and they stay.
 
 Trigger for the next split or move: delivery has no free slot. A new file in a delivery skill, or a new shared
 `lib/` file, fails the build with the `check_pack_limits` message. That change must first free a slot: fold a

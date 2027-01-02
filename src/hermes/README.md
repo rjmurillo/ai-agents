@@ -99,7 +99,7 @@ These skills ship in no pack.
 - `friction`: The skill calls the github skill, so it belongs in delivery. Delivery is at its file budget, so friction does not fit (ADR-115 Decision 6, #7591).
 - `memory-search`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `receipts`: The skill reads Claude Code and Copilot CLI transcripts, and Hermes writes neither (ADR-115 Decision 6).
-- `skill-doctor`: The bundled renderer asset exceeds Hermes' 1 MiB per-file limit.
+- `skill-doctor`: The bundled renderer asset exceeds the build's 1 MiB per-file cap.
 - `stuck-detection`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 
 ## Excluded files
