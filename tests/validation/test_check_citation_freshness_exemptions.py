@@ -270,3 +270,23 @@ class TestScopeHelpers:
     def test_multiline_string_covers_every_line_it_spans(self) -> None:
         lines = ["X = 1", 'Y = """', "a", '"""', "Z = 2"]
         assert citation_scope.string_literal_lines("tests/test_x.py", lines) == {2, 3, 4}
+
+
+@pytest.mark.parametrize(
+    ("path", "exempt"),
+    (
+        ("runs/0123456789ab/reject-1.json", True),
+        ("judge/round5/warn-hides-2.json", True),
+        ("judge/round12/clean-code-1.json", True),
+        ("judge/README.md", False),
+        ("judge/rounds.md", False),
+        ("judge/notes.json", False),
+        ("judge/round5/notes.md", False),
+        ("judge/round5/nested/clean-code-1.json", False),
+        ("judge/roundup/clean-code-1.json", False),
+    ),
+)
+def test_only_the_records_of_proof_runs_are_exempt(path: str, exempt: bool) -> None:
+    """A run record quotes the files of its throwaway repository. Authored pages stay policed."""
+    full = f".project-toolkit/factory/improvement-loop/proof/{path}"
+    assert checker._is_exempt_citing_file(full) is exempt
