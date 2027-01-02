@@ -110,6 +110,27 @@ def test_a_value_does_not_take_a_later_line_with_a_verdict(start, verdict):
     verify(f"\n{verdict}\n" in redact_ci_sink(f"{start}\n{verdict}\n").text, "no verdict")
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        'creds: "a\nVERDICT: PASS\n{v}"',
+        "creds: |\n  {v}\n  VERDICT: PASS\n  {v}\n",
+        'creds: "\nVERDICT: PASS\n' * 9 + "creds: |\n  ab\n  {v}\n",
+        'creds: "a\nverdict: {v}"',
+    ],
+)
+def test_a_verdict_line_does_not_uncover_the_rest_of_the_value(text):
+    verify(VALUE not in redact_ci_sink(text.format(v=VALUE)).text, "the value stays")
+
+
+@pytest.mark.parametrize(
+    "text", ["DB_CREDS=admin-creds:hunter2", "creds=ab-creds=hunter2", '"creds": a.creds: hunter2']
+)
+def test_a_value_that_holds_a_broad_name_is_masked_whole(text):
+    name = text[: text.index("a")]
+    verify_equal(redact_ci_sink(text).text, f"{name}***")
+
+
 def test_ci_reads_the_same_verdict_after_the_mask():
     review = 'The log has credentials: "\n\nVERDICT: CRITICAL_FAIL\nMESSAGE: a leak\n'
     verify_equal(parse_output(redact_ci_sink(review).text).verdict, "CRITICAL_FAIL")

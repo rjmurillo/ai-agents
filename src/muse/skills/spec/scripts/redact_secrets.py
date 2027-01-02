@@ -283,7 +283,7 @@ _BROAD_NAME = re.compile(rf"(?i){_BROAD_NAME_BODY}")
 # The same name as the start of a value, such as `webhook-url:` on the line after `credentials:`.
 _INNER_BROAD_NAME = re.compile(rf"(?i)[\w.-]*{_BROAD_NAME_BODY}(?=[^\s,;}}\]])")
 # CI reads the verdict of a review from the masked text, so a value must not take that line.
-_VERDICT = re.compile(r"(?i)\bverdict[\"'*]*[ \t]*:")
+_VERDICT = re.compile(r"(?i:\bverdict)[\\\"'*]*\s*:[\s\\\"'*\[]*[A-Z_]{2}")
 # This has no run of backslashes at its start: a search for one in a long run takes quadratic time.
 _WORD_STOP = re.compile(rf"(?i)[\s,;}}\]]|{_ESCAPED_BREAK}")
 _PLAIN_LITERAL = re.compile(r"(?i)true|false|null|none")
@@ -740,15 +740,26 @@ def _merge_spans(
     return merged
 
 
-def _verdict_line(text: str, name_start: int, end: int) -> int | None:
-    """Find the first line with a verdict after the line of ``name_start`` and before ``end``.
+def _parts_between_verdicts(
+    text: str, name_start: int, start: int, end: int
+) -> Iterator[tuple[int, int]]:
+    """Cut each verdict line after the line of ``name_start`` out of the value ``start`` to ``end``.
 
-    Returns:
-        The start of that line, or None.
+    Yields:
+        The start and end of each part that stays, in text order.
     """
     line_end = text.find("\n", name_start, end)
-    verdict = _VERDICT.search(text, line_end, end) if line_end >= 0 else None
-    return text.rfind("\n", name_start, verdict.start()) + 1 if verdict else None
+    if line_end >= 0:
+        # The value can end inside the verdict line, so the search reads that line to its end.
+        last = _next_match(_LINE_END, text, end, -1)
+        at = line_end
+        while verdict := _VERDICT.search(text, at, last):
+            line_start = text.rfind("\n", name_start, verdict.start()) + 1
+            if line_start > start:
+                yield start, line_start
+            start = at = _next_match(_LINE_END, text, verdict.end(), -1) + 1
+    if start < end:
+        yield start, end
 
 
 def _broad_name_values(text: str, value_end: Callable[[int], int]) -> Iterator[tuple[int, int]]:
@@ -756,35 +767,33 @@ def _broad_name_values(text: str, value_end: Callable[[int], int]) -> Iterator[t
 
     In ``name: word`` with no quotes, a short word or one that is the next name is ordinary text.
     In an assignment, or after a name in quotes, only a literal such as ``false`` is. An inner name
-    with a value of its own is not a value, and no value takes a later line with a verdict.
+    with a value of its own is not a value. After an assignment on the same line it is a part of
+    that value. A later line with a verdict stays.
     ``value_end`` gives the end of the value in ``text`` at its argument.
 
     Yields:
         The start and end of each value, in text order, with no overlap.
     """
-    cursor = verdicts = 0
+    cursor = 0
     while name := _BROAD_NAME.search(text, cursor):
         start = cursor = name.end()
-        if _INNER_BROAD_NAME.match(text, start):
+        is_plain = name["separator"] == ":" and not name["quote"]
+        inner = _INNER_BROAD_NAME.match(text, start)
+        if inner and (is_plain or "\n" in name[0]):
             continue
+        last_part = start
+        while inner:
+            last_part = inner.end()
+            inner = _INNER_BROAD_NAME.match(text, last_part)
         stop = _WORD_STOP.search(text, start)
         word = text[start : stop.start() if stop else len(text)].rstrip("\\")
         if (stop and stop.start() == start) or word == "***" or _PLAIN_LITERAL.fullmatch(word):
             continue
-        is_plain = name["separator"] == ":" and not name["quote"]
         is_plain = is_plain and not _QUOTE.match(word) and not word.startswith(tuple("[{(|>"))
         if is_plain and (len(word) < _MIN_PLAIN_VALUE or _NEXT_NAME.fullmatch(word)):
             continue
-        # Each cut can follow a scan of the whole text, so after a few a value ends at its line end.
-        at_line = _LINE_END.search(text, start) if verdicts >= _MAX_FAILED_SCANS else None
-        end = at_line.start() if at_line else value_end(start)
-        verdict = _verdict_line(text, name.start(), end)
-        if verdict is not None:
-            verdicts += 1
-            end = max(start, verdict)
-        cursor = end
-        if end > start:
-            yield start, end
+        cursor = value_end(last_part)
+        yield from _parts_between_verdicts(text, name.start(), start, cursor)
 
 
 def _mask_url_credentials(text: str, *, keep_names: bool) -> RedactionResult:
