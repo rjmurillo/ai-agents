@@ -111,6 +111,8 @@ The branch review at `ae540a823c` (2027-01-02) found text that the code did not 
 
 Round 2 of the same review ran at `31d322ba3a` (2027-01-02) and changed one sentence of ADR-135. The path that restores only the hooks leaves out the `pre-pr-validation` job, because the code that let it skip the gates of CI is gone. The `hook-replay` job went back to 10 minutes, so ADR-104 needs no exemption. Two rows of the claims ledger now hold the counts 126, nine, and 87.
 
+On 2027-01-01 the 5 second limit of `context-output-check` stopped a commit of this branch at a load of 38, with no finding. The check used 0.8 seconds of processor time and took 4.9 to 6.4 seconds in three reruns. The limit is now 30 seconds, and ADR-135 says so. `pytest.yml` runs the complete check and blocks on it. No decision changed and no seat voted on the text.
+
 ## Recorded dissent
 
 - The critic wants the owner to see in the pull request that `workflow-local-run` departs from the direction.

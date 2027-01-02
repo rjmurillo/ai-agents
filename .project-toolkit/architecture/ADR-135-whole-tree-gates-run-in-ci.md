@@ -294,7 +294,8 @@ mandate heavy local checks.
    memory file is staged, three memory checks read the whole memory index, because an
    entry is right only against the others. Each took under 3 seconds on 2027-01-01.
    `context-output-check` reads each owned context output on every commit, because an
-   unrelated commit must not hide drift (issue #5836). Its cap is 5 seconds.
+   unrelated commit must not hide drift (issue #5836). Its time limit is 30
+   seconds, because a limit of 5 seconds stopped a clean commit on a busy host.
 3. **Pre-push holds ref guards and checks of the changed files.** It has 13 jobs on
    2027-01-01, down from 22. `pre_pr.py` is not one of them. It is an on-demand tool
    and the CI job `pre-pr-gates`.

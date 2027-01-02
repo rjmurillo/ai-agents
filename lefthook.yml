@@ -22,7 +22,7 @@ pre-merge-commit:
 
     # Issue #5836: merge commits need the same complete output check.
     - name: context-output-check
-      timeout: 5s
+      timeout: 30s
       env:
         PYTHONDONTWRITEBYTECODE: "1"
       run: >-
@@ -459,7 +459,7 @@ pre-commit:
           # This has no glob because unrelated commits must not hide drift.
           # The pre-merge hook carries the same check for merge commits.
           - name: context-output-check
-            timeout: 5s
+            timeout: 30s
             env:
               PYTHONDONTWRITEBYTECODE: "1"
             run: >-
