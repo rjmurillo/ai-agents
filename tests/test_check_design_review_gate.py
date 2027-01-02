@@ -116,7 +116,7 @@ class TestExtractVerdict:
 class TestCheckReviewFile:
     def test_blocking_verdict(self, tmp_path):
         review = tmp_path / "DESIGN-REVIEW-test.md"
-        review.write_text(_review("NEEDS_CHANGES"))
+        review.write_text(_review("NEEDS_CHANGES"), encoding="utf-8")
         result = check_review_file(str(review))
         assert result.is_blocking is True
         assert result.verdict == "NEEDS_CHANGES"
@@ -256,7 +256,7 @@ class TestMainExitContract:
         """
         arch_dir = tmp_path / ".project-toolkit" / "architecture"
         arch_dir.mkdir(parents=True)
-        (arch_dir / "DESIGN-REVIEW-beta.md").write_text(_review("NEEDS_CHANGES"))
+        (arch_dir / "DESIGN-REVIEW-beta.md").write_text(_review("NEEDS_CHANGES"), encoding="utf-8")
 
         rc = main(["--base-dir", str(tmp_path)])
 
@@ -270,7 +270,7 @@ class TestMainExitContract:
 
 def _check(tmp_path: Path, text: str):
     review = tmp_path / "review.md"
-    review.write_text(text)
+    review.write_text(text, encoding="utf-8")
     return check_review_file(str(review))
 
 
@@ -278,7 +278,7 @@ def _run(tmp_path: Path, **reviews: str) -> tuple[int, str]:
     arch_dir = tmp_path / ".project-toolkit" / "architecture"
     arch_dir.mkdir(parents=True)
     for name, text in reviews.items():
-        (arch_dir / f"DESIGN-REVIEW-{name}.md").write_text(text)
+        (arch_dir / f"DESIGN-REVIEW-{name}.md").write_text(text, encoding="utf-8")
     output = io.StringIO()
     return run_gate(str(tmp_path), output=output), output.getvalue()
 
@@ -311,8 +311,9 @@ def test_an_advisory_review_is_reported_and_passes(tmp_path, monkeypatch):
     expect_in("Does not block (priority: P2)", text)
     expect_in("No review blocks. 1 advisory review(s) ask for changes.", text)
     expect_not_in("All design reviews pass", text)
-    expect_in("gate_result=PASS", output_file.read_text())
-    expect_in("blocking_count=0", output_file.read_text())
+    outputs = output_file.read_text(encoding="utf-8")
+    expect_in("gate_result=PASS", outputs)
+    expect_in("blocking_count=0", outputs)
 
 
 def test_an_advisory_review_does_not_hide_a_blocking_one(tmp_path):
