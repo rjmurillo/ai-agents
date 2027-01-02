@@ -20,12 +20,15 @@ MCP servers are configured in `.mcp.json`:
 }
 ```
 
-The Serena source is pinned to a commit. Serena rewrites the tracked `.serena/project.yml` at startup when that file lacks a key the running version knows, so an unpinned launch leaves the git tree dirty. To bump the pin:
+The Serena source is pinned to a commit. Serena rewrites the tracked `.serena/project.yml` at startup when that file lacks a key the running version knows, so an unpinned launch leaves the git tree dirty. The file can hold keys that are newer than the pinned commit (at v2.1.0: `ls_file_system_sync_strategy` and `ls_idle_shutdown_minutes`). Those keys have no effect until the pin moves.
 
-1. Change the commit in `.mcp.json`, then run `uv run python scripts/sync_mcp_config.py --sync-all`.
-2. Start Serena once, so it can add new keys to `.serena/project.yml`.
-3. Commit the three MCP configs and `.serena/project.yml`. The test clones `HEAD`, so it does not see uncommitted changes.
-4. Run `uv run pytest tests/integration/test_serena_start_clean_tree.py`. It starts the pinned Serena in a fresh clone and fails if the tree is dirty.
+No bot bumps the pin. Bump it when the repo needs an upstream fix or feature:
+
+1. Pick the commit of an upstream release tag and read the upstream changes since the current pin. Serena runs with your permissions.
+2. Change the commit in `.mcp.json`, then run `uv run python scripts/sync_mcp_config.py --sync-all`.
+3. Start Serena once, so it can add new keys to `.serena/project.yml`. Check the new keys for tool, prompt, or command settings.
+4. Commit the three MCP configs and `.serena/project.yml`. The test clones `HEAD`, so it does not see uncommitted changes.
+5. Run `uv run pytest tests/integration/test_serena_start_clean_tree.py`. It starts the pinned Serena in a fresh clone and fails if the tree is dirty.
 
 ## Planned MCP Expansion
 
