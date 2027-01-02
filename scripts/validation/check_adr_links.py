@@ -229,13 +229,16 @@ def git_ls_markdown(repo_root: Path) -> list[str]:
     return entries
 
 
-def _run_git(repo_root: Path, args: list[str]) -> subprocess.CompletedProcess[str]:
+def _run_git(
+    repo_root: Path, args: list[str], *, stdin: str | None = None
+) -> subprocess.CompletedProcess[str]:
     """Run one git command under ``repo_root`` and return the completed process."""
     return subprocess.run(
         ["git", *args],
         cwd=repo_root,
         check=False,
         capture_output=True,
+        input=stdin,
         text=True,
         errors="replace",
         encoding="utf-8",

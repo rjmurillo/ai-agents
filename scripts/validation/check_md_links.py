@@ -157,6 +157,23 @@ def in_scope(path: str) -> bool:
     return path.endswith("/SKILL.md") or "/references/" in path
 
 
+def _symlink_targets(repo_root: Path, blobs: dict[str, str]) -> dict[str, str]:
+    """Read the target of each tracked symlink in one git process.
+
+    Raises:
+        ValueError: git did not return one blob for each requested id.
+    """
+    if not blobs:
+        return {}
+    requested = "".join(f"{oid}\n" for oid in blobs.values())
+    result = _run_git(repo_root, ["cat-file", "--batch"], stdin=requested)
+    lines = result.stdout.split("\n")
+    headers = [line.split(" ")[:2] for line in lines[:-1:2]]
+    if result.returncode or headers != [[oid, "blob"] for oid in blobs.values()]:
+        raise ValueError(f"cannot read the tracked symlinks: {result.stderr.strip() or headers}")
+    return dict(zip(blobs, lines[1::2], strict=True))
+
+
 def tracked_inventory(repo_root: Path, ref: str | None = None) -> Inventory:
     """Read the git index. Raises ValueError on a path that did not decode."""
     args = ["ls-tree", "-rz", ref] if ref else ["ls-files", "-s", "-z"]
@@ -164,7 +181,7 @@ def tracked_inventory(repo_root: Path, ref: str | None = None) -> Inventory:
     if result.returncode != 0:
         raise ValueError(f"git ls-files failed: {result.stderr.strip() or result.returncode}")
     files: set[str] = set()
-    symlinks: dict[str, str] = {}
+    links: dict[str, str] = {}
     for entry in result.stdout.split("\0"):
         meta, _, name = entry.partition("\t")
         if not name:
@@ -174,7 +191,7 @@ def tracked_inventory(repo_root: Path, ref: str | None = None) -> Inventory:
         if meta.startswith("120000"):
             # The blob is the target. readlink() fails when the worktree
             # file is missing or is a plain file.
-            symlinks[name] = _read_at_ref(repo_root, ref or "", name)
+            links[name] = meta.split(" ")[2 if ref else 1]
     corrupted = sorted(f for f in files if "\ufffd" in f)
     if corrupted:
         raise ValueError(f"tracked path(s) with undecodable bytes: {', '.join(corrupted)}")
@@ -184,7 +201,7 @@ def tracked_inventory(repo_root: Path, ref: str | None = None) -> Inventory:
         while parent and parent not in dirs:
             dirs.add(parent)
             parent = posixpath.dirname(parent)
-    return Inventory(frozenset(files), frozenset(dirs), symlinks)
+    return Inventory(frozenset(files), frozenset(dirs), _symlink_targets(repo_root, links))
 
 
 def _skip_path(path: str) -> bool:
