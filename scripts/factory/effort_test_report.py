@@ -48,7 +48,7 @@ class Sorted(NamedTuple):
     skipped: list[Lane]
     failed: int
     misplaced: int
-    handoffs: int
+    handoffs: list[Lane]
 
     @property
     def unmarked(self) -> int:
@@ -65,24 +65,26 @@ def sort_lanes(lanes: Iterable[Lane], test: EffortTest) -> Sorted:
         The sorted lanes. ``invalid`` counts a line whose arm is not the one of its key,
         ``failed`` a brief that says that the assignment failed, and ``misplaced`` a brief that
         holds a line, but not as its whole last line. ``skipped`` holds the threads without a
-        line, and ``handoffs`` counts the threads that only launch a worker.
+        line, and ``handoffs`` the standing threads that launch workers.
     """
     arms: dict[str, list[Lane]] = {effort: [] for effort in test.arms}
     excluded: Counter[str] = Counter()
     skipped: list[Lane] = []
-    invalid = failed = misplaced = handoffs = 0
+    handoffs: list[Lane] = []
+    invalid = failed = misplaced = 0
     started = False
     for lane in lanes:
         mark = lane.mark if lane.mark and lane.mark.test == test.id else None
         started = started or mark is not None or lane.created_at >= test.started_at
         if lane.failed:
             failed += 1
-        elif lane.handoff:
-            handoffs += 1
+        elif lane.handoff:  # Before ``misplaced``: a handoff can quote a test line.
+            handoffs.append(lane)
         elif lane.misplaced:
             misplaced += 1
         elif mark is None:
-            skipped += [lane] if started else []
+            if started:
+                skipped.append(lane)
         elif mark.excluded:
             excluded[mark.excluded] += 1
         elif mark.arm != test.arm_for(mark.key):
@@ -222,8 +224,8 @@ def render(found: Sorted, test: EffortTest, usage: dict[str, tuple[float, float]
         f"a test line (the test started at {test.started_at}), reviewers too; "
         f"{found.invalid} with a line that does not match its key; "
         f"{found.misplaced} with a line that is not the whole last line of the brief; "
-        f"{found.failed} where the assignment failed; {found.handoffs} that only launch a "
-        "worker. The spend leaves out each takeover, so an "
+        f"{found.failed} where the assignment failed; {len(found.handoffs)} that launch "
+        "workers (standing threads, not launches). The spend leaves out each takeover, so an "
         "arm with more failures looks too cheap. A lane that never opens a PR is in neither the "
         "accepted rate nor the saving."
     )

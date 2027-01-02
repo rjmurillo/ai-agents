@@ -18,7 +18,6 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 from scripts.factory.router_capture import is_factory_link, route
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
     from pathlib import Path
 
     from scripts.factory.router_types import SourceLink
@@ -29,7 +28,7 @@ REASON = f"(?:{HARDER}|{QUOTA}|{STOPPED})"
 #: Each test line in a brief starts with this. ``NO_RECORD`` stands for a failed assignment.
 PREFIX = "Worker effort test:"
 NO_RECORD = f"{PREFIX} none"
-#: The last line of a brief whose thread only launches the worker, for a launcher without a shell.
+#: The last line of the brief of a standing thread that launches workers for others.
 HANDOFF = f"{PREFIX} handoff"
 MARK = re.compile(
     rf"{PREFIX} id=(?P<id>\S+) "
@@ -39,7 +38,7 @@ MARK = re.compile(
 THREADS = """
 SELECT t.thread_id, t.created_at,
        json_extract(t.payload_json, '$.title') AS title,
-       json_extract(t.payload_json, '$.linkOrigin.label') AS launcher,
+       json_extract(t.payload_json, '$.linkOrigin.label') AS connection,
        json_extract(t.payload_json, '$.pullRequests') AS links,
        json_extract(t.payload_json, '$.createdBy') = 'agent'
          AND json_extract(t.payload_json, '$.creationSource') = 'mcp' AS launched,
@@ -93,7 +92,7 @@ class Lane(NamedTuple):
     handoff: bool = False
     thread: str = ""
     title: str | None = None
-    launcher: str | None = None
+    connection: str | None = None
 
 
 def _last_line(brief: str | None) -> str:
@@ -213,25 +212,13 @@ def read_lanes(database: Path, project: str) -> list[Lane]:
             sessions.get(row["thread_id"], ()),
             tuple(states.get(row["thread_id"], ())),
             frozenset(claims[row["thread_id"]]),
-            _last_line(row["brief"]) == NO_RECORD,
-            marks[row["thread_id"]] is None and f"{PREFIX} id=" in (row["brief"] or ""),
-            _last_line(row["brief"]) == HANDOFF,
-            row["thread_id"],
-            row["title"],
-            row["launcher"],
+            failed=_last_line(row["brief"]) == NO_RECORD,
+            misplaced=marks[row["thread_id"]] is None and f"{PREFIX} id=" in (row["brief"] or ""),
+            handoff=_last_line(row["brief"]) == HANDOFF,
+            thread=row["thread_id"],
+            title=row["title"],
+            connection=row["connection"],
         )
         for row in threads
         if row["launched"]
     ]
-
-
-def private_list(lanes: Iterable[Lane]) -> str:
-    """List lanes, one JSON object per line, in the given order.
-
-    Other people write titles. JSON escapes the control characters in them.
-
-    Returns:
-        The list. It holds thread IDs and titles, so it is private.
-    """
-    keys = ("created_at", "launcher", "thread", "title")
-    return "\n".join(json.dumps({key: getattr(lane, key) for key in keys}) for lane in lanes)

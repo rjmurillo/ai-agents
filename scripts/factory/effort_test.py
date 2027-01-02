@@ -10,7 +10,8 @@ without an issue. It is never a title: other people write titles, and a shell ru
 some. Each command reads the T3 database of this computer, or the one that ``--database`` names.
 ``query`` prints the hub query for the spend, for the gateway's ``run_query`` tool. It holds
 native session IDs, so keep its output private. ``report`` prints counts only. With
-``--skipped`` it prints the threads without a test line instead. Keep that output private too.
+``--list`` it lists the threads without a test line and the handoffs instead. Keep that output
+private too.
 
 EXIT CODES (ADR-035):
     0: done
@@ -34,14 +35,7 @@ if not __package__:
 
 from scripts.factory.effort_test_arms import arm
 from scripts.factory.effort_test_config import EffortTest, Route, lane_key, read_test
-from scripts.factory.effort_test_lanes import (
-    HARDER,
-    PREFIX,
-    QUOTA,
-    STOPPED,
-    private_list,
-    read_lanes,
-)
+from scripts.factory.effort_test_lanes import HARDER, PREFIX, QUOTA, STOPPED, read_lanes
 from scripts.factory.effort_test_report import (
     must_stop,
     read_usage,
@@ -116,9 +110,23 @@ def _cmd_query(args: argparse.Namespace, test: EffortTest) -> str:
     return json.dumps(call)
 
 
+def private_list(found: Sorted) -> str:
+    """List skipped launches, then handoffs, one JSON object per line. It is private.
+
+    Other people write titles. JSON escapes the control characters in them.
+    """
+    groups = (("skipped", found.skipped), ("handoff", found.handoffs))
+    keys = ("created_at", "connection", "thread", "title")
+    return "\n".join(
+        json.dumps({"kind": kind} | {key: getattr(lane, key) for key in keys})
+        for kind, lanes in groups
+        for lane in lanes
+    )
+
+
 def _cmd_report(args: argparse.Namespace, test: EffortTest) -> str:
-    if args.skipped:
-        return private_list(_sorted(args, test).skipped)
+    if args.list:
+        return private_list(_sorted(args, test))
     usage = read_usage(args.usage.read_text(encoding="utf-8"), test) if args.usage else {}
     read = f"Test {test.id}, read at {datetime.now(UTC):%Y-%m-%d %H:%M} UTC."
     return f"{render(_sorted(args, test), test, usage)}\n\n{read}"
@@ -156,9 +164,9 @@ def build_parser() -> argparse.ArgumentParser:
             kind = command.add_mutually_exclusive_group()
             kind.add_argument("--usage", type=Path, help="the saved answer of the hub query")
             kind.add_argument(
-                "--skipped",
+                "--list",
                 action="store_true",
-                help="list the threads without a test line, not the arms (private)",
+                help="list the skipped launches and the handoffs, not the arms (private)",
             )
     return parser
 
