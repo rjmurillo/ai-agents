@@ -24,7 +24,7 @@ from scripts.hook_utilities.frontmatter_block import load_frontmatter  # noqa: E
 _REQUIRED_FRONTMATTER_FIELDS = {"status", "priority", "blocking", "reviewer", "date"}
 _VALID_STATUSES = {"APPROVED", "CONCERNS", "NEEDS_CHANGES", "NEEDS_ADR", "BLOCKED", "REJECTED"}
 _VALID_PRIORITIES = {"P0", "P1", "P2"}
-_BLOCKING_STATUSES = {"BLOCKED", "REJECTED"}
+_BLOCKING_STATUSES = {"NEEDS_CHANGES", "BLOCKED", "REJECTED"}
 
 # "Hard block proof" in .project-toolkit/factory/protocol.md says what counts.
 _PROOF_SECTION_RE = re.compile(
@@ -60,7 +60,7 @@ def validate_design_review_frontmatter(repo_root: Path) -> bool:
     - Presence of YAML frontmatter
     - Required fields (status, priority, blocking, reviewer, date)
     - Valid status and priority values
-    - Blocking consistency (blocking=true when status is BLOCKED/REJECTED)
+    - Blocking consistency (blocking=true when status is NEEDS_CHANGES/BLOCKED/REJECTED)
     - Hard block proof in the body when status is BLOCKED
 
     Returns True if all files pass or no files exist.
