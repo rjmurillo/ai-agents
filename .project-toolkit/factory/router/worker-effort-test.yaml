@@ -4,6 +4,8 @@ schema_version: 1
 id: worker-effort-2027-01
 # active: each new default worker gets an arm. stopped: each new worker takes its class pick.
 status: active
+# The merge of this definition. Each worker launched later needs a test line in its brief.
+started_at: 2027-01-01T20:44:11Z
 decided_by: Richard, 2027-01-01
 provider_instance_id: claudeAgent
 model: claude-opus-5-6

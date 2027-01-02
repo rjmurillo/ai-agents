@@ -178,6 +178,16 @@ def test_lanes_go_to_an_arm_or_to_a_reason() -> None:
     expect_equal((found.excluded, found.invalid, found.unmarked), ({"harder": 1}, 1, 2))
 
 
+def test_a_launch_without_a_line_counts_from_the_start_of_the_test() -> None:
+    test = TEST._replace(started_at="2027-01-01T20:44:11.000Z")
+    times = ("2027-01-01T20:44:10.999Z", "2027-01-01T20:44:11.000Z", "2027-01-02T00:00:00.000Z")
+    found = sort_lanes([Lane(at, None, (), (), (), frozenset()) for at in times], test)
+    expect_equal(found.unmarked, 2)
+    text = render(found, test, {})
+    expect_in("; 2 other agent threads without a test line", text)
+    expect_in("A lane that never opens a PR is in neither the accepted rate nor the saving.", text)
+
+
 def test_a_lane_keeps_its_arm_when_its_route_changes() -> None:
     lanes = [
         lane_in("medium", "merged", "open", routes=(MEDIUM, HIGH), pr=1),
@@ -243,6 +253,13 @@ def test_both_floors_hold_for_both_arms(lanes: int, each: int, first: str) -> No
     found = [lane_in("medium", *["merged"] * each, pr=n) for n in range(lanes)]
     expect_equal(_verdict(large, found).split(":")[0], first)
     expect_in("COLLECTING", _verdict([], found))
+
+
+def test_a_ready_test_goes_to_the_owner_of_the_route_rule() -> None:
+    lanes = {
+        effort: [lane_in(effort, *["merged"] * 3, pr=n) for n in range(10)] for effort in TEST.arms
+    }
+    expect_in("ask June for a ruling", _verdict(lanes["high"], lanes["medium"]))
 
 
 def test_the_state_names_only_the_arm_that_needs_more() -> None:
