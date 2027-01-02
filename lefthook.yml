@@ -8,14 +8,11 @@ glob_matcher: doublestar
 output:
   - failure
 
-# `python -m` starts git_hook_policy from its cached bytecode. By path, Python
-# compiles all of that script again for each job. Jobs that start together all
-# pay that cost, so a new policy job in a commit hook uses `-m`.
 commit-msg:
   jobs:
     - name: commit-message-policy
       timeout: 30s
-      run: uv run --frozen python -m scripts.validation.git_hook_policy commit-message "{1}"
+      run: uv run --frozen python scripts/validation/git_hook_policy.py commit-message "{1}"
 
 pre-merge-commit:
   jobs:
@@ -33,6 +30,9 @@ pre-merge-commit:
         .claude/skills/context-optimizer/scripts/extract_and_index.py
         --check --staged --manifest .project-toolkit/context-output-manifest.json
 
+# `python -m` starts git_hook_policy from its cached bytecode. By path, Python
+# compiles all of that script again for each job. Jobs that start together all
+# pay that cost, so a new policy job here uses `-m`.
 pre-commit:
   piped: true
   jobs:
@@ -365,13 +365,6 @@ pre-commit:
             run: uv run --frozen python scripts/validate_memory_tier.py --path .serena/memories
             glob: ".serena/memories/**/*.md"
 
-          - name: memory-placement
-            timeout: 1m
-            run: uv run --frozen python scripts/validation/check_memory_placement.py --ci --base HEAD --staged {staged_files}
-            glob: ".serena/memories/**/*.md"
-            skip:
-              - merge
-
     - group:
         piped: true
         jobs:
@@ -457,11 +450,21 @@ pre-commit:
                     - merge
                     - run: test "$SKIP_AUTOFIX" = "1"
 
-                # It reads the memory files, so it waits until the pair wrote them.
-                - name: memory-skill-format
-                  timeout: 5m
-                  run: uv run --frozen python scripts/validate_skill_format.py --staged-only --ci
-                  glob: ".serena/memories/**/*.md"
+                # Both read the memory files, so they wait until the pair wrote them.
+                - group:
+                    parallel: true
+                    jobs:
+                      - name: memory-skill-format
+                        timeout: 5m
+                        run: uv run --frozen python scripts/validate_skill_format.py --staged-only --ci
+                        glob: ".serena/memories/**/*.md"
+
+                      - name: memory-placement
+                        timeout: 1m
+                        run: uv run --frozen python scripts/validation/check_memory_placement.py --ci --base HEAD --staged {staged_files}
+                        glob: ".serena/memories/**/*.md"
+                        skip:
+                          - merge
 
           # Issue #5836: validate every owned context output on every commit.
           # This has no glob because unrelated commits must not hide drift.

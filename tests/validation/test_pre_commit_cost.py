@@ -75,10 +75,12 @@ def test_the_context_check_runs_after_the_generators_that_change_its_sources(
 
 
 def test_no_job_reads_a_memory_while_another_job_links_it(jobs: list[tuple[str, bool]]) -> None:
-    chain = ["memory-cross-reference", "stage-memory-cross-references", "memory-skill-format"]
-    first = [name for name, _ in jobs].index(chain[0])
+    writers = ["memory-cross-reference", "stage-memory-cross-references"]
+    readers = ["memory-skill-format", "memory-placement"]
+    first = [name for name, _ in jobs].index(writers[0])
 
-    expect_equal(jobs[first : first + 3], [(name, False) for name in chain])
+    expected = [(name, False) for name in writers] + [(name, True) for name in readers]
+    expect_equal(jobs[first : first + 4], expected)
 
 
 def test_no_context_output_reads_a_file_that_a_later_job_writes() -> None:

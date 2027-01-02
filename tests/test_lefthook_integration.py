@@ -695,8 +695,11 @@ def test_each_python_subprocess_budget_has_lefthook_headroom() -> None:
     for hook_name in ("pre-commit", "pre-push"):
         jobs = list(_flatten_jobs(config[hook_name]["jobs"]))
         for job in jobs:
-            run_str = job.get("run", "")
-            if not isinstance(run_str, str) or policy_script not in run_str:
+            # A job starts the policy by path, or with `-m` for its cached bytecode.
+            run_str = str(job.get("run", "")).replace(
+                "-m scripts.validation.git_hook_policy ", policy_script
+            )
+            if policy_script not in run_str:
                 continue
 
             job_name = job["name"]

@@ -337,7 +337,7 @@ Lefthook filters the staged files and runs the pre-commit jobs in `lefthook.yml`
    then `memory-token-update`. Each one stages the files it fixed.
 3. Checks on the staged files, in parallel. `secret-scan` and the memory checks are in it.
 4. Generators, only when their source files are staged.
-5. The memory cross references and then `memory-skill-format`, beside `context-output-check`.
+5. The memory cross references and then `memory-skill-format` and `memory-placement`, beside `context-output-check`.
 
 ### Pre-push hook
 
