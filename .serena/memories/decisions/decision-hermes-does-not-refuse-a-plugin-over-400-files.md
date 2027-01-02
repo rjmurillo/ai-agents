@@ -1,7 +1,7 @@
 # decision-hermes-does-not-refuse-a-plugin-over-400-files
 
 - **Question**: Does Hermes refuse to install a plugin that holds more than 400 files?
-- **Conventional answer**: Yes. ADR-115 ("Skill size") and the `check_pack_limits` message in `build/scripts/hermes_pack_checks.py` say so, for 400 files and for 10 MB. The header of `templates/platforms/hermes.yaml` said so until 2027-01-02.
+- **Conventional answer**: Yes. ADR-115 ("Skill size") says so, for 400 files and for 10 MB. Until 2027-01-02, the `check_pack_limits` messages in `build/scripts/hermes_pack_checks.py` and the header of `templates/platforms/hermes.yaml` also said so.
 - **First-principles position**: No, not at the pinned commit. The guard reports the count as one `medium` finding. Only the overall verdict can block an install, and `medium` findings alone leave it `safe`.
 - **Evidence**:
   - [2027-01-02] [ext:hermes-agent@63d0b94120 tools/plugin_guard.py:344-346]: `too_many_files` has severity `medium`.
