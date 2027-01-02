@@ -83,11 +83,12 @@ _EMBEDDED_RULES: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 # The start of a key. It is not in a word of prose, such as `task-ant-` or `ask-ant-`. So two
-# letters, or one `a`, can come right before a key only as the end of an escaped character. One
-# other letter or a digit can: it ends a terminal code, such as the `ESC[K` of grep.
+# letters, or one `a`, can come right before a key only as the end of an escaped character or of a
+# terminal code. One other letter or a digit can: most codes end in one, such as `ESC[K` of grep.
 _KEY_START = (
     r"(?:(?<![A-Za-z]{2})(?:(?<![Aa])|(?<=[0-9\\][Aa]))"
-    r"|(?<=\\u[0-9a-fA-F]{4})|(?<=\\x[0-9a-fA-F]{2})|(?<=%[0-9a-fA-F]{2}))"
+    r"|(?<=\\u[0-9a-fA-F]{4})|(?<=\\x[0-9a-fA-F]{2})|(?<=%[0-9a-fA-F]{2})"
+    r"|(?<=\x1b[Aa])|(?<=\x1b\[[Aa]))"
 )
 # These run after the names too: a key can touch a name, and a mask on both would hide the name.
 _API_KEY_RULES: list[tuple[str, re.Pattern[str]]] = [
@@ -281,7 +282,7 @@ _BROAD_NAME_BODY = (
 _BROAD_NAME = re.compile(rf"(?i){_BROAD_NAME_BODY}")
 # The same name as the start of a value, such as `webhook-url:` on the line after `credentials:`.
 _INNER_BROAD_NAME = re.compile(rf"(?i)[\w.-]*{_BROAD_NAME_BODY}(?=[^\s,;}}\]])")
-# After a line break, such a quote closes the string that holds the name.
+# After a name, such a quote can close the string that holds the name.
 _CLOSING_QUOTE = re.compile(r"\\*[\"'](?=[\s,;:}\])]|\Z)")
 # CI reads the verdict of a review from the masked text, so a mask must not take a form that
 # `scripts/ci/parse_ai_review_output.py` reads.
@@ -764,6 +765,19 @@ def _parts_around_verdicts(text: str, start: int, end: int) -> Iterator[tuple[in
         yield start, end
 
 
+def _closes_string_of(name: re.Match[str]) -> bool:
+    """Tell if the quote after ``name`` closes a string that starts before the name.
+
+    Returns:
+        True if an odd number of these quotes comes before the name on its line. False for a name
+        that has a quote at its end, because its string ends there.
+    """
+    text = name.string
+    quote = None if name["quote"] else _CLOSING_QUOTE.match(text, name.end())
+    line_start = text.rfind("\n", 0, name.start()) + 1
+    return quote is not None and text.count(quote[0], line_start, name.start()) % 2 == 1
+
+
 def _broad_name_values(text: str, value_end: Callable[[int], int]) -> Iterator[tuple[int, int]]:
     """Find the value of each name of ``_BROAD_NAME``.
 
@@ -784,8 +798,7 @@ def _broad_name_values(text: str, value_end: Callable[[int], int]) -> Iterator[t
         inner = _INNER_BROAD_NAME.match(text, start)
         if inner and (is_plain or "\n" in name[0]):
             continue
-        gap = text[name.end("separator") : start]
-        if ("\n" in gap or "\\" in gap) and _CLOSING_QUOTE.match(text, start):
+        if _closes_string_of(name):
             continue
         last_part = start
         while inner:

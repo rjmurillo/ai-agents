@@ -33,6 +33,7 @@ LINES = [
     f'credentials: "{VALUE}\nwebhook:\n{VALUE * 2}\n{VALUE}"',
     "AWS_CREDS=\nDB2_CREDS: " + VALUE * 2,
     f"SLACK_WEBHOOK_URL:\nhttps://h/{VALUE * 2}/x?webhook=1",
+    f"a.yml:1:credentials:\na.yml:2:webhook: {VALUE * 2}",
     f"AWS_CREDS:\nhttps://h/{VALUE * 2}?credential=abcdefgh",
     'creds: "a\npassword:"\n  ' + VALUE * 2,
     'password: "ab\ncd":' + VALUE * 2,
