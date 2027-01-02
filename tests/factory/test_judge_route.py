@@ -218,7 +218,7 @@ def test_the_charter_names_the_label_of_the_improvement_loop() -> None:
     (
         "A request for another PR or dispute does not count.",
         "or an hour passes with no ruling, send the judge no second request. Ask June",
-        "When the judge rules while June's item is open, close that item at once",
+        "by the judge while June's item for this dispute is open: first close that item",
     ),
 )
 def test_a_grade_case_waits_only_for_its_own_dispute(phrase: str) -> None:

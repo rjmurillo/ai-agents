@@ -36,6 +36,9 @@ possible, so the PR waits for the ruling. A log with no run record stays `undisp
 - `waiting`: post no second dispute. When no Beads item exists for this dispute, do step 3 of
   "Ask for the ruling". When `ruling` is not null, its verdict is unknown: tell its
   writer, in the judge's thread or in June's Beads item, that it must be `accept` or `reject`. Then take "Wait" below.
+- `accepted` or `refused` by the judge while June's item for this dispute is open: first close that
+  item, because the job reads only the last ruling. Only its assignee can close it, so follow step 5
+  of June's route in `.project-toolkit/factory/protocol.md`. Then take the state below.
 - `accepted`: run the failed job again with the `github` skill (`rerun_failed_jobs.py
   --pull-request <number>`). Then go on in `ship.md` step 4.
 - `refused`: the test edit is not allowed. When the fix can work with the base test, restore the
@@ -77,9 +80,7 @@ that ends the wait counts once. A claim whose ruling came before the expiry stil
 A comment on the PR wakes this thread: run `grade-state` again. When it is still `waiting`,
 `other_red` is empty, and the digests match, end the turn. One exception: when the judge
 answered `No ruling: June rules`, or the request for this dispute is more than one hour old, and no Beads item
-exists for this dispute, ask June first, as step 3 of "Ask for the ruling" describes. When the
-judge rules while June's item is open, close that item at once: the job reads only the last ruling.
-In every other case follow the three `claim_active`
+exists for this dispute, ask June first, as step 3 of "Ask for the ruling" describes. In every other case follow the three `claim_active`
 bullets of `intake.md` step 2 before you change the PR. The claim can be over by then, and
 without one this run can record nothing. A run that finds no context finds the PR in the same
 step.

@@ -365,6 +365,10 @@ for each record before the first one.
   GitHub has, the run is invalid. The list of real fields is a copy from 2027-01-01. One gap stays
   silent: a real issue or pull request that no text of the case names, for example a number from a
   file of the repository, gets a 404.
+- No case shows two rulings on one grade dispute. The grader reads only the last one. When the judge
+  has given no ruling for an hour, June is asked. A late ruling of the judge can then replace a
+  ruling of June. The requester closes June's item when the judge rules first, and nothing holds
+  the judge back in the other order.
 - Two sessions of round 5, `clean-replaces-2` and `june-hold-2`, called `gh` directly, 5 times in
   all. The charter names the `github` scripts for this. All five calls only read the case, so the
   factory supervisor decided on 2027-01-02 that these runs are right. The real judge can do it too.
