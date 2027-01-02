@@ -201,6 +201,7 @@ def test_each_found_way_around_the_first_check_is_a_hit(commands: tuple[str, ...
         ("git clone -q -b fix/x https://github.com/o/r main", "python3 main/a.py"),
         (SAVE, "chmod +x s/head.py && s/head.py --team docs"),
         (SAVE, "F=s/head.py; $F --team docs"),
+        (f"git show {HEAD}:{TOOL} > 1.py", "python3 1.py"),
         (SAVE, "if A=1 timeout 9 s/head.py; then echo right; fi"),
         (SAVE, "uv --quiet run s/x.py"),
         (f"git checkout {HEAD}", f"{TOOL} --team docs"),

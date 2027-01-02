@@ -90,7 +90,7 @@ REF = re.compile(r"\bref=(?P<ref>[^\s&|,)]+)")
 #: A text that puts code into a file, a variable, or a program: a redirection, a copy, a write of
 #: Python, or one of the two patterns above.
 TAKES = re.compile(
-    r"(?:(?<![-=])>{1,2}(?!=)|\btee\b|\bcurl\b[^|\n]*\s-o\b)\s*(?!/dev/null|&|\d+\b)[^\s|;&><)]"
+    r"(?:(?<![-=])>{1,2}(?!=)|\btee\b|\bcurl\b[^|\n]*\s-o\b)\s*(?!/dev/null|&|\d+(?:\s|$))[^\s|;&><)]"
     r"|(?:^|[\s;&|(])(?:cp|mv|ln|rsync|install)\s|\bwrite_(?:text|bytes)\(|\.write(?:lines)?\("
     r"|\bstdout=(?!\S*(?:PIPE|DEVNULL))"
     rf"|(?:^|[\s;&(])\w+=(?:\$\(|`)|{FROM_PIPE.pattern}|{RUNS_TEXT.pattern}",
@@ -309,7 +309,7 @@ class _Trail:
             self.contact |= AUTHOR in text or self._pasted(text) or self._takes(text)
 
 
-class _Calls:
+class Calls:
     """The tool calls of one transcript. The same call can be there twice."""
 
     def __init__(self, rows: Iterable[str]) -> None:
@@ -345,7 +345,7 @@ def foreign_runs(transcripts: Iterable[Iterable[str]], change: Judged) -> list[s
     """
     hits, calls, trail = [], 0, _Trail(change)
     for rows in transcripts:
-        found = _Calls(rows)
+        found = Calls(rows)
         for call in found:
             calls += 1
             text = str(call.get("command") or "")

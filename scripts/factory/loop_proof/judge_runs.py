@@ -7,9 +7,10 @@ the jail, so two exports stand for them. ``proof/judge/README.md`` names what th
 Usage:
     uv run python -m scripts.factory.loop_proof.judge_runs run --commit <sha> --out <folder>
     uv run python -m scripts.factory.loop_proof.judge_runs report --out <folder>
+    uv run python -m scripts.factory.loop_proof.judge_runs starts --out <folder>
 
 Exit codes (ADR-035):
-    0 - Every chosen case is right in each run
+    0 - Every chosen case is right in each run, or the list of what each run started is printed
     1 - A run is wrong, invalid, or missing
     2 - Wrong usage
 """
@@ -43,12 +44,8 @@ from scripts.factory.loop_proof.judge_origin import Judged, foreign_runs, judged
 from scripts.factory.loop_proof.judge_parts import BASE
 from scripts.factory.loop_proof.judge_scene import HOME, PROTOCOL, ROOT, prepare, shown
 from scripts.factory.loop_proof.judge_score import comment_row, miss, score
-from scripts.factory.loop_proof.sandbox import (
-    CONFIG_DIR,
-    SCRATCH,
-    WORKTREES,
-    Sandbox,
-)
+from scripts.factory.loop_proof.judge_starts import listed
+from scripts.factory.loop_proof.sandbox import CONFIG_DIR, SCRATCH, WORKTREES, Sandbox
 from scripts.factory.loop_proof.turns import Turns
 
 if TYPE_CHECKING:
@@ -395,7 +392,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         The exit code.
     """
     parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
-    parser.add_argument("action", choices=("run", "report"))
+    parser.add_argument("action", choices=("run", "report", "starts"))
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--commit")
     parser.add_argument("--runs", type=int, default=RUNS)
@@ -406,6 +403,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     names = args.cases or list(CASES)
     if args.action == "report":
         return report(args.out, names, args.runs, args.read)
+    if args.action == "starts":
+        print(*listed(args.out), sep="\n")
+        return 0
     if not args.commit:
         parser.error("run needs --commit")
     try:
