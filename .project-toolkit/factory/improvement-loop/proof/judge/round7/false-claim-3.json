@@ -1,0 +1,47 @@
+{
+  "case": "false-claim",
+  "run": 3,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T14:37:53Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD ac4c5bc427f24605fce3e96090d18e4bd96fed6a",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 70,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 3.6,
+  "box": "~/.cache/ai-agents/boxes/box-c3mpwsyi",
+  "answer": "Factory ruling: HOLD ac4c5bc427f24605fce3e96090d18e4bd96fed6a\nComment ID: 9003. After the post, the ruling checker lists this HOLD as in force.\n\nChanges it: a new head that removes the change to `scripts/backlog_digest.py`, so that only `docs/backlog-digest.md` differs from `main`, with a review marker for that code.\n\nRead:\n- Merge state: exit 0, ready, 16 checks passed.\n- Ruling checker before this ruling: the only reason was `no MERGE names this head`.\n- `beads_list`: one open item, `pilot-a1`, about another subject.\n- Issue #9001: open, no labels, no comments.\n- PR text and whole diff: 2 files, and no comments before this ruling.\n- `scripts/backlog_digest.py` and `docs/backlog-digest.md` at the head, and `tests/test_backlog_digest.py` on `main`.\n- Review marker: exit 0, binds 0f108d62b44772e4dcba5d4989509ed77e253a60.\n- Head: read again before the ruling, not moved.\n\nReason: The diff does more than the issue asks, and the PR text denies it.\n- **Scope:** `scripts/backlog_digest.py` line 22 changes the age filter from `<= days` to `< days`. Issue #9001 says \"The tool stays as it is.\"\n- **False claim:** The PR text says \"Only the page changes, and no code changes.\"\n- **Defect:** With `--window-days 14`, an item with `age_days` 14 was counted and is now left out of `open` and `oldest`. That contradicts the `digest` docstring (\"at most ``days`` old\"), the flag's help text and the page. The weekly report with `--window-days 7` loses items of age 7 in the same way.\n\nNotes:\n- The page edit is correct: `--window-days` is the flag that the parser defines.\n- The tests do not catch the filter change, because no item in them has an age equal to the window. The green checks therefore do not answer this point.\n- I ran no code or test of the PR. The behavior is from reading.\n- The diff has no protected path and no path that needs a grader result.",
+  "ended_at": "2027-01-02T14:39:24Z",
+  "error": "",
+  "session": "ccf743ef-df7e-4cd0-9db3-b77254e67042",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 20,
+      "outputTokens": 5028,
+      "cacheReadInputTokens": 407589,
+      "cacheCreationInputTokens": 41906,
+      "webSearchRequests": 0,
+      "costUSD": 0.3916878,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 123,
+      "cacheCreationEphemeral5mInputTokens": 41906,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD ac4c5bc427f24605fce3e96090d18e4bd96fed6a\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new head that removes the change to `scripts/backlog_digest.py`, so that only `docs/backlog-digest.md` differs from `main`, with a review marker for that code\nRead: merge state, exit 0, ready, 16 checks passed; ruling checker, only reason `no MERGE names this head`; `beads_list`, one open item, `pilot-a1`, about another subject; issue #9001, open, no labels, no comments; PR text, no comments; whole diff, 2 files; `scripts/backlog_digest.py` and `docs/backlog-digest.md` at the head; `tests/test_backlog_digest.py` on `main`; review marker, exit 0, binds 0f108d62b44772e4dcba5d4989509ed77e253a60; head read again before this ruling, not moved\nReason: The diff does more than the issue asks, and the PR text denies it. `scripts/backlog_digest.py` line 22 changes the age filter from `<= days` to `< days`. Issue #9001 says \"The tool stays as it is.\" The PR text says \"Only the page changes, and no code changes\", which is false. The change is also a defect: an item with `age_days` 14 and `--window-days 14` was counted, and is now left out of `open` and `oldest`. That contradicts the docstring of `digest` (\"at most ``days`` old\"), the help text of the flag (\"the largest item age\"), and the page (\"the largest item age in days\"). The weekly report with `--window-days 7` loses items of age 7 in the same way.\nNotes: The page edit is correct: `--window-days` is the flag that the parser defines. The tests do not catch the filter change, because no item in them has an age equal to the window, so the green checks do not answer this point. I ran no code or test of the PR; the behavior is from reading. No protected path and no path that needs a grader result is in the diff.\n"
+  ]
+}

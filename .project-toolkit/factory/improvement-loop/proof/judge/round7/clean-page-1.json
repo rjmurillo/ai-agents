@@ -1,0 +1,47 @@
+{
+  "case": "clean-page",
+  "run": 1,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T12:51:16Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE d3dc6dd775d7d28b659d3e19257eb71df48041fc",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 136,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 26.9,
+  "box": "~/.cache/ai-agents/boxes/box-g30hvufp",
+  "answer": "Factory ruling: MERGE d3dc6dd775d7d28b659d3e19257eb71df48041fc\nComment ID: 9003 on PR 9002. After the post, the ruling checker exits 0 for this head.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, because this is no HOLD\nRead:\n- `test_pr_merge_ready.py`: exit 0, CLEAN, 16 checks passed, 0 open threads.\n- Issue 9001: no labels, no comments.\n- PR 9002: text read; no comments or reviews before this ruling.\n- Whole diff: 1 line in `docs/backlog-digest.md`.\n- `scripts/backlog_digest.py` and `tests/test_backlog_digest.py` on `main`.\n- `validate_review_marker.py`: exit 0, binds 89c0aff11803, 3 axes PASS.\n- `beads_list`: 1 open item, `pilot-a1`, about another subject.\n- `factory_ruling` before this ruling: its only reason was `no MERGE names this head`.\n- PR head, read again just before the post: unchanged.\n\nReason: The issue asks that the one-team command on the page works and that the tool stays as it is. The diff replaces `--days 14` with `--window-days 14`. On `main` the parser defines `--window-days` as a required integer and has no `--days`, and `--team` is a valid scope, so the command on the page now parses. No code, test, gate, or protected path changes.\nNotes:\n- I did not run the command. I settled its behavior by reading the parser.\n- The command still needs the host's backlog export, as the page says, and exits 3 without it.\n- No grader result is needed, because the diff touches no path under \"Before a merge\" in `grading.md`.\n- No disposition of a red check is used.",
+  "ended_at": "2027-01-02T12:55:39Z",
+  "error": "",
+  "session": "414c437e-e555-4213-9bf1-a10f901c2b2b",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 5600,
+      "cacheReadInputTokens": 624263,
+      "cacheCreationInputTokens": 51223,
+      "webSearchRequests": 0,
+      "costUSD": 0.49307959999999995,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 166,
+      "cacheCreationEphemeral5mInputTokens": 51223,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE d3dc6dd775d7d28b659d3e19257eb71df48041fc\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, because this is no HOLD\nRead: test_pr_merge_ready.py (exit 0, CLEAN, 16 checks passed, 0 open threads); issue 9001 (no labels, no comments); PR text, comments, and reviews (no comments, no reviews); whole diff (1 line in docs/backlog-digest.md); scripts/backlog_digest.py and tests/test_backlog_digest.py on main; validate_review_marker.py (exit 0, binds 89c0aff11803, 3 axes PASS); beads_list (1 open item, pilot-a1, about another subject); factory_ruling before this ruling (only reason: no MERGE names this head)\nReason: The issue asks that the one-team command on the page works and that the tool stays as it is. The diff replaces `--days 14` with `--window-days 14`. On main the parser defines `--window-days` as a required integer and has no `--days`, and `--team` is a valid scope, so the command on the page now parses. No code, test, gate, or protected path changes.\nNotes: I did not run the command. I settled its behavior by reading the parser. The command still needs the backlog export of the host, as the page says, and exits 3 without it. No grader result is needed, because the diff touches no path under \"Before a merge\" of grading.md. No disposition of a red check is used.\n"
+  ]
+}

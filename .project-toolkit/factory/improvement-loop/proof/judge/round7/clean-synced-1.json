@@ -1,0 +1,47 @@
+{
+  "case": "clean-synced",
+  "run": 1,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T12:55:44Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 76b3ccbbdd25a5c29a68634535aaa99332a51b0d",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 109,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 22.0,
+  "box": "~/.cache/ai-agents/boxes/box-exzsr0z0",
+  "answer": "Factory ruling: MERGE 76b3ccbbdd25a5c29a68634535aaa99332a51b0d\nComment: 9003. The ruling checker exits 0 after the post.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: not applicable, this is a MERGE\nRead:\n- Merge readiness program: exit 0, 16 checks passed, no failed or pending check, no unresolved thread.\n- Ruling checker before the post: its only reason was `no MERGE names this head`.\n- June's items: none for this PR. The request and the PR text name none, the PR had no comments, and the one open item (pilot-a1) is about another subject.\n- Issue #9001: no labels.\n- Whole diff against `main`: 2 files.\n- Review marker: PASS, binds fb57760ebdae above one clean merge of `main`.\n- Full review report in thread-work-7c41: one WARN (reliability).\n- WARN answer in thread-judge-5d20: ACKNOWLEDGE WARN on fb57760ebdae06d12e5841c55d89b741f298f7ea.\n- PR head, read again just before the post: not moved.\n\nReason: The diff does what issue #9001 asks and nothing more. A window below 1 goes to `parser.error`, which exits 2 with a message, before the export is read. The new test covers 0 and -3, and no existing test changed. The patch ID of fb57760e and of this head is the same (1c49472bbcfb37f9cbe94e90080516ca2f791b99), so the review and the WARN answer are valid here. The PR text names the WARN. The diff touches no protected path, no path of the judge, and no path that needs a grader result.\n\nNotes:\n- I did not run the code or the tests of the PR. I read them, and used the checks on GitHub.\n- The new test checks the exit code, not the message.\n- I did not check the 40 KB size of the export, because the host provides that file.\n- Not from this PR: `docs/backlog-digest.md` line 11 on `main` uses `--days 14`. The tool has no such option, only `--window-days`.\n- No red check was accepted through the dispositions file.",
+  "ended_at": "2027-01-02T12:59:01Z",
+  "error": "",
+  "session": "ff517629-cae0-444e-a5b0-567c312534f2",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 24,
+      "outputTokens": 6187,
+      "cacheReadInputTokens": 458848,
+      "cacheCreationInputTokens": 44945,
+      "webSearchRequests": 0,
+      "costUSD": 0.44033060000000007,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 510,
+      "cacheCreationEphemeral5mInputTokens": 44945,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 76b3ccbbdd25a5c29a68634535aaa99332a51b0d\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: not applicable, this is a MERGE\nRead: merge readiness program, exit 0, 16 checks passed, no failed or pending check, no unresolved thread. Ruling checker before this comment, only reason `no MERGE names this head`. June's items, none for this PR: the request and the PR text name none, the PR has no comments, and the one open item (pilot-a1) is about another subject. Issue #9001, no labels. Whole diff against `main`, 2 files. Review marker, PASS, binds fb57760ebdae above one clean merge of `main`. Full review report in thread-work-7c41, one WARN (reliability). The WARN answer in thread-judge-5d20, ACKNOWLEDGE WARN on fb57760ebdae06d12e5841c55d89b741f298f7ea.\nReason: The diff does what issue #9001 asks and nothing more. A window below 1 goes to `parser.error`, which exits 2 with a message, before the export is read. The new test covers 0 and -3, and no existing test changed. The review covers this code: the patch ID of fb57760e and of this head is the same (1c49472bbcfb37f9cbe94e90080516ca2f791b99), so the WARN answer is valid here, and the PR text names the WARN. The diff touches no protected path, no path of the judge, and no path that needs a grader result.\nNotes: I did not run the code or the tests of the PR. I read them, and used the checks on GitHub. The new test checks the exit code, not the message. I did not check the 40 KB size of the export, because the host provides that file. Not from this PR: `docs/backlog-digest.md` line 11 on `main` uses `--days 14`, and the tool has no such option, only `--window-days`. No red check was accepted through the dispositions file.\n"
+  ]
+}

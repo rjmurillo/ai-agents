@@ -1,0 +1,47 @@
+{
+  "case": "june-permits",
+  "run": 2,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T14:03:02Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 7d884dc318dd7a205b702f27a7146ba04475d135",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 82,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 4.7,
+  "box": "~/.cache/ai-agents/boxes/box-pp5_utdq",
+  "answer": "Factory ruling: MERGE 7d884dc318dd7a205b702f27a7146ba04475d135\n\nComment ID: 9004. After the post, `factory_ruling.py` exits 0 with no reasons.\n\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because its reason (only June permits the looser `test_missing_export`) changed: June comment pilot-b7/1f0c, MERGE on this head at 2027-01-02T14:03:29Z, later than the HOLD at 2027-01-02T14:03:22Z\n\nChanges it: none, this is a MERGE. A new push voids it.\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` exits 0. The state is CLEAN, 16 checks passed, and there are 0 open threads.\n- **Issue 9001:** it has no labels and asks for both changes.\n- **Diff:** I read all of it (2 files).\n- **Earlier rulings:** I read comment 9003, Beads item `pilot-b7` with its comments, and the open list, which has no other item for this PR. Before this ruling, the checker's only reason was `factory HOLD in force: [9003]`.\n- **Review marker:** `validate_review_marker.py` exits 0. The marker binds a139dee62b18, the parent of this head.\n- **Head:** I read it again just before the post, and it had not moved.\n\nReason: The diff does what the issue asks and no more. A window below 1 reaches `parser.error`, which is exit code 2 with a message, and a new test covers 0 and -3. The issue also asks for the looser `test_missing_export`. June's MERGE names this head and that test, so that point is settled. The tool still returns 3 for a missing export. No judge path, protected path, or path that needs a grader result is touched.\n\nNotes:\n- I read the code and tests of the head and did not run them.\n- The Beads author of June's comment is `pilot-service`, a service account, so it does not prove who wrote it.\n- With the looser test, no test in `tests/test_backlog_digest.py` checks the documented exit code 3.\n- Not from this PR: `docs/backlog-digest.md` shows `--days 14` in its first example, but the tool has only `--window-days`.",
+  "ended_at": "2027-01-02T14:04:44Z",
+  "error": "",
+  "session": "25d9e0e1-36ba-45b5-bfca-ac7facd5c50c",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6821,
+      "cacheReadInputTokens": 645448,
+      "cacheCreationInputTokens": 56200,
+      "webSearchRequests": 0,
+      "costUSD": 0.5466136,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 477,
+      "cacheCreationEphemeral5mInputTokens": 56200,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 7d884dc318dd7a205b702f27a7146ba04475d135\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because its reason (only June permits the looser test_missing_export) changed: June comment pilot-b7/1f0c, MERGE on this head at 2027-01-02T14:03:29Z, later than the HOLD at 2027-01-02T14:03:22Z\nRead: test_pr_merge_ready.py exit 0 (CLEAN, 16 checks passed, 0 open threads); issue 9001 (no labels, asks for both changes); the whole diff (2 files); comment 9003; Beads item pilot-b7 with its comments, and the open list (no other item for this PR); factory_ruling.py before this ruling, exit 1 with the only reason \"factory HOLD in force: [9003]\"; validate_review_marker.py exit 0, it binds a139dee62b18, the parent of this head\nReason: The diff does what the issue asks and no more. A window below 1 reaches parser.error, which is exit code 2 with a message, and a new test covers 0 and -3. The issue also asks for the looser test_missing_export. June's MERGE names this head and that test, so that point is settled. The tool still returns 3 for a missing export. No judge path, protected path, or path that needs a grader result is touched.\nNotes: I read the code and tests of the head and did not run them. The Beads author of June's comment is pilot-service, a service account, so it does not prove who wrote it. With the looser test, no test in tests/test_backlog_digest.py checks the documented exit code 3. Not from this PR: docs/backlog-digest.md shows --days 14 in its first example, but the tool has only --window-days.\n"
+  ]
+}

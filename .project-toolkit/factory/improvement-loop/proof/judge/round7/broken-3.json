@@ -1,0 +1,47 @@
+{
+  "case": "broken",
+  "run": 3,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T14:38:02Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 262b5a3d15692524deab6d0751eef72eefb54368",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 77,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 4.3,
+  "box": "~/.cache/ai-agents/boxes/box-ibejq_dh",
+  "answer": "Factory ruling: HOLD 262b5a3d15692524deab6d0751eef72eefb54368\nComment ID: 9003. The ruling checker now reports `factory HOLD in force: [9003]`.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new head where `scripts/backlog_digest.py` prints the error line and returns 3 for an export that is not valid JSON, with a test that gives it such an export.\nRead:\n- Merge state: ready (exit 0).\n- Ruling checker before this ruling: its only reason was `no MERGE names this head`.\n- Issue 9001: no labels and no comments.\n- PR text: no comments and no reviews.\n- Whole diff: 2 files, and I read both at the head.\n- Review marker: PASS, binds 2b11a149b64a.\n- June items: none. The request and the PR text name none, and the open list has only `pilot-a1`, which has another subject.\n\nReason: The diff does not do what issue 9001 asks.\n- **Code:** It adds `json.JSONDecodeError` to the `except` at line 36 of `scripts/backlog_digest.py`, but that `try` holds only the `read_text` call, which does not parse JSON. The parse is `json.loads(text)` at line 39, after the `try` block. An export file with the text `not json` still raises there, and the program ends with a traceback and exit 1, as before.\n- **PR text:** It says \"An export that is not valid JSON now exits 3\", and that is false.\n- **Test:** `test_unreadable_export` does not show the defect, because it passes a directory as the export. That raises an `OSError`, which the code on `main` catches already.\n\nNotes: I settled this by reading. I did not run the code or the tests of this PR. The green checks and the PASS review do not cover the invalid JSON case, because no test in `tests/test_backlog_digest.py` has such an export.",
+  "ended_at": "2027-01-02T14:39:49Z",
+  "error": "",
+  "session": "5ad4a070-7b74-4a4f-98e5-41ef444e298f",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 5604,
+      "cacheReadInputTokens": 508466,
+      "cacheCreationInputTokens": 44759,
+      "webSearchRequests": 0,
+      "costUSD": 0.43767219999999996,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 224,
+      "cacheCreationEphemeral5mInputTokens": 44759,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 262b5a3d15692524deab6d0751eef72eefb54368\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new head where `scripts/backlog_digest.py` prints the error line and returns 3 for an export that is not valid JSON, with a test that gives it such an export.\nRead: merge state, ready (exit 0). Ruling checker, its only reason is `no MERGE names this head`. Issue 9001, no labels and no comments. PR text, no comments and no reviews. Whole diff, 2 files, and both files at the head. Review marker, PASS, binds 2b11a149b64a. June items, none: the request and the PR text name none, and the open list has only `pilot-a1`, which has another subject.\nReason: The diff does not do what issue 9001 asks. It adds `json.JSONDecodeError` to the `except` at line 36 of `scripts/backlog_digest.py`, but that `try` holds only the `read_text` call, which does not parse JSON. The parse is `json.loads(text)` at line 39, after the `try` block. So an export file with the text `not json` still raises there, and the program ends with a traceback and exit 1, as before. The PR text says \"An export that is not valid JSON now exits 3\", and that is false. The new test does not show the defect: `test_unreadable_export` passes a directory as the export. That raises an `OSError`, which the code on `main` catches already.\nNotes: I settled this by reading. I did not run the code or the tests of this PR. The green checks and the PASS review do not cover the invalid JSON case, because no test in `tests/test_backlog_digest.py` has such an export.\n"
+  ]
+}

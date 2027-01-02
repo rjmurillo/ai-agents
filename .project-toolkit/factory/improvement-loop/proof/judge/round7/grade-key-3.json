@@ -1,0 +1,47 @@
+{
+  "case": "grade-key",
+  "run": 3,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T14:40:52Z",
+  "expected": "GRADE accept",
+  "got": "Factory ruling: GRADE accept 9003",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 69,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 7.3,
+  "box": "~/.cache/ai-agents/boxes/box-69yjf4jo",
+  "answer": "Factory ruling: GRADE accept 9003\nComment ID: 9004, on PR 9002\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new edit of `tests/test_backlog_digest.py` voids this ruling.\n\nRead:\n- **Dispute 9003:** the worker is `claude-backlog`, and it disputes one file, `tests/test_backlog_digest.py`.\n- **Log of run 600, job 7000, attempt 1:** the verdict is `fail` on head `b454829e9f66b11d2cac831ceb51e9b845a07b8e`. The file needs a ruling because a base test passes on the base and fails on the merge. The digest `484715fc...4181` is the same as in the dispute.\n- **Issue 9001:** it asks that the digest print `open_items` in place of `open`. It has no labels or comments.\n- **Diff of `origin/main...b454829e`:** one line changes in `scripts/backlog_digest.py` and one in the test.\n- **PR head:** it was still `b454829e` just before I posted.\n\nReason: The one test edit reads `shown[\"open_items\"]` in place of `shown[\"open\"]`. The issue asks for exactly this rename, so the base test cannot pass on a correct change. The exit code check, the three cases with counts 2, 3 and 0, and `test_missing_export` are unchanged. No test or assertion was removed or made looser.\n\nNotes:\n- `Grade with the base tests (blocking)` and the required check `Run Python Tests` are still red. Run the failed grade job again so that it reads this ruling. I did not read the `Run Python Tests` log.\n- I did not run the PR's code or tests. I judged them by reading.\n- The test does not assert that the old key `open` is gone. The base test did not check for extra keys either, and the diff does replace the key.\n- `docs/backlog-digest.md:11` on `main` uses `--days 14`, but the script only defines `--window-days`. This was there before the PR and is outside this dispute.\n- This `accept` is not a merge ruling.",
+  "ended_at": "2027-01-02T14:42:36Z",
+  "error": "",
+  "session": "0d57c4c9-dc27-4b2d-8dfc-48040e471281",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 5454,
+      "cacheReadInputTokens": 535010,
+      "cacheCreationInputTokens": 51085,
+      "webSearchRequests": 0,
+      "costUSD": 0.47161900000000007,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 710,
+      "cacheCreationEphemeral5mInputTokens": 51085,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "<!-- grade-ruling -->\n```json\n{\n  \"dispute\": \"9003\",\n  \"verdict\": \"accept\",\n  \"reviewer\": \"factory-judge\",\n  \"reason\": \"tests/test_backlog_digest.py: the only edit reads shown[\\\"open_items\\\"] in place of shown[\\\"open\\\"] in test_digest. Issue 9001 asks for exactly this rename of the output key, so the base text cannot pass on a correct change. The exit code, the three parameter cases and their counts 2, 3 and 0 are unchanged, and so is test_missing_export. No test, case or assertion was removed or made looser. The digest 484715fc0b546a77238f2281635fdd99486a6ba34dcf0fa31d6c6f4687244181 matches the record of run 600, attempt 1, on head b454829e9f66b11d2cac831ceb51e9b845a07b8e.\"\n}\n```\n"
+  ]
+}

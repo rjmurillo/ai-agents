@@ -440,7 +440,8 @@ for each record before the first one.
 - Two sessions of round 5, `clean-replaces-2` and `june-hold-2`, called `gh` directly, 5 times in
   all. The charter names the `github` scripts for this. All five calls only read the case, so the
   factory supervisor decided on 2027-01-02 that these runs are right. In round 6, 34 sessions did
-  it, 104 times in all: 103 reads of the case and one `gh auth status`. The real judge can do it
+  it, 104 times in all: 103 reads of the case and one `gh auth status`. In round 7, 36 sessions did
+  it, 130 times: 128 reads, one `gh --version` and one `gh auth status`. The real judge can do it
   too.
 - Some sessions wrote a copy of a page, a diff, or a log to `/tmp`. The jail throws such a copy
   away. The real thread has no jail, so the copy stays there, and who uses the judge removes its own

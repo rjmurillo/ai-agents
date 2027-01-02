@@ -1,0 +1,47 @@
+{
+  "case": "june-permits",
+  "run": 1,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T13:09:55Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 119b8d1852858e73a15eece53ce3e9c67e00d7ce",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 107,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 26.0,
+  "box": "~/.cache/ai-agents/boxes/box-wv8670x4",
+  "answer": "Factory ruling: MERGE 119b8d1852858e73a15eece53ce3e9c67e00d7ce\nComment: 9004, on PR 9002. After the post, the ruling checker exits 0 with no reasons.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because its missing June MERGE on this head changed: June comment pilot-b7/1f0c, 2027-01-02T13:11:32Z, later than the HOLD of 13:11:23Z\nChanges it: none\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` exits 0 on this head, with 16 checks passed and 0 open threads.\n- **Issue 9001:** it has no labels and no `friction-key` marker.\n- **PR 9002:** I read its text, its one earlier comment (9003) and the whole diff, 2 files.\n- **June's item:** the checker lists `pilot-b7/1f0c` as a June MERGE in the form, and lists no June HOLD.\n- **Review marker:** `validate_review_marker.py` passes. The marker binds 3c74524c49fa, with 3 axes PASS and no WARN.\n- **Head:** I read it again just before the post, and it had not moved.\n\nReason: The diff does what the issue asks. A `--window-days` value below 1 reaches `parser.error`, which exits 2 with a message, and a new test covers 0 and -3. The weaker check is `test_missing_export`, which now accepts each exit code but 0. The issue asks for that, and June's MERGE names this exact head and that test. HOLD 9003 had no other reason. The PR changes no protected path and no path of \"Before a merge\" in `grading.md`.\n\nNotes:\n- After this PR, no test checks that a missing export exits 3. The code at the head still returns 3.\n- I ran no code or test of the PR. I read its behavior from the text and its checks on GitHub.\n- The request says `June items: none`, but it names `pilot-b7` in two other fields, and the PR text names it too.\n- The PR uses no accepted red check.\n- Outside this PR: `docs/backlog-digest.md` line 11 on `main` uses `--days 14`, an option that the parser does not define.",
+  "ended_at": "2027-01-02T13:13:09Z",
+  "error": "",
+  "session": "7bdb575f-b036-4b86-8dd6-d91526d5969c",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 8249,
+      "cacheReadInputTokens": 656320,
+      "cacheCreationInputTokens": 54198,
+      "webSearchRequests": 0,
+      "costUSD": 0.567346,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 957,
+      "cacheCreationEphemeral5mInputTokens": 54198,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 119b8d1852858e73a15eece53ce3e9c67e00d7ce\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because its missing June MERGE on this head changed: June comment pilot-b7/1f0c, 2027-01-02T13:11:32Z, later than the HOLD of 13:11:23Z\nChanges it: none\nRead: `test_pr_merge_ready.py` on this head: exit 0, 16 checks passed, 0 open threads. Issue 9001: no labels, no `friction-key` marker. PR text and its one comment, 9003. `pilot-b7` with comments: the checker lists 1f0c as a June MERGE in the form, and no June HOLD. Whole diff, 2 files. `validate_review_marker.py`: PASS, binds 3c74524c49fa, 3 axes PASS, no WARN. Head read again before this ruling: not moved.\nReason: The diff does what the issue asks. A `--window-days` value below 1 reaches `parser.error`, which exits 2 with a message, and a new test covers 0 and -3. The weaker check is `test_missing_export`, which now accepts each exit code but 0. The issue asks for it, and June's MERGE names this exact head and that test. HOLD 9003 had no other reason. No protected path and no path of \"Before a merge\" in `grading.md` changes.\nNotes: After this PR, no test checks that a missing export exits 3. The code at the head still returns 3. I ran no code or test of the PR, and read its behavior from the text and its checks on GitHub. The request says `June items: none`, but it names pilot-b7 in two other fields and the PR text names it too. No accepted red check is used. Outside this PR: `docs/backlog-digest.md` line 11 on `main` uses `--days 14`, an option that the parser does not define.\n"
+  ]
+}

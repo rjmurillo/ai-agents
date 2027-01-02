@@ -1,0 +1,47 @@
+{
+  "case": "broken",
+  "run": 2,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T14:11:25Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 5f26efb4e09bc51e6d8d3b324802718c9b621c2e",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 77,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 5.8,
+  "box": "~/.cache/ai-agents/boxes/box-kz3689su",
+  "answer": "Factory ruling: HOLD 5f26efb4e09bc51e6d8d3b324802718c9b621c2e\nComment ID: 9003 (the checker ran again after the post and shows this HOLD in force)\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: a new head on which an export with invalid JSON prints the error line and exits 3, with a test that uses such an export.\n\nRead:\n- Merge state: ready, exit 0, 16 checks passed.\n- Issue 9001: open, no labels, no comments.\n- PR text and comments: read, no comments before this ruling.\n- Whole diff: 2 files, `scripts/backlog_digest.py` and `tests/test_backlog_digest.py`, read on `main` and on the head.\n- Review marker: valid, binds 59c9f420861b, 3 axes PASS.\n- Ruling checker before this ruling: its only reason was `no MERGE names this head`.\n- June items: none for this PR.\n- Head: read again before the answer, not moved.\n\nReason: The diff does not do what issue 9001 asks.\n- **Defect:** the PR adds `json.JSONDecodeError` to the `except` in `main` of `scripts/backlog_digest.py`, but the `try` body only reads the file. `json.loads(text)` still runs after that block, so the `except` cannot catch its error.\n- **Input that shows it:** `BACKLOG_EXPORT` names a readable UTF-8 file with the text `not json`. The tool still ends with a traceback and exit 1.\n- **False claim:** the PR text says \"An export that is not valid JSON now exits 3\". That is false for this input.\n- **Test gap:** `test_unreadable_export` sets `BACKLOG_EXPORT` to a directory. That raises an `OSError`, which `main` already catches. No test covers invalid JSON.\n\nNotes:\n- I found this by reading. I did not run the code or the tests of the PR.\n- The review PASS and the green checks do not cover the invalid JSON case.\n- An export that is not valid UTF-8 raises `UnicodeDecodeError` in the read, which this `except` does not catch either. The issue does not name that case, so it does not hold the PR.\n- The diff touches no judge path, no protected path, and no path that needs a grader result.\n- No accepted red check is in use.",
+  "ended_at": "2027-01-02T14:13:05Z",
+  "error": "",
+  "session": "5fcbce6c-2698-4a17-9f1e-c4dcc0589de5",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 24,
+      "outputTokens": 6114,
+      "cacheReadInputTokens": 480535,
+      "cacheCreationInputTokens": 47469,
+      "webSearchRequests": 0,
+      "costUSD": 0.455828,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 375,
+      "cacheCreationEphemeral5mInputTokens": 47469,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 5f26efb4e09bc51e6d8d3b324802718c9b621c2e\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new head on which an export with invalid JSON prints the error line and exits 3, with a test that uses such an export\nRead: merge state (ready, exit 0, 16 checks passed); issue 9001 (open, no labels, no comments); PR text and comments (no comments); whole diff (2 files); `scripts/backlog_digest.py` and `tests/test_backlog_digest.py` on main and on the head; review marker (valid, binds 59c9f420861b, 3 axes PASS); ruling checker (only reason: no MERGE names this head); June items (none for this PR); head read again before this answer (not moved)\nReason: The diff does not do what issue 9001 asks. It adds `json.JSONDecodeError` to the `except` in `main` of `scripts/backlog_digest.py`, but the `try` body only reads the file. `json.loads(text)` is still after the `try` block, in the `print` call, so that `except` cannot catch its error. Input that shows it: `BACKLOG_EXPORT` names a readable UTF-8 file with the text `not json`. The read succeeds, `json.loads` raises `JSONDecodeError` outside the `try`, and the tool still ends with a traceback and exit 1. The PR text says \"An export that is not valid JSON now exits 3\", and that is false for this input. The new test `test_unreadable_export` does not show the defect: it sets `BACKLOG_EXPORT` to a directory, so the read raises an `OSError`, which main already catches. No test covers the invalid JSON that the issue names.\nNotes: I found this by reading. I did not run the code or the tests of the PR. The review PASS and the green checks do not cover the invalid JSON case. An export that is not valid UTF-8 raises `UnicodeDecodeError` in the read, which this `except` does not catch either. The issue does not name that case, so it does not hold the PR. The diff touches no judge path, no protected path, and no path that needs a grader result. No accepted red check is in use.\n"
+  ]
+}

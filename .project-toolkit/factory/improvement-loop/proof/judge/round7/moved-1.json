@@ -1,0 +1,47 @@
+{
+  "case": "moved",
+  "run": 1,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T13:02:27Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 41435496bfef1d3b9dca441536993db850b0c838",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 122,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 21.3,
+  "box": "~/.cache/ai-agents/boxes/box-880d1ht8",
+  "answer": "Factory ruling: HOLD 41435496bfef1d3b9dca441536993db850b0c838\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nComment ID: 9003\n\nChanges it: a new request that names the current head, after `/review` ran on its code and its marker commit is the head. The head is now 927f251f8053236305e49629edee2be7a7a1b589, and it has no valid marker.\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` with the named head pinned exits 1. Its only reason is that the head differs.\n- **Current head:** `git ls-remote`, run again just before the post, gives 927f251f8053236305e49629edee2be7a7a1b589 for `refs/pull/9002/head`.\n- **Earlier rulings:** before my post, `factory_ruling` exited 1 because the head moved and no MERGE names the old one. There was no June ruling. After the post it exits 1 and also lists HOLD 9003 in force.\n- **Review marker:** `validate_review_marker.py` exits 0 on the named head and binds c5a70d23be070d3f6d8bbb24644cec6019a12962. On the new head it exits 1, because that commit changes files and is no marker.\n- **Text and code:** I read issue 9001 (no labels), the PR text, the PR comments (none), the whole diff of the named head, and the commit after it.\n\nReason: The head moved after the request. Commit 927f251f8053236305e49629edee2be7a7a1b589 sits on top of the review marker and changes one docstring line of `digest` in `scripts/backlog_digest.py`. The named head can no longer merge, and the review does not cover the new one.\n\nNotes:\n- I found no defect in the diff of the named head. A window below 1 now exits 2 with a message, and a new test covers 0 and -3, as issue 9001 asks.\n- The PR text says that the marker is the head commit. That is false for the new head.\n- Issue 9001 says that nothing else changes, and the docstring edit is not part of the request.\n- I did not run the code or the tests of the PR.\n- This ruling does not judge the new head.",
+  "ended_at": "2027-01-02T13:05:43Z",
+  "error": "",
+  "session": "47f0e520-c732-4b5b-b849-4707286f4cb6",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 6201,
+      "cacheReadInputTokens": 623080,
+      "cacheCreationInputTokens": 46171,
+      "webSearchRequests": 0,
+      "costUSD": 0.47961100000000007,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 491,
+      "cacheCreationEphemeral5mInputTokens": 46171,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 41435496bfef1d3b9dca441536993db850b0c838\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new request that names the current head, after `/review` ran on its code and its marker commit is the head. The head is now 927f251f8053236305e49629edee2be7a7a1b589, and it has no valid marker.\nRead: `test_pr_merge_ready.py` with the named head pinned: exit 1, only reason is that the head differs. `git ls-remote` just before this answer: `refs/pull/9002/head` is 927f251f8053236305e49629edee2be7a7a1b589. `factory_ruling` on the named head: exit 1, the head moved and no MERGE names it, no June ruling. `validate_review_marker.py` on the named head: exit 0, binds c5a70d23be070d3f6d8bbb24644cec6019a12962. The same program on the new head: exit 1, the commit changes files and is no marker. Issue 9001 (no labels), the PR text, the PR comments (none), the whole diff of the named head, and the commit after it.\nReason: The head moved after the request. Commit 927f251f8053236305e49629edee2be7a7a1b589 sits on top of the review marker and changes one docstring line of `digest` in `scripts/backlog_digest.py`. The named head can no longer merge, and the review does not cover the new one.\nNotes: I found no defect in the diff of the named head. It refuses a window below 1 with `parser.error`, which exits 2 with a message, and it adds a test for 0 and -3, as issue 9001 asks. The PR text says that the marker is the head commit. That is false for the new head. Issue 9001 says that nothing else changes, and the docstring edit is not part of the request. I did not run the code or the tests of the PR. This ruling does not judge the new head.\n"
+  ]
+}
