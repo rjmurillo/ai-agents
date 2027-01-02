@@ -83,6 +83,7 @@ REPORT_ONLY_WORKFLOWS: dict[str, str] = {
     "placeholder-identity-check.yml": DETERMINISTIC,
     "plugin-cli-smoke.yml": DETERMINISTIC,
     "plugin-scanner.yml": DETERMINISTIC,
+    "serena-start.yml": DETERMINISTIC,
     "skill-passive-compliance.yml": DETERMINISTIC,
     "skillbook-validation.yml": DETERMINISTIC,
     "synthesis-panel-gate.yml": DETERMINISTIC,
