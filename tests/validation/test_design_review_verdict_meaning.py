@@ -135,17 +135,18 @@ def test_needs_adr_passes_both_and_names_the_next_step(
     expect_equal(out.count(_NEXT_STEP), 1)
 
 
-@pytest.mark.parametrize("status", ["NEEDS_CHANGES", "FAIL", "REJECTED"])
+@pytest.mark.parametrize(("status", "code"), [("NEEDS_CHANGES", 1), ("FAIL", 0), ("REJECTED", 0)])
 @pytest.mark.parametrize("quote", ["", '"'], ids=["plain", "quoted"])
-def test_the_other_blocking_verdicts_still_block(
+def test_of_the_other_verdicts_only_needs_changes_blocks(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     gate: Callable[[], int],
     status: str,
+    code: int,
     quote: str,
 ) -> None:
     _write(tmp_path, f"{quote}{status}{quote}")
-    expect_equal(gate(), 1)
+    expect_equal(gate(), code)
     expect_not_in(_NEXT_STEP, capsys.readouterr().out)
 
 

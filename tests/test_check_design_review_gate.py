@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 _SCRIPTS_DIR = Path(__file__).resolve().parents[1] / ".github" / "scripts"
 
@@ -28,6 +29,12 @@ main = _mod.main
 parse_yaml_frontmatter = _mod.parse_yaml_frontmatter
 BLOCKING_VERDICTS = _mod.BLOCKING_VERDICTS
 PASSING_VERDICTS = _mod.PASSING_VERDICTS
+BLOCKING_PRIORITIES = _mod.BLOCKING_PRIORITIES
+ADVISORY_VERDICTS = _mod.ADVISORY_VERDICTS
+
+
+def _review(status: str, priority: str = "P1") -> str:
+    return f"---\nstatus: {status}\npriority: {priority}\n---\n# Review\n"
 
 
 # ---------------------------------------------------------------------------
@@ -106,7 +113,7 @@ class TestExtractVerdict:
 class TestCheckReviewFile:
     def test_blocking_verdict(self, tmp_path):
         review = tmp_path / "DESIGN-REVIEW-test.md"
-        review.write_text("# Review\n\n**Verdict**: NEEDS_CHANGES\n")
+        review.write_text(_review("NEEDS_CHANGES"))
         result = check_review_file(str(review))
         assert result.is_blocking is True
         assert result.verdict == "NEEDS_CHANGES"
@@ -118,19 +125,15 @@ class TestCheckReviewFile:
         assert result.is_blocking is False
         assert result.verdict == "PASS"
 
-    def test_fail_verdict_blocks(self, tmp_path):
+    @pytest.mark.parametrize("verdict", ["NEEDS_CHANGES", "BLOCKED", "FAIL", "REJECTED"])
+    def test_a_review_without_frontmatter_is_advisory(self, verdict, tmp_path):
+        """ADR-051 step 0: without frontmatter there is no priority to block at."""
         review = tmp_path / "DESIGN-REVIEW-test.md"
-        review.write_text("# Review\n\n**Status**: [FAIL]\n")
+        review.write_text(f"# Review\n\n**Verdict**: {verdict}\n")
         result = check_review_file(str(review))
-        assert result.is_blocking is True
-        assert result.verdict == "FAIL"
-
-    def test_rejected_verdict_blocks(self, tmp_path):
-        review = tmp_path / "DESIGN-REVIEW-test.md"
-        review.write_text("# Review\n\n**Verdict**: REJECTED\n")
-        result = check_review_file(str(review))
-        assert result.is_blocking is True
-        assert result.verdict == "REJECTED"
+        assert (result.verdict, result.priority) == (verdict, "")
+        assert result.is_blocking is False
+        assert result.is_advisory is True
 
 
 # ---------------------------------------------------------------------------
@@ -173,7 +176,7 @@ class TestRunGate:
             tmp_path,
             {
                 "alpha": "**Verdict**: [PASS]\n",
-                "beta": "**Verdict**: NEEDS_CHANGES\n",
+                "beta": _review("NEEDS_CHANGES"),
             },
         )
         output = io.StringIO()
@@ -185,8 +188,8 @@ class TestRunGate:
         base = self._setup_reviews(
             tmp_path,
             {
-                "alpha": "**Verdict**: NEEDS_CHANGES\n",
-                "beta": "**Verdict**: REJECTED\n",
+                "alpha": _review("NEEDS_CHANGES", "P0"),
+                "beta": _review("BLOCKED"),
                 "gamma": "**Verdict**: [PASS]\n",
             },
         )
@@ -210,12 +213,38 @@ class TestRunGate:
         base = self._setup_reviews(
             tmp_path,
             {
-                "alpha": "---\nstatus: NEEDS_CHANGES\n---\n# Review\n",
+                "alpha": _review("NEEDS_CHANGES"),
             },
         )
         output = io.StringIO()
         rc = run_gate(base, output=output)
         assert rc == 1
+
+    def test_an_advisory_review_is_reported_and_passes(self, tmp_path, monkeypatch):
+        output_file = tmp_path / "github_output"
+        output_file.touch()
+        monkeypatch.setenv("GITHUB_OUTPUT", str(output_file))
+        base = self._setup_reviews(
+            tmp_path, {"alpha": _review("NEEDS_CHANGES", "P2"), "beta": _review("APPROVED")}
+        )
+        output = io.StringIO()
+        assert run_gate(base, output=output) == 0
+        text = output.getvalue()
+        assert "[ADVISORY] .project-toolkit/architecture/DESIGN-REVIEW-alpha.md" in text
+        assert "Does not block (priority: P2)" in text
+        assert "No review blocks. 1 advisory review(s) ask for changes." in text
+        assert "All design reviews pass" not in text
+        assert "gate_result=PASS" in output_file.read_text()
+        assert "blocking_count=0" in output_file.read_text()
+
+    def test_an_advisory_review_does_not_hide_a_blocking_one(self, tmp_path):
+        base = self._setup_reviews(
+            tmp_path, {"alpha": _review("NEEDS_CHANGES", "P2"), "beta": _review("BLOCKED", "P0")}
+        )
+        output = io.StringIO()
+        assert run_gate(base, output=output) == 1
+        assert "1 blocking review(s) found" in output.getvalue()
+        assert "DESIGN-REVIEW-beta.md (BLOCKED)" in output.getvalue()
 
     def test_yaml_frontmatter_passing(self, tmp_path):
         base = self._setup_reviews(
@@ -236,7 +265,7 @@ class TestRunGate:
         base = self._setup_reviews(
             tmp_path,
             {
-                "alpha": "**Verdict**: NEEDS_CHANGES\n",
+                "alpha": _review("NEEDS_CHANGES"),
             },
         )
         run_gate(base, output=io.StringIO())
@@ -260,7 +289,7 @@ class TestMainExitContract:
         """
         arch_dir = tmp_path / ".project-toolkit" / "architecture"
         arch_dir.mkdir(parents=True)
-        (arch_dir / "DESIGN-REVIEW-beta.md").write_text("**Verdict**: NEEDS_CHANGES\n")
+        (arch_dir / "DESIGN-REVIEW-beta.md").write_text(_review("NEEDS_CHANGES"))
 
         rc = main(["--base-dir", str(tmp_path)])
 
@@ -273,12 +302,103 @@ class TestMainExitContract:
 
 
 class TestVerdictSets:
-    def test_blocking_verdicts_are_disjoint_from_passing(self):
-        assert BLOCKING_VERDICTS.isdisjoint(PASSING_VERDICTS)
+    """The gate decides as ADR-051, "CI Gate Logic", says."""
 
-    @pytest.mark.parametrize("verdict", sorted(BLOCKING_VERDICTS))
-    def test_each_blocking_verdict_detected(self, verdict, tmp_path):
+    def test_the_sets_are_those_of_the_adr(self):
+        assert BLOCKING_VERDICTS == {"NEEDS_CHANGES", "BLOCKED"}
+        assert BLOCKING_PRIORITIES == {"P0", "P1"}
+
+    def test_the_verdict_sets_are_disjoint(self):
+        assert BLOCKING_VERDICTS.isdisjoint(PASSING_VERDICTS | ADVISORY_VERDICTS)
+        assert ADVISORY_VERDICTS.isdisjoint(PASSING_VERDICTS)
+
+    @pytest.mark.parametrize(
+        "verdict", sorted(BLOCKING_VERDICTS | ADVISORY_VERDICTS | PASSING_VERDICTS)
+    )
+    @pytest.mark.parametrize("priority", ["P0", "P1", "P2", "", "High"])
+    def test_only_a_blocking_verdict_at_p0_or_p1_blocks(self, verdict, priority, tmp_path):
         review = tmp_path / "review.md"
-        review.write_text(f"**Verdict**: {verdict}\n")
+        review.write_text(_review(verdict, priority))
         result = check_review_file(str(review))
-        assert result.is_blocking is True
+        blocks = verdict in {"NEEDS_CHANGES", "BLOCKED"} and priority in {"P0", "P1"}
+        assert result.is_blocking is blocks
+        asks = verdict in {"NEEDS_CHANGES", "BLOCKED", "FAIL", "REJECTED"}
+        assert result.is_advisory is (asks and not blocks)
+
+    @pytest.mark.parametrize("priority", ['"P1"', "'P0'", "p1", "P1  # P0 | P1 | P2", '" P0 "'])
+    def test_a_plain_or_quoted_blocking_priority_blocks(self, priority, tmp_path):
+        review = tmp_path / "review.md"
+        review.write_text(_review("NEEDS_CHANGES", priority))
+        assert check_review_file(str(review)).is_blocking is True
+
+
+_UNREADABLE = {
+    "double-quoted-key": '"priority": P1',
+    "single-quoted-key": "'priority': P1",
+    "escaped-key": '"\\x70riority": P1',
+    "explicit-key": "? priority\n: P1",
+    "next-line": "priority:\n  P1",
+    "next-line-after-a-comment": "priority: # note\n  P1",
+    "folded": "priority: >-\n  P1",
+    "literal": "priority: |\n  P1",
+    "tag": "priority: !!str P1",
+    "anchor": "priority: &p P1",
+    "alias": "level: &p P1\npriority: *p",
+    "merge-key": "base: &b\n  priority: P1\n<<: *b",
+    "escaped-value": 'priority: "\\x50\\x31"',
+    "line-in-a-quoted-scalar": 'priority: P1\nscope: "x\n\npriority: P2"',
+    "repeated-key": "priority: P2\npriority: P1",
+}
+
+
+class TestPriorityTheGateCannotRead:
+    """Valid YAML that the flat reader misreads must not let a P1 review pass."""
+
+    @pytest.mark.parametrize("lines", _UNREADABLE.values(), ids=_UNREADABLE)
+    @pytest.mark.parametrize("verdict", sorted(BLOCKING_VERDICTS))
+    def test_it_blocks_and_says_how_to_write_it(self, verdict, lines, tmp_path):
+        text = f"status: {verdict}\n{lines}\n"
+        loaded = str(yaml.safe_load(text)["priority"]).strip()
+        assert loaded == "P1", "the case must be P1 for a real YAML parser"
+        arch_dir = tmp_path / ".project-toolkit" / "architecture"
+        arch_dir.mkdir(parents=True)
+        (arch_dir / "DESIGN-REVIEW-a.md").write_text(f"---\n{text}---\n# Review\n")
+        output = io.StringIO()
+        assert run_gate(str(tmp_path), output=output) == 1
+        assert "The gate cannot read the priority, so it blocks." in output.getvalue()
+
+    @pytest.mark.parametrize("lines", _UNREADABLE.values(), ids=_UNREADABLE)
+    def test_it_does_not_block_an_approved_review(self, lines, tmp_path):
+        review = tmp_path / "review.md"
+        review.write_text(f"---\nstatus: APPROVED\n{lines}\n---\n# Review\n")
+        result = check_review_file(str(review))
+        assert (result.is_blocking, result.is_advisory) == (False, False)
+
+    @pytest.mark.parametrize("before", ["", "\n", "# note\n"])
+    @pytest.mark.parametrize("indent", ["  ", " "])
+    @pytest.mark.parametrize("verdict", sorted(BLOCKING_VERDICTS))
+    def test_an_indented_block_with_a_body_verdict_blocks(self, verdict, indent, before, tmp_path):
+        text = f"{before}{indent}status: {verdict}\n{indent}priority: P0\n"
+        assert yaml.safe_load(text)["priority"] == "P0"
+        review = tmp_path / "review.md"
+        review.write_text(f"---\n{text}---\n# Review\n\n**Verdict**: {verdict}\n")
+        result = check_review_file(str(review))
+        assert (result.priority, result.is_blocking) == (None, True)
+
+    @pytest.mark.parametrize(
+        ("lines", "priority"),
+        [
+            ("scope: x", ""),
+            ("priority:\nscope: x", ""),
+            ('priority: ""', ""),
+            ("priority: P2  # P0 | P1", "P2"),
+            ("# priority: P1\npriority: P2", "P2"),
+            ("issues:\n  - priority: P1\n- x: y\npriority: P2", "P2"),
+            ("scope: |\n  priority: P1\npriority: P2", "P2"),
+        ],
+    )
+    def test_a_readable_or_absent_priority_stays_advisory(self, lines, priority, tmp_path):
+        review = tmp_path / "review.md"
+        review.write_text(f"---\nstatus: NEEDS_CHANGES\n{lines}\n---\n# Review\n")
+        result = check_review_file(str(review))
+        assert (result.priority, result.is_advisory) == (priority, True)

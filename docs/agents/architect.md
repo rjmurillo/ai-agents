@@ -51,14 +51,15 @@ Design review frontmatter carries `status`, `priority`, `blocking`, `reviewer`, 
 | Status | Meaning | `blocking` |
 | --- | --- | --- |
 | `APPROVED` | Design meets all criteria | false |
+| `CONCERNS` | Optional follow-up only. A fix needed before merge is `NEEDS_CHANGES` | false |
 | `NEEDS_CHANGES` | Fixable issues: fix before merge | true |
 | `NEEDS_ADR` | An ADR is required: run `adr-generator`, then `adr-review`, update the review, and continue | false |
 | `BLOCKED` | Rare: the action is irreversible or impossible, with proof | true |
-| `REJECTED` | The design is flawed at its base | true |
+| `REJECTED` | The design is flawed at its base | false |
 
-Two CI checks enforce this. In the `pre-pr-gates` job of `pytest.yml`, [`scripts/validation/pre_pr.py`](../../scripts/validation/pre_pr.py) checks the required frontmatter fields and the proof in a `BLOCKED` review. The `synthesis-panel-gate.yml` workflow fails on a PR that changes a review file when a verdict is `NEEDS_CHANGES`, `FAIL`, `BLOCKED`, or `REJECTED`.
+Two CI checks enforce this. In the `pre-pr-gates` job of `pytest.yml`, [`scripts/validation/pre_pr.py`](../../scripts/validation/pre_pr.py) checks the required frontmatter fields and the proof in a `BLOCKED` review. The `synthesis-panel-gate.yml` workflow fails on a PR that changes a review file when a verdict is `NEEDS_CHANGES` or `BLOCKED` at priority `P0` or `P1`. It reports `P2`, `FAIL`, and `REJECTED` reviews and does not fail on them. If it cannot read the priority of a `NEEDS_CHANGES` or `BLOCKED` review, it fails.
 
-A `BLOCKED` review needs a `## Hard Block Proof` section with two filled lines: `**Exact action**:` and `**Irreversible or impossible because**:`. Without them `pre_pr.py` fails, and the workflow still fails too.
+A `BLOCKED` review needs a `## Hard Block Proof` section with two filled lines: `**Exact action**:` and `**Irreversible or impossible because**:`. Without them `pre_pr.py` fails, and at `P0` or `P1` the workflow fails too.
 
 ## Advanced use
 
