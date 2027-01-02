@@ -147,13 +147,16 @@ def _one_line(text: str) -> str:
 
     Returns:
         The value in upper case, on one line, with an escape for each character that
-        UTF-8 cannot hold.
+        cannot be printed.
     """
-    return " ".join(text.split()).upper().encode("utf-8", "backslashreplace").decode()
+    return "".join(
+        char if char.isprintable() else char.encode("unicode_escape").decode()
+        for char in " ".join(text.split()).upper()
+    )
 
 
 def _compose(raw: str) -> yaml.MappingNode | None:
-    """Parse the block into nodes, so no tag or date can stop the load.
+    """Parse the block into nodes, so an unknown tag or a wrong date cannot stop the load.
 
     Returns:
         The mapping, or ``None`` when the block is not valid YAML or not a mapping.
@@ -198,7 +201,8 @@ def _read_unloadable(content: str, raw: str, name: str) -> FieldText | None:
     """Read a field of a block that does not load as a YAML mapping.
 
     Nobody can tell there which word belongs to which field. So one plain word is
-    trusted. Otherwise each word of the block counts, if the block names the field at all.
+    trusted only when each key of the block is plain too. Otherwise each word of the block
+    counts, if the name of the field occurs anywhere in the block.
 
     Returns:
         What the field says, or ``None`` when an escape can hide a word.

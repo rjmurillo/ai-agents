@@ -10,9 +10,9 @@ A flat reader reads each field that is one plain word on one line. A priority th
 cannot read counts as P0. If it cannot read the status, a FAIL or REJECTED that it finds
 counts as BLOCKED. A review that this lets through gets a second look, which reads any YAML
 spelling, such as a tag or a list, and can only add a block. There, a status that nobody can
-read counts as BLOCKED. In a frontmatter that does not load as a YAML mapping, a status that
-is not one plain word takes a blocking verdict from anywhere in the frontmatter. An unknown
-word, such as a misspelling, passes.
+read counts as BLOCKED. In a frontmatter that does not load as a YAML mapping, a blocking
+verdict anywhere in it can count, unless the status and each key are plain. An unknown word,
+such as a misspelling, passes.
 
 Exit codes (ADR-035):
     0 - All reviews pass (no blocking verdicts)

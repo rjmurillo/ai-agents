@@ -150,6 +150,9 @@ def test_a_review_that_adr_051_lets_through_passes_in_each_yaml_form(
         ),
         pytest.param("status: !!str # c\n  &BLOCKED x\npriority: P1", id="anchor-after-a-comment"),
         pytest.param("? [a]\n: x\nstatus: !!str BLOCKED\npriority: P1", id="list-as-a-key"),
+        pytest.param(
+            "base: &b {status: BLOCKED}\n<<: [*b, 5]\npriority: P1", id="merge-key-that-fails"
+        ),
     ],
 )
 def test_other_spellings_of_a_blocking_status_block(
@@ -239,11 +242,12 @@ def test_a_status_of_many_lines_is_shown_on_one_line(
     expect_in(f"[OK] {_REVIEW}: FINE ::ERROR::FORGED\n", capsys.readouterr().out)
 
 
-def test_a_status_that_utf_8_cannot_hold_is_shown_as_an_escape(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(("escape", "shown"), [("\\uD83D ", "\\ud83d "), ("\\e[31m", "\\x1b[31M")])
+def test_a_character_that_cannot_be_printed_is_shown_as_an_escape(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], escape: str, shown: str
 ) -> None:
-    expect_equal(_run_gate(tmp_path, 'status: "\\uD83D APPROVED"\npriority: P1'), 0)
-    expect_in(f"[OK] {_REVIEW}: \\ud83d APPROVED\n", capsys.readouterr().out)
+    expect_equal(_run_gate(tmp_path, f'status: "{escape}APPROVED"\npriority: P1'), 0)
+    expect_in(f"[OK] {_REVIEW}: {shown}APPROVED\n", capsys.readouterr().out)
 
 
 @pytest.mark.parametrize(
@@ -365,6 +369,11 @@ def test_an_unreadable_priority_counts_as_p0_for_a_plain_or_tagged_status(
         pytest.param("status: [APPROVED]\nwas: BLOCKED\npriority: P1", 1, id="any-mention"),
         pytest.param(
             "status: APPROVED\nwas: BLOCKED\npriority: P1", 0, id="plain-status-is-trusted"
+        ),
+        pytest.param(
+            '"PR": 1\nstatus: APPROVED\nwas: BLOCKED\npriority: P1',
+            1,
+            id="another-key-is-not-plain",
         ),
         pytest.param("status: !!str BLOCKED\nPriority: P1", 1, id="capital-priority"),
         pytest.param('"title": "x"\npriority: P1', 0, id="no-status"),

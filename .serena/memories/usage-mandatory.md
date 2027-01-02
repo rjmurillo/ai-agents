@@ -21,4 +21,4 @@ An agent read this memory and then violated it with raw `gh` commands in the sam
 
 ## Pre-PR Validation (Issue #934, PR #908)
 
-Before creating any PR, verify no blocking design review exists: a `.project-toolkit/architecture/DESIGN-REVIEW-*.md` file with `status` `NEEDS_CHANGES` or `BLOCKED` at `priority` `P0` or `P1` (ADR-051, "CI Gate Logic"). The `blocking` field does not decide. To check, run `uv run python .github/scripts/check_design_review_gate.py`. User rejects PRs with an unresolved blocking review.
+Before creating any PR, verify no blocking design review exists: a `.project-toolkit/architecture/DESIGN-REVIEW-*.md` file with `status` `NEEDS_CHANGES` or `BLOCKED` at `priority` `P0` or `P1` (ADR-051, "CI Gate Logic"). The `blocking` field does not decide. To check, run `uv run --frozen python .github/scripts/check_design_review_gate.py`. User rejects PRs with an unresolved blocking review.

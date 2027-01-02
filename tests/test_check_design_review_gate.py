@@ -420,6 +420,7 @@ def test_an_indented_block_with_a_body_verdict_blocks(verdict, indent, before, t
     [
         ("scope: x", ""),
         ("priority:\nscope: x", ""),
+        ("priority: # note\nscope: x", ""),
         ('priority: ""', ""),
         ("priority: P2  # P0 | P1", "P2"),
         ("# priority: P1\npriority: P2", "P2"),
