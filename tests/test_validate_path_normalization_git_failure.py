@@ -55,6 +55,14 @@ def test_a_corrupt_index_reports_git_own_words(
     expect_in("index file", out)
 
 
+def test_a_corrupt_index_stops_the_check_of_a_subdirectory(tmp_path: Path) -> None:
+    """Only git's words tell this from no repository: cache/ has no .git entry."""
+    init_leaking_repo(tmp_path)
+    (tmp_path / ".git" / "index").write_bytes(b"not an index at all, just bytes")
+
+    expect_equal(_gate(tmp_path / "cache"), 3)
+
+
 @pytest.mark.parametrize(
     "error",
     [
@@ -78,12 +86,19 @@ def test_a_damaged_repository_stops_the_check(
 ) -> None:
     """Git calls it "not a git repository", the same words as for no repository."""
     init_leaking_repo(tmp_path)
-    (tmp_path / ".git" / "HEAD").write_text("", encoding="utf-8")
+    (tmp_path / ".git" / "HEAD").unlink()
 
     expect_equal(_gate(tmp_path), 3)
     out = capsys.readouterr().out
     expect_not_in(IGNORED_REPORT, out)
     expect_in("not a git repository", out)
+
+
+def test_a_repository_without_objects_stops_the_check(tmp_path: Path) -> None:
+    init_leaking_repo(tmp_path)
+    (tmp_path / ".git" / "objects").rename(tmp_path / "moved-objects")
+
+    expect_equal(_gate(tmp_path), 3)
 
 
 def _write_dangling_worktree(root: Path) -> None:

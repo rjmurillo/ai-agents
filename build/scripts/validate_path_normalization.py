@@ -131,7 +131,7 @@ def _git_listing(root: Path) -> list[str] | None:
         # Git uses the same words for a repository with a damaged .git entry. Only
         # root is checked, because the hook, pre-PR, and CI scan the repository root.
         entry = root / ".git"
-        damaged = entry.is_file() or (entry / "objects").is_dir()
+        damaged = entry.is_file() or (entry / "HEAD").exists() or (entry / "objects").exists()
         if "not a git repository" in message and not damaged:
             print(f"WARNING: {root} is not a git repository. Scanning every file.")
             return None
@@ -182,7 +182,10 @@ def collect_files(
     extensions: list[str],
     exclude_paths: list[str],
 ) -> list[Path]:
-    """Collect matching files, excluding configured and git-ignored paths."""
+    """Collect matching files, excluding configured and git-ignored paths.
+
+    A git failure inside a repository raises subprocess.SubprocessError.
+    """
     listing = _git_listing(root)
     if listing is None:
         candidates = set(root.rglob("*"))
@@ -250,7 +253,10 @@ def scan_directory(
     exclude_paths: list[str],
     patterns: list[ForbiddenPattern],
 ) -> ScanResult:
-    """Scan all matching files under root for absolute path violations."""
+    """Scan all matching files under root for absolute path violations.
+
+    A git failure inside a repository raises subprocess.SubprocessError.
+    """
     files = collect_files(root, extensions, exclude_paths)
     result = ScanResult(files_scanned=len(files))
 

@@ -1,6 +1,6 @@
 """Gitignore-aware behavior of the path normalization scanner.
 
-Split from test_validate_path_normalization.py: these classes cover the
+Split from test_validate_path_normalization.py: these tests cover the
 git file listing, and the combined file crossed the 500-line taste ceiling.
 What happens when git gives no list is in
 test_validate_path_normalization_git_failure.py.
@@ -130,6 +130,25 @@ def test_a_staged_violation_fails(tmp_path: Path) -> None:
 def test_a_force_added_file_in_an_ignored_directory_fails(tmp_path: Path) -> None:
     init_leaking_repo(tmp_path)
     git(tmp_path, "add", "-f", IGNORED_REPORT)
+
+    expect_equal(_gate(tmp_path), 1)
+
+
+def test_an_exported_index_path_does_not_hide_a_staged_violation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A partial commit exports GIT_INDEX_FILE. A wrong index lists no file."""
+    init_leaking_repo(tmp_path)
+    git(tmp_path, "add", "-f", IGNORED_REPORT)
+    monkeypatch.setenv("GIT_INDEX_FILE", str(tmp_path / "missing-index"))
+
+    expect_equal(_gate(tmp_path), 1)
+
+
+def test_a_staged_violation_in_a_file_with_a_non_ascii_name_fails(tmp_path: Path) -> None:
+    init_leaking_repo(tmp_path)
+    (tmp_path / "\u00fcber.md").write_text(LEAK, encoding="utf-8")
+    git(tmp_path, "add", "-A")
 
     expect_equal(_gate(tmp_path), 1)
 
