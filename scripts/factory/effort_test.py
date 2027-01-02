@@ -9,7 +9,8 @@ applies the stop rule first. The key is ``issue-<number>``, or the branch name o
 without an issue. It is never a title: other people write titles, and a shell runs a part of
 some. Each command reads the T3 database of this computer, or the one that ``--database`` names.
 ``query`` prints the hub query for the spend, for the gateway's ``run_query`` tool. It holds
-native session IDs, so keep its output private. ``report`` prints counts only.
+native session IDs, so keep its output private. ``report`` prints counts only. With
+``--skipped`` it prints the threads without a test line instead. Keep that output private too.
 
 EXIT CODES (ADR-035):
     0: done
@@ -33,7 +34,14 @@ if not __package__:
 
 from scripts.factory.effort_test_arms import arm
 from scripts.factory.effort_test_config import EffortTest, Route, lane_key, read_test
-from scripts.factory.effort_test_lanes import HARDER, PREFIX, QUOTA, STOPPED, read_lanes
+from scripts.factory.effort_test_lanes import (
+    HARDER,
+    PREFIX,
+    QUOTA,
+    STOPPED,
+    private_list,
+    read_lanes,
+)
 from scripts.factory.effort_test_report import (
     must_stop,
     read_usage,
@@ -109,6 +117,8 @@ def _cmd_query(args: argparse.Namespace, test: EffortTest) -> str:
 
 
 def _cmd_report(args: argparse.Namespace, test: EffortTest) -> str:
+    if args.skipped:
+        return private_list(_sorted(args, test).skipped)
     usage = read_usage(args.usage.read_text(encoding="utf-8"), test) if args.usage else {}
     read = f"Test {test.id}, read at {datetime.now(UTC):%Y-%m-%d %H:%M} UTC."
     return f"{render(_sorted(args, test), test, usage)}\n\n{read}"
@@ -143,7 +153,13 @@ def build_parser() -> argparse.ArgumentParser:
                 help="why the lane stays out of the test; give it once per reason",
             )
         if name == "report":
-            command.add_argument("--usage", type=Path, help="the saved answer of the hub query")
+            kind = command.add_mutually_exclusive_group()
+            kind.add_argument("--usage", type=Path, help="the saved answer of the hub query")
+            kind.add_argument(
+                "--skipped",
+                action="store_true",
+                help="list the threads without a test line, not the arms (private)",
+            )
     return parser
 
 
