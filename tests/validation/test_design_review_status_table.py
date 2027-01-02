@@ -13,11 +13,12 @@ from pathlib import Path
 import pytest
 import tomllib
 
-from scripts.validation import validate_design_review
 from tests.lib.expectations import expect, expect_equal, expect_in, expect_not_in
 
 _ROOT = Path(__file__).resolve().parents[2]
 _GATE = runpy.run_path(str(_ROOT / ".github/scripts/check_design_review_gate.py"))
+_VALIDATOR = runpy.run_path(str(_ROOT / "scripts/validation/validate_design_review.py"))
+_VALID = _VALIDATOR["_VALID_STATUSES"]
 _TABLES = (
     "templates/agents/partials/architect-lock-in-levels-defined.mustache",
     "templates/agents/architect.shared.md",
@@ -30,11 +31,11 @@ _TABLES = (
     "docs/agents/architect.md",
 )
 # The validator accepts CONCERNS, but no architect table offers it.
-_STATUSES = validate_design_review._VALID_STATUSES - {"CONCERNS"}
+_STATUSES = _VALID - {"CONCERNS"}
 _ROW = re.compile(r"^\| [*`]+([A-Z_]+)[*`]+ \| (.+) \| `?(true|false)`? \|$", re.MULTILINE)
 # Any markup: a status row that _ROW cannot parse must fail, not disappear.
 _STATUS_CELL = re.compile(
-    rf"^\|[\s*`]*({'|'.join(sorted(validate_design_review._VALID_STATUSES))})[\s*`]*\|",
+    rf"^\|[\s*`]*({'|'.join(sorted(_VALID))})[\s*`]*\|",
     re.MULTILINE,
 )
 _TEMPLATE = _ROOT / ".project-toolkit/architecture/DESIGN-REVIEW-template.md"
@@ -67,19 +68,19 @@ def test_needs_changes_row_does_not_say_that_work_can_proceed(path: str) -> None
     expect_in("before merge", meaning)
 
 
-@pytest.mark.parametrize(("outcome", "blocks"), [("merge blocked", True), ("merge allowed", False)])
-def test_template_gate_rules_list_the_statuses_of_the_gate(outcome: str, blocks: bool) -> None:
+@pytest.mark.parametrize("outcome", ["merge blocked", "merge allowed"])
+def test_template_gate_rules_list_the_statuses_of_the_gate(outcome: str) -> None:
     lines = _TEMPLATE.read_text(encoding="utf-8").splitlines()
     rule = next(line for line in lines if line.endswith(f"**{outcome}**"))
-    valid = validate_design_review._VALID_STATUSES
-    expected = {status for status in valid if (status in _GATE["BLOCKING_VERDICTS"]) is blocks}
+    blocking = _VALID & _GATE["BLOCKING_VERDICTS"]
+    expected = {"merge blocked": blocking, "merge allowed": _VALID - blocking}[outcome]
     expect_equal(set(re.findall(r"`([A-Z_]+)`", rule)), expected)
 
 
 def test_validator_blocking_statuses_are_those_of_the_gate() -> None:
     expect_equal(
-        validate_design_review._BLOCKING_STATUSES,
-        _GATE["BLOCKING_VERDICTS"] & validate_design_review._VALID_STATUSES,
+        _VALIDATOR["_BLOCKING_STATUSES"],
+        _GATE["BLOCKING_VERDICTS"] & _VALID,
     )
 
 
@@ -97,7 +98,7 @@ def test_needs_changes_blocks_the_gate_and_stays_valid(
     )
     expect(_GATE["check_review_file"](str(review)).is_blocking, "the gate must block")
     expect(
-        validate_design_review.validate_design_review_frontmatter(tmp_path),
+        _VALIDATOR["validate_design_review_frontmatter"](tmp_path),
         "the review must be valid",
     )
     out = capsys.readouterr().out
