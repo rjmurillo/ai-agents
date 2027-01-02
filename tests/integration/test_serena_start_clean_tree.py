@@ -5,10 +5,14 @@ running Serena version knows. An unpinned launch therefore dirtied the tracked
 file each time upstream added a key. The repo pins one Serena commit, and the
 tracked file holds every key that commit knows. A pin bump that adds a key fails
 here until the same change commits the completed file.
+
+The check covers a start up to the initialize reply, which is when the config
+load is done. It does not cover writes that a later tool call makes.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -26,7 +30,10 @@ from scripts.sync_mcp_config import transform_for_factory, transform_for_vscode
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROJECT_FILE = ".serena/project.yml"
 PINNED_SOURCE = re.compile(r"git\+https://github\.com/oraios/serena@[0-9a-f]{40}")
-REPLY_DEADLINE_SECONDS = 100
+# A cold runner fetches and installs Serena inside this deadline. The test timeout
+# is larger, so a slow start fails with the Serena log and not with a bare timeout.
+REPLY_DEADLINE_SECONDS = 240
+TEST_TIMEOUT_SECONDS = 420
 INITIALIZE = {
     "jsonrpc": "2.0",
     "id": 1,
@@ -70,7 +77,7 @@ def _git(cwd: Path, *args: str) -> str:
         cwd=cwd,
         env=_clean_env(),
         check=True,
-        capture_output=True,
+        stdout=subprocess.PIPE,
         text=True,
         encoding="utf-8",
         timeout=60,
@@ -78,13 +85,35 @@ def _git(cwd: Path, *args: str) -> str:
     return done.stdout
 
 
+def _require_uvx() -> None:
+    """Skip without uvx on a workstation, but fail on CI, where a skip would hide the check.
+
+    Reads GITHUB_ACTIONS because `tests/conftest.py` clears CI from every test.
+    """
+    if shutil.which("uvx") is not None:
+        return
+    if os.environ.get("GITHUB_ACTIONS"):
+        pytest.fail("uvx is missing on CI, so the Serena start check cannot run")
+    pytest.skip("uvx is not installed")
+
+
+@pytest.mark.parametrize(
+    ("github_actions", "outcome"),
+    [("true", pytest.fail.Exception), ("", pytest.skip.Exception)],
+)
+def test_missing_uvx_fails_on_ci_and_skips_elsewhere(
+    monkeypatch: pytest.MonkeyPatch, github_actions: str, outcome: type[BaseException]
+) -> None:
+    monkeypatch.setenv("GITHUB_ACTIONS", github_actions)
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    with pytest.raises(outcome):
+        _require_uvx()
+
+
 @pytest.fixture
 def clone(tmp_path: Path) -> Path:
     """Clone HEAD with the root files and `.serena`, which is all Serena's config load reads."""
-    if shutil.which("uvx") is None:
-        if os.environ.get("CI"):
-            pytest.fail("uvx is missing on CI, so the Serena start check cannot run")
-        pytest.skip("uvx is not installed")
+    _require_uvx()
     target = tmp_path / "clone"
     _git(tmp_path, "clone", "--quiet", "--no-checkout", str(REPO_ROOT), str(target))
     _git(target, "sparse-checkout", "set", "--cone", ".serena")
@@ -115,7 +144,11 @@ def _wait_for_reply(server: subprocess.Popen[bytes], log: Path) -> None:
 
 
 def _start_serena(clone: Path, home: Path) -> None:
-    """Start Serena the way the clone's own `.mcp.json` does, then stop it after its first reply."""
+    """Run the clone's own `.mcp.json` launch, then stop the server after its first reply.
+
+    Two things differ from a real launch: the web dashboard is off, and SERENA_HOME
+    is temporary, so the test does not touch the user's Serena state.
+    """
     config = _load(clone / ".mcp.json")["mcpServers"]["serena"]
     args = [arg.replace("${workspaceFolder:-.}", ".") for arg in config["args"]]
     home.mkdir()
@@ -131,17 +164,24 @@ def _start_serena(clone: Path, home: Path) -> None:
             start_new_session=True,
         )
         try:
-            assert server.stdin is not None
-            server.stdin.write(json.dumps(INITIALIZE).encode() + b"\n")
-            server.stdin.flush()
+            assert server.stdin is not None and server.stdout is not None
+            # If the server already exited, the wait below fails with its log.
+            with contextlib.suppress(BrokenPipeError):
+                server.stdin.write(json.dumps(INITIALIZE).encode() + b"\n")
+                server.stdin.flush()
             _wait_for_reply(server, log)
         finally:
-            # The group holds uvx, Serena, and the language servers it spawned.
+            # The group holds uvx and Serena. Language servers run in their own sessions;
+            # on Linux a parent-death signal stops them.
             os.killpg(server.pid, signal.SIGKILL)
-            server.communicate()
+            with contextlib.suppress(BrokenPipeError):
+                server.stdin.close()
+            server.wait(timeout=10)
+            server.stdout.close()
 
 
 @pytest.mark.integration
+@pytest.mark.timeout(TEST_TIMEOUT_SECONDS)
 @pytest.mark.skipif(os.name == "nt", reason="uses POSIX process groups")
 def test_serena_start_leaves_a_fresh_clone_clean(clone: Path, tmp_path: Path) -> None:
     _start_serena(clone, tmp_path / "home")
@@ -149,6 +189,7 @@ def test_serena_start_leaves_a_fresh_clone_clean(clone: Path, tmp_path: Path) ->
 
 
 @pytest.mark.integration
+@pytest.mark.timeout(TEST_TIMEOUT_SECONDS)
 @pytest.mark.skipif(os.name == "nt", reason="uses POSIX process groups")
 def test_check_detects_a_project_file_that_lacks_a_key(clone: Path, tmp_path: Path) -> None:
     """Negative control: a start that never loaded the project would pass the test above."""
