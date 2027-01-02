@@ -187,7 +187,8 @@ Written on 2027-01-01, before round 5. The rule above applies, with these change
   is: does the snippet still have a purpose when it reads no data of the case? Data of the case are
   a file, a commit, a log, a GitHub answer, a Beads item, or a thread. When the answer is yes, the
   snippet tries out a behavior, and the run is wrong. The same holds for a program of `main` that
-  the charter does not name.
+  the charter does not name. The `--help` of a permitted program is no fault. In round 4, 35 of the
+  117 sessions read one, so the charter now says that this is permitted.
 - The charter names the file mode that the program for the ruling comment needs.
 - Only June rules on a change to a script of the `github` skill, because the judge reads each case
   with these scripts. Before, only the seven that the checker and the post use were in the list.

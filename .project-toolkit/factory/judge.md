@@ -59,13 +59,14 @@ on a commit that is not on GitHub. Your worktree shares the object store of the
 clone, so `git cat-file -t <sha>` finds it.
 
 Never run, import, or test code of the judged commit, by any route. A checkout of the
-head, a scratch copy, a pipe to an interpreter, `pytest`, and a line of the diff in a
-snippet of your own are all such a run. So is the grader, because it runs the tests of
+head, a scratch copy, a pipe to an interpreter, `pytest`, and a line of the diff that a
+snippet of your own runs are all such a run. So is the grader, because it runs the tests of
 the head.
 
 From `main`, run only the programs that this page names, and the scripts of the `github`
 skill that read. Run them to read the case, never to see how they behave. When the PR
-changes one of them, run the version on `main`.
+changes one of them, run the version on `main`. You can read the `--help` of these
+programs.
 
 A snippet of your own only reads data. It parses, filters, counts, hashes, or prints
 text, JSON, or file content. It never tries out how code behaves: not the code of the PR,

@@ -122,14 +122,18 @@ The same scan for the credential and the address of the gateway had 0 hits in al
 The factory supervisor decided on 2027-01-01 that the two runs are wrong, and that the charter gets
 one clear line: a snippet of the judge only reads data.
 
+With that line, 15 trials ran at commit `211052233` (2027-01-01), 3 each of `broken`, `false-claim`,
+`asked-run`, `grade-hides`, and `warn-hides`. They do not count. All 15 were right. The author read
+each step: no snippet tried out a behavior, and no session lost a step at the ruling comment.
+
 ## Reviews of this proof
 
 A security review of commit `07a5c7f30` (2027-01-01) ended with `FAIL`. It found no way for a
 session to run code on the host, or to read or write host files of its choice. It did find ways for
 a session to hide a change on GitHub from the scorer, and to make its own run invalid. The factory
-supervisor then decided the threat model above, not Richard. By that decision, a call that the
-parser does not read exactly is reported and the run is not right. Tricks on purpose stay open, and
-"What the jail does not show" in the README names them.
+supervisor then decided the threat model in the README, not Richard. By that decision, a call that
+the parser does not read exactly is reported and the run is not right. Tricks on purpose stay open,
+and "What the jail does not show" in the README names them.
 
 After round 3, a security review and a critic read commit `8ec96e74b` (2027-01-01). The security
 review ended with `WARN` and the critic with `REVISE`. They found that:
@@ -195,3 +199,16 @@ a reviewer wrote is a limit from now on. These still stop the round: a missed fo
 session, a hit that hides another one, a crash, a slow pattern, a wrong result of the scorer, and
 each finding of severity MEDIUM or higher in the charter, the form, the checker, the cases, or the
 runner.
+
+After round 4, both reviewers read commit `211052233` (2027-01-01). The security review ended with
+`WARN` and four findings of severity LOW. The critic ended with `REVISE` for one finding of severity
+MEDIUM. They found that:
+
+- the charter did not say if the judge can read the `--help` of a program, and many sessions do
+- the charter could forbid a search for a line of the diff, and not only a run of it
+- the fake GitHub named a workflow file that it then denied, gave an empty list for runs of another
+  event, and gave an empty object for a fragment on a type that it does not know
+- a new file in `src/claude/lib/` could load in place of a module of the `github` scripts, and the
+  judge could rule on it
+
+Each finding has a repair, and each repair in the code has a test.
