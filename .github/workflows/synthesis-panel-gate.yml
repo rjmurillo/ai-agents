@@ -1,7 +1,7 @@
 name: Synthesis Panel Gate
 
 # Enforces blocking design review verdicts before merge.
-# Parses DESIGN-REVIEW-*.md files for NEEDS_CHANGES/FAIL/BLOCKED/REJECTED status.
+# Blocks on NEEDS_CHANGES or BLOCKED at P0 or P1 in DESIGN-REVIEW-*.md files (ADR-051).
 # ADR-006: Logic in .github/scripts/check_design_review_gate.py, not inline YAML.
 # Issue #942: Synthesis panel as quality gate.
 

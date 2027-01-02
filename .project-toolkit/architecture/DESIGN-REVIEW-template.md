@@ -1,7 +1,7 @@
 ---
 status: APPROVED              # APPROVED | CONCERNS | NEEDS_CHANGES | NEEDS_ADR | BLOCKED | REJECTED
 priority: P1                  # P0 | P1 | P2 (severity if not approved)
-blocking: false               # true if status is NEEDS_CHANGES, BLOCKED (needs "## Hard Block Proof") or REJECTED
+blocking: false               # true if status is NEEDS_CHANGES or BLOCKED (needs "## Hard Block Proof") at P0 or P1
 reviewer: architect           # agent performing review
 date: YYYY-MM-DD              # review date (ISO 8601)
 pr-branch: feature/example    # (optional) git branch being reviewed
@@ -124,7 +124,7 @@ Suggestions for improvement or future consideration:
 | `scope` | No | free text | `Schema validation` |
 
 **CI Gate Rules:**
-- If `status` is `NEEDS_CHANGES`, `BLOCKED` or `REJECTED`, at any priority: **merge blocked**
-- If `status` is `APPROVED`, `CONCERNS` or `NEEDS_ADR`: **merge allowed**
+- If `status` is `NEEDS_CHANGES` or `BLOCKED`, at priority `P0` or `P1`: **merge blocked**
+- Any other review, such as `NEEDS_CHANGES` at `P2` or `REJECTED`, is advisory: **merge allowed**
 
-The gate does not read `priority`. ADR-051 limits the block to `P0` and `P1`; that difference is open.
+ADR-051 sets these rules. The gate reads `status` and `priority`, and never `blocking`.

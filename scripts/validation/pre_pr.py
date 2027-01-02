@@ -171,7 +171,6 @@ from validate_argument_hint import validate_argument_hint
 # Re-exported here so ``validate_design_review_frontmatter`` stays importable
 # from ``pre_pr``.
 from validate_design_review import (
-    _BLOCKING_STATUSES,
     _REQUIRED_FRONTMATTER_FIELDS,
     _VALID_PRIORITIES,
     _VALID_STATUSES,
