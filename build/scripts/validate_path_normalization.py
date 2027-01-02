@@ -35,13 +35,6 @@ GIT_LIST_TIMEOUT_SECONDS = 30
 _GIT_LOCATION_ENV_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")
 
 
-class GitListingError(Exception):
-    """Git failed inside a repository, so the files to scan are unknown."""
-
-    def __init__(self, reason: str) -> None:
-        super().__init__(f"git could not list the files to scan: {reason}")
-
-
 @dataclass(frozen=True)
 class ForbiddenPattern:
     """A pattern that should not appear in documentation files."""
@@ -111,9 +104,9 @@ def _git_listing(root: Path) -> list[str] | None:
         can walk the tree.
 
     Raises:
-        GitListingError: Git failed in any other way. A walk would then scan
-            ignored files too, and a slow git blocked a push on an ignored build
-            report that way (PR #8727).
+        subprocess.SubprocessError: Git failed in any other way. A walk would
+            then scan ignored files too, and a slow git blocked a push on an
+            ignored build report that way (PR #8727).
     """
     env = {key: value for key, value in os.environ.items() if key not in _GIT_LOCATION_ENV_VARS}
     env["LC_ALL"] = "C"  # The "not a git repository" text below is matched in English.
@@ -130,8 +123,8 @@ def _git_listing(root: Path) -> list[str] | None:
     except FileNotFoundError as exc:
         print(f"WARNING: git is not installed ({exc}). Scanning ignored files too.")
         return None
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise GitListingError(str(exc)) from exc
+    except OSError as exc:
+        raise subprocess.SubprocessError(str(exc)) from exc
 
     message = result.stderr.decode("utf-8", "replace").strip()
     if result.returncode != 0:
@@ -143,7 +136,7 @@ def _git_listing(root: Path) -> list[str] | None:
             print(f"WARNING: {root} is not a git repository. Scanning every file.")
             return None
         reason = f"git ls-files exited {result.returncode}: {message}"
-        raise GitListingError(reason)
+        raise subprocess.SubprocessError(reason)
     if message:
         print(f"WARNING: git listed the files, but reported: {message}")
 
@@ -366,8 +359,8 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         result = scan_directory(root, extensions, exclude_paths, FORBIDDEN_PATTERNS)
-    except GitListingError as exc:
-        print(_red(f"ERROR: {exc}", use_color))
+    except subprocess.SubprocessError as exc:
+        print(_red(f"ERROR: git could not list the files to scan: {exc}", use_color))
         print("No file was checked. This is not an absolute path violation.")
         print("Fix the git error, or wait until the host is less busy, and run this again:")
         print(f"  python3 build/scripts/validate_path_normalization.py {shlex.join(arguments)}")
