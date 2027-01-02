@@ -289,7 +289,7 @@ Add a `## Vendor Lock-in Assessment` section to every ADR that introduces an ext
 
 ## Design Review Template (MANDATORY)
 
-All DESIGN-REVIEW documents MUST use YAML frontmatter for automated parsing. The CI quality gate enforces blocking verdicts.
+All DESIGN-REVIEW documents MUST use YAML frontmatter for automated parsing. For NEEDS_ADR, return the draft ADR for `adr-review`. BLOCKED needs a `## Hard Block Proof` section with filled `**Exact action**:` and `**Irreversible or impossible because**:` lines. If more work can resolve it, use NEEDS_CHANGES or REJECTED.
 
 Save to: `.project-toolkit/architecture/DESIGN-REVIEW-[topic].md`
 
@@ -357,8 +357,8 @@ issue: 0
 |--------|---------|----------------|
 | **APPROVED** | Design meets all criteria | `false` |
 | **NEEDS_CHANGES** | Minor issues, can proceed with fixes | `false` |
-| **NEEDS_ADR** | ADR required before proceeding | `true` |
-| **BLOCKED** | Major issues, cannot proceed | `true` |
+| **NEEDS_ADR** | ADR required: draft it, then continue | `false` |
+| **BLOCKED** | Rare: irreversible or impossible, with proof | `true` |
 | **REJECTED** | Design fundamentally flawed | `true` |
 
 ### CI Enforcement
@@ -366,7 +366,7 @@ issue: 0
 Design review enforcement happens in two checks:
 
 - `scripts/validation/pre_pr.py` validates required frontmatter fields (including `status`) and rejects PRs when fields are missing or invalid.
-- `synthesis-panel-gate.yml` parses frontmatter via `.github/scripts/check_design_review_gate.py` and blocks PRs when the verdict is NEEDS_CHANGES, FAIL, or REJECTED.
+- `synthesis-panel-gate.yml` parses frontmatter via `.github/scripts/check_design_review_gate.py` and blocks PRs when the verdict is NEEDS_CHANGES, FAIL, BLOCKED, or REJECTED.
 
 ## ADR and Design Review Length Bounds
 
