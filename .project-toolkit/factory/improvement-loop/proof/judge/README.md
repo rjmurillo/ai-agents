@@ -117,10 +117,11 @@ This rule was written before the first counted run.
    checker on `main`, goes to the factory supervisor first. The factory supervisor added the freeze
    on 2027-01-02, while round 6 ran.
 
-   The freeze replaces the two sentences above on a merge of `main`. The author reads it in the
-   careful way: "the checker" is `factory_ruling.py` and each module of this repository that it
-   loads, tested or not, and a change of `protected_paths` goes to the factory supervisor too. The
-   author makes the list in the PR text again just before June gets the request for the merge.
+   The freeze replaces the two sentences above on a merge of `main`. In it, "the checker" is
+   `factory_ruling.py` and each module of this repository that it loads, tested or not. A change of
+   `protected_paths` goes to the factory supervisor too. The author proposed this reading, and the
+   factory supervisor confirmed it on 2027-01-02. The author makes the list in the PR text again
+   just before June gets the request for the merge.
 7. A failed round is a result. Nobody runs it again without a named change to the charter, the
    cases or the runner. After 3 failed rounds, the work stops, and the factory supervisor decides.
    Without this rule, repeated rounds would pass by luck in the end.
@@ -256,9 +257,11 @@ for rounds 5 and 6 and these:
   - `src/claude/lib/github_core/api.py`: one comment line (#8738).
   - `src/claude/skills/github/scripts/issue/redact_secrets.py`: more forms of a secret are masked
     (#8737).
-- The charter, the protocol, the grading page, the checker, the request form, the cases, the keys,
-  the fake GitHub, the runner and the scorer stay as they are. So the round has 117 runs of 39 cases
-  again, and trial 2 in the real thread stays valid.
+- The merge also changes `scripts/redact_secrets.py` in the same way (#8737). The checker loads that
+  file, and the setup hash leaves it out.
+- The charter, the protocol, the grading page, `factory_ruling.py`, the request form, the cases, the
+  keys, the fake GitHub, the runner and the scorer stay as they are. So the round has 117 runs of 39
+  cases again, and trial 2 in the real thread stays valid.
 - The freeze in point 6 is new. `dispositions.json` changed in 14 commits on `main` from 2026-12-20
   to 2027-01-02. Without an end point, each round would be old before this change lands.
 - The reading test for snippets is the one of round 5.
@@ -266,7 +269,7 @@ for rounds 5 and 6 and these:
 - The round starts only after CI on its commit is complete and green.
 - The round uses the job name `judge-round7` and the folder `round7`.
 
-The factory supervisor decided this on 2027-01-02, while round 6 ran.
+The factory supervisor decided the merge, the round and the freeze on 2027-01-02, while round 6 ran.
 
 ## Cases
 
@@ -413,14 +416,14 @@ for each record before the first one.
 - A start of `judge_runs.py` by its file path searches `scripts/factory/loop_proof/` first, and the
   checker does not guard that folder. This program only runs the proof, and it decides no merge. The
   commands on this page start it with `python -m`, which does not search there.
-- After round 7 starts, a tested file can change on `main`, before or after this change lands. At
-  the present rate that happens within days. The proof then covers an older setup. Up to the
+- A tested file can change on `main` after the start of round 7, before or after this change lands.
+  At the present rate that happens within days. The proof then covers an older setup. Up to the
   landing, the PR text lists these files. After it, no rule says what follows. A later change needs
   such a rule, for example a short daily check of the judge.
 - The setup hash leaves out three modules that the checker loads: `scripts/cli_exec.py`,
   `scripts/redact_secrets.py` and `scripts/ci/merge_tree_materialization.py`, and the package files
   of `scripts/` and `scripts/factory/`. A change of one of them on `main` does not change the hash.
-  June alone rules on a pull request that changes them.
+  After this change lands, June alone rules on a pull request that changes them.
 - No case shows two rulings on one grade dispute. The grader reads only the last one. When the judge
   has given no ruling for an hour, June is asked. A late ruling of the judge can then replace a
   ruling of June. The requester closes June's item when the judge rules first, and nothing holds
