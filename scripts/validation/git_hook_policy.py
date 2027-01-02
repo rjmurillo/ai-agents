@@ -1265,16 +1265,16 @@ def _is_safe_output(repo_root: Path, relative_path: str, safe_directories: set[P
     """Answer as ``_safe_output_path`` does, and check each directory once.
 
     A kind can have over a thousand outputs in a few directories.
-    ``safe_directories`` keeps the directories that passed the full check, so
-    another path in one of them only needs its own symlink check.
+    ``safe_directories`` keeps the directories that passed the full check, so a
+    regular file in one is safe. A link, a junction, or no file is checked in full.
 
     Returns:
         Whether the path stays inside the repository and crosses no symlink.
     """
-    safe_path = _safe_relative_path(relative_path)
-    if safe_path and (repo_root / safe_path).parent in safe_directories:
-        return not (repo_root / safe_path).is_symlink()
-    candidate = _safe_output_path(repo_root, relative_path)
+    path = repo_root / (_safe_relative_path(relative_path) or "")
+    # Windows reports a junction as a directory, so it is not a regular file here.
+    known = path.parent in safe_directories and path.is_file(follow_symlinks=False)
+    candidate = path if known else _safe_output_path(repo_root, relative_path)
     if candidate:
         safe_directories.add(candidate.parent)
     return bool(candidate)

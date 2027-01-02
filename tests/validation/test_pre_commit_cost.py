@@ -142,6 +142,13 @@ def _watch_git(monkeypatch: pytest.MonkeyPatch, *, broken: str = "no command") -
     return added
 
 
+def _symlink_or_skip(link: Path, target: Path) -> None:
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("this platform cannot create a symlink")
+
+
 def test_staging_gives_git_only_the_files_that_differ(
     memory_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -244,7 +251,7 @@ def test_staging_refuses_a_symlink_after_a_safe_file_of_the_same_directory(
     outside.mkdir()
     (outside / "x.md").write_text("x\n", encoding="utf-8")
     target = outside / "x.md" if linked.endswith(".md") else outside
-    (memories / linked).symlink_to(target)
+    _symlink_or_skip(memories / linked, target)
 
     found = [memories / "a.md", memories / linked]
     if target == outside:
@@ -254,6 +261,25 @@ def test_staging_refuses_a_symlink_after_a_safe_file_of_the_same_directory(
         expect_equal(policy.stage_generated("memory", memory_repo), 2)
 
     expect("refusing to stage unsafe path" in capsys.readouterr().err, "no reason was printed")
+
+
+def test_staging_refuses_a_junction_after_a_safe_file_of_the_same_directory(
+    memory_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Windows junction is a directory that only ``resolve`` shows to lead outside."""
+    memories = memory_repo / MEMORY_DIR
+    (memories / "a.md").write_text("a\n", encoding="utf-8")
+    junction = memories / "b.md"
+    junction.mkdir()
+    resolve = Path.resolve
+
+    def resolve_junction(path: Path, *, strict: bool = False) -> Path:
+        return memory_repo.parent / "outside" if path == junction else resolve(path, strict=strict)
+
+    monkeypatch.setattr(Path, "resolve", resolve_junction)
+    monkeypatch.setattr(policy, "_generated_candidates", lambda *_: [memories / "a.md", junction])
+
+    expect_equal(policy.stage_generated("memory", memory_repo), 2)
 
 
 @pytest.mark.parametrize(
@@ -275,8 +301,8 @@ def test_an_index_reference_still_resolves_inside_the_memory_root(
     (memories / "topic").mkdir(parents=True)
     for path in ("outside.md", "memories/note.md", "memories/topic/note.md"):
         (tmp_path / path).write_text("note\n", encoding="utf-8")
-    (memories / "linked.md").symlink_to(memories / "note.md")
-    (memories / "linked-topic").symlink_to(memories / "topic")
+    _symlink_or_skip(memories / "linked.md", memories / "note.md")
+    _symlink_or_skip(memories / "linked-topic", memories / "topic")
     text = f"| Keywords | File |\n|---|---|\n| word | [note]({reference}.md) |\n"
     (memories / "memory-index.md").write_text(text, encoding="utf-8")
 
