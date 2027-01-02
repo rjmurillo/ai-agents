@@ -273,3 +273,15 @@ class TestTheClampAsksTheContainerQuestion:
 
         assert module._tool_gap_is_environmental() is True
         assert module._is_remote_container() is False
+
+
+@pytest.mark.parametrize(
+    ("command", "bounded"),
+    [
+        ("python scripts/validation/git_hook_policy.py branch", True),
+        ("python -m scripts.validation.git_hook_policy python-lint {staged_files}", True),
+        ("pytest tests/validation/test_git_hook_policy.py -q", False),
+    ],
+)
+def test_only_a_policy_process_counts_as_self_bounding(command: str, bounded: bool) -> None:
+    assert routes_through_the_clamp({"run": command}) is bounded

@@ -1,10 +1,10 @@
-"""The pre-commit hook does no work twice, so a commit stays under 5 seconds (ADR-104)."""
+"""The pre-commit hook does no work twice and keeps its job order (ADR-104)."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 import yaml
@@ -36,10 +36,28 @@ def _jobs(entries: list[dict], *, parallel: bool) -> Iterator[tuple[str, bool]]:
             yield entry["name"], parallel
 
 
+def _shape(entry: dict) -> Any:
+    """Describe one entry.
+
+    Returns:
+        The job name, or the kind of the group with the shape of each entry in it.
+    """
+    group = entry.get("group")
+    if not group:
+        return entry["name"]
+    kind = next((kind for kind in ("parallel", "piped") if group.get(kind)), "plain")
+    return kind, [_shape(child) for child in group["jobs"]]
+
+
 @pytest.fixture(scope="module")
-def jobs() -> list[tuple[str, bool]]:
+def entries() -> list[dict]:
     config = yaml.safe_load((REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
-    return list(_jobs(config["pre-commit"]["jobs"], parallel=False))
+    return config["pre-commit"]["jobs"]
+
+
+@pytest.fixture(scope="module")
+def jobs(entries: list[dict]) -> list[tuple[str, bool]]:
+    return list(_jobs(entries, parallel=False))
 
 
 def test_the_first_guards_run_side_by_side_before_a_fixer(jobs: list[tuple[str, bool]]) -> None:
@@ -74,13 +92,13 @@ def test_the_context_check_runs_after_the_generators_that_change_its_sources(
         expect(names.index(writer) < context, f"{writer} runs after the context check")
 
 
-def test_no_job_reads_a_memory_while_another_job_links_it(jobs: list[tuple[str, bool]]) -> None:
+def test_no_job_reads_a_memory_while_another_job_links_it(entries: list[dict]) -> None:
     writers = ["memory-cross-reference", "stage-memory-cross-references"]
-    readers = ["memory-skill-format", "memory-placement"]
-    first = [name for name, _ in jobs].index(writers[0])
+    readers = ("parallel", ["memory-skill-format", "memory-placement"])
 
-    expected = [(name, False) for name in writers] + [(name, True) for name in readers]
-    expect_equal(jobs[first : first + 4], expected)
+    expected = ("parallel", [("piped", [*writers, readers]), "context-output-check"])
+    shapes = [_shape(entry) for entry in entries]
+    expect(expected in shapes, f"{expected} is not in: {shapes}")
 
 
 def test_no_context_output_reads_a_file_that_a_later_job_writes() -> None:
@@ -88,9 +106,10 @@ def test_no_context_output_reads_a_file_that_a_later_job_writes() -> None:
     manifest = json.loads(
         (REPO_ROOT / ".project-toolkit/context-output-manifest.json").read_text(encoding="utf-8")
     )
-    sources = [entry["source"] for entry in manifest["entries"]]
-    expect(sources, "the manifest has no entries")
-    expect_equal([source for source in sources if source.startswith(MEMORY_DIR)], [])
+    paths = [path for entry in manifest["entries"] for path in entry.values()]
+    expect(paths, "the manifest has no entries")
+    written = (MEMORY_DIR, ".project-toolkit/memory/episodes")
+    expect_equal([path for path in paths if path.startswith(written)], [])
 
 
 @pytest.fixture
@@ -204,12 +223,13 @@ def test_a_policy_job_loads_yaml_and_the_lane_planner_at_first_use() -> None:
         f"import sys; sys.path.insert(0, {REPO_ROOT.as_posix()!r}); "
         "from scripts.validation import git_hook_policy as policy; "
         "print('yaml.loader' in sys.modules, 'concurrent.futures' in sys.modules); "
-        "print(policy.yaml.safe_load('a: 1'), policy.pytest_lanes.plan_lanes.__name__)"
+        "print(policy.yaml.safe_load('a: 1'), policy.pytest_lanes.plan_lanes.__name__); "
+        "print(sys.modules['scripts.validation'].pytest_lanes is policy.pytest_lanes)"
     )
     result = run_python("-c", code)
     expect_equal(
-        (result.returncode, result.stdout.split("\n")[:2]),
-        (0, ["False False", "{'a': 1} plan_lanes"]),
+        (result.returncode, result.stdout.splitlines()),
+        (0, ["False False", "{'a': 1} plan_lanes", "True"]),
     )
 
 

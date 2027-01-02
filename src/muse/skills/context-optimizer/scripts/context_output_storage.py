@@ -28,8 +28,8 @@ def shared_index_reader(repo_root: Path) -> Generator[None]:
 
     A check reads over a hundred files. One process per file takes longer than
     the commit hook allows on a busy machine. The process reads the index once,
-    so the index must not change inside the block. The block also lists the
-    index once, not once per directory.
+    so no path that the check reads may change inside the block. The block also
+    lists the index once, not once per directory.
 
     Yields:
         Nothing.

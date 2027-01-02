@@ -97,13 +97,13 @@ def seconds(raw: object) -> float:
 #
 # What makes the derivation sound is the watchdog, not the string. The string
 # identifies the process; the process bounds itself.
-# A job names it by path or with `-m`, so the string holds no suffix.
-_SELF_BOUNDING_ENTRYPOINT = "git_hook_policy"
+# A job names it by path or with `-m`.
+_SELF_BOUNDING_ENTRYPOINTS = ("/git_hook_policy.py ", "-m scripts.validation.git_hook_policy ")
 
 
 def routes_through_the_clamp(entry: dict[str, Any]) -> bool:
     """Whether this job runs as a `git_hook_policy` process, which bounds itself."""
-    return _SELF_BOUNDING_ENTRYPOINT in str(entry.get("run", ""))
+    return any(form in str(entry.get("run", "")) for form in _SELF_BOUNDING_ENTRYPOINTS)
 
 
 def job_cost(entry: dict[str, Any], clamp: float | None) -> float:

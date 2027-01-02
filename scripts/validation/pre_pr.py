@@ -429,8 +429,8 @@ def main(argv: list[str] | None = None) -> int:
     # branch/HEAD is a proxy for "did the local checkout change", not for
     # "did the remote PR change", so a stale answer from a prior in-process
     # invocation (a retry, or a test harness calling main() repeatedly) must
-    # not leak into this one. Runs before both the fast path below and the
-    # full gate sequence so every gh-querying gate in this run is covered.
+    # not leak into this one. Runs before the Markdown path below and the full
+    # gate sequence. The hook's own Markdown call ends above, at the imports.
     _reset_gh_base_cache()
 
     if args.markdown_lint_only:

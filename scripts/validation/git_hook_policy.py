@@ -143,9 +143,7 @@ else:
     def _load_on_use(name: str) -> ModuleType:
         """Return a module that runs its code at the first attribute access.
 
-        Lefthook starts this script once for each job, about ten times in a
-        commit. Few jobs read YAML or plan pytest lanes, so the others do not
-        pay for those imports.
+        Few Lefthook jobs need these modules, so the others do not pay for them.
 
         Returns:
             The loaded module, or one that loads itself on first use.
@@ -156,8 +154,10 @@ else:
         if spec is None:
             return importlib.import_module(name)  # Raises the usual import error.
         spec.loader = importlib.util.LazyLoader(spec.loader)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
+        module = sys.modules[name] = importlib.util.module_from_spec(spec)
+        package, _, child = name.rpartition(".")
+        if package:
+            setattr(sys.modules[package], child, module)
         spec.loader.exec_module(module)
         return module
 

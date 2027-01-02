@@ -14,9 +14,9 @@ This gate makes that class of defect fail at pre-PR time instead.
 
 Canonical contract
 ------------------
-Name-to-path resolution is not invented here. It is copied from
+Name-to-path resolution is not invented here. It gives the result of
 ``scripts/validation/memory_index.py::_resolve_memory_reference`` (lines
-243-257 at the time of writing), quoted verbatim:
+243-257), quoted verbatim. This gate calls ``resolve()`` on each path:
 
     relative_reference = Path(file_name.replace("\\\\", "/") + ".md")
     reference_path = memory_path / relative_reference
