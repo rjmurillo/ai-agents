@@ -332,11 +332,12 @@ evidence-kind distinction that makes only backend evidence able to support
 Lefthook filters the staged files and runs the pre-commit jobs in `lefthook.yml` (49 jobs,
 2027-01-01). The stages run in this order:
 
-1. Guards for the repository state and the branch.
-2. Fixers, one after the other: Markdown, then `python-autofix`, then `python-format-fix`.
-   Each one stages the files it fixed.
-3. Checks on the staged files, in parallel. `secret-scan` is one of them.
-4. Generators and memory jobs, only when their source files are staged.
+1. Guards for the repository state, then the three branch guards in parallel.
+2. Fixers, one after the other: Markdown, then `python-autofix`, then `python-format-fix`,
+   then `memory-token-update`. Each one stages the files it fixed.
+3. Checks on the staged files, in parallel. `secret-scan` and the memory checks are in it.
+4. Generators, only when their source files are staged.
+5. The memory cross references, beside `memory-skill-format` and `context-output-check`.
 
 ### Pre-push hook
 
