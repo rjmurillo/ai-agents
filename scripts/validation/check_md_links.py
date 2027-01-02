@@ -62,6 +62,7 @@ from check_adr_links import (  # noqa: E402
     _run_git,
     base_allowances_for_run,
     is_adr_target,
+    read_symlink_targets,
     resolve_base_ref,
 )
 from md_anchors import anchors_in  # noqa: E402
@@ -157,23 +158,6 @@ def in_scope(path: str) -> bool:
     return path.endswith("/SKILL.md") or "/references/" in path
 
 
-def _symlink_targets(repo_root: Path, blobs: dict[str, str]) -> dict[str, str]:
-    """Read the target of each tracked symlink in one git process.
-
-    Raises:
-        ValueError: git did not return one blob for each requested id.
-    """
-    if not blobs:
-        return {}
-    requested = "".join(f"{oid}\n" for oid in blobs.values())
-    result = _run_git(repo_root, ["cat-file", "--batch"], stdin=requested)
-    lines = result.stdout.split("\n")
-    headers = [line.split(" ")[:2] for line in lines[:-1:2]]
-    if result.returncode or headers != [[oid, "blob"] for oid in blobs.values()]:
-        raise ValueError(f"cannot read the tracked symlinks: {result.stderr.strip() or headers}")
-    return dict(zip(blobs, lines[1::2], strict=True))
-
-
 def tracked_inventory(repo_root: Path, ref: str | None = None) -> Inventory:
     """Read the git index. Raises ValueError on a path that did not decode."""
     args = ["ls-tree", "-rz", ref] if ref else ["ls-files", "-s", "-z"]
@@ -201,7 +185,7 @@ def tracked_inventory(repo_root: Path, ref: str | None = None) -> Inventory:
         while parent and parent not in dirs:
             dirs.add(parent)
             parent = posixpath.dirname(parent)
-    return Inventory(frozenset(files), frozenset(dirs), _symlink_targets(repo_root, links))
+    return Inventory(frozenset(files), frozenset(dirs), read_symlink_targets(repo_root, links))
 
 
 def _skip_path(path: str) -> bool:

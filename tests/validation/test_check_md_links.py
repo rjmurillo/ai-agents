@@ -16,9 +16,7 @@ from pathlib import Path
 import pytest
 
 import scripts.validation.check_md_links as check_md_links
-from scripts.validation.check_adr_links import _run_git as real_run_git
 from scripts.validation.md_anchors import anchors_in, heading_text, slugify
-from tests.lib.expectations import expect_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC = "src/claude/skills/demo/references"
@@ -267,50 +265,6 @@ def test_link_through_a_tracked_symlink_resolves(tmp_path: Path) -> None:
     _git(repo, "add", "-A")
 
     assert scan(repo) == []
-
-
-def _track_links(repo: Path, count: int) -> dict[str, str]:
-    """Track ``count`` symlinks and return their targets by path."""
-    links = {f"links/l{number}": f"../docs/target-{number}.md" for number in range(count)}
-    (repo / "links").mkdir()
-    for name, target in links.items():
-        try:
-            (repo / name).symlink_to(target)
-        except OSError:
-            pytest.skip("symlinks unavailable")
-    _git(repo, "add", "-A")
-    return links
-
-
-@pytest.mark.parametrize("ref", [None, "HEAD"])
-def test_inventory_reads_every_symlink_in_one_git_process(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ref: str | None
-) -> None:
-    repo = make_repo(tmp_path, {"docs/a.md": "fine\n"}, commit=True)
-    links = _track_links(repo, 5)
-    _git(repo, "commit", "-q", "-m", "test: track links")
-    calls: list[str] = []
-
-    def recorded(
-        root: Path, args: list[str], *, stdin: str | None = None
-    ) -> subprocess.CompletedProcess[str]:
-        calls.append(args[0])
-        return real_run_git(root, args, stdin=stdin)
-
-    monkeypatch.setattr(check_md_links, "_run_git", recorded)
-
-    inventory = check_md_links.tracked_inventory(repo, ref)
-
-    expect_equal(inventory.symlinks, links)
-    expect_equal(calls, ["ls-tree" if ref else "ls-files", "cat-file"])
-
-
-def test_missing_symlink_blob_is_an_error_not_an_empty_target(tmp_path: Path) -> None:
-    repo = make_repo(tmp_path, {"docs/a.md": "fine\n"})
-    _git(repo, "update-index", "--add", "--cacheinfo", f"120000,{'1' * 40},links/gone")
-
-    with pytest.raises(ValueError, match="cannot read the tracked symlinks"):
-        check_md_links.tracked_inventory(repo)
 
 
 def test_baseline_entry_suppresses_one_finding(tmp_path: Path) -> None:

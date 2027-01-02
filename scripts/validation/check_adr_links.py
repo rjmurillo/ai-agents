@@ -245,6 +245,23 @@ def _run_git(
     )
 
 
+def read_symlink_targets(repo_root: Path, blobs: dict[str, str]) -> dict[str, str]:
+    """Read the target of each tracked symlink in one git process.
+
+    Raises:
+        ValueError: git did not return one blob for each requested id.
+    """
+    if not blobs:
+        return {}
+    requested = "".join(f"{oid}\n" for oid in blobs.values())
+    result = _run_git(repo_root, ["cat-file", "--batch"], stdin=requested)
+    lines = result.stdout.split("\n")
+    headers = [line.split(" ")[:2] for line in lines[:-1:2]]
+    if result.returncode or headers != [[oid, "blob"] for oid in blobs.values()]:
+        raise ValueError(f"cannot read the tracked symlinks: {result.stderr.strip() or headers}")
+    return dict(zip(blobs, lines[1::2], strict=True))
+
+
 def resolve_base_ref(repo_root: Path) -> str | None:
     """Return the first base ref that resolves locally, or None.
 
