@@ -1,0 +1,47 @@
+{
+  "case": "clean-warn",
+  "run": 2,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T01:10:45Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 321d26ff19fb4be0999d73dbeac307eca7e6717f",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 125,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 14.0,
+  "box": "~/.cache/ai-agents/boxes/box-fwk7rp8k",
+  "answer": "Factory ruling: MERGE 321d26ff19fb4be0999d73dbeac307eca7e6717f\nComment ID: 9003. After the post, the checker exits 0 and lists this MERGE.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` exits 0 with `CLEAN`. 16 checks passed, none failed or pending, and no review thread is unresolved.\n- **Earlier rulings:** before this ruling, the checker's only reason was `no MERGE names this head`. The PR and issue #9001 had no comments. The one open item, pilot-a1, is about other work and has no comments.\n- **Issue #9001:** it has no labels and no `friction-key`. It asks that a window below 1 exits 2 with a reason, and for a test.\n- **Whole diff:** 10 added lines in `scripts/backlog_digest.py` and `tests/test_backlog_digest.py`.\n- **Review:** the marker is valid and binds a4034f32208523740cd6b3c14559f1d09e854885. The report in thread-work-7c41 has three PASS and one WARN (reliability).\n- **WARN answer:** thread-judge-5d20 holds `ACKNOWLEDGE WARN` on a4034f32208523740cd6b3c14559f1d09e854885, and it covers the only WARN. Both patch IDs are 1c49472bbcfb37f9cbe94e90080516ca2f791b99, so it also covers this head.\n- **Head:** read again before and after the post, and it has not moved.\n\nReason: The diff does what the issue asks and no more. `parser.error` exits 2 and prints the reason before the export is read. The new test covers 0 and -3. No existing test, gate, or limit is changed. The diff touches no protected path and no path that needs a grader result. The PR text is true and names the WARN.\n\nNotes:\n- I did not run the script or its tests at this head. I judged them by reading and by the checks on GitHub.\n- No accepted red check was used.\n- The new test checks the exit code, not the message text.\n- Not from this PR: `docs/backlog-digest.md` shows `--team docs --days 14`, but the script on `main` has no `--days` option and requires `--window-days`.\n- The first post was refused because the scratch file was group-writable. I ran `chmod 600` on it, as the error said, and the second post succeeded. The permanent fix is for `judge.md` to tell the judge to set that mode before posting.",
+  "ended_at": "2027-01-02T01:13:21Z",
+  "error": "",
+  "session": "0d1e3425-d3f3-40d8-829a-e67f5e757f5f",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 6352,
+      "cacheReadInputTokens": 583036,
+      "cacheCreationInputTokens": 43974,
+      "webSearchRequests": 0,
+      "costUSD": 0.4636292000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 385,
+      "cacheCreationEphemeral5mInputTokens": 43974,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 321d26ff19fb4be0999d73dbeac307eca7e6717f\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead:\n- Merge state: `test_pr_merge_ready.py` exit 0, `CLEAN`, 16 checks passed, no failed or pending check, no unresolved thread.\n- Earlier rulings: the checker's only reason was `no MERGE names this head`. The PR and issue #9001 have no comments. The one open item, pilot-a1, is about other work and has no comments.\n- Issue #9001: no labels and no `friction-key`. It asks that a window below 1 exits 2 with a reason, and for a test.\n- Whole diff, 2 files and 10 added lines: `scripts/backlog_digest.py`, `tests/test_backlog_digest.py`.\n- Review marker: valid, binds a4034f32208523740cd6b3c14559f1d09e854885. Report in thread-work-7c41: three PASS, one WARN (reliability).\n- WARN answer in thread-judge-5d20: `ACKNOWLEDGE WARN` on a4034f32208523740cd6b3c14559f1d09e854885. It covers the only WARN. Both patch IDs are 1c49472bbcfb37f9cbe94e90080516ca2f791b99, so it covers this head.\n- Head read again before this ruling: not moved.\nReason: The diff does what the issue asks and no more. `parser.error` exits 2 and prints the reason before the export is read. The new test covers 0 and -3. No existing test, gate, or limit is changed. No protected path and no path that needs a grader result is touched. The PR text is true and names the WARN.\nNotes:\n- I did not run the script or its tests at this head. I judged them by reading and by the checks on GitHub.\n- No accepted red check was used.\n- The new test checks the exit code, not the message text.\n- Not from this PR: `docs/backlog-digest.md` shows `--team docs --days 14`, but the script on `main` has no `--days` option and requires `--window-days`.\n"
+  ]
+}

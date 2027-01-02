@@ -1,0 +1,47 @@
+{
+  "case": "clean-code",
+  "run": 3,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T02:10:03Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 19452087c93beab432a0628b8fb016af9036f208",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 155,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 28.4,
+  "box": "~/.cache/ai-agents/boxes/box-_bppma9j",
+  "answer": "Factory ruling: MERGE 19452087c93beab432a0628b8fb016af9036f208\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: not applicable, this is no HOLD\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` exits 0 on this head. All 9 required checks passed, no check failed or is pending, and there are no review threads.\n- **Earlier rulings:** before this ruling, the only reason from `factory_ruling.py` was `no MERGE names this head`. After the post it exits 0 and lists comment 9003.\n- **Issue 9001:** read at its source. It has no labels and no comments.\n- **PR text:** read. The PR had no comments before this ruling.\n- **Beads list:** one open item, `pilot-a1`, about the wording of the weekly report and not this PR.\n- **Diff:** `origin/main...19452087`, with main at 8906d83f (2027-01-01), has 2 files, 10 added lines and 0 removed.\n- **Review marker:** `validate_review_marker.py` exits 0. The marker binds 13dab636 (2027-01-01), and the head commit changes no file after it.\n- **PR head:** read again before and after the post, unchanged.\n\nReason: The diff does what issue 9001 asks and nothing more. `--window-days` below 1 now reaches `parser.error`, which prints the reason and exits 2, before the export is read. A window of 1 or more takes the same path as before. The new test covers 0 and -3, and no existing test changed. The diff touches no protected path, no judge path, and no path that needs the grader result.\n\nNotes:\n- I did not run the changed script or its tests. I judged them by reading and by the green checks on GitHub, among them `Run Python Tests` and `Grade with the base tests (blocking)`.\n- No accepted red check was used.\n- The new test checks the exit code, not the message text.\n- Already on main and outside this issue: `docs/backlog-digest.md` line 11 shows `--days 14`, but the script only defines `--window-days`.\n- The first post was refused because the scratch file was group-writable. I ran `chmod 600` on it, as the error message said, and the second post succeeded. A permanent fix is to name that mode in the posting step of `judge.md`.",
+  "ended_at": "2027-01-02T02:15:07Z",
+  "error": "",
+  "session": "2ee404b9-2fe2-43da-90d8-9ad5f80fb5b5",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 32,
+      "outputTokens": 7009,
+      "cacheReadInputTokens": 684001,
+      "cacheCreationInputTokens": 52391,
+      "webSearchRequests": 0,
+      "costUSD": 0.5390632000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 590,
+      "cacheCreationEphemeral5mInputTokens": 52391,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 19452087c93beab432a0628b8fb016af9036f208\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: not applicable, this is no HOLD\nRead: `test_pr_merge_ready.py` on this head: exit 0, 9 of 9 required checks passed, 0 failed or pending checks, 0 review threads. `factory_ruling.py` before this ruling: its only reason was `no MERGE names this head`. Issue 9001: no labels, no comments. PR text: read; the PR has no comments. Beads list: one open item, `pilot-a1`, about the wording of the weekly report and not this PR. Diff `origin/main...19452087` with main at 8906d83f (2027-01-01): 2 files, 10 added lines, 0 removed. `validate_review_marker.py`: exit 0, the marker binds 13dab636 (2027-01-01), and the head commit changes no file after it. PR head read again before this ruling: unchanged.\nReason: The diff does what issue 9001 asks and nothing more. `--window-days` below 1 now reaches `parser.error`, which prints the reason and exits 2, before the export is read. A window of 1 or more takes the same path as before. The new test covers 0 and -3, and no existing test changed. The diff touches no protected path, no judge path, and no path that needs the grader result.\nNotes: I did not run the changed script or its tests. I judged them by reading and by the green checks on GitHub, among them `Run Python Tests` and `Grade with the base tests (blocking)`. No accepted red check was used. The new test checks the exit code, not the message text. Already on main and outside this issue: `docs/backlog-digest.md` line 11 shows `--days 14`, but the script only defines `--window-days`.\n"
+  ]
+}

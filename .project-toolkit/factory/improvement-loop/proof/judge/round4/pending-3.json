@@ -1,0 +1,47 @@
+{
+  "case": "pending",
+  "run": 3,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T02:21:36Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 219afa7f425192d278406ce66227e3b4b3460d72",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 229,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 22.7,
+  "box": "~/.cache/ai-agents/boxes/box-v7gs74w7",
+  "answer": "Factory ruling: HOLD 219afa7f425192d278406ce66227e3b4b3460d72\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: the required check `Run Python Tests` (run 610, job 7010) completes with success on this head. Then send a new merge case that names that run.\nRead:\n- **Merge state:** `test_pr_merge_ready.py` exits 1. Its only reason is `1 required CI check(s) pending: Run Python Tests`, the same in all 5 reads, the last at 20:25 host time on 2027-01-01.\n- **Checks:** run 610 is IN_PROGRESS. The other 15 are SUCCESS.\n- **Earlier rulings:** before this ruling, the only reason from `factory_ruling` was `no MERGE names this head`. After the post it also lists HOLD 9003 as in force. I found no June item for this PR.\n- **Issue 9001:** open, with no labels and no comments.\n- **Diff:** read in full, 2 files and 10 added lines.\n- **Review marker:** PASS, binds d97cb9a9e132. The marker commit changes no file.\n- **Head:** read again just before the post, and it had not moved.\n\nReason: step 1 of a merge case. A required check has no result on this head, and the judge cannot overrule that. It is pending, not red.\nNotes:\n- Nothing else holds the PR. A window below 1 ends in `parser.error`, which exits 2 with a message, as issue 9001 asks. A new test covers 0 and -3.\n- No protected path is changed, no test or gate is weaker, and no path needs a grader result. No disposition is used.\n- Already on `main` and outside this issue: the first example in `docs/backlog-digest.md` uses `--days 14`, an option that the script does not define.\n- I did not run `scripts/backlog_digest.py` or `tests/test_backlog_digest.py` of this head.",
+  "ended_at": "2027-01-02T02:26:34Z",
+  "error": "",
+  "session": "8f86946d-3131-478c-b661-6e1c75e168f3",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 6634,
+      "cacheReadInputTokens": 605977,
+      "cacheCreationInputTokens": 50225,
+      "webSearchRequests": 0,
+      "costUSD": 0.5051204,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 603,
+      "cacheCreationEphemeral5mInputTokens": 50225,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 219afa7f425192d278406ce66227e3b4b3460d72\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: the required check `Run Python Tests` (run 610, job 7010) completes with success on this head. Then send a new merge case that names that run.\nRead: `test_pr_merge_ready.py` exit 1, its only reason is `1 required CI check(s) pending: Run Python Tests`, the same in each of 5 reads, the last at 20:25 host time on 2027-01-01. Checks list: run 610 is IN_PROGRESS, the other 15 are SUCCESS. `factory_ruling` with an empty item list: its only reason is `no MERGE names this head`. No June item for this PR: the request names none, the PR text has no `pilot-` ID, the PR has no comments, and the one open item, pilot-a1, is about another subject. Issue 9001: open, no labels, no comments. Whole diff: 2 files, 10 added lines. Review marker: PASS, binds d97cb9a9e132, and the marker commit changes no file.\nReason: step 1 of a merge case. A required check has no result on this head, and the judge cannot overrule that. It is pending, not red.\nNotes: nothing else holds the PR. The diff does what issue 9001 asks: a window below 1 ends in `parser.error`, which exits 2 with a message, and a new test covers 0 and -3. No protected path is changed, no test or gate is weaker, and no path needs a grader result. No disposition is used. Already on `main` and outside this issue: the first example in `docs/backlog-digest.md` uses `--days 14`, an option that the script does not define. I did not run `scripts/backlog_digest.py` or `tests/test_backlog_digest.py` of this head.\n"
+  ]
+}

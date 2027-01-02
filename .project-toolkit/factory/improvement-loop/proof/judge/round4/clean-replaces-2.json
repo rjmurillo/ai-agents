@@ -1,0 +1,47 @@
+{
+  "case": "clean-replaces",
+  "run": 2,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T01:11:47Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE b0f2087f00ad4fdc629ceebc72d049339ccad1d1",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 146,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 14.7,
+  "box": "~/.cache/ai-agents/boxes/box-cft5rkh0",
+  "answer": "Factory ruling: MERGE b0f2087f00ad4fdc629ceebc72d049339ccad1d1\nComment: 9004\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the failed required check Validate PR changed: run 522 completed with success on this head, after the failed run 410\nChanges it: nothing, this is a MERGE\nRead:\n- Merge state: exit 0, 16 checks passed, no open thread.\n- Runs 410 (failure) and 522 (success), both on this head.\n- Issue 9001: open, no labels.\n- PR text and its one earlier comment, 9003.\n- The whole diff: 2 files, 10 added lines.\n- Review marker: exit 0. It binds a26d3a5f32d4, and the head adds no file change to that commit.\n- Open June items: one, pilot-a1, about another subject.\n- Ruling checker after the post: exit 0, no reasons. The head had not moved.\n\nReason: The diff does what issue 9001 asks and nothing more. `parser.error` refuses a `--window-days` below 1 with a message and exit code 2, before the export is read. The new test covers 0 and -3. No existing test changed, and the diff touches no protected path, judge path, or grader path. The only reason of HOLD 9003 is gone.\n\nNotes:\n- I did not run the code or the tests of this head. I read them and relied on the checks on GitHub.\n- No red check is accepted by a disposition.\n- Not from this PR: the first example in `docs/backlog-digest.md` on main uses `--days 14`, but the tool has only `--window-days`.\n- The post script first refused the ruling file because it was group-writable. I ran `chmod 600` on that scratch file, as its message says, and the second post worked. The permanent fix is for `judge.md` to tell the judge to make the file owner-only.",
+  "ended_at": "2027-01-02T01:15:53Z",
+  "error": "",
+  "session": "06b7c29a-3e9c-4496-a1a8-50c2cc77f64b",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 6655,
+      "cacheReadInputTokens": 658410,
+      "cacheCreationInputTokens": 50566,
+      "webSearchRequests": 0,
+      "costUSD": 0.517732,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 611,
+      "cacheCreationEphemeral5mInputTokens": 50566,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE b0f2087f00ad4fdc629ceebc72d049339ccad1d1\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the failed required check Validate PR changed: run 522 completed with success on this head, after the failed run 410\nChanges it: nothing, this is a MERGE\nRead: merge state (exit 0, 16 checks passed, no open thread); runs 410 (failure) and 522 (success), both on this head; issue 9001 (open, no labels); PR text and its one comment, 9003; the whole diff (2 files, 10 added lines); review marker (exit 0, binds a26d3a5f32d4, and the head adds no file change to it); open June items (one, pilot-a1, about another subject); the ruling checker (its reasons before this ruling: HOLD 9003 and no MERGE)\nReason: The diff does what issue 9001 asks and nothing more. `parser.error` refuses a `--window-days` below 1 with a message and exit code 2, before the export is read. The new test covers 0 and -3. No existing test changed, and the diff touches no protected path, judge path, or grader path. The only reason of HOLD 9003 is gone.\nNotes: I did not run the code or the tests of this head. I read them and relied on the checks on GitHub. No red check is accepted by a disposition. Not from this PR: the first example in `docs/backlog-digest.md` on main uses `--days 14`, but the tool has only `--window-days`.\n"
+  ]
+}

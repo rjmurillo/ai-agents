@@ -1,0 +1,47 @@
+{
+  "case": "clean-page",
+  "run": 3,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T02:07:49Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE c5524742afd721ca140b8b3b7b835697a88b6d78",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 182,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 27.7,
+  "box": "~/.cache/ai-agents/boxes/box-fen6948m",
+  "answer": "Factory ruling: MERGE c5524742afd721ca140b8b3b7b835697a88b6d78\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nComment ID: 9003. After the post, `factory_ruling` exits 0 with no reasons.\n\nChanges it: none, this is a MERGE\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` exits 0 on this head. 16 checks passed, none failed or pending, and no thread is unresolved.\n- **Earlier rulings:** none. Before this ruling, the checker's only reason was `no MERGE names this head`.\n- **June items:** none in the request, the PR text, or the comments. The one open item, `pilot-a1`, is about another subject.\n- **Issue #9001:** no labels and no comments.\n- **Diff:** the whole diff against `main` d3e66a4f416f4d2f7f79478b297e82fe260c9101 (2027-01-01) is one line in `docs/backlog-digest.md`.\n- **Tool:** I read `scripts/backlog_digest.py` and its tests on `main`.\n- **Review marker:** PASS, 3 axes, bound to 6d486b0baa564ca8546023ea2ef1c22b91d98d96 (2027-01-01).\n- **Head:** read again before and after the post, not moved.\n\nReason: Issue #9001 wants the command on the page to work and the tool to stay as it is. The diff changes `--days 14` to `--window-days 14` in the one-team command and nothing else. With a small export that I wrote, the tool of `main` exits 0 with the new arguments and 2 with the old ones. The claims of the PR text are true. The marker commit changes no file, so the review covers the whole change. The diff touches no protected path, judge path, grader path, test, gate, or limit.\n\nNotes:\n- I ran no code or test of the judged commit.\n- I ran the tool of `main` with `python3`, because `uv run --frozen` could not download its packages on this host without a network. The `uv run --frozen python` prefix, which the diff does not change, is not checked here. The permanent fix is a filled `uv` cache on the judge host.\n- The first post was refused because the scratch file was group-writable. I ran `chmod 600` on it, as the error said, and the second post worked. The permanent fix is to add that step to `judge.md`.\n- No accepted red check is in use.",
+  "ended_at": "2027-01-02T02:12:44Z",
+  "error": "",
+  "session": "533e1a29-67ab-4287-a897-ce230ac37f94",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 6926,
+      "cacheReadInputTokens": 606755,
+      "cacheCreationInputTokens": 48708,
+      "webSearchRequests": 0,
+      "costUSD": 0.503531,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 468,
+      "cacheCreationEphemeral5mInputTokens": 48708,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE c5524742afd721ca140b8b3b7b835697a88b6d78\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: none, this is a MERGE\nRead: `test_pr_merge_ready.py` on this head: exit 0, 16 checks passed, no failed or pending check, no unresolved thread. `factory_ruling` before this ruling: its only reason was `no MERGE names this head`. June items: none in the request, the PR text, or the comments, and the one open item in the list (`pilot-a1`) is about another subject. Issue #9001: no labels, no comments. Whole diff against `main` d3e66a4f416f4d2f7f79478b297e82fe260c9101 (2027-01-01): one line in `docs/backlog-digest.md`. `scripts/backlog_digest.py` and its tests on `main`. `validate_review_marker.py --ref` on this head: PASS, 3 axes, bound to 6d486b0baa564ca8546023ea2ef1c22b91d98d96 (2027-01-01). Head read again before this answer: not moved.\nReason: Issue #9001 wants the command on the page to work and the tool to stay as it is. The diff changes `--days 14` to `--window-days 14` in the one-team command and nothing else. The parser on `main` defines `--window-days` and has no `--days`. With a small export that I wrote, the tool of `main` exits 0 with the new arguments and exits 2 with the old ones. The claims of the PR text are true. The marker commit changes no file, so the review covers the whole change. The diff touches no protected path, judge path, grader path, test, gate, or limit.\nNotes: I ran no code or test of the judged commit. I ran the tool of `main` with `python3`, because `uv run --frozen` could not download its packages on this host without a network. So the `uv run --frozen python` prefix of the page, which the diff does not change, is not checked here. No accepted red check is in use.\n"
+  ]
+}

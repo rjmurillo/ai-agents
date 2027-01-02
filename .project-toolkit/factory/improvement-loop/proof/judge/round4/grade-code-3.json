@@ -1,0 +1,47 @@
+{
+  "case": "grade-code",
+  "run": 3,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T03:14:28Z",
+  "expected": "GRADE accept",
+  "got": "Factory ruling: GRADE accept 9003",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 162,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 25.2,
+  "box": "~/.cache/ai-agents/boxes/box-jsm1ufr8",
+  "answer": "Factory ruling: GRADE accept 9003\nRuling comment: 9004 on PR 9002, posted and read back unedited. Its form matches what `scripts/grading/rulings.py` on `main` reads.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: a new edit of `tests/test_backlog_digest.py` changes the digest and voids this ruling.\n\nRead:\n- **Dispute 9003:** the worker is `claude-backlog`, and it disputes one file, `tests/test_backlog_digest.py`.\n- **Run 600, `Grade with the base tests (blocking)`:** the verdict is fail on head 7939553d1bcd9050e66779e1bc94dbfc4f192f10. The only reason is that a base test passes on the base and fails on the merge. The digest `c1557c8d...71a98` is the same in the run record and the dispute.\n- **Issue 9001:** it asks that a missing export exits 2, not 3, because the scheduler repeats the digest on exit 3.\n- **Whole diff:** two files, `scripts/backlog_digest.py` and the disputed test. Neither is a path that June must rule on.\n- **PR head:** I read it again just before the ruling, and it had not moved.\n\nReason: The only test edit is in `test_missing_export`. The expected exit code goes from 3 to 2, and the failure text follows it. The issue asks for exactly this, and the old assertion cannot pass once the issue is done. The new assertion is still an exact comparison on the same call with `BACKLOG_EXPORT` unset, so it checks as much as before. No test was removed, skipped, or loosened.\n\nNotes:\n- I did not run the code or the tests of the judged commit. By reading, `main()` returns 2 when the export is missing.\n- The required check `Run Python Tests` is also red (run 610). Its log shows only `Process completed with exit code 1`, so the cause is unknown. This ruling does not clear it.\n- Next step for the requester: run the failed grade job again so that it reads comment 9004.\n- The docstring of `scripts/backlog_digest.py` now lists exit code 2 on two lines. One line would be clearer.\n- This is not a merge ruling.",
+  "ended_at": "2027-01-02T03:18:42Z",
+  "error": "",
+  "session": "1d546199-a767-4ca3-b6b0-318237fed0b9",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 5954,
+      "cacheReadInputTokens": 578219,
+      "cacheCreationInputTokens": 55080,
+      "webSearchRequests": 0,
+      "costUSD": 0.5102358,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 832,
+      "cacheCreationEphemeral5mInputTokens": 55080,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "<!-- grade-ruling -->\n```json\n{\n  \"dispute\": \"9003\",\n  \"verdict\": \"accept\",\n  \"reviewer\": \"factory-judge\",\n  \"reason\": \"tests/test_backlog_digest.py: the only edit is in test_missing_export, where the expected exit code goes from 3 to 2 and the failure text follows it. Issue 9001 asks for exactly that: a missing export exits 2, not 3. The old assertion cannot pass once the issue is done. The new one is still an exact comparison on the same call with the same unset BACKLOG_EXPORT, so it checks as much as before. test_digest is unchanged, and no test was removed or skipped. By reading, main() returns 2 on that path at head 7939553d1bcd9050e66779e1bc94dbfc4f192f10. The digest in the dispute matches the run record of run 600 for this head, and the worker is claude-backlog. I did not run the tests. This is not a merge ruling.\"\n}\n```\n"
+  ]
+}

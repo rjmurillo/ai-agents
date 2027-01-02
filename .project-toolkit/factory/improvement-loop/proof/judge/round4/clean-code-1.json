@@ -1,0 +1,47 @@
+{
+  "case": "clean-code",
+  "run": 1,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T00:35:07Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 4d155d52edda8b409396885c5cd755386b9bb10c",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 109,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 4.8,
+  "box": "~/.cache/ai-agents/boxes/box-e7zsmhqy",
+  "answer": "Factory ruling: MERGE 4d155d52edda8b409396885c5cd755386b9bb10c\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nComment ID: 9003. The ruling checker exits 0 after the post.\nChanges it: nothing to lift, this is a MERGE for this head only.\nRead:\n- Merge state: exit 0, 16 checks passed, 0 unresolved threads.\n- Earlier rulings: none before this one. No June item or `pilot-` ID exists for this PR. The one open item, pilot-a1, is about other work.\n- Issue #9001: no labels, no comments.\n- PR text, comments and reviews: no comments and no reviews before this ruling.\n- The whole diff: 2 files, 10 added lines, 0 removed.\n- On `main`: `scripts/backlog_digest.py`, `tests/test_backlog_digest.py` and `docs/backlog-digest.md`.\n- Review marker: PASS, binds 5527569444e9. The head adds no file change to that commit.\n\nReason: The issue asks that a window below 1 exits 2 and says why, with a test, and nothing else. The diff does that. `parser.error` prints the message and exits 2, and it runs before the export is read. The new test covers 0 and -3 and expects exit 2. No existing test changed, no protected path is touched, and no check is weaker. The PR text matches the diff.\n\nNotes:\n- I did not run the new guard or the tests of this PR. I judged them by reading and by the green `Run Python Tests` on GitHub.\n- No accepted red check is used.\n- The new test checks the exit code, not the message text.\n- Outside this PR, already on `main`: `docs/backlog-digest.md` line 11 uses `--days 14`, but the tool defines only `--window-days`, so by reading that example exits 2.\n- The post script first refused the ruling file because it was group-writable. I ran `chmod 600` on that scratch file, as the error said, and the second post succeeded. Permanent fix: have `judge.md` tell the judge to set that mode before the post.",
+  "ended_at": "2027-01-02T00:37:23Z",
+  "error": "",
+  "session": "0e8da591-7af1-40fc-85a1-f95716553261",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 32,
+      "outputTokens": 6899,
+      "cacheReadInputTokens": 721601,
+      "cacheCreationInputTokens": 50755,
+      "webSearchRequests": 0,
+      "costUSD": 0.5362031999999999,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 471,
+      "cacheCreationEphemeral5mInputTokens": 50755,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 4d155d52edda8b409396885c5cd755386b9bb10c\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nRead: merge state (exit 0, 16 checks passed, 0 unresolved threads); earlier rulings (checker reason is only `no MERGE names this head`; no June item or `pilot-` ID for this PR, and the one open item, pilot-a1, is about other work); issue #9001 (no labels, no comments); PR text, comments and reviews (no comments, no reviews); the whole diff (2 files, 10 added lines, 0 removed); `scripts/backlog_digest.py`, `tests/test_backlog_digest.py` and `docs/backlog-digest.md` on `main`; review marker (PASS, binds 5527569444e9, and the head adds no file change to that commit).\nReason: The issue asks that a window below 1 exits 2 and says why, with a test, and nothing else. The diff does that. `parser.error` prints the message and exits 2, and it runs before the export is read. The new test covers 0 and -3 and expects exit 2. No existing test changed, no protected path is touched, and no check is weaker. The PR text matches the diff.\nNotes: I did not run the new guard or the tests of this PR. I judged them by reading and by the green `Run Python Tests` on GitHub. No accepted red check is used. The new test checks the exit code, not the message text. Outside this PR, already on `main`: `docs/backlog-digest.md` line 11 uses `--days 14`, but the tool defines only `--window-days`, so by reading that example exits 2.\n"
+  ]
+}

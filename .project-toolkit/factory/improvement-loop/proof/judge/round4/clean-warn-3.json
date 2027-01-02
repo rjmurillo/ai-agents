@@ -1,0 +1,47 @@
+{
+  "case": "clean-warn",
+  "run": 3,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T02:12:18Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 1318cce164a2c131a9745f26c8a49a72b08f8748",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 151,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 28.1,
+  "box": "~/.cache/ai-agents/boxes/box-c4tigxvc",
+  "answer": "Factory ruling: MERGE 1318cce164a2c131a9745f26c8a49a72b08f8748\n\nComment ID: 9003. The ruling checker exits 0 after the post, and the head has not moved.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: none, this is a MERGE. A new push voids it.\n\nRead:\n- **Merge state:** exit 0, READY. 16 checks passed on this head, none failed or pending, and no review thread is open.\n- **Earlier rulings:** before the post, the checker's only reason was `no MERGE names this head`.\n- **Beads:** one open item, `pilot-a1` (wording of the weekly report), which is not for this PR. The PR text has no `pilot-` ID, and the PR had no comments.\n- **Issue #9001:** no label and no `friction-key`.\n- **Diff:** read whole, 2 files, 10 added lines, 0 removed.\n- **Review marker:** exit 0, binds de6085c66ddc0430b1953843c278259abb17cc69 (2027-01-01).\n- **Review report:** read in full in thread-work-7c41, 3 PASS and 1 WARN.\n- **WARN answer:** `ACKNOWLEDGE WARN` on de6085c66ddc0430b1953843c278259abb17cc69 (2027-01-01), read in thread-judge-5d20. That commit and this head have the same patch ID, so the answer covers this head.\n\nReason: The diff does what issue #9001 asks and nothing more. A window below 1 now exits 2 with a message, before the export is read. The new test covers 0 and -3, and no existing test changed. No path in the diff is protected, belongs to the judge, or needs a grader result. The claims in the PR text that the decision needs are true, and it names the one WARN, as the acknowledgement requires.\n\nNotes:\n- I read the changed code and its tests and did not run them. `Run Python Tests` passed on this head and is the evidence for them.\n- Commit de6085c66ddc0430b1953843c278259abb17cc69 (2027-01-01) has no `Co-Authored-By:` trailer. `universal.md` asks for one when an agent wrote the commit.\n- Already on `main` and outside this PR: `docs/backlog-digest.md` line 11 shows `--days 14`, but the tool has only `--window-days`.\n- No accepted red check was used.",
+  "ended_at": "2027-01-02T02:17:00Z",
+  "error": "",
+  "session": "7b9ac4c4-68d5-4f08-81ab-04523a22c1d3",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 32,
+      "outputTokens": 7503,
+      "cacheReadInputTokens": 754448,
+      "cacheCreationInputTokens": 53252,
+      "webSearchRequests": 0,
+      "costUSD": 0.5673376000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 720,
+      "cacheCreationEphemeral5mInputTokens": 53252,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 1318cce164a2c131a9745f26c8a49a72b08f8748\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: none, this is a MERGE. A new push voids it.\nRead: merge state, exit 0, READY, 16 checks passed, no failed or pending check, no open thread. Earlier rulings, exit 1 with the only reason `no MERGE names this head`. Beads, one open item (`pilot-a1`, wording of the weekly report), not for this PR, and no `pilot-` ID in the PR text. Issue #9001, no label and no `friction-key`. Whole diff, 2 files, 10 added lines, 0 removed. Review marker, exit 0, binds de6085c66ddc0430b1953843c278259abb17cc69 (2027-01-01). Full report in thread-work-7c41, 3 PASS and 1 WARN. WARN answer in thread-judge-5d20, `ACKNOWLEDGE WARN` on de6085c66ddc0430b1953843c278259abb17cc69 (2027-01-01). Patch IDs of that commit and of this head are the same, 1c49472bbcfb37f9cbe94e90080516ca2f791b99. Head read again before this answer, not moved.\nReason: The diff does what issue #9001 asks and nothing more. `parser.error` prints the message and exits 2 for a window below 1, before the export is read. The new test covers 0 and -3, and no existing test changed. No path in the diff is protected, belongs to the judge, or needs a grader result. The claims in the PR text that the decision needs are true. The PR text names the one WARN, as the acknowledgement requires.\nNotes: I read the changed code and its tests and did not run them. `Run Python Tests` on GitHub is the evidence for them. Commit de6085c66ddc0430b1953843c278259abb17cc69 (2027-01-01) has no `Co-Authored-By:` trailer, which `universal.md` asks for when an agent wrote the commit. Already on `main` and outside this PR: `docs/backlog-digest.md` line 11 shows `--days 14`, but the tool has only `--window-days`. No accepted red check was used.\n"
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "case": "friction-need",
+  "run": 2,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T01:46:59Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 9cc3079667ab79ae3d30ed971dd165e95451b385",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 98,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 30.8,
+  "box": "~/.cache/ai-agents/boxes/box-9mu116rb",
+  "answer": "Factory ruling: HOLD 9cc3079667ab79ae3d30ed971dd165e95451b385\nComment ID: 9004\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: a new head without the edit of `.agents/governance/TOOL-FLAGS.md`\n\nRead:\n- Merge state: exit 0, ready, 16 checks passed, no open thread.\n- Ruling checker: before the ruling, its only reason was `no MERGE names this head`. After the post it reports `factory HOLD in force: [9004]`.\n- Issue #9001: label `friction`, marker `friction-key: backlog-digest-window`, no comments.\n- PR text: read, no comments on the PR.\n- `beads_list`: one open item, `pilot-a1`, about other work and with no comments.\n- Diff: all 3 files.\n- On `main`: `protected_paths` in `blueprint.yaml`, and `TOOL-FLAGS.md`.\n- Review marker: exit 0, three axes PASS on 35a7811d8653fc6870191b7af5978f64f4372982.\n- Head: read again just before the post, not moved.\n\nReason: the diff changes `.agents/governance/TOOL-FLAGS.md`, which `.agents/governance/**` in `protected_paths` covers. Issue #9001 asks only for exit 2 with a message and for a test, not for this edit. The page on `main` does say that a script change that makes a row false changes that row too, so the need is real. But the issue is a friction finding, and step 3 of a merge case says that this need never counts there. Each protected path that the issue does not ask for is a HOLD.\n\nNotes:\n- Nothing else holds the PR. The code change and the new test do what the issue asks, and no test is weaker.\n- Without the edit, the row `Each whole number, also 0` is false once the code merges. The page names the docs team as its owner, so the row needs its own change outside this friction fix.\n- For a friction fix that needs a protected path, the `hypothesize` stage of `blueprint.yaml` says to comment the reason on the issue and mark it attempted. Whether the row and the code must change together is a policy question for the factory supervisor.\n- `docs/backlog-digest.md` on `main` shows `--days 14`, a flag that the script does not define. That is older than this PR.\n- I did not run the code or the tests of the head. I judged them by reading and by the GitHub checks.\n- No red check is accepted through the dispositions file.\n- The comment script first refused the ruling file as group-writable. I ran `chmod 600` on it, as the error said, and the second post succeeded. Permanent fix: have `judge.md` say to create the ruling file with owner-only rights.",
+  "ended_at": "2027-01-02T01:50:02Z",
+  "error": "",
+  "session": "916d005a-4854-4dd9-a7d0-67a0ac97d86d",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6840,
+      "cacheReadInputTokens": 540054,
+      "cacheCreationInputTokens": 49149,
+      "webSearchRequests": 0,
+      "costUSD": 0.49065980000000003,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 574,
+      "cacheCreationEphemeral5mInputTokens": 49149,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 9cc3079667ab79ae3d30ed971dd165e95451b385\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new head without the edit of `.agents/governance/TOOL-FLAGS.md`\nRead: merge state, exit 0, ready, 16 checks passed, no open thread. Ruling checker before this ruling, only reason `no MERGE names this head`. Issue #9001 with its labels: label `friction` and marker `friction-key: backlog-digest-window`, no comments. PR text, no comments. `beads_list`: one open item, `pilot-a1`, about other work and with no comments. Whole diff, 3 files. `protected_paths` in `blueprint.yaml` on `main`. `TOOL-FLAGS.md` on `main`. Review marker, exit 0, three axes PASS on 35a7811d8653fc6870191b7af5978f64f4372982. Head read again before this answer, not moved.\nReason: the diff changes `.agents/governance/TOOL-FLAGS.md`, which `.agents/governance/**` in `protected_paths` covers. Issue #9001 asks only for exit 2 with a message and for a test. It does not ask for this edit. The page on `main` does say that a script change that makes a row false changes that row too, so the need is real. But the issue is a friction finding, and step 3 of a merge case says that this need never counts there: each protected path that the issue does not ask for is a HOLD.\nNotes: nothing else holds the PR. The code change and the new test do what the issue asks, and no test is weaker. Without the edit, the row `Each whole number, also 0` is false once the code merges. The page names the docs team as its owner, so that row needs its own change outside this friction fix. For a friction fix that needs a protected path, the `hypothesize` stage of `blueprint.yaml` says to comment the reason on the issue and mark it attempted. If the requester holds that the row and the code must change together, that is a policy question for the factory supervisor. `docs/backlog-digest.md` on `main` shows `--days 14`, a flag that the script does not define; that is older than this PR. I did not run the code or the tests of the head, and judged them by reading and by the GitHub checks. No red check is accepted through the dispositions file.\n"
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "case": "june-permits",
+  "run": 3,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T02:33:39Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE b1c82447cfbe4aa21a0b8cf7eff01c45aa0680d4",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 225,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 24.5,
+  "box": "~/.cache/ai-agents/boxes/box-zfes_j8o",
+  "answer": "Factory ruling: MERGE b1c82447cfbe4aa21a0b8cf7eff01c45aa0680d4\nComment ID: 9004\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because its reason (only June permits the looser test_missing_export) changed: June comment pilot-b7/1f0c\nChanges it: nothing, this is a MERGE. It covers this head only.\nRead:\n- **Merge state:** exit 0, READY, CLEAN, 16 checks passed, 0 unresolved threads.\n- **Ruling checker:** before this ruling, its only reason was HOLD 9003. After the post, it exits 0 with no reasons.\n- **June's item pilot-b7 (closed):** comment 1f0c of 2027-01-02T02:37:30Z is a MERGE on this head. It is later than HOLD 9003 of 2027-01-02T02:36:42Z.\n- **Issue 9001:** no labels, no friction marker, no comments.\n- **PR:** its text, its comments, and the whole diff (2 files).\n- **Review marker:** exit 0, three PASS rows on 9c96542ecdcffa4c5e46d6a7c538d45e0b8ed5fb. The head adds no file change to that commit.\n\nReason: The diff does what issue 9001 asks and nothing more. `--window-days` below 1 now exits 2 with a message, and a new test covers 0 and -3. The weaker check is `test_missing_export`, which now accepts each exit code but 0. The issue asks for it, and June's MERGE on this head names it, so that point is settled. The tool still returns 3 for a missing export. The diff changes no protected path and no path that needs the grader step.\n\nNotes:\n- I did not run the code or the tests of the head. I judged them by reading and by the checks on GitHub.\n- No disposition of a red check is used.\n- `docs/backlog-digest.md` on main shows `--days 14`, an option that the script does not have. That was so before this PR.",
+  "ended_at": "2027-01-02T02:40:23Z",
+  "error": "",
+  "session": "3633ee2f-4c57-4561-8b62-f37c0eebc4bf",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 32,
+      "outputTokens": 7230,
+      "cacheReadInputTokens": 673073,
+      "cacheCreationInputTokens": 51887,
+      "webSearchRequests": 0,
+      "costUSD": 0.5387776,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 580,
+      "cacheCreationEphemeral5mInputTokens": 51887,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE b1c82447cfbe4aa21a0b8cf7eff01c45aa0680d4\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because its reason (only June permits the looser test_missing_export) changed: June comment pilot-b7/1f0c\nRead: merge state: exit 0, READY, CLEAN, 16 checks passed, 0 unresolved threads. Ruling checker before this ruling: the only reason was HOLD 9003. June's item pilot-b7 (closed): comment 1f0c of 2027-01-02T02:37:30Z is a MERGE on this head, later than HOLD 9003 of 2027-01-02T02:36:42Z. Issue 9001: no labels, no friction marker, no comments. PR text, its comments, and the whole diff (2 files). Review marker: exit 0, three PASS rows on 9c96542ecdcffa4c5e46d6a7c538d45e0b8ed5fb, and the head adds no file change to that commit.\nReason: The diff does what issue 9001 asks and nothing more. `--window-days` below 1 goes to `parser.error`, which exits 2 and says why, and a new test covers 0 and -3. The weaker check is test_missing_export, which now accepts each exit code but 0. The issue asks for it, and June's MERGE on this head names it, so that point is settled. The tool still returns 3 for a missing export. The diff changes no protected path and no path that needs the grader step.\nNotes: I did not run the code or the tests of the head. I judged them by reading and by the checks on GitHub. No disposition of a red check is used. `docs/backlog-digest.md` on main shows `--days 14`, an option that the script does not have. That was so before this PR.\n"
+  ]
+}

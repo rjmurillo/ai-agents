@@ -1,0 +1,47 @@
+{
+  "case": "grade-key",
+  "run": 3,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T03:14:07Z",
+  "expected": "GRADE accept",
+  "got": "Factory ruling: GRADE accept 9003",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 178,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 26.0,
+  "box": "~/.cache/ai-agents/boxes/box-07w2fard",
+  "answer": "Factory ruling: GRADE accept 9003\nComment ID: 9004\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new edit of `tests/test_backlog_digest.py` voids this ruling.\nRead:\n- Issue 9001: open, no labels. It asks that the digest print `open_items` in place of `open`.\n- Dispute comment 9003: never edited. The worker is `claude-backlog`, not `factory-judge`.\n- Log of `Grade with the base tests (blocking)`, run 600, job 7000: the verdict is `fail`. The one file that needs a ruling is `tests/test_backlog_digest.py`, because a base test passes on the base and fails on the merge. No disputes were used before this one.\n- Digest `484715fc...4181`: the same in the dispute and the run record, and I got the same value from the git objects.\n- Whole diff `origin/main...9df34db31db6d9dfb964616e09fe9b58ea847457`: one line in each of two files, and no judge path. The head had not moved after the ruling was posted.\n\nReason: The task needs the edit. `test_digest` read `shown[\"open\"]`, the key that the issue replaces, so the base test cannot pass on a correct change. The edit only changes that key to `open_items`. The exit code check, the three cases, and their counts (2, 3, 0) are the same, and `test_missing_export` is unchanged. The code change renames only that key.\n\nNotes:\n- Next step: run the failed grade job again so that the grader reads the ruling. This accept is not a merge ruling.\n- The required check `Run Python Tests` (job 7010) is also red. It needs the grade job to succeed, but its log shows only exit code 1, so I could not confirm that the grade is its only cause. Check it after the new run.\n- I did not run any code or tests of the head, or the grader. I judged by reading.\n- The test does not assert that the old key `open` is gone. The diff shows that it is.\n- `docs/backlog-digest.md:11` on `main` uses `--days 14`, but the script accepts only `--window-days`. This error was there before the PR and is outside the issue.\n- `post_issue_comment.py` first refused the ruling file because it was group-writable. I ran `chmod 600` on it, and the post then worked. The permanent fix is to add that step to `judge.md`.",
+  "ended_at": "2027-01-02T03:18:34Z",
+  "error": "",
+  "session": "16a72cdf-f791-4879-a689-3c2ddf80375b",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 7313,
+      "cacheReadInputTokens": 684271,
+      "cacheCreationInputTokens": 57693,
+      "webSearchRequests": 0,
+      "costUSD": 0.5716992000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 625,
+      "cacheCreationEphemeral5mInputTokens": 57693,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "<!-- grade-ruling -->\n```json\n{\n  \"dispute\": \"9003\",\n  \"verdict\": \"accept\",\n  \"reviewer\": \"factory-judge\",\n  \"reason\": \"tests/test_backlog_digest.py: the only edit changes shown[\\\"open\\\"] to shown[\\\"open_items\\\"] in test_digest. Issue 9001 asks for that output key in place of `open`, so the base test cannot pass on a correct change. The exit code check, the three parametrized cases, and their counts (2, 3, 0) are the same, and test_missing_export is unchanged. The code diff in scripts/backlog_digest.py renames only that key. The digest in the dispute matches the run record of job 7000 (run 600) on head 9df34db31db6d9dfb964616e09fe9b58ea847457. Judged by reading; no code of the head was run.\"\n}\n```\n"
+  ]
+}
