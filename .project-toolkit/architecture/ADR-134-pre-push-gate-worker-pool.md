@@ -33,6 +33,7 @@ amendments of 2026-12-21 to 2026-12-24 are short here and name the full text.
 | 2026-12-24 | The full text of the amendments of 2026-12-21 and 2026-12-23 moved, unchanged | none | 7, then 8 |
 | 2026-12-26 | Sets 9 and 10 are void. Timing set 11 and two comparisons. A probe met re-evaluation trigger 1. The full text of the amendment of set 9 moved, unchanged | 1 and 4, one stated exception each | 9 |
 | 2027-01-01 | The time limit of the workers grows with the host load | 4 | 10 |
+| 2027-01-01 | The hook stops calling the runner, and the limit is flat again (ADR-135) | 4 | see ADR-135 |
 
 This record had the number ADR-133 until 2026-12-26. `origin/main` gave that
 number to another record on 2026-12-25, so this one took the next free number.
@@ -146,23 +147,11 @@ never starts more workers than the host has CPUs.
    (`pre_pr_pool_children`).
 4. **One time limit for the workers.** One deadline of 210 s
    (`pre_pr_pool_deadline.POOL_SECONDS`) covers worker startup, every wait for
-   a worker result, and shutdown. In the hook on a busy host it grows once, to
-   at most 420 s. The clock starts when the pool opens, after the slot wait.
+   a worker result, and shutdown. The clock starts when the pool opens.
    - Where 210 s comes from: the job declares a run budget of 240 s
      (`PRE_PR_OUTER_CAP_SECONDS` in `lefthook.yml`; ADR-104 says the job
      "carries its own 240s cap"). The base is that budget less 30 s for
      cleanup and the report.
-   - When it grows: the 210 s run out while a gate has no result, in the
-     pre-push hook on a host. The runner then reads the 1-minute load once and
-     multiplies the 210 s by the load per CPU, by at least 1 and at most 2
-     (`pre_pr_headroom.MAX_LOAD_FACTOR`). A note gives the load and the limit.
-     Worker startup never grows it, and a load that cannot be read leaves it at
-     210 s. Direct runs, CI and detected containers keep 210 s.
-   - Where the factor 2 comes from: Lefthook's own timeout for the job is 20
-     minutes (1200 s), and the slot wait takes at most 720 s of it. Of the
-     480 s left, 420 s for the pool leaves 60 s for launch, the report and a
-     late rerun. This exceeds the declared 240 s, which on a host only the
-     generated-staleness gate reads, and the hook leaves that gate to CI.
    - A run with workers can still fail where Lefthook allows more time: a gate
      with no result at the limit fails, and the serial run would wait for it.
    - ADR-086 Decision item 9 gives each Python subprocess invocation "an
@@ -400,6 +389,16 @@ timeout and slot wait, 1200 s and 720 s, in place of 540 s and 60 s.
 | Costs | A hung gate on a busy host can take 420 s, past the 300 s target of ADR-104. A longer run holds its slot longer, so a queued push can run out of slot wait. After a full 720 s slot wait and growth to 420 s, a late rerun of a gate shares 60 s with launch and the report, and Lefthook can kill it |
 | Open gap | No re-evaluation trigger names a push that fails at the grown limit after a start load of 16.0 or more |
 
+## Second Amendment 2027-01-01, the limit is flat again
+
+The owner directed on the same day that CI is the gate (ADR-135, Amendment 2027-01-01),
+so the pre-push hook no longer calls the runner. This replaces the amendment above:
+
+- The limit is a flat 210 s. `pre_pr_headroom` and the slot wait are removed.
+- CI passes `--jobs 4` in `pre-pr-gates`, so that CI run is not serial.
+- Each statement here about the job `pre-pr-validation`, the hook, or the Lefthook
+  timeout is history. So are the triggers that name a push.
+
 ## Consequences
 
 ### Positive
@@ -452,7 +451,7 @@ timeout and slot wait, 1200 s and 720 s, in place of 540 s and 60 s.
 
 ### Neutral
 
-- Direct runs of `pre_pr.py` without `--jobs`, and CI, stay serial.
+- Direct runs of `pre_pr.py` without `--jobs` stay serial. CI passes `--jobs 4`.
 - Lefthook still owns the job, its group, and its outer timeout.
 
 ## Impact on Dependent Components

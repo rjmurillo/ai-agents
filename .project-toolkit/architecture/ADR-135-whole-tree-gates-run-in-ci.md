@@ -17,9 +17,10 @@ review-by: null
 Accepted. The `adr-review` panel of six seats reached consensus in round 2 on
 2027-01-01, and the review set this status. No person is named as decision
 maker, and the owner can reopen the record with a new review. The panel set one
-condition: the pull request that adds this record merges only after a CI run of
-`pre-pr-gates` shows all 39 gates, no SKIP, and a time inside the 210 second
-limit of the worker pool.
+condition, and the amendment of 2027-01-01 widened it. The pull request merges only after
+a CI run on its head shows all 128 gates of `pre-pr-gates`, no SKIP, and a time inside the
+210 second limit of the worker pool. The same run must pass `hook-replay`,
+`semgrep-changed-files`, and `cli-e2e`. Before the amendment the count was 39 gates.
 
 This record extends the
 ADR-104 amendment of 2026-11-27. ADR-104 is at its limit of 1000 lines. It says
@@ -30,6 +31,11 @@ Decision 1 replaces the test of the 2026-11-27 amendment, which did not look at
 cost. The other rules of ADR-104 do not change. Two of its statements are now history: rule 9 lists `worktree-gc-report`
 as a pre-push reporter, and the 2026-11-26 amendment keeps the Python syntax
 gate and Rule Lossless Fixtures in the hook as fast feedback.
+
+**Amended 2027-01-01 (owner direction): local hooks are fast feedback, and CI is the
+gate.** See the amendment at the end of this record. It replaces Decisions 1, 6, and 7
+and the section What Stays In The Hook. Where the text above it says that `pre_pr.py`
+runs in the hook, the first Revert Path included, read it as history.
 
 ## Context
 
@@ -247,3 +253,137 @@ Endings`, remove its `ci_owned_by` value) and remove its name from
 - ADR-134: the worker pool that runs the gates.
 - ADR-113: the typed evidence that the CI job uploads.
 - ADR-049: the pre-PR gates.
+
+## Amendment 2027-01-01: Local Hooks Are Fast Feedback, And CI Is The Gate
+
+### Direction
+
+The owner gave this direction on 2027-01-01. Local hooks are a fast, fail-early
+feedback loop for the developer. CI is the strict and authoritative gate. A developer
+can always bypass a local hook, so heavy local work adds friction and guarantees
+nothing. The direction covers guidance, hook configuration, and the records that
+mandate heavy local checks.
+
+### Decision
+
+1. **Each kind of work has one enforcing place, and it is CI.**
+
+   | Work | Local hook | CI |
+   |---|---|---|
+   | Format and style | Fix the staged files and stage them again | Check, blocking |
+   | Lint and type checks | Changed files only | Whole tree or changed-file ratchet, blocking |
+   | Secret scan | Staged changes | Each commit in the change, blocking |
+   | Unit tests | None by default. At most the affected tests | Full suite, blocking |
+   | Integration and end-to-end tests | Never | Blocking |
+   | Builds, and Semgrep and CodeQL analysis | Never | Blocking |
+   | Dependency audits | Never | They run and report. They do not block a merge yet |
+
+   Here "type checks" means mypy on the changed files. The direction puts it in both
+   places, so `python-type-check` stays at pre-push.
+
+2. **Pre-commit reads staged files only and aims at 5 seconds or less.** A fixer runs
+   before the checks and stages what it fixed. Four checks are an exception. When a
+   memory file is staged, three memory checks read the whole memory index, because an
+   entry is right only against the others. Each took under 3 seconds on 2027-01-01.
+   `context-output-check` reads each owned context output on every commit, because an
+   unrelated commit must not hide drift (issue #5836). Its cap is 5 seconds.
+3. **Pre-push holds ref guards and checks of the changed files.** It has 13 jobs on
+   2027-01-01, down from 22. `pre_pr.py` is not one of them. It is an on-demand tool
+   and the CI job `pre-pr-gates`.
+4. **CI assumes that the hooks did not run.** The `hook-replay` job in `pytest.yml` runs
+   the real pre-commit hook over the files of a change, so `lefthook.yml` stays the only
+   list of those checks. It also scans each commit for secrets. A pull request can still
+   edit the hook file, the workflow, or the scanner that checks it. It can also add an
+   exception for a secret in `.gitleaks.toml`, in `.gitleaksignore`, or in a
+   `gitleaks:allow` comment. This record adds no control for either. The diff shows such a
+   change, and a reviewer must read it, but no rule in this record enforces that.
+5. **A check leaves a hook only when a named CI job runs it.** If no job does, the same
+   change adds it to CI, or the check stays local and the pull request says why.
+6. **Five kinds of job stay local with no CI twin.**
+   - Jobs that read the state of one clone: its config, its refs, its worktrees, its
+     installed hooks, and its session.
+   - The review marker check in `push-ref-policy`. It reads a trailer on the pushed
+     commit, and a squash merge drops that commit. No CI job does this check.
+   - `additions-advisory` and `bot-cascade-advisory`. They report and block nothing.
+   - `commit-message-policy`. A squash merge drops the branch messages. CI checks the
+     title and the description that replace them.
+   - `workflow-local-run`. It departs from "never run a workflow locally". It now runs
+     only for a changed workflow that a pull request into `main` can leave out, such as
+     one with a path filter or a schedule. CI cannot prove that workflow before the
+     merge. One gap stays: a job that its own `if:` skips on a pull request, in a workflow
+     that runs there, runs in neither place.
+
+### Where Each Removed Job Runs Now
+
+| Job that left pre-push on 2027-01-01 | CI owner in `pytest.yml` |
+|---|---|
+| `pre-pr-validation` | `pre-pr-gates` runs 128 of its 139 gates. Four name another job. Seven read local state: `push-ref-policy` and `workflow-local-run` still cover two at pre-push, and five run only when a person runs `pre_pr.py` |
+| `security-scan` | `semgrep-changed-files`, with the same rules and flags |
+| `hook-anchoring-e2e`, `plugin-load-e2e` | `cli-e2e`, with the same marker filter. A local API and a local GitHub server answer the real Claude CLI, so the job needs no login |
+| `python-unreachable-statements`, `dash-prohibition` | `pre-pr-gates` |
+| `python-unused-arguments` | `count-ratchet-guard` and `pre-pr-gates` |
+| `import-boundaries` | `test` and `pre-pr-gates` |
+| `python-lint-advisory` | `test` runs the same linter on the changed files, and there it blocks |
+
+The pre-commit jobs `agents-write-targets` and `subprocess-encoding` scanned more than
+the staged files. They left that hook, and `pre-pr-gates` runs both checks.
+
+### What This Replaces
+
+- Decision 1 of this record, which kept a gate local below a cost limit. Cost no longer
+  decides. Scope does.
+- Decision 6, the load wait of `pre_pr.py`, and its slot wait. No hook calls the runner, so the
+  waits are removed.
+- Decision 7, `already_run_by`. Nothing runs twice in one hook, so the field is removed.
+- Three of the five exceptions to ADR-104 rule 3, and its 60 second pre-commit target.
+  `workflow-local-run` gets narrower, and `python-type-check` stays.
+- ADR-134's growth of the worker time limit under host load.
+- ADR-054's pre-push placement of Semgrep, and ADR-071's pre-push placement of the CLI
+  end-to-end tests.
+- The local gate that ADR-049 required before each pull request, and the pre-push runs
+  that ADR-066 and ADR-073 name.
+
+ADR-104 says that its next amendment first moves two older ones to a successor record.
+This amendment does not do that move. It is the home of the new rule, and the edits in
+ADR-104 only point here and keep that record at 1000 lines.
+
+ADR-101 stands: the full test suite runs on every pull request and every push to `main`.
+
+### Consequences
+
+- A push no longer fails because the host is busy.
+- A failure in a moved check costs a CI round trip. The on-demand commands in
+  `.project-toolkit/devops/SHIFT-LEFT.md` give the same answer before a push.
+- A branch with no pull request into `main` gets none of the moved checks, and no secret
+  scan in CI.
+- CI sees a secret only after the push, so the secret is already public. The staged scan is
+  the one check before that, and it passes with a notice on a host without `gitleaks`.
+  Revoke a pushed secret first, then clean up.
+- Pre-commit misses its target on a busy host. Three commits for each class at a load of
+  15 to 16 on 8 CPUs had a median of 5.1 seconds for Python and 11.1 seconds for Markdown
+  (2027-01-01). No run on an idle host exists.
+- CI does more work on each pull request: three more jobs and 89 more gates.
+- `cli-e2e` does not test a model answer or the real GitHub server. The hook did, on a
+  host with a login. Those runs are now on demand.
+- `cli-e2e` needs the pinned Claude and Codex packages from npm, and it runs their code on
+  the runner with a read-only token. An npm outage blocks a merge.
+
+### Alternatives Considered
+
+| Alternative | Pros | Cons | Why Not Chosen |
+|---|---|---|---|
+| Keep the cheap `pre_pr.py` gates in the hook | Earlier signal for some gates | The runner, its workers, and its waits stay in every push | The direction limits a push to fast affected checks, and a bypass skips them |
+| Copy each hook check into a CI step | Finer names in the log | Two lists that drift apart | `hook-replay` reads the one list |
+| Run affected tests at pre-push | Some failures arrive before CI | On 2026-11-26 test selection still saturated shared hosts (ADR-104) | The direction makes them optional |
+
+### Re-evaluation Triggers
+
+- The p95 of pre-commit passes 5 seconds for a change class on an idle host.
+- `hook-replay`, `semgrep-changed-files`, or `cli-e2e` fails for a cause outside the
+  change more than twice in a month.
+- A defect reaches `main` that a removed local job would have stopped.
+
+### Revert Path
+
+Revert the pull request that adds this amendment. Each removed job returns to
+`lefthook.yml` with its cap. The CI jobs can stay, because they do not depend on the hook.

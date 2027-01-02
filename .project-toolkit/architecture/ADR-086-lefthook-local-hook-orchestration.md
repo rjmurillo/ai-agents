@@ -1,7 +1,7 @@
 ---
 id: ADR-086
 status: accepted
-date: 2026-07-20
+date: 2027-01-01
 decision-makers: [rjmurillo]
 supersedes: [ADR-004]
 superseded-by: null
@@ -16,6 +16,10 @@ implemented: true
 Accepted. The repository owner directed the migration in PR #3259. Six-role
 adr-review consensus approved this record on 2026-07-20. ADR-086 supersedes
 ADR-004. Implementation is included in PR #3259.
+
+Amended 2027-01-01 (owner direction): Lefthook still owns local hook scheduling, and the
+hooks are fast feedback only. CI is the gate (ADR-135, Amendment 2027-01-01). Where this
+record places Semgrep, tests, or `pre_pr.py` in pre-push, read CI.
 
 ## Date
 
