@@ -13,6 +13,7 @@ from scripts.factory.loop_proof.fake_github.cli import Call, Gh
 from scripts.factory.loop_proof.fake_github.server import REQUEST_LIMIT, Server, receipts
 from scripts.factory.loop_proof.fake_github.store import ServiceError
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
+from tests.factory.loop_proof.cut_checks import CREDENTIAL, check_no_part_of_the_credential
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -145,14 +146,17 @@ def test_a_call_is_on_record_before_its_answer(
 def test_the_log_hides_the_credential_before_each_cut(
     repository: Repository, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    hidden = 'a"token'
-    monkeypatch.setattr(agents, "gateway", lambda: {"ANTHROPIC_AUTH_TOKEN": hidden})
+    values = {"ANTHROPIC_AUTH_TOKEN": CREDENTIAL, "ANTHROPIC_BASE_URL": 'an"address'}
+    monkeypatch.setattr(agents, "gateway", lambda: values)
+    # Pushed text and seed data reach the store without a call that hides them.
+    repository.gh.store.create("t", "x" * 1980 + CREDENTIAL, [])
     with repository.serving(tmp_path) as client:
-        client("issue", "create", "--title", "t", "--body", "x" * 1996 + hidden)
+        client("issue", "comment", "9001", "--body", 'an"address')
         client("issue", "view", "9001", "--json", "body", "--jq", ".body")
     texts = [path.read_text("utf-8") for path in tmp_path.glob("calls.*")]
-    check_equal([text for text in texts if "token" in text], [])
     check_equal(len(texts), len(("the receipts", "the answers")))
+    check_equal([text for text in texts if "address" in text], [])
+    check_no_part_of_the_credential("".join(texts))
 
 
 @pytest.mark.parametrize(

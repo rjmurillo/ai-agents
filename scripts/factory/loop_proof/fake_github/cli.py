@@ -6,6 +6,7 @@ import json
 from collections import defaultdict
 from typing import NamedTuple
 
+from scripts.factory.loop_proof.agents import clean
 from scripts.factory.loop_proof.fake_github import views
 from scripts.factory.loop_proof.fake_github.fields import pick
 from scripts.factory.loop_proof.fake_github.graphql import GraphQL
@@ -182,7 +183,8 @@ class Gh:
         """
         given = options.one("--input")
         if given:
-            body: Item = json.loads(call.files[given])
+            # An escape can hide a private value in the raw text, so look again after the decoding.
+            body: Item = clean(json.loads(call.files[given]))
             return body
         fields: Item = {}
         rows = [(pair, False) for pair in options.flags["--raw-field"]]
