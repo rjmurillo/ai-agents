@@ -15,7 +15,7 @@ MCP servers are configured in `.mcp.json`:
 ```json
 {
   "mcpServers": {
-    "serena": { "type": "stdio", "command": "uvx", "args": ["--from", "git+https://github.com/oraios/serena@5e4f5cd173c7ff3eed37ee3f1de6c266b937c5dc", "serena", "start-mcp-server", "--project", "${workspaceFolder:-.}", "--context", "claude-code"] }
+    "serena": { "type": "stdio", "command": "uvx", "args": ["--from", "git+https://github.com/oraios/serena@<commit>", "serena", "start-mcp-server", "--project", "${workspaceFolder:-.}", "--context", "claude-code"] }
   }
 }
 ```
@@ -23,8 +23,9 @@ MCP servers are configured in `.mcp.json`:
 The Serena source is pinned to a commit. Serena rewrites the tracked `.serena/project.yml` at startup when that file lacks a key the running version knows, so an unpinned launch leaves the git tree dirty. To bump the pin:
 
 1. Change the commit in `.mcp.json`, then run `uv run python scripts/sync_mcp_config.py --sync-all`.
-2. Start Serena once and commit `.serena/project.yml` if it changed.
-3. Run `uv run pytest tests/integration/test_serena_start_clean_tree.py`. It starts the pinned Serena in a fresh clone of `HEAD` and fails if the tree is dirty.
+2. Start Serena once, so it can add new keys to `.serena/project.yml`.
+3. Commit the three MCP configs and `.serena/project.yml`. The test clones `HEAD`, so it does not see uncommitted changes.
+4. Run `uv run pytest tests/integration/test_serena_start_clean_tree.py`. It starts the pinned Serena in a fresh clone and fails if the tree is dirty.
 
 ## Planned MCP Expansion
 

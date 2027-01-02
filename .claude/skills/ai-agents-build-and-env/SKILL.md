@@ -139,7 +139,7 @@ MUST NOT commit credentials, tokens, or API keys. Secrets live in environment va
 
 | Server | Transport | Role | When absent |
 |--------|-----------|------|-------------|
-| serena | stdio, `uvx --from git+https://github.com/oraios/serena@5e4f5cd173c7ff3eed37ee3f1de6c266b937c5dc` (port 24282, context claude-code) | Canonical memory (ADR-106) plus LSP symbol navigation | Memories stay readable as plain files under `.serena/memories/` (`env_probe.py pins` reports the entry count). The LSP read gate that could misfire on code files was retired |
+| serena | stdio, `uvx --from git+https://github.com/oraios/serena@<commit>`, pinned in `.mcp.json` (port 24282, context claude-code) | Canonical memory (ADR-106) plus LSP symbol navigation | Memories stay readable as plain files under `.serena/memories/` (`env_probe.py pins` reports the entry count). The LSP read gate that could misfire on code files was retired |
 
 Proxy and TLS note (generic, not environment-specific): the stdio server is
 fetched by `uvx` on first launch, so a corporate proxy must allow uv's
