@@ -51,7 +51,9 @@ class Sorted(NamedTuple):
 
 
 def sort_lanes(lanes: Iterable[Lane], test: EffortTest) -> Sorted:
-    """Put each lane since the first marked one into an arm or a reason to leave it out.
+    """Put each lane since the test started into an arm or a reason to leave it out.
+
+    An earlier lane with a line of this test also shows that the test started.
 
     Returns:
         The sorted lanes. ``invalid`` counts a line whose arm is not the one of its key,
@@ -64,7 +66,7 @@ def sort_lanes(lanes: Iterable[Lane], test: EffortTest) -> Sorted:
     started = False
     for lane in lanes:
         mark = lane.mark if lane.mark and lane.mark.test == test.id else None
-        started = started or mark is not None
+        started = started or mark is not None or lane.created_at >= test.started_at
         if lane.failed:
             failed += 1
         elif lane.misplaced:
@@ -150,7 +152,7 @@ def verdict(control: Arm, treatment: Arm, test: EffortTest) -> str:
             "`status: stopped` in worker-effort-test.yaml. WORKER-EFFORT-TEST.md has the next step."
         )
     if control.large and treatment.large:
-        return "READY: both arms have a large sample. Compare them and ask Richard for a ruling."
+        return "READY: both arms have a large sample. Compare them and ask June for a ruling."
     needs = [
         f"{a.effort} has {a.decided} of {MIN_DECIDED} decided PRs "
         f"and {a.delivered} of {MIN_DELIVERIES} deliveries"
@@ -207,11 +209,12 @@ def render(found: Sorted, test: EffortTest, usage: dict[str, tuple[float, float]
     reasons = ", ".join(f"{name} {count}" for name, count in sorted(found.excluded.items()))
     left_out = (
         f"Left out: {reasons or 'none excluded'}; {found.unmarked} other agent threads without "
-        "a test line, reviewers too; "
+        f"a test line (the test started at {test.started_at}), reviewers too; "
         f"{found.invalid} with a line that does not match its key; "
         f"{found.misplaced} with a line that is not the whole last line of the brief; "
         f"{found.failed} where the assignment failed. The spend leaves out each takeover, so an "
-        "arm with more failures looks too cheap."
+        "arm with more failures looks too cheap. A lane that never opens a PR is in neither the "
+        "accepted rate nor the saving."
     )
     parts = [verdict(control, treatment, test), switch_line(control, treatment)]
     return "\n\n".join([*parts, table(head, rows), left_out])

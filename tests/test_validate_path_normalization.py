@@ -132,9 +132,7 @@ class TestCollectFiles:
 
         assert files == [tmp_path / "root.md"]
 
-    def test_scans_outside_repository_when_git_check_ignore_fails_open(
-        self, tmp_path: Path
-    ) -> None:
+    def test_scans_every_file_outside_a_repository(self, tmp_path: Path) -> None:
         (tmp_path / "bad.md").write_text("leaked /home/runner/cache\n")
 
         result = scan_directory(tmp_path, [".md"], [], FORBIDDEN_PATTERNS)

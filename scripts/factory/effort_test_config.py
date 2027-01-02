@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 import yaml
@@ -31,6 +32,8 @@ class EffortTest(NamedTuple):
 
     id: str
     active: bool
+    #: In UTC and in the format of T3, so a text comparison with a lane works.
+    started_at: str
     instance: str
     model: str
     arms: tuple[str, str]
@@ -96,6 +99,15 @@ def _route(row: dict[str, str]) -> Route:
     return Route(row["provider_instance_id"], row["model"], row["effort"])
 
 
+def _started_at(value: datetime | str | None) -> str:
+    if not isinstance(value, datetime) or value.tzinfo is None:
+        message = (
+            f"{CONFIG} needs a started_at with a time and a zone, such as 2027-01-01T20:44:11Z"
+        )
+        raise ValueError(message)
+    return value.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
 def read_test(folder: Path) -> EffortTest:
     """Read the definition and the ``worker`` rows from the router folder.
 
@@ -121,6 +133,7 @@ def read_test(folder: Path) -> EffortTest:
     return EffortTest(
         id=raw["id"],
         active=active,
+        started_at=_started_at(raw.get("started_at")),
         instance=control.instance,
         model=control.model,
         arms=arms,
