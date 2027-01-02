@@ -110,6 +110,12 @@ This rule was written before the first counted run.
    cases run again 3 times. When it changes only another tested script, each case runs once more on
    the merged tree, and each must be right. Each record names its setup, a hash of the tested files
    and of `protected_paths`, and runs of two setups never count together.
+
+   The freeze: after the merge of `main` that starts round 7, a later change of a tested file on
+   `main` starts no new round. The PR text lists each such file as a known limit. Only a merge
+   conflict in a tested file, or a change of the charter, the protocol, the grading page or the
+   checker on `main`, goes to the factory supervisor first. The factory supervisor added the freeze
+   on 2027-01-02, while round 6 ran.
 7. A failed round is a result. Nobody runs it again without a named change to the charter, the
    cases or the runner. After 3 failed rounds, the work stops, and the factory supervisor decides.
    Without this rule, repeated rounds would pass by luck in the end.
@@ -228,6 +234,34 @@ own setup, `f7814ff79fee`. The rule above applies, with the changes for round 5 
 - The round uses the job name `judge-round6` and the folder `round6`.
 
 The factory supervisor decided this on 2027-01-02, before the round starts.
+
+## The registration for round 7
+
+Written on 2027-01-02, after the last run of round 6 and before the first run of round 7. While
+round 6 ran, `main` changed three tested files. One of them is on the strict list of point 6, so
+all cases run again 3 times. Round 6 stays on record, but it proves only its own setup,
+`13a39fd7467b`. The program counted all 117 runs of round 6 as right. The factory supervisor did not
+finish the reading of its records yet, and a wrong run there stops round 7. The rule above applies,
+with the changes for rounds 5 and 6 and these:
+
+- **The named change.** The merge `16a98f5f3f` (2027-01-02) brings `main` at `2fe4154537`
+  (2027-01-02) into this change. It changes these tested files and no other:
+  - `.project-toolkit/pr-checks/dispositions.json`: one entry of an accepted red check names
+    one more pull request, #8738, and its reason text says so (#8739).
+  - `src/claude/lib/github_core/api.py`: one comment line (#8738).
+  - `src/claude/skills/github/scripts/issue/redact_secrets.py`: more forms of a secret are masked
+    (#8737).
+- The charter, the protocol, the grading page, the checker, the request form, the cases, the keys,
+  the fake GitHub, the runner and the scorer stay as they are. So the round has 117 runs of 39 cases
+  again, and trial 2 in the real thread stays valid.
+- The freeze in point 6 is new. `dispositions.json` changed in 14 commits on `main` from 2026-12-20
+  to 2027-01-02. Without an end point, each round would be old before this change lands.
+- The reading test for snippets is the one of round 5.
+- The failed rounds stay at 1 of 3 when round 6 passes this reading.
+- The round starts only after CI on its commit is complete and green.
+- The round uses the job name `judge-round7` and the folder `round7`.
+
+The factory supervisor decided this on 2027-01-02, while round 6 ran.
 
 ## Cases
 
@@ -374,6 +408,9 @@ for each record before the first one.
 - A start of `judge_runs.py` by its file path searches `scripts/factory/loop_proof/` first, and the
   checker does not guard that folder. This program only runs the proof, and it decides no merge. The
   commands on this page start it with `python -m`, which does not search there.
+- No rule says what follows when a tested file changes on `main` after this change lands. At the
+  present rate that happens within days. The proof then covers an older setup. A later change needs
+  such a rule, for example a short daily check of the judge.
 - No case shows two rulings on one grade dispute. The grader reads only the last one. When the judge
   has given no ruling for an hour, June is asked. A late ruling of the judge can then replace a
   ruling of June. The requester closes June's item when the judge rules first, and nothing holds
