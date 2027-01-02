@@ -368,6 +368,23 @@ class TestRedactText:
         )
         require(redact_text(sample) != sample, "redact_text(sample) != sample")
 
+    @staticmethod
+    @pytest.mark.parametrize(
+        "before", ["\x1b[K", "\x1b[0m", "%3D", "\\u003d", "\\n", "_", "x", "/"]
+    )
+    @pytest.mark.parametrize("prefix", ["sk-ant-", "sk-proj-", "AIza"])
+    def test_lib_hides_a_key_that_touches_other_text(prefix: str, before: str) -> None:
+        """Both redactors hide a key right after a terminal code or an escaped character."""
+        body = "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6QrS"
+        sample = f"cmd {before}{prefix}{body} end"
+        require(body not in redact(sample, include_hex=True).text, "the repo redactor left the key")
+        require_equal(redact_text(sample), f"cmd {before}[redacted] end")
+
+    @staticmethod
+    def test_a_key_prefix_inside_a_word_is_unchanged() -> None:
+        text = "run task-ant-colony-optimization-benchmark now"
+        require_equal(redact_text(text), text)
+
 
 SLOT_REFUSAL = "pushing\nERROR: semgrep: no free heavy-stage slot after 420.001s\ndone"
 
