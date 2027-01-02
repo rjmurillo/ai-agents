@@ -786,7 +786,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # step "Validate Copilot agent frontmatter (issues #2491-#2497, #2500)", which
     # runs doc-interpreter-portability: verbatim CI quote; CI installs deps
     # system-wide verbatim: ``python3 scripts/validation/validate_argument_hint.py``.
-    # This local check calls validate_argument_hint() over the same default scan
+    # This gate calls validate_argument_hint() over the same default scan
     # surface.
     _CI_Gate("Argument-Hint Frontmatter", _root_only(validate_argument_hint)),
     # Deeper than the gate below, and adjacent so neither reads as covering the
@@ -895,9 +895,8 @@ def run_all_validations(
     """Run the ordered pre-PR validation sequence, recording into ``state``.
 
     ``run_validation`` and ``state`` are owned by ``pre_pr.main()`` and injected
-    to avoid importing ``pre_pr`` (which runs as ``__main__``). ``args`` supplies
-    the CLI flags the sequence reads, ``quick`` and ``ci_owner``. ``state.hides`` is
-    the other input.
+    to avoid importing ``pre_pr`` (which runs as ``__main__``). The sequence reads
+    ``args.quick``, ``args.ci_owner``, and ``state.hides``.
 
     The order is ``_SEQUENCE``. Read that table, not this loop.
     """
@@ -918,7 +917,11 @@ Gate = _Gate
 
 
 def ci_owners(gate: _Gate) -> list[str]:
-    """Return the ``<workflow>.yml <job>`` entries of ``gate.ci_owned_by``."""
+    """Split ``gate.ci_owned_by``.
+
+    Returns:
+        The ``<workflow>.yml <job>`` entries, or an empty list for a local gate.
+    """
     return [entry.strip() for entry in gate.ci_owned_by.split(",") if entry.strip()]
 
 

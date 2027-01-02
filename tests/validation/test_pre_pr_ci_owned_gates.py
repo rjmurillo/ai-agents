@@ -32,6 +32,10 @@ if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 import pre_pr_sequence
 
+from tests.lib.expectations import expect, expect_equal, expect_in
+
+GATES = pre_pr_sequence._SEQUENCE
+
 # The gates that no CI job runs, each with the reason. Every other gate needs an owner.
 LOCAL_GATES = {
     "Temp-filesystem Worktrees (advisory)": "lists the worktrees of this machine",
@@ -48,16 +52,14 @@ class TestCiOwnedGates:
     """``ci_owned_by`` names a real, unconditional CI job for every gate that sets it."""
 
     def test_only_the_listed_gates_have_no_ci_owner(self) -> None:
-        unowned = {gate.name for gate in pre_pr_sequence._SEQUENCE if not gate.ci_owned_by}
-        assert unowned == set(LOCAL_GATES)
+        unowned = {gate.name for gate in GATES if not gate.ci_owned_by}
+        expect_equal(unowned, set(LOCAL_GATES))
 
-    @pytest.mark.parametrize(
-        "gate_name", sorted(gate.name for gate in pre_pr_sequence._SEQUENCE if gate.ci_owned_by)
-    )
+    @pytest.mark.parametrize("gate_name", sorted(g.name for g in GATES if g.ci_owned_by))
     def test_every_ci_owned_by_entry_names_a_required_unconditional_job(
         self, gate_name: str
     ) -> None:
-        gate = next(g for g in pre_pr_sequence._SEQUENCE if g.name == gate_name)
+        gate = next(g for g in GATES if g.name == gate_name)
         entries = _ci_owned_entries(gate)
         assert entries
         for entry in entries:
@@ -73,35 +75,9 @@ class TestCiOwnedGates:
 
         gate_scripts = {"/".join(parts) for _label, parts in check_generated_staleness._CHECKS}
         assert gate_scripts == {"build/scripts/build_all.py"}
-        gate = next(
-            g for g in pre_pr_sequence._SEQUENCE if g.name == "Generated Artifact Staleness"
-        )
+        gate = next(g for g in GATES if g.name == "Generated Artifact Staleness")
         for entry in _ci_owned_entries(gate):
             assert _owner_problems(entry, needle="build/scripts/build_all.py --check") == []
-
-    def test_the_pre_pr_gates_job_runs_the_rows_that_name_it(self) -> None:
-        """The job that the rows name runs the rows (ADR-135)."""
-        owner = pre_pr_sequence.CI_GATES_JOB
-        needle = f'scripts/validation/pre_pr.py --ci-owner "{owner}"'
-        assert _owner_problems(owner, needle=needle) == []
-
-    def test_the_pre_pr_gates_job_keeps_its_workers(self) -> None:
-        """``--jobs`` counts only with SKIP_AUTOFIX=1, and the setup action sets that
-        variable for every later step, over the ``env`` of the job."""
-        workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/pytest.yml").read_text("utf-8"))
-        assert "needs" not in workflow["jobs"]["pre-pr-gates"]
-        steps = workflow["jobs"]["pre-pr-gates"]["steps"]
-        setup = next(s for s in steps if "setup-code-env" in s.get("uses", ""))
-        assert setup["with"]["skip-autofix"] == "1"
-        assert any("--jobs 4" in step.get("run", "") for step in steps)
-
-    def test_line_endings_owner_runs_the_script_the_gate_wraps(self) -> None:
-        gate = next(g for g in pre_pr_sequence._SEQUENCE if g.name == "Index Line Endings")
-        for entry in _ci_owned_entries(gate):
-            assert (
-                _owner_problems(entry, needle="scripts/validation/check_index_line_endings.py")
-                == []
-            )
 
     def test_count_ratchets_owners_are_exactly_the_jobs_that_run_the_registry(self) -> None:
         """Every RATCHETS script has a required, unconditional CI owner, and the
@@ -115,7 +91,7 @@ class TestCiOwnedGates:
             found = ci_owners_of(ratchet.script)
             assert found, f"{ratchet.script} has no required, unconditional CI job"
             owners.update(found)
-        gate = next(g for g in pre_pr_sequence._SEQUENCE if g.name == "Count Ratchets")
+        gate = next(g for g in GATES if g.name == "Count Ratchets")
         assert set(_ci_owned_entries(gate)) == owners
 
 
@@ -179,6 +155,34 @@ def _owner_problems(entry: str, needle: str | None, workflows_dir: Path | None =
     ):
         problems.append(f"{entry!r}: no unconditional step runs {needle!r}")
     return problems
+
+
+def test_the_pre_pr_gates_job_runs_the_rows_that_name_it() -> None:
+    """The job that the rows name runs the rows (ADR-135)."""
+    owner = pre_pr_sequence.CI_GATES_JOB
+    needle = f'scripts/validation/pre_pr.py --ci-owner "{owner}"'
+    expect_equal(_owner_problems(owner, needle=needle), [])
+
+
+def test_the_pre_pr_gates_job_keeps_its_workers() -> None:
+    """``--jobs`` counts only with SKIP_AUTOFIX=1, and the setup action sets that
+    variable for every later step, over the ``env`` of the job."""
+    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/pytest.yml").read_text("utf-8"))
+    job = workflow["jobs"]["pre-pr-gates"]
+    expect("needs" not in job, "pre-pr-gates must not wait for another job")
+    setup = next(step for step in job["steps"] if "setup-code-env" in step.get("uses", ""))
+    expect_equal(setup["with"]["skip-autofix"], "1")
+    expect_in("--jobs 4", "\n".join(step.get("run", "") for step in job["steps"]))
+
+
+def test_line_endings_owner_runs_the_script_the_gate_wraps() -> None:
+    gates = GATES
+    gate = next(gate for gate in gates if gate.name == "Index Line Endings")
+    entries = _ci_owned_entries(gate)
+    expect(entries, "Index Line Endings names no CI job")
+    for entry in entries:
+        needle = "scripts/validation/check_index_line_endings.py"
+        expect_equal(_owner_problems(entry, needle=needle), [])
 
 
 class TestOwnerProblemsNegativeControls:

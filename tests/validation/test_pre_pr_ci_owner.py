@@ -23,6 +23,7 @@ if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 import pre_pr
 import pre_pr_ci_owner
+import pre_pr_jobs
 import pre_pr_sequence
 
 from scripts.validation import run_workflow_local_test
@@ -32,27 +33,33 @@ from scripts.validation.evidence import (
     EvidenceState,
     pre_pr_policy,
 )
+from tests.lib.expectations import expect, expect_equal, expect_in
 
 OWNER = "w.yml job"
 Install = Callable[..., list[str]]
+Result = bool | CheckOutcome
 
 
 @pytest.fixture
 def install(monkeypatch: pytest.MonkeyPatch) -> Install:
-    """Replace the registry with fake gates and return the list of gates that ran."""
+    """Replace the registry with fake gates.
+
+    Returns:
+        A function that installs the gates and returns the list of gates that ran.
+    """
     monkeypatch.delenv("QUICK_MODE", raising=False)
     ran: list[str] = []
 
-    def _install(results: dict[str, object] | None = None) -> list[str]:
+    def _install(results: dict[str, Result] | None = None) -> list[str]:
         owners = {"Mine": OWNER, "Shared": f"other.yml job, {OWNER}", "Theirs": "other.yml job"}
         owners["Local"] = ""
 
-        def _run(name: str) -> object:
+        def _run(name: str) -> Result:
             ran.append(name)
             return (results or {}).get(name, True)
 
         gates = tuple(
-            pre_pr_sequence._Gate(name, lambda _r, _a, n=name: _run(n), ci_owned_by=owner)
+            pre_pr_sequence.Gate(name, lambda _r, _a, n=name: _run(n), ci_owned_by=owner)
             for name, owner in owners.items()
         )
         monkeypatch.setattr(pre_pr_sequence, "_SEQUENCE", gates)
@@ -63,19 +70,19 @@ def install(monkeypatch: pytest.MonkeyPatch) -> Install:
 
 def test_the_owner_run_executes_exactly_the_gates_that_name_it(install: Install) -> None:
     ran = install()
-    assert pre_pr.main(["--ci-owner", OWNER]) == 0
-    assert ran == ["Mine", "Shared"]
+    expect_equal(pre_pr.main(["--ci-owner", OWNER]), 0)
+    expect_equal(ran, ["Mine", "Shared"])
 
 
 def test_without_the_option_every_gate_runs(install: Install) -> None:
     ran = install()
-    assert pre_pr.main([]) == 0
-    assert ran == ["Mine", "Shared", "Theirs", "Local"]
+    expect_equal(pre_pr.main([]), 0)
+    expect_equal(ran, ["Mine", "Shared", "Theirs", "Local"])
 
 
 def test_a_failed_gate_fails_the_owner_run(install: Install) -> None:
     install({"Mine": False})
-    assert pre_pr.main(["--ci-owner", OWNER]) == 1
+    expect_equal(pre_pr.main(["--ci-owner", OWNER]), 1)
 
 
 @pytest.mark.parametrize(("argv", "expected"), [(["--ci-owner", OWNER], 2), ([], 0)])
@@ -85,44 +92,45 @@ def test_only_the_owner_run_fails_on_a_skipped_gate(
     """The exit code and the JSON summary give the same verdict."""
     install({"Mine": CheckOutcome.skipped("Mine", reason="tool.absent", detail="no tool")})
     summary = tmp_path / "summary.json"
-    assert pre_pr.main([*argv, "--summary-json", str(summary)]) == expected
+    expect_equal(pre_pr.main([*argv, "--summary-json", str(summary)]), expected)
     written = json.loads(summary.read_text(encoding="utf-8"))
-    assert written["exit_code"] == expected
-    assert [row["validator"] for row in written["rejected"]] == (["Mine"] if expected else [])
+    expect_equal(written["exit_code"], expected)
+    rejected = [row["validator"] for row in written["rejected"]]
+    expect_equal(rejected, ["Mine"] if expected else [])
 
 
 def test_the_owner_policy_drops_only_the_skip_exceptions() -> None:
     base = pre_pr_policy()
     strict = pre_pr_ci_owner.owner_policy(OWNER, base)
-    assert any(EvidenceState.SKIP in exception.states for exception in base.exceptions)
-    assert not any(EvidenceState.SKIP in exception.states for exception in strict.exceptions)
-    kept = {(e.validator, state) for e in base.exceptions for state in e.states}
-    dropped = kept - {(e.validator, state) for e in strict.exceptions for state in e.states}
-    assert {state for _validator, state in dropped} == {EvidenceState.SKIP}
-    assert pre_pr_ci_owner.owner_policy("", base) is base
+    before = {(e.validator, state) for e in base.exceptions for state in e.states}
+    after = {(e.validator, state) for e in strict.exceptions for state in e.states}
+    expect_equal({state for _validator, state in before - after}, {EvidenceState.SKIP})
+    expect_equal({pair for pair in after if pair[1] is EvidenceState.SKIP}, set())
+    expect(pre_pr_ci_owner.owner_policy("", base) is base, "no owner must keep the policy")
 
 
 def test_an_unknown_owner_is_a_usage_error(install: Install) -> None:
     ran = install()
     with pytest.raises(SystemExit) as error:
         pre_pr.main(["--ci-owner", "w.yml renamed"])
-    assert error.value.code == 2
-    assert ran == []
+    expect_equal(error.value.code, 2)
+    expect_equal(ran, [])
 
 
 def test_the_real_job_is_a_known_owner() -> None:
-    assert pre_pr_sequence.CI_GATES_JOB in pre_pr_ci_owner.known_owners()
+    known = pre_pr_ci_owner.known_owners()
+    expect(pre_pr_sequence.CI_GATES_JOB in known, f"not an owner in: {known}")
 
 
 def test_each_named_owner_selects_its_gate_and_no_other_owner_does() -> None:
-    owned = [gate for gate in pre_pr_sequence._SEQUENCE if gate.ci_owned_by]
-    assert owned
+    owned = [gate for gate in pre_pr_jobs.gates() if gate.ci_owned_by]
+    expect(owned, "no gate names an owner")
     for gate in owned:
         for owner in pre_pr_sequence.ci_owners(gate):
             args = argparse.Namespace(quick=False, ci_owner=owner)
-            assert pre_pr_sequence.skip_reason(gate, args) == ""
+            expect_equal(pre_pr_sequence.skip_reason(gate, args), "")
         other = argparse.Namespace(quick=False, ci_owner="no.yml such")
-        assert pre_pr_sequence.skip_reason(gate, other) == REASON_NOT_SELECTED
+        expect_equal(pre_pr_sequence.skip_reason(gate, other), REASON_NOT_SELECTED)
 
 
 def test_a_local_full_act_run_does_not_repeat_the_moved_gates() -> None:
@@ -133,6 +141,6 @@ def test_a_local_full_act_run_does_not_repeat_the_moved_gates() -> None:
 
     full = run_workflow_local_test._act_job_filters(REPO_ROOT, path, warnings, full_stage=True)
 
-    assert full, "pytest.yml still has other jobs to run"
-    assert ["-j", job] not in full
-    assert any(f"job {job}: skipped" in warning for warning in warnings)
+    expect(full, "pytest.yml still has other jobs to run")
+    expect(["-j", job] not in full, f"act runs {job}: {full}")
+    expect_in(f"job {job}: skipped", "\n".join(warnings))

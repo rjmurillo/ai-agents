@@ -48,7 +48,8 @@ no workflow ran it and its gates "are not mapped to CI one by one".
 
 Measured on 2027-01-01 at `c1f25aba8`, on the 8-CPU factory host with 119
 registered worktrees and a load average of 14 to 36. CPU is user plus system
-time of the process and its children.
+time of the process and its children. Each row is one run. The table shows where
+the cost was. It is not the measured effect, which is under Consequences.
 
 | Part of the pre-push hook | CPU seconds | Can it block a push? |
 |---|---|---|
@@ -101,7 +102,8 @@ Three facts make this cost a throughput problem:
 6. **The load wait falls from 60 to 10 seconds** (`HEADROOM_WAIT_SECONDS`). The
    slot wait, the slot count, and the growth of the worker deadline under load
    (ADR-134) do not change. The value is a judgment: a wait must cost less than
-   the 32 seconds of work that it protects. No experiment compared values.
+   the run that it protects, which took 24 to 50 seconds in the paired trials
+   (2027-01-01). No experiment compared values.
 7. **Two more gates use the result of a fast-stage job.** `python-unused-arguments`
    and `import-boundaries` ran in the fast stage and again inside `pre_pr.py`.
    Their gates now set `already_run_by`, as two others did before.
@@ -162,8 +164,8 @@ two dates and not a controlled comparison.
 |---|---|---|---|
 | Make each gate faster | Keeps the early signal | 39 separate changes; the whole-tree read stays | The cost is the scope, and the owner ruled that heavy passes go to CI |
 | Run gates only when a related path changed | Keeps part of the early signal | A whole-tree count cannot be decided from a diff (ADR-104, `rule-ci-scripts.md`) | A wrong path filter hides a failure |
-| Remove `pre-pr-validation` from the hook | Saves the last 57 CPU seconds too | Some gates that stay have no CI job | It would remove the only run of those gates before merge |
-| Lower `--jobs` | Smaller peak | CPU seconds do not change: 54 with 2 workers, 57 with 8; wall time rises from 32.2 to 54.3 seconds | It makes each push slower and saves nothing |
+| Remove `pre-pr-validation` from the hook | Removes the rest of the gate cost too | Some gates that stay have no CI job | It would remove the only run of those gates before merge |
+| Lower `--jobs` | Smaller peak | Every gate still runs, so the work stays | It spreads the same work over a longer push |
 | One dedicated workflow for each gate | Finer check names | 39 jobs with their own setup cost | More runner time and more YAML for the same verdict |
 
 ### Trade-offs
@@ -179,10 +181,16 @@ pool. One run on 2027-01-01 at a load of 32 did: 32 gates passed and 7 reported
 
 ### Positive
 
-- `pre-pr-validation` in hook mode uses 57 CPU seconds, not 431, in 32.2 seconds
-  of wall time (`--jobs 8`, load 15, 2027-01-01). The 431 is the sum of 134 gates
-  timed one by one, and the 57 is one whole hook run. The headroom waits were off.
-- The two removed jobs save another 51.7 CPU seconds a push.
+- The whole pre-push hook uses fewer CPU seconds for a push of one Markdown change
+  on the 8-CPU factory host: mean 88.0, down from 489.0 (2027-01-01, 5 paired
+  trials). The difference is 401.0, with a 95% interval of 385.2 to 416.8.
+- Mean wall time of the same pushes is 37.1 seconds, down from 211.1. The
+  difference is 174.0, with a 95% interval of 107.8 to 240.2.
+- All 10 trial pushes passed the hook. The trials cover this one kind of push, and
+  say nothing about a push that changes Python files or workflows. Each trial clone
+  had one worktree, so the cost of `worktree-gc-report` on a host with many
+  worktrees is not in the difference. The
+  [claims ledger](../critique/ADR-135-claims-ledger.md) holds the protocol and each run.
 - A push waits at most 10 seconds for load, not 60, while it holds the shared
   lock.
 - CI runs 39 more gates on each pull request into `main` and in the merge group.
