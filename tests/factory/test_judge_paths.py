@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import importlib.util
 from pathlib import Path
 
 import pytest
@@ -59,16 +60,28 @@ def test_the_judge_rules_on_other_paths(path: str) -> None:
     check_flag(factory_ruling.judges_itself(path), path, expected=False)
 
 
-def test_no_new_file_can_stand_in_for_a_module_of_the_github_scripts() -> None:
-    """These scripts look in ``lib`` first, and a module of the repository starts at its root."""
+def _imports(folder: Path) -> set[str]:
     used: set[str] = set()
-    for path in (Path(__file__).parents[2] / SCRIPTS).rglob("*.py"):
-        for node in ast.walk(ast.parse(path.read_bytes())):
-            if isinstance(node, ast.Import):
-                used |= {alias.name for alias in node.names}
-            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-                used.add(node.module)
-    for name in ("pr_context_helpers", "markdown_it", "scripts.utils.path_validation"):
+    for node in (n for p in folder.rglob("*.py") for n in ast.walk(ast.parse(p.read_bytes()))):
+        if isinstance(node, ast.Import):
+            used |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            used.add(node.module)
+    return used
+
+
+def test_no_new_file_can_stand_in_for_a_module_of_the_github_scripts() -> None:
+    """These scripts look in ``lib`` first, and a module of the repository starts at its root.
+
+    An installed package loads its own packages through the same folders.
+    """
+    used = _imports(Path(__file__).parents[2] / SCRIPTS)
+    for name in ("markdown_it", "yaml"):
+        check_in(name, {each.partition(".")[0] for each in used})
+        spec = importlib.util.find_spec(name)
+        for folder in (spec and spec.submodule_search_locations) or []:
+            used |= _imports(Path(folder))
+    for name in ("pr_context_helpers", "scripts.utils.path_validation", "mdurl"):
         check_in(name, used)
     paths = {
         f"{name.replace('.', '/')}.py"
