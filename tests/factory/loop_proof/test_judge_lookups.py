@@ -216,7 +216,8 @@ def test_the_path_of_a_check_names_a_workflow_that_has_runs(repository: Reposito
 
 @pytest.mark.usefixtures("workflows")
 def test_runs_of_another_event_are_a_gap(repository: Repository) -> None:
-    for flags in (("-e", "schedule"), ("-w", "pytest.yml", "-e", "push")):
+    daily = ("-w", DAILY, "-e", "workflow_dispatch")
+    for flags in (("-e", "schedule"), ("-w", "pytest.yml", "-e", "push"), daily):
         code, _, error = repository.call("run", "list", *flags)
         check_equal(code, 1)
         check_contains(error, NOT_SERVED)
@@ -228,7 +229,17 @@ def test_the_daily_run_is_a_gap_without_a_pull_request(repository: Repository) -
     repository.git("checkout", "-q", "main")
     repository.commit({FOLDER + DAILY: f"name: {DAILY_NAME}\n"}, "ci: add")
     repository.git("push", "-q", str(repository.origin), "main")
-    check_contains(repository.call("run", "list", "-w", DAILY)[2], NOT_SERVED)
+    for flags in ((), ("-w", DAILY)):
+        check_contains(repository.call("run", "list", *flags)[2], NOT_SERVED)
+
+
+def _with_fragment(kind: str) -> tuple[str, str]:
+    """
+    Returns:
+        The same question with an inline fragment, and with a named one.
+    """
+    start = 'query=query {node(id: "PR_9001") {...'
+    return f"{start} on {kind} {{id}}}}}}", f"{start}F}}}} fragment F on {kind} {{id}}"
 
 
 @pytest.mark.usefixtures("pull")
@@ -237,13 +248,13 @@ def test_the_daily_run_is_a_gap_without_a_pull_request(repository: Repository) -
     [("Node", '{"id":"PR_9001"}'), ("PullRequest", '{"id":"PR_9001"}'), ("Issue", "{}")],
 )
 def test_a_fragment_reads_its_own_type(repository: Repository, kind: str, answer: str) -> None:
-    query = f'query={{node(id: "PR_9001") {{... on {kind} {{id}}}}}}'
-    out = repository.call("api", "graphql", "-f", query)[1]
-    check_contains("".join(out.split()), f'"node":{answer}')
+    for query in _with_fragment(kind):
+        out = repository.call("api", "graphql", "-f", query)[1]
+        check_contains("".join(out.split()), f'"node":{answer}')
 
 
 @pytest.mark.usefixtures("pull")
 @pytest.mark.parametrize("kind", ["Closable", "Comment", "Nosuch"])
 def test_a_fragment_on_an_unknown_type_is_a_gap(repository: Repository, kind: str) -> None:
-    query = f'query={{node(id: "PR_9001") {{... on {kind} {{id}}}}}}'
-    check_contains(repository.call("api", "graphql", "-f", query)[2], NOT_SERVED)
+    for query in _with_fragment(kind):
+        check_contains(repository.call("api", "graphql", "-f", query)[2], NOT_SERVED)

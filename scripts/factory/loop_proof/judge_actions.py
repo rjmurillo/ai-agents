@@ -271,15 +271,17 @@ class Actions:
             first.
 
         Raises:
-            ServiceError: The real GitHub has runs of this event that no case holds.
+            ServiceError: The real GitHub has runs that no case holds.
         """
         _only(query, RUN_FILTERS)
         branch, sha, event = query.get("branch"), query.get("head_sha"), query.get("event")
         rows = self._of(workflow) if workflow else list(self._rows())
-        if {row.item["pr"]["head"] for row in rows} != {"main"}:
+        daily = {row.item["pr"]["head"] for row in rows} == {"main"}
+        if not daily:
             self._known(branch, sha)
-            if not (branch or sha) and event not in {None, "pull_request"}:
-                raise ServiceError(501, f"the runs of the event {event!r} {NOT_SERVED}")
+        own = "schedule" if daily else "pull_request"
+        if (daily or not (branch or sha)) and (not rows or event not in {None, own}):
+            raise ServiceError(501, f"the runs of {event or 'the repository'} {NOT_SERVED}")
         wanted = {"event": event, "head_branch": branch, "head_sha": sha}
         state = query.get("status")
         return [

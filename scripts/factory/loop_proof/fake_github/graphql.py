@@ -378,7 +378,9 @@ class GraphQL:
         answer: Item = {}
         for field in fields:
             if field.name.startswith("...#"):
-                answer.update(self._cut(value, self.fragments[field.name[4:]]))
+                name = field.name[4:]
+                if _fits(value, self.kinds[name]):
+                    answer.update(self._cut(value, self.fragments[name]))
             elif field.name.startswith("..."):
                 if _fits(value, field.name[3:]):
                     answer.update(self._cut(value, field.children))
