@@ -26,6 +26,9 @@ propagating, ``__exit__`` keeps it and drops the recorded signal. Handlers, not
 a signal mask: a mask survives exec into the child, while a caught handler
 resets to default.
 
+``drain`` keeps what a killed child had printed, out of ``Completed``, so that text
+cannot change how a caller classifies the failure.
+
 Stdlib only, Python 3.10 floor. SIGHUP and SIGQUIT do not exist on Windows, so
 they are looked up by name, and ``run`` builds a ``Cancellation`` only for a
 grouped call, which is POSIX only.
@@ -207,3 +210,33 @@ def kill_child(child: subprocess.Popen[str], cancel: Cancellation | None) -> Non
             os.write(2, note.encode())
     if os.name == "nt":  # pragma: no cover - join the reader threads, as subprocess.run does
         child.communicate()
+
+
+# A killed group closes its pipes at once. Only a process that left the group
+# still holds one, so this bounds the wait for it.
+DRAIN_SECONDS = 2.0
+
+
+def drain(
+    child: subprocess.Popen[str],
+    printed: list[str] | None,
+    outcome: str,
+    expired: type[subprocess.TimeoutExpired],
+) -> None:
+    """Add ``outcome`` and what the killed ``child`` printed to ``printed``. Never raises.
+
+    ``expired`` is ``subprocess.TimeoutExpired``, so that this module runs without ``subprocess``.
+    A second ``communicate`` returns the output the first one had read, or raises ``expired``
+    with it. After a signal this is best effort: a chunk read at that instant can be lost.
+    """
+    if printed is None:
+        return
+    streams: tuple[str | bytes | None, str | bytes | None] = (None, None)
+    # On any fault of a half-closed child, the caller's result stands.
+    with contextlib.suppress(Exception, KeyboardInterrupt):
+        try:
+            streams = child.communicate(timeout=DRAIN_SECONDS)
+        except expired as exc:  # holds bytes, even for a text-mode child
+            streams = (exc.stdout, exc.stderr)
+    raw = [s.decode("utf-8", "replace") if isinstance(s, bytes) else s or "" for s in streams]
+    printed += [outcome, *(text.replace("\r\n", "\n") for text in raw)]
