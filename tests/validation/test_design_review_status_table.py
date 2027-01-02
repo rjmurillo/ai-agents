@@ -52,6 +52,16 @@ def _rows(path: str) -> list[tuple[str, str, str]]:
     return _ROW.findall(_text(path))
 
 
+def test_every_architect_copy_with_a_status_table_is_checked() -> None:
+    found = {
+        path.relative_to(_ROOT).as_posix()
+        for top in ("docs", "src", "templates")
+        for path in (_ROOT / top).rglob("architect*")
+        if path.is_file()
+    }
+    expect_equal({path for path in found if _STATUS_CELL.search(_text(path))}, set(_TABLES))
+
+
 @pytest.mark.parametrize("path", _TABLES)
 def test_each_status_row_has_the_blocking_value_of_the_gate(path: str) -> None:
     rows = _rows(path)
