@@ -72,15 +72,26 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
 # `highs_x_client_secret`. So they run after the assignment step, which needs the name to
 # mask its value.
 _EMBEDDED_RULES: list[tuple[str, re.Pattern[str]]] = [
-    (
-        "github-token",
-        re.compile(
-            # An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`.
-            r"ghs_[A-Za-z0-9.-]+_eyJ[A-Za-z0-9]{8}[A-Za-z0-9._-]*"
-            r"|gh[oprsu]_[A-Za-z0-9]{36}[A-Za-z0-9_]*"
-        ),
-    ),
+    # An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`.
+    ("github-token", re.compile(r"ghs_[A-Za-z0-9.-]+_eyJ[A-Za-z0-9]{8}[A-Za-z0-9._-]*")),
+    ("github-token", re.compile(r"gh[oprsu]_[A-Za-z0-9]{36}[A-Za-z0-9_]*")),
     ("github-pat", re.compile(r"github_pat_[A-Za-z0-9_]{22,}")),
+]
+
+# The start of a key. It is not in a word of prose, such as `task-ant-` or `ask-ant-`. So two
+# letters, or one `a`, can come right before a key only as the end of an escaped character or of a
+# terminal code. One other letter or a digit can: most codes end in one, such as `ESC[K` of grep.
+_KEY_START = (
+    r"(?:(?<![A-Za-z]{2})(?:(?<![Aa])|(?<=[0-9\\][Aa]))"
+    r"|(?<=\\u[0-9a-fA-F]{4})|(?<=\\x[0-9a-fA-F]{2})|(?<=%[0-9a-fA-F]{2})"
+    r"|(?<=\x1b[Aa])|(?<=\x1b\[[Aa]))"
+)
+# These run after the names too: a key can touch a name, and a mask on both would hide the name.
+_API_KEY_RULES: list[tuple[str, re.Pattern[str]]] = [
+    ("anthropic-api-key", re.compile(_KEY_START + r"sk-ant-[A-Za-z0-9_-]{20,}")),
+    ("openai-project-key", re.compile(_KEY_START + r"sk-proj-[A-Za-z0-9_-]{20,}")),
+    # A whole key has 35 characters here. A shorter one can be a key that a log cut.
+    ("google-api-key", re.compile(_KEY_START + r"AIza[A-Za-z0-9_-]{20,}")),
 ]
 
 _PLACEHOLDER = "[redacted: {reason}]"
@@ -189,6 +200,7 @@ _VALUE_STOP = re.compile(rf"(?i)[\s,;}}\]]|\Z|(?P<slashes>\\*){_ESCAPED_BREAK}")
 _QUOTE_TOKEN = re.compile(r"(?<!\\)\\*[\"']")
 # What comes after a string in JSON or in a Python dict.
 _AFTER_STRING = re.compile(r"[ \t]*(?:[}\]]|,\s*[\"'])")
+_WORD_BEFORE_NAME = re.compile(r"\w[ \t]")
 _QUOTE_IN_WORD = re.compile(r"(?<=\w)\\*[\"'](?=\w)")
 # A URL with no login, such as `https://host`, can come before a field that holds an `@`. The URL
 # then ends where its string ends: at a quote, a `,` or `:`, and the same quote again. Brackets and
@@ -256,6 +268,31 @@ _MAX_QUOTE_SCANS = 8
 # The pattern for a closing quote holds the quote, and a long one takes long to compile. JSON that
 # is escaped seven times has quotes of this length.
 _MAX_QUOTE_LENGTH = 128
+# Names that are also ordinary words, such as `Invalid credentials: token x`. They have a scan of
+# their own. In the scan for the names above, `credentials:` would take the `password:` on its next
+# line as the value, and the password would stay.
+_BROAD_NAME_BODY = (
+    r"(?:creds|credentials?|webhook(?:[ _-]?ur[il])?)(?P<quote>\\*[\"'])?[ \t]*"
+    rf"(?P<separator>:=|={{1,3}}>?|:(?!:)){_ESCAPED_LINE_GAP}"
+    rf"(?:(?:bearer|token|basic){_ESCAPED_SPACE}+)?"
+)
+_BROAD_NAME = re.compile(rf"(?i){_BROAD_NAME_BODY}")
+# The same name as the start of a value, such as `webhook-url:` on the line after `credentials:`.
+_INNER_BROAD_NAME = re.compile(rf"(?i)[\w.-]*{_BROAD_NAME_BODY}(?=[^\s,;}}\]])")
+# The check for the string that holds a name reads at most this much text before the name.
+_MAX_STRING_START = 4096
+# CI reads the verdict of a review from the masked text, so a mask must not take a form that
+# `scripts/ci/parse_ai_review_output.py` reads.
+_VERDICT = re.compile(
+    r"(?:(?i:verdict)\**:\**[ \t]*\[?[A-Z_]+(?![A-Za-z0-9:])\]?|\"verdict\"\s*:\s*\"[A-Z_]+\")"
+)
+_VERDICT_TAIL = 64
+# This has no run of backslashes at its start: a search for one in a long run takes quadratic time.
+_WORD_STOP = re.compile(rf"(?i)[\s,;}}\]]|{_ESCAPED_BREAK}")
+_PLAIN_LITERAL = re.compile(r"(?i)true|false|null|none")
+# The next name or the type of an exception, such as `password:` or `AssertionError:`.
+_NEXT_NAME = re.compile(r"[A-Za-z_.]+:")
+_MIN_PLAIN_VALUE = 8
 _YAML_BLOCK_HEADER = re.compile(r"[|>](?:(?:[+-][1-9]?)|(?:[1-9][+-]?))?\s*(?:#.*)?")
 
 
@@ -295,7 +332,11 @@ def redact(text: str, *, include_hex: bool = True) -> RedactionResult:
     ``include_hex=False`` skips the broad ``hex-secret`` rule, for fields whose
     contract is a git SHA or other legitimate long-hex value.
     """
-    return _apply_rules(text, [*_shape_rules(include_hex=include_hex), *_EMBEDDED_RULES])
+    # A key can hold a run of hex, so the rules for keys come before the one for hex. They come
+    # after the ones for GitHub tokens, because a key can take a part of such a token.
+    shapes = [*_shape_rules(include_hex=False), *_EMBEDDED_RULES, *_API_KEY_RULES]
+    hex_rules = [rule for rule in _RULES if include_hex and rule[0] == "hex-secret"]
+    return _apply_rules(text, [*shapes, *hex_rules])
 
 
 class _QuotePositions(NamedTuple):
@@ -703,6 +744,89 @@ def _merge_spans(
     return merged
 
 
+def _parts_around_verdicts(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
+    """Cut each verdict out of the value ``start`` to ``end``.
+
+    Yields:
+        The start and end of each part to mask, in text order. The space before a verdict is in no
+        part, so the verdict keeps its own line.
+    """
+    # The value can end inside a verdict, so the search reads a little more.
+    while verdict := _VERDICT.search(text, start, end + _VERDICT_TAIL):
+        if verdict.start() >= end:
+            break
+        if part := text[start : verdict.start()].rstrip():
+            yield start, start + len(part)
+        start = verdict.end()
+    if start < end:
+        yield start, end
+
+
+def _closes_string_of(name: re.Match[str]) -> bool:
+    """Tell if the quote after ``name`` closes a string that starts before the name.
+
+    Returns:
+        True if the text after the quote is what comes after a string, and an odd number of these
+        quotes comes before the name on its line, with and without the ones in a word, such as
+        `it's` or `b'x'`. The string must also be a heading: a word before the name, and a `:`
+        after it. In `['AWS_CREDS:', 'x']` the next string is the value. False for a name that
+        has a quote at its end, because its string ends there, and for a long line.
+    """
+    text = name.string
+    quote = _QUOTE.match(text, name.end())
+    is_heading = name["separator"] == ":" and not name["quote"]
+    if quote is None or not is_heading or not _AFTER_STRING.match(text, quote.end()):
+        return False
+    line = text[text.rfind("\n", 0, name.start()) + 1 : name.start()]
+    if len(line) > _MAX_STRING_START or not _WORD_BEFORE_NAME.search(line, line.rfind(quote[0])):
+        return False
+    return all(part.count(quote[0]) % 2 for part in (line, _QUOTE_IN_WORD.sub("", line)))
+
+
+def _broad_name_values(text: str, value_end: Callable[[int], int]) -> Iterator[tuple[int, int]]:
+    """Find the value of each name of ``_BROAD_NAME``.
+
+    In ``name: word`` with no quotes, a short word or one that is the next name is ordinary text.
+    In an assignment, or after a name in quotes, only a literal such as ``false`` is. An inner name
+    with a value of its own is not a value. After an assignment on the same line it is a part of
+    that value. In escaped text a value can hold the next name, whose own value starts later, so
+    the scan goes on from the last name inside a value. A quote that closes the string of the name
+    is not the start of a value. A verdict inside a value is not masked.
+    ``value_end`` gives the end of the value in ``text`` at its argument.
+
+    Yields:
+        The start and end of each value, in text order. Two values can overlap.
+    """
+    following = _BROAD_NAME.search(text)
+    while name := following:
+        start = name.end()
+        following = _BROAD_NAME.search(text, start)
+        is_plain = name["separator"] == ":" and not name["quote"]
+        inner = _INNER_BROAD_NAME.match(text, start)
+        if inner and (is_plain or "\n" in name[0]):
+            continue
+        if _closes_string_of(name):
+            continue
+        last_part = start
+        while inner:
+            last_part = inner.end()
+            inner = _INNER_BROAD_NAME.match(text, last_part)
+        stop = _WORD_STOP.search(text, start)
+        word = text[start : stop.start() if stop else len(text)].rstrip("\\")
+        if (stop and stop.start() == start) or word == "***" or _PLAIN_LITERAL.fullmatch(word):
+            continue
+        is_plain = is_plain and not _QUOTE.match(word) and not word.startswith(tuple("[{(|>"))
+        if is_plain and (len(word) < _MIN_PLAIN_VALUE or _NEXT_NAME.fullmatch(word)):
+            continue
+        end = value_end(last_part)
+        yield from _parts_around_verdicts(text, start, end)
+        last = None
+        while following and following.start() < end:
+            last = following
+            following = _BROAD_NAME.search(text, last.end())
+        following = last or following
+
+
 def _mask_url_credentials(text: str, *, keep_names: bool) -> RedactionResult:
     """Mask the credentials of each URL. ``keep_names`` is set if the rules for names run next.
 
@@ -966,6 +1090,8 @@ def redact_ci_sink(
         # The rule below that keeps the scheme would then hide a name from the scans.
         values.extend(header.span(2) for header in _ESCAPED_AUTHORIZATION.finditer(out))
 
+        values.extend(_broad_name_values(out, _value_end))
+
         # Each value found is masked, so a value from one scan never uncovers another.
         redacted_parts: list[str] = []
         cursor = 0
@@ -981,7 +1107,7 @@ def redact_ci_sink(
 
     out, authorization_count = _ESCAPED_AUTHORIZATION.subn(r"\1***", out)
     reasons.extend(["authorization-header"] * authorization_count)
-    embedded = _apply_rules(out, _EMBEDDED_RULES)
+    embedded = _apply_rules(out, [*_EMBEDDED_RULES, *_API_KEY_RULES])
     return RedactionResult(
         text=embedded.text,
         reasons=(*reasons, *embedded.reasons),

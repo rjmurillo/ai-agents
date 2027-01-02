@@ -175,15 +175,19 @@ def write_push_log(root: Path, title: str, printed: list[str]) -> tuple[str, str
     log = f"{title}: {printed[0]}"
     named = (v for k, v in common.child_env().items() if remote_mod.SECRET_NAME_RE.search(k))
     secrets = sorted((v for v in named if len(v) >= remote_mod.MIN_SECRET_CHARS), key=len)[::-1]
-    early = "|".join(re.escape(v) for v in secrets if not remote_mod.LATE_SECRET_RE.fullmatch(v))
+    cut_early = (v for v in secrets if not remote_mod.LATE_SECRET_RE.fullmatch(v))
+    early = "|".join(map(re.escape, cut_early)) or r"(?!)"
     late = "|".join(map(re.escape, secrets)) or r"(?!)"
     script = common.skill_script("github", "issue", "redact_secrets.py")
     with contextlib.suppress(Exception):  # any redactor fault: write no raw text, keep the STOP
         sink = runpy.run_path(str(script))["redact_ci_sink"]
         for name, raw in zip(("stdout", "stderr"), printed[1:], strict=True):
-            text = re.sub(early or r"(?!)", "***", raw)  # the URL cut can split a value
+            text = re.sub(early, remote_mod.mask_value, raw)  # the URL cut can split a value
             text = remote_mod.PRIVATE_KEY_RE.sub("[redacted: private-key]", text)
             text = remote_mod.strip_userinfo(text, for_log=True)
+            # The mail rule takes the end of a value before an `@`, so the whole login is cut here.
+            text = re.sub(rf"(?:{late})[\w.%+-]{{0,64}}(?=@)", "***", text)
+            text = re.sub(r"(?<![\w.%+-])[\w.%+-]*\*\*\*[\w.%+-]*(?=@)", "***", text)
             text = common.mask_lines(text, lambda part, **options: sink(part, **options).text)
             log += f"\n== {name} ==\n" + re.sub(late, "***", text)
         path = common.write_private(root, "push-log", ".txt", f"{log}\n")

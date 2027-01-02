@@ -191,9 +191,9 @@ ALLOWED_REPO_ROOT_ENTRIES = frozenset(
         ".project-toolkit",
         ".python-version",
         ".qualityrc.json",
-        # semgrep discovers this by walking from the scan cwd up to the git
-        # root (ProjectConfig.load_all), so the repository root is the only
-        # place it is found for a scan rooted here. Refs #4725.
+        # Tools find these two only at the root: gitleaks, and semgrep, which walks up
+        # from the scan cwd to the git root (ProjectConfig.load_all). Refs #4725.
+        ".gitleaksignore",
         ".semgrepconfig.yml",
         ".serena",
         ".vscode",
