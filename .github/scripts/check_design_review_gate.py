@@ -264,7 +264,7 @@ def run_gate(
                 "quotes.\n"
             )
         if r.is_advisory:
-            shown = "cannot be read" if r.priority is None else r.priority or "not set"
+            shown = "cannot be read" if "priority" in r.unreadable else r.priority or "not set"
             output.write(
                 f"    Does not block (priority: {shown}). ADR-051 blocks "
                 "only NEEDS_CHANGES or BLOCKED at P0 or P1.\n"
