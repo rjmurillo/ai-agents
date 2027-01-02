@@ -38,6 +38,9 @@ _GIT_LOCATION_ENV_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_IND
 class GitListingError(Exception):
     """Git failed inside a repository, so the files to scan are unknown."""
 
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"git could not list the files to scan: {reason}")
+
 
 @dataclass(frozen=True)
 class ForbiddenPattern:
@@ -101,11 +104,16 @@ INLINE_CODE_PATTERN = re.compile(r"`[^`]+`")
 def _git_listing(root: Path) -> list[str] | None:
     """Return the paths below root that git does not ignore.
 
-    Tracked files are always listed, also below an ignored directory. Returns
-    None when there is no repository or no git, so the caller can walk the tree.
+    Tracked files are always listed, also below an ignored directory.
 
-    Every other failure raises. A walk would then scan ignored files too, and a
-    slow git blocked a push on an ignored build report that way (PR #8727).
+    Returns:
+        The paths, or None when there is no repository or no git, so the caller
+        can walk the tree.
+
+    Raises:
+        GitListingError: Git failed in any other way. A walk would then scan
+            ignored files too, and a slow git blocked a push on an ignored build
+            report that way (PR #8727).
     """
     env = {key: value for key, value in os.environ.items() if key not in _GIT_LOCATION_ENV_VARS}
     env["LC_ALL"] = "C"  # The "not a git repository" text below is matched in English.
@@ -134,7 +142,8 @@ def _git_listing(root: Path) -> list[str] | None:
         if "not a git repository" in message and not damaged:
             print(f"WARNING: {root} is not a git repository. Scanning every file.")
             return None
-        raise GitListingError(f"git ls-files exited {result.returncode}: {message}")
+        reason = f"git ls-files exited {result.returncode}: {message}"
+        raise GitListingError(reason)
     if message:
         print(f"WARNING: git listed the files, but reported: {message}")
 
@@ -338,8 +347,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     """Entry point for path normalization validation."""
-    parser = build_parser()
-    args = parser.parse_args(argv)
+    arguments = sys.argv[1:]
+    if argv is not None:
+        arguments = argv
+    args = build_parser().parse_args(arguments)
 
     root = Path(args.path).resolve()
     extensions = [ext if ext.startswith(".") else f".{ext}" for ext in args.extensions.split(",")]
@@ -356,11 +367,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = scan_directory(root, extensions, exclude_paths, FORBIDDEN_PATTERNS)
     except GitListingError as exc:
-        print(_red(f"ERROR: git could not list the files to scan: {exc}", use_color))
+        print(_red(f"ERROR: {exc}", use_color))
         print("No file was checked. This is not an absolute path violation.")
         print("Fix the git error, or wait until the host is less busy, and run this again:")
-        arguments = shlex.join(sys.argv[1:] if argv is None else argv)
-        print(f"  python3 build/scripts/validate_path_normalization.py {arguments}")
+        print(f"  python3 build/scripts/validate_path_normalization.py {shlex.join(arguments)}")
         return 3
 
     if result.files_scanned == 0:
