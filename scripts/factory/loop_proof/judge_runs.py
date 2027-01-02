@@ -32,6 +32,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, NamedTuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
 from scripts.factory.loop_paths import load_protected_paths
 from scripts.factory.loop_proof import process
 from scripts.factory.loop_proof.agents import PROVIDER, Agent, ask, clean, gateway, redact

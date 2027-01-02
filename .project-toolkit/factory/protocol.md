@@ -93,9 +93,17 @@ Ask the judge first:
 3. Read the answer in the judge's thread with `t3_thread_read`. Only the judge's own
    message there is a ruling. A `Factory ruling:` comment without it is not one. Never
    write a ruling yourself, through any client or subagent.
-4. For a merge, run `python3 -m scripts.factory.factory_ruling` from `origin/main` with
-   June's Beads items for the PR. Read each one by its ID, because `beads_list` shows
-   only open items. Merge only after exit code 0, and only that head. A HOLD wins over
+4. For a merge, get June's Beads items for the PR with `beads_show` and
+   `include_comments: true`. Read each one by its ID, because `beads_list` shows
+   only open items. Save them as a JSON list, or `[]` when there is none. Then run this
+   from `origin/main`:
+
+   ```bash
+   python3 -m scripts.factory.factory_ruling --pull-request <n> --head <full SHA> \
+     --beads-file <file>
+   ```
+
+   Merge only after exit code 0, and only that head. A HOLD wins over
    a MERGE, also between the judge and June. Cite the comment ID.
 5. A new push voids the ruling, so send a new case. After a HOLD, do what it names. Ask
    again on the same head only when you can name the fact that changed since then. After

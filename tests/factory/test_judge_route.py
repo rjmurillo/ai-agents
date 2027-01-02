@@ -40,6 +40,8 @@ ROUTE_PHRASES = (
     "June items: <the ID of each Beads item for this PR, open or closed, or none>",
     "Weaker checks: <each one that the diff makes weaker, and June's MERGE that names it, or none>",
     "Read each one by its ID, because `beads_list` shows only open items.",
+    "scripts.factory.factory_ruling --pull-request <n> --head <full SHA> \\ --beads-file <file>",
+    "Save them as a JSON list, or `[]` when there is none.",
     "Merge only after exit code 0, and only that head.",
     "A new push voids the ruling, so send a new case.",
     "only when you can name the fact that changed since then.",

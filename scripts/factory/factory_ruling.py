@@ -34,6 +34,8 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 from scripts.grading.rulings import FIELDS, MEMBERS
 from scripts.recheck.tools import LoginError, OutsideError, gh
 
