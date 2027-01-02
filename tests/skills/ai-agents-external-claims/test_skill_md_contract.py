@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.lib.expectations import expect, expect_equal, expect_in, expect_not_in
+from tests.lib.expectations import expect, expect_equal, expect_in
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _template_contract import assert_template_owned_contract
@@ -19,13 +19,20 @@ from _template_contract import assert_template_owned_contract
 REPO_ROOT = Path(__file__).resolve().parents[3]
 REFERENCE = "references/measured-effect-claims.md"
 SKILL_NAME = "ai-agents-external-claims"
-LINKING_TREES = ("claude", "codex", "copilot-cli", "cursor", "muse")
+LINKING_TREES = (
+    "claude",
+    "codex",
+    "copilot-cli",
+    "cursor",
+    "muse",
+    "hermes/project-toolkit-delivery",
+)
 CLAUDE_SKILL = REPO_ROOT / "src/claude/skills" / SKILL_NAME
 HERMES_SKILL = REPO_ROOT / "src/hermes/project-toolkit-delivery/skills" / SKILL_NAME
 IN_EACH_COPY = pytest.mark.parametrize(
     "skill_dir", [CLAUDE_SKILL, HERMES_SKILL], ids=["claude", "hermes"]
 )
-"""The Hermes renderer drops lines that name an excluded file; the gate must survive."""
+"""The Hermes renderer rewrites frontmatter and drops lines that name an excluded file."""
 METHODOLOGY = REPO_ROOT / ".claude/skills/ai-agents-research-methodology/SKILL.md"
 
 EIGHT_RULES = (
@@ -68,12 +75,8 @@ def test_skill_gate_sentence_links_a_protocol_that_ships_beside_it(tree: str) ->
     gate = f"Meet all eight rules in [{REFERENCE}]({REFERENCE}) before it ships."
     expect_in(gate, _read(skill_dir / "SKILL.md"))
     expect((skill_dir / REFERENCE).is_file(), f"{tree} ships no {REFERENCE}")
-
-
-def test_hermes_copy_has_no_dangling_link() -> None:
-    """Hermes leaves the file out for its file budget, so its skill must not name it."""
-    expect(not (HERMES_SKILL / REFERENCE).exists(), f"Hermes ships {REFERENCE}")
-    expect_not_in("measured-effect-claims", _read(HERMES_SKILL / "SKILL.md"))
+    same = (skill_dir / REFERENCE).read_bytes() == (CLAUDE_SKILL / REFERENCE).read_bytes()
+    expect(same, f"{tree} ships a changed {REFERENCE}")
 
 
 @IN_EACH_COPY
@@ -104,8 +107,9 @@ def test_description_routes_our_own_effect_here(skill_dir: Path) -> None:
     expect_in("our cost, speed, quality claims", start)
 
 
-def test_verification_checklist_names_the_protocol() -> None:
-    expect_in(f"`{REFERENCE}`", _section(_read(CLAUDE_SKILL / "SKILL.md"), "Verification"))
+@IN_EACH_COPY
+def test_verification_checklist_names_the_protocol(skill_dir: Path) -> None:
+    expect_in(f"`{REFERENCE}`", _section(_read(skill_dir / "SKILL.md"), "Verification"))
 
 
 def test_research_claim_gate_lists_our_own_measured_effect() -> None:
