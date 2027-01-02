@@ -528,7 +528,7 @@ a security gate.
 | pre-push | `push-ref-staleness` | push range (stdin) | Pushed ref staleness against the remote | - | no | Local state, no CI analogue |
 | pre-push | `push-ref-policy` | push range (stdin) | Pushed ref policy, including a non-fast-forward check | - | no | Required: ruleset 11104075 non_fast_forward rule |
 | pre-push | `security-suppression-policy` | push range (stdin) | Security suppression markers in the pushed range | - | yes | Required: Run Python Tests, step Check security suppressions in diff (pull request, issue 4061) |
-| pre-push | `placeholder-identity` | push range (stdin) | Placeholder author identity in pushed commits | - | no | CI, not required: placeholder-identity-check.yml |
+| pre-push | `placeholder-identity` | push range (stdin) | Placeholder author identity in pushed commits | - | no | Required: Run Python Tests, job `pre-pr-gates` |
 | pre-push | `branch-context-policy` | unscoped | Blocks when the branch contradicts today's session log | pre-commit | no | Local state, no CI analogue |
 | pre-push | `branch-config-prune-report` | unscoped | Reports stale branch sections in .git/config, advisory | - | no | Local state, no CI analogue |
 | pre-push | `python-type-check` | push files | Mypy on pushed Python | - | no | Required: Run Python Tests, step Run mypy ratchet (changed Python files) |

@@ -97,6 +97,10 @@ The edits below change line numbers, and ADR-101 gets one ignore marker. No deci
 
 A script compared each old file at `bdf0a8c548` (2027-01-01) with the new file and found the same text at the new lines. `citation_reverse_pass.py` checks the result. No seat voted on these edits.
 
+## Stale row in ADR-104 (2027-01-02)
+
+The row `pre-pr-validation` of the gap table in ADR-104 said that some gates have no CI job. ADR-135 already says that `pre-pr-gates` runs them. The row now agrees with ADR-135. The branch review found it. No decision changed and no seat voted on the text.
+
 ## Recorded dissent
 
 - The critic wants the owner to see in the pull request that `workflow-local-run` departs from the direction.
