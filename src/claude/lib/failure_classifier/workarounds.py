@@ -187,10 +187,16 @@ _TOKEN_SHAPES: tuple[str, ...] = (
     r"github_pat_[A-Za-z0-9_]{20,}\b",
     r"(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b",
     r"sk-[A-Za-z0-9_-]{20,}",
-    r"AIza[A-Za-z0-9_-]{20,}",
     r"(?:AKIA|ASIA)[0-9A-Z]{16}\b",
     r"xox[baprs]-[A-Za-z0-9-]{10,}\b",
     r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b",
+)
+# The start of an API key, the same as ``_KEY_START`` in ``redact_secrets.py``. A key can come right
+# after a terminal code or an escaped character. It is not in a word of prose, such as `task-ant-`.
+_KEY_START = (
+    r"(?:(?<![A-Za-z]{2})(?:(?<![Aa])|(?<=[0-9\\][Aa]))"
+    r"|(?<=\\u[0-9a-fA-F]{4})|(?<=\\x[0-9a-fA-F]{2})|(?<=%[0-9a-fA-F]{2})"
+    r"|(?<=\x1b[Aa])|(?<=\x1b\[[Aa]))"
 )
 _ESCAPED_TOKEN = re.compile(rf"{_AFTER_ESCAPED_BREAK}(?:{'|'.join(_TOKEN_SHAPES)})")
 # A rule with a group masks the value of a name: what comes after the group. A rule with no group
@@ -238,6 +244,7 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
         ),
         _REDACTED,
     ),
+    (re.compile(_KEY_START + r"(?:sk-ant-|sk-proj-|AIza)[A-Za-z0-9_-]{20,}"), _REDACTED),
     (re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{32,}(?![0-9a-fA-F])"), _REDACTED),
 )
 
