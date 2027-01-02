@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from scripts.validation.evidence import REASON_ALREADY_RUN, CheckOutcome, EvidenceState
+from scripts.validation.evidence import CheckOutcome, EvidenceState
 
 
 @dataclass
@@ -95,11 +95,7 @@ class ValidationState:
 def is_quiet(outcome: CheckOutcome) -> bool:
     """Return True for an outcome ``--compact`` leaves unprinted.
 
-    A PASS proved its contract. A SKIP with ``REASON_ALREADY_RUN`` names a gate
-    the pre-push fast stage ran and passed. Every other SKIP stays visible, such
-    as a validator script that is absent, because that run did not prove what a
-    full run proves.
+    A PASS proved its contract. Every SKIP stays visible, such as a validator
+    script that is absent, because that run did not prove what a full run proves.
     """
-    if outcome.state is EvidenceState.PASS:
-        return True
-    return outcome.state is EvidenceState.SKIP and outcome.reason == REASON_ALREADY_RUN
+    return outcome.state is EvidenceState.PASS

@@ -15,10 +15,22 @@ MCP servers are configured in `.mcp.json`:
 ```json
 {
   "mcpServers": {
-    "serena": { "type": "stdio", "command": "uvx", "args": ["--from", "git+https://github.com/oraios/serena", "serena", "start-mcp-server", "--project", "${workspaceFolder:-.}", "--context", "claude-code"] }
+    "serena": { "type": "stdio", "command": "uvx", "args": ["--from", "git+https://github.com/oraios/serena@<commit>", "serena", "start-mcp-server", "--project", "${workspaceFolder:-.}", "--context", "claude-code"] }
   }
 }
 ```
+
+The Serena source is pinned to a commit. Serena rewrites the tracked `.serena/project.yml` at startup when that file lacks a key the running version knows, so an unpinned launch leaves the git tree dirty. The file can hold keys that are newer than the pinned commit (at v2.1.0: `ls_file_system_sync_strategy` and `ls_idle_shutdown_minutes`). Those keys have no effect until the pin moves.
+
+No bot bumps the pin. Bump it when the repo needs an upstream fix or feature:
+
+1. Pick the commit of an upstream release tag and read the upstream changes since the current pin. Serena runs with your permissions.
+2. Change the commit in `.mcp.json`, then run `uv run python scripts/sync_mcp_config.py --sync-all`.
+3. Start Serena once, so it can add new keys to `.serena/project.yml`. Check the new keys for tool, prompt, or command settings.
+4. Commit the three MCP configs and `.serena/project.yml`. The test clones `HEAD`, so it does not see uncommitted changes.
+5. Run `RUN_SERENA_START=1 uv run pytest tests/integration/test_serena_start_clean_tree.py`. It starts the pinned Serena in a fresh clone and fails if the tree is dirty. A failure to install or start Serena (for example, no network) also fails the test, but says nothing about the tree. Without the variable, the two start tests skip. The `Serena Start` workflow sets it and runs the test on pull requests that change a file in its `paths` list.
+
+To undo a bump, revert the commit that changed the three MCP configs and `.serena/project.yml`.
 
 ## Planned MCP Expansion
 

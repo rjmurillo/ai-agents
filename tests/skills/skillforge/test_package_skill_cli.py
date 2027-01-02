@@ -28,7 +28,7 @@ SCRIPT = (
 def run(
     *args: str, cwd: Path | None = None, env: dict[str, str] | None = None
 ) -> CompletedProcess[str]:
-    return run_python(str(SCRIPT), *args, cwd=cwd, env=env, errors="replace")
+    return run_python(str(SCRIPT), *args, cwd=cwd, env=env)
 
 
 def test_help_exits_zero_and_lists_examples_and_exit_codes() -> None:

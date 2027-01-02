@@ -56,22 +56,15 @@ LEFTHOOK = REPO_ROOT / "lefthook.yml"
 # `test_the_roster_matches_what_the_config_actually_routes` requires the two to
 # agree in both directions, so a job crossing the boundary fails a test that
 # names it instead of changing a number quietly. At the time of writing they
-# agree exactly: on 2026-11-27, 12 pre-push jobs clamped and 13 not (plugin-scanner
-# and count-ratchets left the hook that day).
+# agree exactly: on 2027-01-01, 8 pre-push jobs clamped and 5 not (ADR-135, Amendment
+# 2027-01-01).
 CONTAINER_UNCLAMPED_JOBS = frozenset(
     {
         "repo-health",
         "repair-packed-refs",
         "mutation-safety",
         "push-ref-staleness",
-        "pre-pr-validation",
-        "python-unreachable-statements",
-        "python-unused-arguments",
-        "path-normalization",
-        "import-boundaries",
-        "worktree-gc-report",
         "branch-config-prune-report",
-        "python-lint-advisory",
     }
 )
 

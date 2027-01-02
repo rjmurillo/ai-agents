@@ -51,7 +51,6 @@ scripts/validation/check_skill_md_portability.py: ARG001 marker_current in check
 scripts/validation/check_subprocess_encoding.py: ARG002 node in _SubprocessCallVisitor.visit_Break
 scripts/validation/check_subprocess_encoding.py: ARG002 node in _SubprocessCallVisitor.visit_Continue
 scripts/validation/memory_index.py: ARG001 all_indices in find_orphaned_files
-scripts/validation/pre_pr_headroom.py: ARG001 on_error in headroom_stage
 scripts/validation/promotion_fetch.py: ARG001 ctx in _artifact_problem
 scripts/validation/testmon_scoped_sync.py: ARG002 session in _SelectionBroadcast.pytest_sessionstart
 src/claude/skills/autoplan/scripts/classify.py: ARG001 problem in _generate_actions

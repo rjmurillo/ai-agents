@@ -8,8 +8,7 @@ Coverage:
 
 - positive: a pool whose gates all have results closes without a raise after
   its deadline, with a worker result and with an inline run; the pool deadline
-  leaves the cleanup reserve inside the job's declared run budget and inside
-  the lefthook timeout after the slot wait.
+  fits inside the time limit of the CI job with its setup and its cleanup.
 - negative: a worker killed with ``SIGKILL`` leaves no gate child beside the
   inline run; a pool timeout is a ``timeout`` row that blocks, in a gate and
   outside one, and the summary is still written.
@@ -37,12 +36,11 @@ from typing import TYPE_CHECKING
 import pytest
 import yaml
 
-from scripts.validation import pre_pr, pre_pr_headroom, pre_pr_pool, pre_pr_pool_deadline
+from scripts.validation import pre_pr, pre_pr_pool, pre_pr_pool_deadline
 from scripts.validation.evidence import REASON_TIMEOUT, EvidenceState, aggregate, pre_pr_policy
 from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_pool_gates as gates
-from tests.validation.lefthook_jobs import each_job
 from tests.validation.pre_pr_pool_helpers import (
     INLINE_VALUE,
     POOL_STARTS,
@@ -59,8 +57,10 @@ if TYPE_CHECKING:
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _ARGS = argparse.Namespace(quick=False)
 _WORKERS = pytest.mark.skipif(not POOL_STARTS, reason="the pool starts no worker here")
-# The reserve that the comment on ``pre_pr_pool_deadline.POOL_SECONDS`` names.
-_CLEANUP_RESERVE_SECONDS = 30.0
+# The checkout, the Python environment, and npm run before the pool starts.
+_SETUP_RESERVE_SECONDS = 180.0
+# Drain, report, and evidence upload run after it.
+_CLEANUP_RESERVE_SECONDS = 60.0
 
 
 @_WORKERS
@@ -162,7 +162,6 @@ def test_a_pool_timeout_in_a_gate_is_a_timeout_row_that_blocks(
 def test_the_stderr_of_a_stalled_worker_is_replayed_under_the_gate_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.delenv(pre_pr_headroom.FAST_STAGE_RAN_ENV, raising=False)
     monkeypatch.setattr(pre_pr_pool_deadline, "POOL_SECONDS", 0.0)
     stderr = tmp_path / "0.stderr"
     stderr.write_text("still fetching\n", encoding="utf-8")
@@ -211,29 +210,14 @@ def test_a_pool_timeout_outside_a_gate_still_leaves_a_summary(
     expect_equal(len(rows), 1 if phase == "startup" else 2)
 
 
-def test_the_pool_deadline_leaves_the_cleanup_reserve_in_the_hook_budget() -> None:
-    document = yaml.safe_load((REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
-    budgets: list[float] = []
-    for job in each_job(document["pre-push"]["jobs"]):
-        env = job.get("env")
-        cap = env.get("PRE_PR_OUTER_CAP_SECONDS") if isinstance(env, dict) else None
-        if job.get("name") == "pre-pr-validation" and isinstance(cap, str):
-            budgets.append(float(cap))
-
-    expect_equal(len(budgets), 1)
-    needed = pre_pr_pool_deadline.POOL_SECONDS + _CLEANUP_RESERVE_SECONDS
-    # The declared run budget, which is the whole budget in a container.
-    expect(
-        budgets[0] >= needed,
-        f"POOL_SECONDS {pre_pr_pool_deadline.POOL_SECONDS} leaves under "
-        f"{_CLEANUP_RESERVE_SECONDS} s of the {budgets[0]} s budget",
+def test_the_pool_deadline_fits_inside_the_ci_job() -> None:
+    workflow = yaml.safe_load(
+        (REPO_ROOT / ".github" / "workflows" / "pytest.yml").read_text(encoding="utf-8")
     )
-    # On a host the pool clock starts after the slot wait, and lefthook kills
-    # the job at its timeout. Only there does the limit grow with the load.
-    grown = pre_pr_pool_deadline.POOL_SECONDS * pre_pr_headroom.MAX_LOAD_FACTOR
-    host = pre_pr_headroom.SLOT_WAIT_SECONDS + grown + _CLEANUP_RESERVE_SECONDS
+    job_seconds = workflow["jobs"]["pre-pr-gates"]["timeout-minutes"] * 60
+
+    needed = _SETUP_RESERVE_SECONDS + pre_pr_pool_deadline.POOL_SECONDS + _CLEANUP_RESERVE_SECONDS
     expect(
-        host <= pre_pr_headroom.LEFTHOOK_TIMEOUT_SECONDS,
-        f"the slot wait and the grown pool limit need {host} s of the "
-        f"{pre_pr_headroom.LEFTHOOK_TIMEOUT_SECONDS} s lefthook timeout",
+        needed <= job_seconds,
+        f"pre-pr-gates needs {needed} s, and GitHub cancels it after {job_seconds} s",
     )

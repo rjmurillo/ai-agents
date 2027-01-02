@@ -96,7 +96,7 @@ ceiling, and land above ``main``'s 234.
 Registering the baseline in that registry would be the other fix and is still
 not taken. Issue #5482 was closed by registering this module in
 ``scripts/validation/checks_ratchet.py::RATCHETS`` instead, which is what runs
-it at pre-push and in ``pre_pr.py``. That is a local gate, not a merged-tree
+it in CI and in ``pre_pr.py``. That reads one branch, not a merged-tree
 evaluation, so it leaves the declaration above at False. Pinned against the
 merge-tree registry by
 ``tests/ci/test_merge_tree_backing_declarations.py``, so flipping this to True

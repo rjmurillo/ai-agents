@@ -71,10 +71,14 @@ CONFIG_PATHS = (
     "scripts/factory/dispatch_rules.py",
     "scripts/factory/dispatch_state.py",
     "scripts/factory/effort_test.py",
+    "scripts/factory/effort_test_arms.py",
     "scripts/factory/effort_test_config.py",
     "scripts/factory/effort_test_lanes.py",
     "scripts/factory/effort_test_report.py",
     "scripts/factory/model_frontier_pairs.py",
+    "scripts/factory/model_frontier_report.py",
+    "scripts/factory/model_frontier_rows.py",
+    "scripts/factory/model_frontier_switch.py",
     "scripts/factory/router_capture.py",
 )
 NOT_CONFIG = f":(exclude,glob){FACTORY}/**/*.schema.json"

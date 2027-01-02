@@ -10,8 +10,9 @@ Semgrep Security Scanner (manual run)
 Runs semgrep security rules on Python, PowerShell, JavaScript, and YAML files.
 Exits 1 on ERROR, HIGH, or CRITICAL findings unless --dry-run is set.
 
-This is a manual scanner. lefthook does not call it. The pre-push
-``security-scan`` job runs ``scripts/validation/git_hook_policy.py semgrep-push``.
+This is a manual scanner. lefthook does not call it. The
+``semgrep-changed-files`` job in ``pytest.yml`` runs
+``scripts/validation/git_hook_policy.py semgrep-range``.
 The ``semgrep`` subcommand of that module still runs this script with
 ``--config auto``, but no lefthook job invokes it.
 

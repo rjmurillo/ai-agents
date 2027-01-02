@@ -42,7 +42,7 @@ uv run python .claude/skills/ai-agents-change-control/scripts/classify_change.py
 
 `--staged` uses the staged files, `--base REF` uses `git diff --name-only REF...HEAD`, and `--map` prints the class-to-gate map. Exit codes: 0 ok, 1 allowlist violated, 2 bad arguments, 3 git failed. It does not read file contents or say whether a gate passes.
 
-The gate ladder runs in feedback-cost order: pre-commit, then CI, then code review, then documentation. Catch problems at the first rung, for example with `uv run python scripts/validation/pre_pr.py` (`--quick` skips slow checks). `instruments.py` links the drift gates, the version-field gate, the dash check, citation freshness, and the allowlist.
+CI is the gate. Local hooks are fast feedback on changed files. The gate ladder runs in feedback-cost order: pre-commit, then pre-push, then CI. `uv run python scripts/validation/pre_pr.py` is an optional run on demand (`--quick` skips slow checks). `instruments.py` links the drift gates, the version-field gate, the dash check, citation freshness, and the allowlist.
 
 Run the dispatcher from the root of a checkout of this repository:
 

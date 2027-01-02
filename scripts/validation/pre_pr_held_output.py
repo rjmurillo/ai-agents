@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Hold one gate's stdout so ``pre_pr.py --compact`` prints only what failed.
 
-Under ``--compact`` (the pre-push hook, issue #6734) a gate that proves its
+Under ``--compact`` (issue #6734) a gate that proves its
 contract prints nothing. :class:`HeldOutput` holds one gate's stdout so the
-runner can drop it on PASS or an already-run SKIP and release it, file and line
+runner can drop it on PASS and release it, file and line
 included, when the gate fails.
 """
 

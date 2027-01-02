@@ -6,7 +6,7 @@
 """Fail when a file pytest walks into contributes no tests.
 
 A file that matches ``python_files`` inside ``testpaths`` is walked on every CI
-and pre-push run. When it defines no test, pytest collects nothing from it and
+run. When it defines no test, pytest collects nothing from it and
 says nothing about it: the file is inside the tested tree, matches the tested
 pattern, and is counted in no failure. Issue #4494 found two such files in
 ``tests/mutation/``, one of them a mutation harness whose results nobody had

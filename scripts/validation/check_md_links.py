@@ -62,6 +62,7 @@ from check_adr_links import (  # noqa: E402
     _run_git,
     base_allowances_for_run,
     is_adr_target,
+    read_symlink_targets,
     resolve_base_ref,
 )
 from md_anchors import anchors_in  # noqa: E402
@@ -164,7 +165,7 @@ def tracked_inventory(repo_root: Path, ref: str | None = None) -> Inventory:
     if result.returncode != 0:
         raise ValueError(f"git ls-files failed: {result.stderr.strip() or result.returncode}")
     files: set[str] = set()
-    symlinks: dict[str, str] = {}
+    links: dict[str, str] = {}
     for entry in result.stdout.split("\0"):
         meta, _, name = entry.partition("\t")
         if not name:
@@ -174,7 +175,7 @@ def tracked_inventory(repo_root: Path, ref: str | None = None) -> Inventory:
         if meta.startswith("120000"):
             # The blob is the target. readlink() fails when the worktree
             # file is missing or is a plain file.
-            symlinks[name] = _read_at_ref(repo_root, ref or "", name)
+            links[name] = meta.split(" ")[2 if ref else 1]
     corrupted = sorted(f for f in files if "\ufffd" in f)
     if corrupted:
         raise ValueError(f"tracked path(s) with undecodable bytes: {', '.join(corrupted)}")
@@ -184,7 +185,7 @@ def tracked_inventory(repo_root: Path, ref: str | None = None) -> Inventory:
         while parent and parent not in dirs:
             dirs.add(parent)
             parent = posixpath.dirname(parent)
-    return Inventory(frozenset(files), frozenset(dirs), symlinks)
+    return Inventory(frozenset(files), frozenset(dirs), read_symlink_targets(repo_root, links))
 
 
 def _skip_path(path: str) -> bool:

@@ -6,7 +6,7 @@ Covers:
 - #4492: push_files contamination guard
 - #4511: portability write-lock files are gitignored
 - #4502: pytest.yml test job has timeout-minutes
-- #4657: pre-push and pre-PR share one unreachable-code gate
+- #4657: one unreachable-code gate, owned by CI
 """
 
 from __future__ import annotations
@@ -16,28 +16,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from scripts.validation import git_hook_policy as policy
+from scripts.validation.pre_pr_sequence import _SEQUENCE, CI_GATES_JOB
 
-_LEFTHOOK = Path(__file__).resolve().parents[2] / "lefthook.yml"
-
-
-def _find_job(jobs: object, name: str) -> dict[str, object] | None:
-    if not isinstance(jobs, list):
-        return None
-    for job in jobs:
-        if not isinstance(job, dict):
-            continue
-        if job.get("name") == name:
-            return job
-        group = job.get("group")
-        nested_jobs = group.get("jobs") if isinstance(group, dict) else None
-        found = _find_job(nested_jobs, name)
-        if found is not None:
-            return found
-    return None
-
+_REPO = Path(__file__).resolve().parents[2]
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -60,19 +43,17 @@ def _make_completed(
 # ---------------------------------------------------------------------------
 
 
-def test_pre_push_uses_the_fail_closed_unreachable_gate() -> None:
-    """Pre-push must not revive the filesystem-walking legacy scanner."""
-    config = yaml.safe_load(_LEFTHOOK.read_text(encoding="utf-8"))
-    assert isinstance(config, dict)
-    pre_push = config.get("pre-push")
-    assert isinstance(pre_push, dict)
-    job = _find_job(pre_push.get("jobs"), "python-unreachable-statements")
-    assert job is not None
-    run = job.get("run")
-    assert isinstance(run, str)
-
-    assert "scripts/validation/check_unreachable_code.py ." in run
-    assert "check_unreachable_after_terminator.py" not in run
+def test_ci_runs_the_fail_closed_unreachable_gate() -> None:
+    """CI owns the gate, and no hook or workflow revives the legacy tree-walking scanner."""
+    rows = [gate for gate in _SEQUENCE if gate.name == "Unreachable Code Detection"]
+    assert [gate.ci_owned_by for gate in rows] == [CI_GATES_JOB]
+    configs = [_REPO / "lefthook.yml", *(_REPO / ".github" / "workflows").glob("*.yml")]
+    revived = [
+        path.name
+        for path in configs
+        if "check_unreachable_after_terminator.py" in path.read_text(encoding="utf-8")
+    ]
+    assert revived == []
 
 
 class TestBudgetExhaustionMessage:

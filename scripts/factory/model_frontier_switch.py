@@ -5,7 +5,7 @@ from __future__ import annotations
 from fractions import Fraction
 from typing import TYPE_CHECKING, NamedTuple
 
-from scripts.factory.model_frontier_report import span, table
+from scripts.factory.model_frontier_report import span, table, unknown
 from scripts.factory.model_frontier_routes import MERGE_OUTCOME, Route
 from scripts.factory.model_frontier_rows import WINDOWS, Delivery, spend
 
@@ -55,12 +55,18 @@ class Switch(NamedTuple):
         return self.high.rate - self.medium.rate if self.high.runs and self.medium.runs else None
 
     @property
+    def unpriced(self) -> int:
+        """Count the runs with an unknown spend. ``spend`` adds nothing for them."""
+        return sum(unknown(level.runs) for level in self)
+
+    @property
     def saving(self) -> float | None:
         """Give the smallest saving that fits the log, as a part of the cost at high.
 
-        None when a level has no merged PR. The rounding keeps a saving of exactly 25% at 25%.
+        None when a level has no merged PR, or when the spend of a run is unknown. The rounding
+        keeps a saving of exactly 25% at 25%.
         """
-        if not (self.high.merged and self.medium.merged):
+        if self.unpriced or not (self.high.merged and self.medium.merged):
             return None
         return round(1 - self.medium.prices[1] / self.high.prices[0], 9)
 
@@ -75,6 +81,11 @@ class Switch(NamedTuple):
         if self.rate_drop is not None and self.rate_drop > MAX_RATE_DROP:
             found.append("the accepted rate drops too much")
         found += [f"no merged PR at {level.name}" for level in self if not level.merged]
+        found += [
+            f"the spend is unknown for {count} of {len(level.runs)} runs at {level.name}"
+            for level in self
+            if (count := unknown(level.runs))
+        ]
         if self.saving is not None and self.saving < MIN_COST_DROP:
             found.append("the saving is too small")
         return found
@@ -107,7 +118,12 @@ def _workers(routes: list[Route]) -> list[Route]:
     return [route for route in routes if route.name.partition("_")[0] == WORKER]
 
 
-def _percent(part: Fraction | float | None) -> str:
+def percent(part: Fraction | float | None) -> str:
+    """Format a part of 1 as a percentage without its sign.
+
+    Returns:
+        The number, or an empty text for None.
+    """
     if part is None:
         return ""
     return f"{float(part) * 100:.2f}"
@@ -121,9 +137,9 @@ def _row(route: Route, found: list[Pair]) -> tuple[str, ...]:
     return (
         name,
         " and ".join(str(len(level.runs)) for level in switch),
-        _percent(switch.rate_drop),
+        percent(switch.rate_drop),
         " and ".join(span(*level.prices) if level.merged else "none" for level in switch),
-        _percent(switch.saving),
+        percent(switch.saving),
         f"No: {'; '.join(switch.missing)}" if switch.missing else "**Yes**",
     )
 

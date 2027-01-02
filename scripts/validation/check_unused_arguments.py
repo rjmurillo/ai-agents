@@ -25,9 +25,8 @@ Each finding is keyed as ``<path>: <code> <argument> in <owner>``, where the
 owner is the dotted scope of the function that holds the argument, with no line
 number, so an edit elsewhere in a file does not churn the key. The findings
 must equal the committed baseline in ``unused_arguments_baseline.txt`` next to
-this script. It runs as the pre-push ``python-unused-arguments`` job, the
-``Unused Argument Detection`` gate in ``pre_pr.py``, and a step in the
-``pytest`` workflow:
+this script. It runs as the ``Unused Argument Detection`` gate in ``pre_pr.py`` and as
+a step in the ``pytest`` workflow:
 
 - A finding the baseline does not list fails the gate. Use the argument, or
   remove it. A leading underscore marks an argument as intentionally unused.
@@ -69,8 +68,8 @@ tracked file reads its working-tree content, so an uncommitted edit to a
 tracked file can fail a local push that CI would pass.
 
 One total deadline (``TOTAL_DEADLINE_SECONDS``) covers every git and ruff call
-from the moment ``validate()`` is entered, below the 90s lefthook cap, so exit 3
-prints before lefthook kills the job. Environment setup by ``uv run``,
+from the moment ``validate()`` is entered, below the time limit of the CI job, so
+exit 3 prints before CI stops the job. Environment setup by ``uv run``,
 interpreter startup, and imports come before that clock and are outside the
 budget.
 
@@ -246,10 +245,10 @@ def tracked_python_files(
 def resolve_ruff() -> list[str]:
     """Return the ruff command: this interpreter's copy first, then ``PATH``.
 
-    ``pre-pr-validation`` runs ``uv run --frozen python`` without
-    ``--extra dev``, so the interpreter, not ``PATH``, is what the project
-    pinned. ``python -m ruff`` finds the copy inside that environment even when
-    its ``bin`` directory is not on ``PATH``.
+    A caller can run ``uv run --frozen python`` without ``--extra dev``, so the
+    interpreter, not ``PATH``, is what the project pinned. ``python -m ruff`` finds
+    the copy inside that environment even when its ``bin`` directory is not on
+    ``PATH``.
     """
     if importlib.util.find_spec("ruff") is not None:
         # -P keeps a ruff.py in the working directory from shadowing the tool.

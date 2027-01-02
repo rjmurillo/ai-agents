@@ -34,7 +34,7 @@ Repo automation for developers, lefthook, and CI.
 ## Dangerous assumptions
 
 - `stale_script_refs.py` matches only `.ps1`/`.psm1` command references. Because no PowerShell scripts are tracked, any non-allowlisted live command reference is stale; a doc naming a deleted `.py` trips no lefthook or CI gate, only `orphan-ref-validator` (`/build` exit gate 4).
-- `scripts/security/run_semgrep.py` runs only from `git_hook_policy.py semgrep`, which lefthook never calls; pre-push `security-scan` uses `semgrep-push` and its inline `_run_semgrep_tree`.
+- `scripts/security/run_semgrep.py` runs only from `git_hook_policy.py semgrep`, which lefthook never calls; CI `semgrep-changed-files` uses `semgrep-range` and its inline `_run_semgrep_tree`.
 - The repo-local `ai-agents-validation-and-qa` skill's `references/rule-ci-scripts.md` binds both `scripts/ci/` and `.github/scripts/`.
 
 ## Dependencies
@@ -48,7 +48,7 @@ Repo automation for developers, lefthook, and CI.
 
 ## Architecture
 
-- `_SEQUENCE`: a tuple of `_Gate(name, run, skip_when_quick, already_run_by, ci_owned_by, notes)` read by one loop, so adding a gate is one line. `--quick` skips `skip_when_quick` rows; `AI_AGENTS_PRE_PR_FAST_STAGE_RAN=1` from `lefthook.yml` skips the `already_run_by` and `ci_owned_by` rows, so a push run is not the full sequence.
+- `_SEQUENCE`: a tuple of `_Gate(name, run, skip_when_quick, ci_owned_by, notes)` read by one loop, so adding a gate is one line. `--quick` skips `skip_when_quick` rows; `--ci-owner` runs the `ci_owned_by` rows of one CI job. No hook runs the sequence (ADR-135).
 - `scripts/workflows/`: Actions step helpers.
 
 ## Commands

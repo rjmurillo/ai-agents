@@ -50,8 +50,7 @@ snapshotted. ``subprocess.run(timeout=...)`` kills with SIGKILL, which never
 runs that block, so a kill landing mid-write leaves partial generated writes
 in the caller's worktree (reproduced: 15 dirty paths when killed at the first
 observed generated write). An unbounded child is not acceptable either: a
-hung generator would stall ``pre_pr.py`` indefinitely for every caller that
-is not under the lefthook job cap.
+hung generator would stall ``pre_pr.py`` indefinitely.
 
 Both constraints are honored by terminating gracefully on deadline: on
 expiry the child receives SIGINT, which Python surfaces as
@@ -61,38 +60,8 @@ kill escalate, with an explicit warning that the tree may hold partial
 generated writes. Expiry reports EXTERNAL (exit 3): the tree was never
 scored.
 
-The budget is one aggregate for the whole gate, not per row, so the gate's
-worst case is bounded below the process cap that contains it: a lefthook cap
-kill lands on the whole process tree without the SIGINT path, so the gate must
-be done well before the job it runs inside is. The rule is
-``_GATE_BUDGET_SECONDS + _TERMINATION_GRACE_SECONDS <= cap / 2``, leaving the
-other half for the rest of the sequence.
-
-The cap itself is deliberately not restated here. An earlier revision of this
-paragraph quoted ``timeout: 15m (900s)`` and a 450s worst case; both were
-correct when written and both were wrong within a day of the cap moving to 4m,
-because prose beside a number is a copy nobody runs.
-``tests/validation/test_check_generated_staleness_termination.py`` reads the
-cap out of the live ``lefthook.yml`` and asserts the inequality, so the numbers
-have exactly one home and this text explains the rule rather than restating
-them.
-
-The static split alone cannot guarantee the SIGINT deadline fires first: the
-gate's clock starts when the sequence reaches it, after every earlier
-validation has already spent part of the same outer timer (review round 5).
-So the lefthook job also declares the cap it runs under via
-``PRE_PR_OUTER_CAP_SECONDS``, and the gate clamps its deadline to the
-process's remaining share of that cap, minus the termination grace. If the
-earlier validations left less time than one child needs, the gate reports
-EXTERNAL without spawning rather than let the outer SIGKILL land mid-write.
-The clamp is opt-in by environment on purpose: only the lefthook job knows
-it is running under that timer, and a library caller such as pytest imports
-this module long before calling it, so an unconditional wall-clock clamp
-keyed to import time would misfire there. With the variable unset the
-aggregate budget stands alone. ``_PROCESS_START`` is captured at module
-import, which under ``pre_pr.py`` happens during process startup because the
-sequence registry imports its validators up front; the seconds of skew
-against the true process start are noise next to the 30s grace.
+The budget is one aggregate for the whole gate, not per row, so the gate ends
+well before the CI job that runs it.
 
 Exit codes (ADR-035):
     0 - Success (no staleness detected)
@@ -172,34 +141,14 @@ _CHECKS: tuple[tuple[str, tuple[str, ...]], ...] = (
 
 # One aggregate budget for the whole gate, shared across the rows, sized for
 # a loaded machine per ci-scripts.md MUST 16 (measured standalone: ~4.4s for
-# build_all, ~1s for sync, re-measured at 1s on a 4-CPU container) while
-# fitting inside the outer lefthook cap with room for cleanup and the rest of
-# the sequence (module docstring). A test pins budget + grace against the live
-# lefthook.yml cap.
-#
-# Was 420s, a 100x margin over the work. That margin was not free: budget plus
-# grace must fit in half the outer cap, so it held `pre-pr-validation` at a 15m
-# cap and put 900s of a declared worst case behind a gate that runs in a second.
-# 60s keeps roughly 12x headroom, at the top of the 9x to 15x in-hook inflation
-# MUST-16 records for this graph, and lets the cap fall to 4m. An intermediate
-# revision of this comment described 120s and a 3m cap and outlived both.
+# build_all, ~1s for sync, re-measured at 1s on a 4-CPU container). 60s keeps
+# roughly 12x headroom.
 _GATE_BUDGET_SECONDS = 60.0
 
 # How long a child gets to honor SIGINT and finish its cleanup before the
 # kill escalates. build_all's restore is file copies measured in fractions of
 # a second; 30s is generous without turning a hang into a long stall.
 _TERMINATION_GRACE_SECONDS = 30.0
-
-# Set by the lefthook pre-pr-validation job to the cap it runs under, in
-# seconds. When present, the gate's deadline is clamped to this process's
-# remaining share of that cap (module docstring, "Bounded deadlines with
-# cleanup-preserving termination"). The test that parses the live
-# lefthook.yml pins the declared value to the job's actual timeout.
-_OUTER_CAP_ENV = "PRE_PR_OUTER_CAP_SECONDS"
-
-# Approximates the outer timer's start; see the module docstring for why
-# import time is close enough under pre_pr.py and why the clamp is opt-in.
-_PROCESS_START = time.monotonic()
 
 _MAX_OUTPUT_LINES = 40
 
@@ -299,31 +248,6 @@ def _remaining(deadline: float) -> float:
     return deadline - time.monotonic()
 
 
-def _clamped_budget(now: float) -> float:
-    """The aggregate budget, clamped to the outer cap's remainder when set.
-
-    A malformed value warns and disables the clamp instead of failing: the
-    clamp is a tightening of an already-bounded gate, so a typo in a hook
-    configuration must not block every contributor's push. The warning is
-    the loud part; the aggregate budget still bounds the gate.
-    """
-    raw = os.environ.get(_OUTER_CAP_ENV)
-    if raw is None:
-        return _GATE_BUDGET_SECONDS
-    try:
-        outer_cap = float(raw)
-    except ValueError:
-        print(
-            f"[WARN] {_OUTER_CAP_ENV}={raw!r} is not a number; the outer-cap"
-            f" clamp is disabled for this run and the aggregate"
-            f" {_GATE_BUDGET_SECONDS}s budget stands alone.",
-            file=sys.stderr,
-        )
-        return _GATE_BUDGET_SECONDS
-    outer_remaining = outer_cap - (now - _PROCESS_START) - _TERMINATION_GRACE_SECONDS
-    return min(_GATE_BUDGET_SECONDS, outer_remaining)
-
-
 @dataclass(frozen=True, slots=True)
 class _Verdict:
     """The gate outcome plus what the failure summary needs to say it.
@@ -367,16 +291,14 @@ def _evaluate(repo_root: Path) -> _Verdict:
     """
     examined = 0
     start = time.monotonic()
-    deadline = start + _clamped_budget(start)
+    deadline = start + _GATE_BUDGET_SECONDS
     for label, parts in _CHECKS:
         budget = _remaining(deadline)
         if budget <= 0:
             print(
                 f"[FAIL] gate deadline reached before {label} ran; the tree"
                 f" was never scored. The deadline is the aggregate budget"
-                f" ({_GATE_BUDGET_SECONDS}s), clamped to this process's"
-                f" remaining share of the outer cap when {_OUTER_CAP_ENV} is"
-                f" set. Examined {examined} of {len(_CHECKS)} checks.",
+                f" ({_GATE_BUDGET_SECONDS}s). Examined {examined} of {len(_CHECKS)} checks.",
                 file=sys.stderr,
             )
             return _Verdict(_Status.EXTERNAL, examined)

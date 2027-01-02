@@ -78,21 +78,11 @@ from scripts.ci.lefthook_budget_model import (
 # constant stays a one-line edit on purpose; raising it does not get past the
 # base-ref comparison wherever that ref is reachable.
 #
-# pre-push 3450s is dominated by three blocks nobody has measured while firing:
-# the two CLI e2e smokes at 20m (they set the expensive group's cost),
-# `workflow-local-run` at 30m, and `security-scan` at 15m, which ADR-054 sets
-# as an enforced 900s budget this record does not overturn. On a workstation a
-# long cap for those is the right protection; the container bound elsewhere is
-# what the originating incident is about.
-#
-# It read 2850 until review put `workflow-local-run` back at main's 30m. That
-# cut was the one cap on this branch with no in-hook measurement behind it, and
-# ADR-104 rule 7 says a cap is sized from a measured worst case. Raising a
-# ceiling to accommodate a restored cap is the honest direction here and the
-# base-ref ratchet still holds: 3450s is below the 4170s on the base ref, so
-# the total has fallen, just by less than an unmeasured cut made it look.
+# pre-push 2310s is dominated by `workflow-local-run` at 30m, which nobody has
+# measured while it runs `act`. Most pushes skip that job. The Semgrep scan, the
+# end-to-end smokes, and pre_pr.py left the hook on 2027-01-01 (CI runs them).
 DECLARED_BUDGET_BASELINE_SECONDS: dict[str, float] = {
-    "pre-push": 3450.0,
+    "pre-push": 2310.0,
     "pre-commit": 5815.0,
 }
 
@@ -362,11 +352,11 @@ class TestTheModelMatchesLefthookScheduling:
         config = load_config()
         before, _ = declared_budget(config, "pre-push")
         for entry in config["pre-push"]["jobs"]:
-            if isinstance(entry, dict) and entry.get("name") == "security-scan":
+            if isinstance(entry, dict) and entry.get("name") == "mutation-safety":
                 entry["timeout"] = "99h"
                 break
         else:  # pragma: no cover - the job is asserted to exist below
-            pytest.fail("security-scan is missing from pre-push.")
+            pytest.fail("mutation-safety is missing from pre-push.")
         after, _ = declared_budget(config, "pre-push")
         assert after > before
         assert after > DECLARED_BUDGET_BASELINE_SECONDS["pre-push"]
