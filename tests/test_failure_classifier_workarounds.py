@@ -6,7 +6,6 @@ from typing import Any
 
 import pytest
 
-from scripts import redact_secrets
 from scripts.failure_classifier import (
     KIND_ALTERNATIVE,
     KIND_FIX_THEN_RETRY,
@@ -19,6 +18,8 @@ from scripts.failure_classifier import (
 from scripts.failure_classifier import workarounds as wa
 from scripts.redact_secrets import redact
 from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 
 def use(
@@ -383,18 +384,15 @@ class TestRedactText:
         """Both redactors hide a key right after a terminal code or an escaped character."""
         body = "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6QrS"
         sample = f"cmd {before}{prefix}{body} end"
-        require(body not in redact(sample, include_hex=True).text, "the repo redactor left the key")
-        require_equal(redact_text(sample), f"cmd {before}[redacted] end")
+        verify(body not in redact(sample, include_hex=True).text, "the repo redactor left the key")
+        verify_equal(redact_text(sample), f"cmd {before}[redacted] end")
 
     @staticmethod
     @pytest.mark.parametrize("word", ["task-ant-", "hotsk-ant-", "ask-ant-"])
     def test_a_key_prefix_inside_a_word_is_unchanged(word: str) -> None:
         text = f"run [{word}colony-optimization-benchmark] now"
-        require_equal(redact_text(text), text)
-
-    @staticmethod
-    def test_both_redactors_use_the_same_key_start() -> None:
-        require_equal(wa._KEY_START, redact_secrets._KEY_START)
+        verify_equal(redact(text, include_hex=True).text, text)
+        verify_equal(redact_text(text), text)
 
 
 SLOT_REFUSAL = "pushing\nERROR: semgrep: no free heavy-stage slot after 420.001s\ndone"
