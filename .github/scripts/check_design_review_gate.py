@@ -139,7 +139,7 @@ def take_second_look(content: str) -> tuple[str, str | None, bool]:
 
     A review without a status takes the verdict of its body, unless ``find_field`` takes
     an advisory or a blocking verdict from elsewhere in the frontmatter. A status that nobody
-    can read counts as BLOCKED. A priority counts as P0 unless it is absent or one plain word.
+    can read counts as BLOCKED. A priority that it cannot read as one word counts as P0.
 
     Returns:
         The verdict, the priority when it is readable, and whether the review blocks.

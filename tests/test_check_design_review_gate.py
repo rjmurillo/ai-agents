@@ -338,7 +338,7 @@ def test_only_a_blocking_verdict_at_p0_or_p1_blocks(verdict, priority, tmp_path)
 @pytest.mark.parametrize("priority", ['"P1"', "'P0'", "p1", "P1  # P0 | P1 | P2", '" P0 "'])
 def test_a_plain_or_quoted_blocking_priority_blocks(priority, tmp_path):
     result = _check(tmp_path, _review("NEEDS_CHANGES", priority))
-    expect(result.is_blocking, f"priority {priority} must block")
+    expect_equal((result.is_blocking, result.unreadable), (True, ()))
 
 
 # Valid YAML that the flat reader misreads must not let a P1 review pass.

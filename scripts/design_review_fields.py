@@ -25,7 +25,7 @@ _WORD_RE = re.compile(r"[^\W_]\w*")
 
 
 class FieldText(NamedTuple):
-    """What a field says. Both parts are in upper case and empty when it is absent.
+    """What a field says, in upper case. Both parts are empty when it is absent.
 
     ``words`` holds each name in a tag or an anchor, because YAML reads ``!BLOCKED`` as a
     tag. It also holds the first word of each value, and of each key and value in a list
