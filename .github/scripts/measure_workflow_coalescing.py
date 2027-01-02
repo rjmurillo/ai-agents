@@ -66,6 +66,7 @@ DEFAULT_WORKFLOWS: list[str] = [
     "Vernacular Gate",
     "Vernacular Suggestions",
     "Cradle Sandbox",
+    "Serena Start",
 ]
 
 # ---------------------------------------------------------------------------
