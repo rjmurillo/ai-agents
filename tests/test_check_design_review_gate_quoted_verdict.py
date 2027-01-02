@@ -1,14 +1,12 @@
 """The design review gate reads a ``status`` in YAML quotes or with a comment.
 
 The gate kept the raw frontmatter value, so ``status: "NEEDS_CHANGES"`` matched
-no blocking verdict and the review passed. An import of PyYAML in the gate itself
-fails in each case, because the workflow installs none.
+no blocking verdict and the review passed.
 """
 
 from __future__ import annotations
 
 import runpy
-import sys
 from pathlib import Path
 
 import pytest
@@ -22,7 +20,6 @@ _REVIEW = ".project-toolkit/architecture/DESIGN-REVIEW-sample.md"
 
 @pytest.fixture(autouse=True)
 def _workflow_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setitem(sys.modules, "yaml", None)
     monkeypatch.setenv("GITHUB_WORKSPACE", str(_REPO_ROOT))
     monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
 

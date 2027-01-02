@@ -4,9 +4,12 @@
 Parses DESIGN-REVIEW-*.md files in .project-toolkit/architecture/ for blocking
 verdicts. Supports both YAML frontmatter and markdown header formats.
 ADR-051 limits the block to NEEDS_CHANGES or BLOCKED at priority P0 or P1. Every
-other review is advisory: the gate reports it and lets the merge go on. A priority
-that the gate cannot read counts as P0. If it cannot read the status, a FAIL or
-REJECTED that it finds counts as BLOCKED. A status it takes for an unknown word passes.
+other review is advisory: the gate reports it and lets the merge go on.
+
+A flat reader reads each field that is one plain word on one line. A priority that it
+cannot read counts as P0. If it cannot read the status, a FAIL or REJECTED that it finds
+counts as BLOCKED. If that does not block, PyYAML reads both fields, so a tag, an anchor
+or a flow mapping cannot hide a verdict. An unknown word, such as a misspelling, passes.
 
 Exit codes (ADR-035):
     0 - All reviews pass (no blocking verdicts)
@@ -21,7 +24,9 @@ import re
 import sys
 from dataclasses import dataclass
 from glob import glob
-from typing import TextIO
+from typing import Any, TextIO
+
+import yaml
 
 workspace = os.environ.get(
     "GITHUB_WORKSPACE",
@@ -30,7 +35,7 @@ workspace = os.environ.get(
 sys.path.insert(0, workspace)
 
 from scripts.ai_review_common import write_output  # noqa: E402
-from scripts.hook_utilities.frontmatter_block import split_frontmatter  # noqa: E402
+from scripts.hook_utilities.frontmatter_block import load_frontmatter, split_frontmatter  # noqa: E402
 
 # ADR-051, "CI Gate Logic": a verdict blocks merge only at one of these priorities
 BLOCKING_VERDICTS = frozenset({"NEEDS_CHANGES", "BLOCKED"})
@@ -71,6 +76,18 @@ _STATUS_RE = re.compile(
 )
 
 
+class _TextLoader(yaml.SafeLoader):  # type: ignore[misc]  # yaml is untyped here
+    """Load each scalar as its text, whatever its tag says.
+
+    So an unknown tag or an impossible date elsewhere in the block cannot stop the
+    load. Only the merge key ``<<`` keeps its meaning.
+    """
+
+    yaml_implicit_resolvers = {"<": yaml.SafeLoader.yaml_implicit_resolvers["<"]}
+    yaml_constructors: dict[str, Any] = {}
+    yaml_multi_constructors: dict[str, Any] = {}
+
+
 @dataclass(frozen=True)
 class ReviewResult:
     """Parsed result from a single design review file."""
@@ -107,11 +124,10 @@ def read_scalar(raw: str) -> str:
 
 
 def parse_yaml_frontmatter(content: str) -> dict[str, str]:
-    """Extract key-value pairs from YAML frontmatter without pyyaml dependency.
+    """Extract key-value pairs from YAML frontmatter with a flat parser.
 
-    The workflow runs this with bare ``python3``, so it stays stdlib-only. The
-    block comes from ``scripts/hook_utilities/frontmatter_block.py`` and only
-    its raw text is read here, by a flat ``key: value`` parser.
+    The block comes from ``scripts/hook_utilities/frontmatter_block.py`` and only
+    its raw text is read here, so a block that is not valid YAML still has values.
     ``read_scalar`` drops the quotes and the comment: with them,
     ``"NEEDS_CHANGES"`` matched no blocking verdict and passed.
     """
@@ -149,14 +165,14 @@ def _plain_keys(lines: list[str]) -> list[str] | None:
 def read_field(content: str, name: str) -> str | None:
     """Read one frontmatter field, or tell that it needs a real YAML parser.
 
-    The gate has no YAML parser, so it accepts only ``<name>: <one word>`` on one line,
-    with optional quotes or a comment. Tags, anchors, escapes, a value on the next
+    This reader accepts only ``<name>: <one word>`` on one line, with optional quotes
+    or a comment. Tags, anchors, escapes, a value on the next
     line, a repeated key, a quoted key and an indented block are valid YAML that it
     cannot read.
 
     Returns:
-        The value in upper case, ``""`` when none is set, or ``None`` when the
-        gate cannot read it.
+        The value in upper case, ``""`` when none is set, or ``None`` when this
+        reader cannot read it.
     """
     block = split_frontmatter(content)
     if not block.found:
@@ -176,6 +192,17 @@ def read_field(content: str, name: str) -> str | None:
     if not value and not "".join(lines[index + 1 : index + 2]).startswith((" ", "\t")):
         return ""
     return value.upper() if re.fullmatch(r"\w+", value) else None
+
+
+def read_yaml_field(content: str, name: str) -> str:
+    """Read one frontmatter field with PyYAML.
+
+    Returns:
+        The text in upper case, or ``""`` when the block does not load or the field
+        is absent or is not a scalar.
+    """
+    value = (load_frontmatter(content, yaml, loader=_TextLoader) or {}).get(name)
+    return value.strip().upper() if isinstance(value, str) else ""
 
 
 def extract_verdict(content: str) -> str:
@@ -203,6 +230,9 @@ def check_review_file(file_path: str) -> ReviewResult:
     verdict can come from the body when the frontmatter has a priority but no status.
     An advisory verdict needs a status that the gate can read: a body that says
     REJECTED must not hide a frontmatter that says NEEDS_CHANGES.
+
+    PyYAML has the last word on a status that the flat reader cannot read. It can
+    only add a block, and only one that ADR-051 names.
     """
     with open(file_path, encoding="utf-8") as f:
         content = f.read()
@@ -214,6 +244,12 @@ def check_review_file(file_path: str) -> ReviewResult:
     if fields["status"] is None:
         can_block |= ADVISORY_VERDICTS
     is_blocking = verdict in can_block and (priority is None or priority in BLOCKING_PRIORITIES)
+    if fields["status"] is None and not is_blocking:
+        verdict = read_yaml_field(content, "status") or verdict
+        is_blocking = (
+            verdict in BLOCKING_VERDICTS
+            and read_yaml_field(content, "priority") in BLOCKING_PRIORITIES
+        )
 
     return ReviewResult(
         file_path=file_path,

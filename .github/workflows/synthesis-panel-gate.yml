@@ -11,6 +11,9 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
     paths:
       - '.project-toolkit/architecture/DESIGN-REVIEW-*.md'
+      # A change to the gate runs the gate.
+      - '.github/scripts/check_design_review_gate.py'
+      - '.github/workflows/synthesis-panel-gate.yml'
 
 permissions:
   contents: read
@@ -30,5 +33,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # The gate imports PyYAML, which comes from uv.lock.
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
       - name: Check design review verdicts
-        run: python3 .github/scripts/check_design_review_gate.py
+        run: uv run --frozen python .github/scripts/check_design_review_gate.py
