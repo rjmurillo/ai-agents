@@ -28,7 +28,7 @@ The agent runs the classifier on your changed paths and lists the gates for each
 
 ## What you get
 
-A class per changed path (docs-only, investigation-only, code, plugin content, hook, workflow, ADR governance) and the gates each class triggers. The classifier also reports allowlist violations. The skill adds a gate ladder, a table of non-negotiable rules with incidents, and anti-patterns.
+A class per changed path (docs-only, investigation-only, code, plugin content, hook, workflow, ADR, governance) and the gates each class triggers. The classifier also reports allowlist violations. The skill adds a gate ladder, a table of non-negotiable rules with incidents, and anti-patterns.
 
 ## Advanced use
 

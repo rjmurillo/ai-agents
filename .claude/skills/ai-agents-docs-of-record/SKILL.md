@@ -108,7 +108,8 @@ Workflow:
 3. Claim the number from `--print-next` at the last moment before commit.
 4. Expect the gate: any `ADR-*.md` create or edit fires the `adr-review`
    multi-agent debate (AGENTS.md, "ADR Review").
-   Governance-level changes also need human approval (AGENTS.md
+   A change to a governance rule, exception, owner, or date also needs human
+   approval, and a record edit needs June or the factory judge (ADR-136, AGENTS.md
    Boundaries: "Ask First: Architecture|New ADRs|Breaking|Security").
 5. Lifecycle frontmatter per ADR-073 (accepted 2026-06-19): optional,
    unenforced Phase-1 fields `id`, `status`, `date`, `decision-makers`,

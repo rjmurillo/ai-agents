@@ -186,6 +186,7 @@ These bind today.
 | [ADR-133](ADR-133-fenced-lease-consultation-ledger.md) | A Fenced Lease on the Consultation Ledger | 2026-12-25 | The ledger lock is a lease, in `scripts/eval/ledger_lease.py`. |
 | [ADR-134](ADR-134-pre-push-gate-worker-pool.md) | The Pre-Push Gate Runner Starts Its Gates in Worker Processes | 2027-01-01 | `pre_pr.py --jobs N` starts its gates in worker processes and reads the results in sequence order. |
 | [ADR-135](ADR-135-whole-tree-gates-run-in-ci.md) | Whole-Tree Pre-PR Gates Run In CI, Not In Each Push | 2027-01-01 | A gate of `pre_pr.py` runs in CI, not in the pre-push hook, when it reads the whole tree and costs more than 1 CPU second on the factory host. |
+| [ADR-136](ADR-136-governance-approval-by-edit-kind.md) | The Kind of Edit Decides Who Approves a Governance Change | 2027-01-02 | The kind of edit decides who approves a change under `.agents/governance/`. |
 
 ## Proposed
 
