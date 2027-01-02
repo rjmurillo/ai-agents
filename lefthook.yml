@@ -31,8 +31,8 @@ pre-merge-commit:
         --check --staged --manifest .project-toolkit/context-output-manifest.json
 
 # `python -m` starts git_hook_policy from its cached bytecode. By path, Python
-# compiles all of that script again, so a new policy job here uses `-m`. The five
-# policy jobs that stay by path do so because tests pin their command text.
+# compiles all of that script again, so a new policy job here uses `-m`. Tests pin
+# the command text of four of the five policy jobs that stay by path.
 pre-commit:
   piped: true
   jobs:

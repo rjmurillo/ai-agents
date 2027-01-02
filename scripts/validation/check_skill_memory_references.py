@@ -16,7 +16,7 @@ Canonical contract
 ------------------
 Name-to-path resolution is not invented here. It gives the result of
 ``scripts/validation/memory_index.py::_resolve_memory_reference`` (lines
-243-257), quoted verbatim. This gate calls ``resolve()`` on each path:
+243-257), quoted verbatim:
 
     relative_reference = Path(file_name.replace("\\\\", "/") + ".md")
     reference_path = memory_path / relative_reference
@@ -34,6 +34,7 @@ Name-to-path resolution is not invented here. It gives the result of
     if not resolved_ref.is_relative_to(resolved_memory):
         return None, resolved_ref, "Path traversal"
 
+This gate calls ``resolve()`` on each path, which gives the same result.
 The memories root is the same default that module uses
 (``memory_index.py`` line 1576):
 
