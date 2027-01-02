@@ -1272,10 +1272,10 @@ def _is_safe_output(repo_root: Path, relative_path: str, safe_directories: set[P
         Whether the path stays inside the repository and crosses no symlink.
     """
     path = repo_root / (_safe_relative_path(relative_path) or "")
-    # Windows reports a junction as a directory, so it is not a regular file here.
-    known = path.parent in safe_directories and path.is_file(follow_symlinks=False)
+    regular = path.is_file(follow_symlinks=False)  # Windows reports a junction as a directory.
+    known = regular and path.parent in safe_directories
     candidate = path if known else _safe_output_path(repo_root, relative_path)
-    if candidate:
+    if candidate and regular:
         safe_directories.add(candidate.parent)
     return bool(candidate)
 

@@ -263,23 +263,67 @@ def test_staging_refuses_a_symlink_after_a_safe_file_of_the_same_directory(
     expect("refusing to stage unsafe path" in capsys.readouterr().err, "no reason was printed")
 
 
+def _imitate_junctions(monkeypatch: pytest.MonkeyPatch, targets: dict[Path, Path]) -> None:
+    """A Windows junction is a directory that only ``resolve`` shows to lead elsewhere."""
+    resolve = Path.resolve
+
+    def resolve_junction(path: Path, *, strict: bool = False) -> Path:
+        for place in (path, *path.parents):
+            if place in targets:
+                return targets[place] / path.relative_to(place)
+        return resolve(path, strict=strict)
+
+    monkeypatch.setattr(Path, "resolve", resolve_junction)
+
+
 def test_staging_refuses_a_junction_after_a_safe_file_of_the_same_directory(
-    memory_repo: Path, monkeypatch: pytest.MonkeyPatch
+    memory_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A Windows junction is a directory that only ``resolve`` shows to lead outside."""
     memories = memory_repo / MEMORY_DIR
     (memories / "a.md").write_text("a\n", encoding="utf-8")
     junction = memories / "b.md"
     junction.mkdir()
-    resolve = Path.resolve
-
-    def resolve_junction(path: Path, *, strict: bool = False) -> Path:
-        return memory_repo.parent / "outside" if path == junction else resolve(path, strict=strict)
-
-    monkeypatch.setattr(Path, "resolve", resolve_junction)
+    _imitate_junctions(monkeypatch, {junction: memory_repo.parent / "outside"})
     monkeypatch.setattr(policy, "_generated_candidates", lambda *_: [memories / "a.md", junction])
 
     expect_equal(policy.stage_generated("memory", memory_repo), 2)
+    expect("refusing to stage unsafe path" in capsys.readouterr().err, "no reason was printed")
+
+
+def test_a_junction_that_leads_back_inside_does_not_make_its_directory_safe(
+    memory_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``deep`` leads outside, and its ``a.md`` leads back, so ``a.md`` alone is safe."""
+    memories = memory_repo / MEMORY_DIR
+    deep = memories / "deep"
+    (deep / "a.md").mkdir(parents=True)
+    (deep / "b.md").write_text("b\n", encoding="utf-8")
+    outside = memory_repo.parent / "outside"
+    _imitate_junctions(monkeypatch, {deep / "a.md": memories, deep: outside})
+    found = [deep / "a.md", deep / "b.md"]
+    monkeypatch.setattr(policy, "_generated_candidates", lambda *_: found)
+
+    expect_equal(policy.stage_generated("memory", memory_repo), 2)
+    expect("deep/b.md" in capsys.readouterr().err, "b.md was not the refused path")
+
+
+def test_staging_checks_one_directory_in_full_once(
+    memory_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checked: list[str] = []
+
+    def full_check(repo_root: Path, relative_path: str) -> Path:
+        checked.append(relative_path)
+        return repo_root / relative_path
+
+    monkeypatch.setattr(policy, "_safe_output_path", full_check)
+    memories = memory_repo / MEMORY_DIR
+    found = [memories / f"{name}.md" for name in ("changed", "gone", "same")]
+    monkeypatch.setattr(policy, "_generated_candidates", lambda *_: found)
+
+    expect_equal(policy.stage_generated("memory", memory_repo), 0)
+    # The output directory itself, then only the first of its three files.
+    expect_equal(checked, [MEMORY_DIR, f"{MEMORY_DIR}/changed.md"])
 
 
 @pytest.mark.parametrize(
