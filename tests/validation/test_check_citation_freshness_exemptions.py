@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from scripts.validation import citation_scope
+from tests.lib.expectations import expect_equal
 from tests.validation.citation_freshness_helpers import (
     GONE,
     TARGET,
@@ -272,21 +273,41 @@ class TestScopeHelpers:
         assert citation_scope.string_literal_lines("tests/test_x.py", lines) == {2, 3, 4}
 
 
+PROOF = ".project-toolkit/factory/improvement-loop/proof/"
+
+
 @pytest.mark.parametrize(
-    ("path", "exempt"),
-    (
-        ("runs/0123456789ab/reject-1.json", True),
-        ("judge/round5/warn-hides-2.json", True),
-        ("judge/round12/clean-code-1.json", True),
-        ("judge/README.md", False),
-        ("judge/rounds.md", False),
-        ("judge/notes.json", False),
-        ("judge/round5/notes.md", False),
-        ("judge/round5/nested/clean-code-1.json", False),
-        ("judge/roundup/clean-code-1.json", False),
-    ),
+    "path",
+    [
+        "runs/0123456789ab/reject-1.json",
+        "judge/round5/warn-hides-2.json",
+        "judge/round12/clean-code-1.json",
+    ],
 )
-def test_only_the_records_of_proof_runs_are_exempt(path: str, exempt: bool) -> None:
-    """A run record quotes the files of its throwaway repository. Authored pages stay policed."""
-    full = f".project-toolkit/factory/improvement-loop/proof/{path}"
-    assert checker._is_exempt_citing_file(full) is exempt
+def test_the_records_of_proof_runs_are_exempt(
+    path: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A run record quotes the files of its throwaway repository."""
+    root = _repo(tmp_path)
+    _add_doc(root, PROOF + path, f"The judge read `{GONE}:3`.\n")
+    expect_equal(_run(root, capsys)[0], 0)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "judge/README.md",
+        "judge/rounds.md",
+        "judge/notes.json",
+        "judge/round5/notes.md",
+        "judge/round5/nested/clean-code-1.json",
+        "judge/roundup/clean-code-1.json",
+    ],
+)
+def test_the_other_files_of_the_proof_stay_policed(
+    path: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Authored pages stay policed, and so does a file outside a round."""
+    root = _repo(tmp_path)
+    _add_doc(root, PROOF + path, f"The judge read `{GONE}:3`.\n")
+    expect_equal(_run(root, capsys)[0], 1)
