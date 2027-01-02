@@ -400,7 +400,7 @@ def test_a_body_verdict_does_not_hide_a_blocking_frontmatter(body, lines, tmp_pa
 
 
 def test_an_unreadable_priority_of_an_advisory_verdict_is_not_called_unset(tmp_path):
-    code, text = _run(tmp_path, a="---\nstatus: REJECTED\npriority: !!str P0\n---\n")
+    code, text = _run(tmp_path, a="---\nstatus: REJECTED\npriority: soon or later\n---\n")
     expect_equal(code, 0)
     expect_in("Does not block (priority: cannot be read).", text)
 

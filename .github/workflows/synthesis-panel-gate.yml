@@ -11,8 +11,9 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
     paths:
       - '.project-toolkit/architecture/DESIGN-REVIEW-*.md'
-      # A change to the gate runs the gate.
+      # A change to the gate, or to code that it imports, runs the gate.
       - '.github/scripts/check_design_review_gate.py'
+      - 'scripts/ai_review_common/**'
       - 'scripts/design_review_fields.py'
       - 'scripts/hook_utilities/frontmatter_block.py'
       - 'uv.lock'

@@ -1,9 +1,9 @@
 """Read the frontmatter fields of a design review.
 
 ``read_field`` is a flat reader: it takes one plain word on one line and says when it
-cannot read a field. ``find_field`` takes any YAML spelling, and reads the raw text when
-the block is not valid YAML. ``.github/scripts/check_design_review_gate.py`` decides what
-each answer means.
+cannot read a field. ``find_field`` takes any YAML spelling, and is strict about a block
+that does not load. ``.github/scripts/check_design_review_gate.py`` decides what each
+answer means.
 """
 
 from __future__ import annotations
@@ -18,28 +18,18 @@ from scripts.hook_utilities.frontmatter_block import split_frontmatter
 # An unindented frontmatter line that the flat reader understands
 _PLAIN_KEY_RE = re.compile(r"([\w .-]+?)\s*:")
 
-
-# What can stand between a key and its value: space, comments, tags, anchors, "|" or ">"
-_BEFORE_VALUE_RE = re.compile(r"(?:\s|#.*|[!&]\S*|[|>][-+\d]*(?=\s))*")
-_TAG_OR_ANCHOR_RE = re.compile(r"(?:^|(?<=\s))[!&]\S*")
+# The tags, anchors and comments that can stand before a value
+_MARKS_RE = re.compile(r"(?:\s|#.*|[!&]\S*)*")
 _WORD_RE = re.compile(r"[^\W_]\w*")
-
-# What plain text cannot show: an alias, or an escape in double quotes
-_HIDDEN_RE = re.compile(r"(?:^|[\s\[{,:])(?:\*[\w-]+\s*(?:[,\]}#]|$)|\"[^\"\n]*\\)", re.M)
-
-# What can stand before a key: a bracket, "?", "-", tags and anchors
-_BEFORE_KEY = r"(?:^|[{,])[ \t]*(?:(?:[?-]|[!&]\S*)[ \t]+)*"
-_HIDDEN_KEY_RE = re.compile(_BEFORE_KEY + r"(?:\*[\w-]+\s|\"[^\"\n]*\\[^\"\n]*\"\s*):", re.M)
-_NEXT_KEY_RE = re.compile(r"^[\"']?\w[\w .-]*[\"']?\s*:", re.M)
 
 
 @dataclass(frozen=True)
 class FieldText:
     """What a field says. Both parts are in upper case and empty when it is absent.
 
-    ``words`` holds each tag, each anchor and the first word of each value, because
-    YAML reads ``!BLOCKED`` as a tag and ``- BLOCKED`` as a list. ``text`` is the value
-    on one line, without its tags and anchors.
+    ``words`` holds each name in a tag or an anchor, because YAML reads ``!BLOCKED`` as a
+    tag. It also holds the first word of each value, and of each key and value in a list
+    or a mapping. ``text`` is the value as the gate shows it, on one line.
     """
 
     words: tuple[str, ...] = ()
@@ -136,15 +126,19 @@ def read_field(content: str, name: str) -> str | None:
     return value.upper() if re.fullmatch(r"\w+", value) else None
 
 
-def _first_word(text: str) -> list[str]:
-    return [word.rstrip("_").upper() for word in _WORD_RE.findall(text)[:1]]
+def _words(text: str) -> list[str]:
+    return [word.rstrip("_").upper() for word in _WORD_RE.findall(text)]
 
 
 def _names(source: str) -> list[str]:
     """Name the tags and anchors that stand before a value."""
-    before = _BEFORE_VALUE_RE.match(source)
-    marks = _TAG_OR_ANCHOR_RE.findall(re.sub(r"#.*", "", before[0])) if before else []
-    return [name.upper() for mark in marks for name in _WORD_RE.findall(mark)]
+    marks = _MARKS_RE.match(source)
+    return _words(re.sub(r"#.*", "", marks[0])) if marks else []
+
+
+def _one_line(text: str) -> str:
+    """Make a value safe to print: one line, and no character that UTF-8 cannot hold."""
+    return " ".join(text.split()).upper().encode("utf-8", "backslashreplace").decode()
 
 
 def _compose(raw: str) -> yaml.MappingNode | None:
@@ -164,7 +158,7 @@ def _compose(raw: str) -> yaml.MappingNode | None:
 
 
 def _read_node(raw: str, node: yaml.Node) -> FieldText:
-    """Read a value and, for a list or a mapping, each value inside it."""
+    """Read a value and, for a list or a mapping, each part of it."""
     words: list[str] = []
     seen: set[int] = set()
     queue = [node]
@@ -175,54 +169,42 @@ def _read_node(raw: str, node: yaml.Node) -> FieldText:
         seen.add(id(item))
         words += _names(raw[item.start_mark.index : item.end_mark.index])
         if isinstance(item, yaml.ScalarNode):
-            words += _first_word(item.value)
+            words += _words(item.value)[:1]
         elif isinstance(item, yaml.MappingNode):
             queue += [part for pair in item.value for part in pair]
         else:
             queue += item.value
     source = raw[node.start_mark.index : node.end_mark.index]
-    text = node.value if isinstance(node, yaml.ScalarNode) else source
-    return FieldText(tuple(words), " ".join(text.split()).upper())
+    return FieldText(
+        tuple(words), _one_line(node.value if isinstance(node, yaml.ScalarNode) else source)
+    )
 
 
-def _read_raw(raw: str, name: str) -> FieldText | None:
-    """Read each ``<name>:`` in text that is not valid YAML, at any depth.
+def _read_unloadable(content: str, raw: str, name: str) -> FieldText | None:
+    """Read a field of a block that does not load as a YAML mapping.
 
-    A list or a mapping gives each of its words, up to the next key at column 1.
+    Nobody can tell there which word belongs to which field. So one plain word is
+    trusted, and otherwise each word of the block counts.
 
     Returns:
-        The words, or ``None`` when an alias or an escape hides a key or a value.
+        What the field says, or ``None`` when an escape can hide a word.
     """
-    if _HIDDEN_KEY_RE.search(raw):
+    if len(re.findall(rf"^{name}\s*:", raw, re.I | re.M)) == 1:
+        plain = read_field(content, name)
+        if plain:
+            return FieldText(tuple(_words(plain)), plain)
+    if "\\" in raw:
         return None
-    words: list[str] = []
-    text = ""
-    for match in re.finditer(rf"{_BEFORE_KEY}[\"']?{name}[\"']?\s*:", raw, re.I | re.M):
-        source = raw[match.end() :]
-        words += _names(source)
-        before = _BEFORE_VALUE_RE.match(source)
-        gap = before[0] if before else ""
-        value = source[len(gap) :]
-        line = value.partition("\n")[0]
-        if "\n" in gap and _NEXT_KEY_RE.match(line):
-            line = ""  # the next key, so this one has no value
-        if line.startswith(("[", "{", "- ")):
-            value = _NEXT_KEY_RE.split(value, maxsplit=1)[0]
-            if _HIDDEN_RE.search(value):
-                return None
-            words += _WORD_RE.findall(value.upper())
-        elif _HIDDEN_RE.match(line):
-            return None
-        else:
-            words += _first_word(line)
-        text = read_scalar(line).upper()
-    return FieldText(tuple(words), text)
+    if name not in raw.lower():
+        return FieldText()
+    text = _MARKS_RE.sub("", parse_yaml_frontmatter(content).get(name, ""), count=1)
+    return FieldText(tuple(_words(raw)), _one_line(text) if _words(text) else "")
 
 
 def find_field(content: str, name: str) -> FieldText | None:
     """Find a frontmatter field in any spelling, with its key in any letter case.
 
-    The last of two equal keys wins, as in YAML. Keys that differ in letter case, such
+    In valid YAML the last of two equal keys wins. Keys that differ in letter case, such
     as ``status`` and ``Status``, all count.
 
     Returns:
@@ -231,9 +213,7 @@ def find_field(content: str, name: str) -> FieldText | None:
     raw = split_frontmatter(content).raw
     root = _compose(raw)
     if root is None:
-        spellings = set(re.findall(rf"^{name}(?=\s*:)", raw, re.I | re.M))
-        plain = read_field(content, spellings.pop()) if len(spellings) == 1 else None
-        return FieldText(tuple(_first_word(plain)), plain) if plain else _read_raw(raw, name)
+        return _read_unloadable(content, raw, name)
     found = {
         key.value: _read_node(raw, value)
         for key, value in root.value

@@ -9,8 +9,10 @@ other review is advisory: the gate reports it and lets the merge go on.
 A flat reader reads each field that is one plain word on one line. A priority that it
 cannot read counts as P0. If it cannot read the status, a FAIL or REJECTED that it finds
 counts as BLOCKED. A review that this lets through gets a second look, which reads any YAML
-spelling, such as a tag or a list, and can only add a block. There too, a status that
-nobody can read counts as BLOCKED. An unknown word, such as a misspelling, passes.
+spelling, such as a tag or a list, and can only add a block. There, a status that nobody can
+read counts as BLOCKED. In a frontmatter that is not valid YAML, a status that is not one
+plain word takes a blocking verdict from anywhere in the frontmatter. An unknown word, such
+as a misspelling, passes.
 
 Exit codes (ADR-035):
     0 - All reviews pass (no blocking verdicts)
@@ -92,7 +94,9 @@ class ReviewResult:
     @property
     def is_advisory(self) -> bool:
         """Tell if the review asks for changes but does not block merge."""
-        return not self.is_blocking and self.verdict in BLOCKING_VERDICTS | ADVISORY_VERDICTS
+        return not self.is_blocking and self.verdict in (
+            BLOCKING_VERDICTS | ADVISORY_VERDICTS | {UNREADABLE}
+        )
 
 
 def extract_verdict(content: str) -> str:
@@ -115,6 +119,11 @@ def extract_body_verdict(content: str) -> str:
             return match.group(1).upper()
 
     return ""
+
+
+def can_block_at(priority: str | None) -> bool:
+    """Tell if ADR-051 lets a review block at a priority. ``None`` is unreadable."""
+    return priority is None or priority in BLOCKING_PRIORITIES
 
 
 def take_second_look(content: str) -> tuple[str, str | None, bool]:
@@ -145,8 +154,7 @@ def take_second_look(content: str) -> tuple[str, str | None, bool]:
             level = urgent[0]
         elif re.fullmatch(r"\w+", priority.text) or not (priority.text or priority.words):
             level = priority.text
-    names_block = verdict in BLOCKING_VERDICTS | {UNREADABLE}
-    return verdict, level, names_block and (level is None or level in BLOCKING_PRIORITIES)
+    return verdict, level, verdict in BLOCKING_VERDICTS | {UNREADABLE} and can_block_at(level)
 
 
 def check_review_file(file_path: str) -> ReviewResult:
@@ -168,19 +176,23 @@ def check_review_file(file_path: str) -> ReviewResult:
     can_block = BLOCKING_VERDICTS
     if fields["status"] is None:
         can_block |= ADVISORY_VERDICTS
-    is_blocking = verdict in can_block and (priority is None or priority in BLOCKING_PRIORITIES)
-    unreadable = tuple(name for name, value in fields.items() if value is None)
+    is_blocking = verdict in can_block and can_block_at(priority)
+    unreadable = {name for name, value in fields.items() if value is None}
     if not is_blocking:
-        verdict, level, is_blocking = take_second_look(content)
-        if level and not is_blocking and verdict in BLOCKING_VERDICTS:
-            priority, unreadable = level, ()
+        verdict, priority, is_blocking = take_second_look(content)
+        if not is_blocking:
+            unreadable.clear()
+        if verdict == UNREADABLE:
+            unreadable.add("status")
+        if priority is None:
+            unreadable.add("priority")
 
     return ReviewResult(
         file_path=file_path,
         verdict=verdict,
         priority=priority,
         is_blocking=is_blocking,
-        unreadable=unreadable,
+        unreadable=tuple(sorted(unreadable, reverse=True)),
     )
 
 
