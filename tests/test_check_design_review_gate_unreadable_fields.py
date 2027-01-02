@@ -40,6 +40,7 @@ def test_a_character_that_cannot_be_printed_is_shown_as_an_escape(
         ('"status": BLOCKED', "not set"),
         ('"status": REJECTED\npriority: P2', "P2"),
         ("status: REJECTED (x)\npriority: P0", "P0"),
+        ('"status": REJECTED\npriority: soon or later', "cannot be read"),
     ],
 )
 def test_an_advisory_review_shows_its_priority(

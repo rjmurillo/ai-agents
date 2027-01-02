@@ -190,7 +190,8 @@ def check_review_file(file_path: str) -> ReviewResult:
     if not is_blocking:
         flat_verdict, flat_priority = verdict, priority
         verdict, priority, is_blocking = take_second_look(content)
-        if not is_blocking:
+        # A verdict that the flat reader took keeps its note on a priority it cannot read
+        if not is_blocking and verdict != flat_verdict:
             unreadable.clear()
         # A field that the two readers see differently is a cause of the block
         if is_blocking and verdict != flat_verdict:
