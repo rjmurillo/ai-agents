@@ -4,18 +4,16 @@
 REQ-047 (issue #6069). Two consumers read this module so they cannot drift:
 
 - ``git_hook_policy.py`` uses ``HOOK_E2E_GLOBS`` and ``PLUGIN_E2E_GLOBS`` to
-  decide whether the lefthook pre-push gates run the local CLI smoke.
+  decide whether its two on-demand CLI smoke commands have work to do.
 - ``.github/workflows/plugin-cli-smoke.yml`` runs this file as a CLI. It diffs
   ``base...head`` and writes ``run=true`` or ``run=false`` to ``GITHUB_OUTPUT``
   using ``SMOKE_PATH_GLOBS``, the union of both tuples and ``CI_LEG_GLOBS``. A
   ``workflow_dispatch`` event always writes ``run=true``; any other event is a
   usage error.
 
-``lefthook.yml`` keeps a copy of each tuple as its ``glob:`` filter. A test in
-``tests/validation/test_cli_smoke_paths.py`` fails when those copies differ, so
-lefthook and CI see one list. Per ADR-006 the decision lives in Python. Matching
-uses ``fnmatch`` as ``git_hook_policy._any_glob_match`` does, so ``**`` crosses
-directory separators.
+No git hook runs the smoke (ADR-135, 2027-01-01 amendment). Per ADR-006 the
+decision lives in Python. Matching uses ``fnmatch`` as
+``git_hook_policy._any_glob_match`` does, so ``**`` crosses directory separators.
 
 Exit codes (ADR-035):
     0 - decision written
@@ -94,7 +92,7 @@ PLUGIN_E2E_GLOBS: tuple[str, ...] = (
 
 # Paths that only a CI leg covers: the Hermes packs, the Grok Build installer and marketplace file,
 # the Claude discovery test, scripts/cli_exec.py, and helpers and conftests the leg tests load.
-# lefthook runs no smoke for them, so they stay out of the two tuples lefthook.yml copies.
+# The on-demand smoke commands do not cover them, so they stay out of the two tuples above.
 CI_LEG_GLOBS: tuple[str, ...] = (
     "src/hermes/**",
     "templates/platforms/hermes.yaml",
@@ -115,6 +113,7 @@ CI_LEG_GLOBS: tuple[str, ...] = (
     "tests/step_mutants.py",
     "tests/conftest.py",
     "tests/e2e/conftest.py",
+    "tests/e2e/claude_api_stub.py",
 )
 
 # Union in first-seen order: a change to any smoke path runs the whole matrix.

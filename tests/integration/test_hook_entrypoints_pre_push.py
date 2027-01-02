@@ -119,7 +119,7 @@ def test_python_push_runs_the_python_gate(hook_repo: HookRepo) -> None:
     result = hook_repo.git("push", "origin", "HEAD", check=False)
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert f"{TYPE_CHECK_MARKER} app.py" in result.stdout + result.stderr
+    assert f"{TYPE_CHECK_MARKER} src/mod.py" in result.stdout + result.stderr
 
 
 def test_update_of_main_from_a_feature_checkout_is_refused(hook_repo: HookRepo) -> None:

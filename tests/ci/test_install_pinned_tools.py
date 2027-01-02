@@ -107,7 +107,9 @@ def test_a_bad_archive_installs_nothing(
     _use(monkeypatch, archive, digest=digest)
     bin_dir = tmp_path / "bin"
 
-    expect_equal(installer.main(["--bin-dir", str(bin_dir)]), 2)
+    status = installer.main(["--bin-dir", str(bin_dir)])
+
+    expect(status == 2, f"exit {status}")
 
     expect_in(message, capsys.readouterr().err)
     expect_equal(bin_dir.exists(), False)

@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from scripts.ci import replay_pre_commit
-from tests.lib.expectations import expect_equal, expect_in, expect_not_in
+from tests.lib.expectations import expect, expect_equal, expect_in, expect_not_in
 
 STUB = """\
 import json, os, subprocess, sys
@@ -192,6 +192,6 @@ def test_an_absent_required_tool_fails_before_the_hook(change, capsys) -> None:
         [*arguments, "--require-tool", "git", "--require-tool", "no-such-tool"]
     )
 
-    expect_equal(status, 3)
+    expect(status == 3, f"exit {status}")
     expect_in("not on PATH: no-such-tool", capsys.readouterr().err)
     expect_equal(log.exists(), False)

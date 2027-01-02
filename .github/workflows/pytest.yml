@@ -1473,9 +1473,11 @@ jobs:
   cli-e2e:
     name: Run CLI end-to-end tests (blocking)
     # The two suites the pre-push hook ran before 2027-01-01, with the same marker
-    # filter. They start the real pinned Claude and Codex CLIs, and they send no model
-    # request, so the job needs no credential and runs on a fork too. The Copilot cases
-    # and the other CLIs stay in plugin-cli-smoke.yml.
+    # filter. They start the real pinned Claude and Codex CLIs. CLAUDE_E2E_LOCAL_API
+    # points Claude at a local API and a local GitHub server
+    # (tests/e2e/claude_api_stub.py), so the job needs no login, sends no model request,
+    # and runs on a fork too. The Copilot cases and the other CLIs stay in
+    # plugin-cli-smoke.yml.
     # `test-result` needs this job, so "Run Python Tests" fails with it.
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1513,6 +1515,7 @@ jobs:
       - name: Run the CLI end-to-end tests
         env:
           RUN_CLI_E2E: '1'
+          CLAUDE_E2E_LOCAL_API: '1'
         run: >-
           uv run --frozen --extra dev pytest
           tests/e2e/test_cli_hook_e2e.py tests/e2e/test_plugin_load_smoke.py
@@ -1527,6 +1530,21 @@ jobs:
           --smoke-substr test_claude_plugin_ --expected-count 2
           --require-pass test_claude_plugin_dir_hook_resolves
           --require-pass test_claude_plugin_loads_expected_skills
+
+      - name: Check that the agent tool tests ran
+        if: always()
+        run: >-
+          python3 -I scripts/validation/assert_smoke_ran.py cli-e2e-report.xml
+          --smoke-substr _with_executor_control --expected-count 2
+          --require-pass test_claude_analyst_runtime_uses_exact_allowlist
+          --require-pass test_claude_security_runtime_grants_no_shell
+
+      - name: Check that the agent GitHub read ran
+        if: always()
+        run: >-
+          python3 -I scripts/validation/assert_smoke_ran.py cli-e2e-report.xml
+          --smoke-substr test_claude_analyst_makes_a_live_github_mcp_read
+          --expected-count 1
 
       - name: Check that the real-Codex tests ran
         if: always()

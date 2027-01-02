@@ -23,6 +23,11 @@ WORKFLOW = ".github/workflows/changed.yml"
         ("on: [push, pull_request]\n", True),
         ("on:\n  pull_request:\n", True),
         ("on:\n  pull_request:\n    types: [opened, synchronize]\n", True),
+        ("on:\n  pull_request:\n    branches: [main]\n", True),
+        ("on:\n  pull_request:\n    branches: main\n", True),
+        ("on:\n  pull_request:\n    branches: [main]\n    paths: ['src/**']\n", False),
+        ("on:\n  pull_request:\n    branches: maintenance\n", False),
+        ("on:\n  pull_request:\n    branches-ignore: [main]\n", False),
         ("on: push\n", False),
         ("on: [push]\n", False),
         ("on:\n  schedule:\n    - cron: '0 0 * * *'\n", False),
@@ -37,7 +42,9 @@ WORKFLOW = ".github/workflows/changed.yml"
         ("on: [unclosed\n", False),
     ],
 )
-def test_only_an_unfiltered_pull_request_trigger_counts(tmp_path, text, expected) -> None:
+def test_only_a_trigger_that_no_pull_request_into_main_escapes_counts(
+    tmp_path, text, expected
+) -> None:
     workflow = tmp_path / "w.yml"
     workflow.write_text(text, encoding="utf-8")
 

@@ -1455,8 +1455,8 @@ def test_claude_analyst_makes_a_live_github_mcp_read() -> None:
     It issues a `mcp__github__get_file_contents` read through the analyst and asserts
     a non-error result with content. It skips, naming the prerequisite, when no
     connected server called `github` exists: see "GitHub MCP prerequisite" in
-    docs/installation.md. It is not a `smoke` test because the CI runners
-    provision no such server.
+    docs/installation.md. It is not a `smoke` test, because the smoke runners have no
+    such server. With CLAUDE_E2E_LOCAL_API=1, a local server answers the read.
     """
     try:
         with TemporaryDirectory(prefix="github-smoke-") as home:

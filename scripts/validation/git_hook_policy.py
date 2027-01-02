@@ -8713,14 +8713,15 @@ def _select_pushed_workflows(paths: Sequence[str], repo_root: Path) -> list[str]
 
 
 # A pull request trigger with one of these can leave a pull request out.
-PULL_REQUEST_FILTERS = frozenset({"branches", "branches-ignore", "paths", "paths-ignore"})
+PULL_REQUEST_FILTERS = frozenset({"branches-ignore", "paths", "paths-ignore"})
 
 
 def _runs_on_every_pull_request(workflow: Path) -> bool:
-    """Return True when a pull request that changes ``workflow`` always runs it.
+    """Return True when a pull request into main that changes ``workflow`` always runs it.
 
-    A branch or path filter can leave the workflow out, and ``pull_request_target`` runs
-    the version on the base branch, so neither counts. An unreadable file does not count.
+    A ``branches`` filter counts only when it names ``main``. A path filter can leave the
+    workflow out, and ``pull_request_target`` runs the version on the base branch, so
+    neither counts. An unreadable file does not count.
     """
     try:
         document = yaml.safe_load(workflow.read_text(encoding="utf-8"))
@@ -8736,6 +8737,9 @@ def _runs_on_every_pull_request(workflow: Path) -> bool:
         return False
     config = triggers["pull_request"] or {}
     if not isinstance(config, dict) or PULL_REQUEST_FILTERS & config.keys():
+        return False
+    branches = config.get("branches") or ["main"]
+    if "main" not in ([branches] if isinstance(branches, str) else branches):
         return False
     return "types" not in config or "synchronize" in config["types"]
 
@@ -9454,8 +9458,7 @@ def _any_glob_match(files: set[str], globs: Sequence[str]) -> bool:
 
 def _handle_cli_hook_e2e(args: argparse.Namespace) -> int:
     # HOOK_E2E_GLOBS is the single source for this gate and the CI path filter
-    # (scripts/validation/cli_smoke_paths.py, REQ-047). lefthook.yml keeps a copy
-    # as its glob filter; a test fails when the two differ (ADR-006).
+    # (scripts/validation/cli_smoke_paths.py, REQ-047). No hook runs this command.
     repo_root = _repo_root(args)
     changed = _push_range_changed_files(sys.stdin, repo_root)
     if changed is not None and not _any_glob_match(changed, cli_smoke_paths.HOOK_E2E_GLOBS):
@@ -9465,7 +9468,6 @@ def _handle_cli_hook_e2e(args: argparse.Namespace) -> int:
 
 
 def _handle_cli_plugin_e2e(args: argparse.Namespace) -> int:
-    # PLUGIN_E2E_GLOBS mirrors the glob: list for plugin-load-e2e in lefthook.yml.
     repo_root = _repo_root(args)
     changed = _push_range_changed_files(sys.stdin, repo_root)
     if changed is not None and not _any_glob_match(changed, cli_smoke_paths.PLUGIN_E2E_GLOBS):
