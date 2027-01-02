@@ -108,7 +108,32 @@ def test_a_review_that_adr_051_lets_through_passes_in_each_yaml_form(
         pytest.param("status: !!str BLOCKED\npriority: P1\ndate: 2027-13-45", id="impossible-date"),
         pytest.param("status: BLOCKED (see below)\npriority: P1", id="text-after-the-word"),
         pytest.param("status: [BLOCKED]\npriority: P1", id="list"),
+        pytest.param("status:\n- BLOCKED\npriority: P1", id="list-at-column-1"),
+        pytest.param("status: [APPROVED, BLOCKED]\npriority: P1", id="later-list-item"),
+        pytest.param("status: {verdict: BLOCKED}\npriority: P1", id="mapping"),
+        pytest.param("status: &a [*a, BLOCKED]\npriority: P1", id="list-inside-itself"),
         pytest.param("status: !BLOCKED\npriority: P1", id="word-as-a-tag"),
+        pytest.param('status: !BLOCKED ""\npriority: P1', id="word-as-a-tag-of-nothing"),
+        pytest.param("status: !BLOCKED (see below)\npriority: P1", id="word-as-a-tag-of-a-note"),
+        pytest.param('"status": &BLOCKED\npriority: P1', id="word-as-an-anchor"),
+        pytest.param("status: !pass\n- BLOCKED\npriority: P1", id="tag-before-a-list"),
+        pytest.param("status: &pass\n- BLOCKED\npriority: P1", id="anchor-before-a-list"),
+        pytest.param('status: APPROVED\n"status":\n- BLOCKED\npriority: P1', id="last-list-wins"),
+        pytest.param("status: __BLOCKED__\npriority: P1", id="underscores"),
+        pytest.param("status: **BLOCKED**\npriority: P1", id="markdown-bold"),
+        pytest.param("status: *BLOCKED*\npriority: P1", id="markdown-italic"),
+        pytest.param("status: ''BLOCKED''\npriority: P1", id="two-single-quotes"),
+        pytest.param("Status: BLOCKED\nPriority: P1", id="capital-keys"),
+        pytest.param("reviewer: architect\n  status: BLOCKED\npriority: P1", id="indented-key"),
+        pytest.param("status: BLOCKED\n  priority: P1", id="indented-priority"),
+        pytest.param('status: !!str BLOCKED\npriority: !P1 ""', id="priority-as-a-tag"),
+        pytest.param("- status: BLOCKED\n- priority: P1", id="list-of-fields"),
+        pytest.param(
+            "status: !!str BLOCKED\npriority: P1\nn: " + "[" * 3000 + "]" * 3000, id="deep-nesting"
+        ),
+        pytest.param(
+            'status: !!str BLOCKED\npriority: P1\nn: "\\UFFFFFFFF"', id="impossible-character"
+        ),
     ],
 )
 def test_other_spellings_of_a_blocking_status_block(
@@ -132,7 +157,6 @@ def test_other_spellings_of_a_blocking_status_block(
         pytest.param("status: BLOCKED\nstatus: APPROVED\npriority: P0", id="last-key-wins"),
         pytest.param("status: !!str BLOCKED", id="no-priority"),
         pytest.param("status: APPROVED (was BLOCKED)\npriority: P1", id="later-word"),
-        pytest.param("- status: BLOCKED\n- priority: P1", id="not-a-mapping"),
     ],
 )
 def test_a_blocking_word_elsewhere_does_not_block(tmp_path: Path, frontmatter: str) -> None:
@@ -142,20 +166,68 @@ def test_a_blocking_word_elsewhere_does_not_block(tmp_path: Path, frontmatter: s
 @pytest.mark.parametrize(
     "frontmatter",
     [
-        pytest.param("status:\n- BLOCKED\npriority: P1", id="list-at-column-1"),
-        pytest.param('"status": &BLOCKED\npriority: P1', id="word-as-an-anchor"),
-        pytest.param("status: !!str\npriority: P1", id="tag-alone"),
+        pytest.param("status: APPROVED\npriority: P1\nn: !!int x", id="wrong-number"),
+        pytest.param(
+            "status: !!str APPROVED\npriority: P1\ndate: !!timestamp soon", id="wrong-date"
+        ),
+        pytest.param(
+            '"title": Design review: caching\n"status": "APPROVED"\npriority: P1', id="colon"
+        ),
+        pytest.param(
+            "status: Accepted (round 2)\npriority: P1\nnote: a: b", id="text-after-the-word"
+        ),
+        pytest.param("status:\n- APPROVED\npriority: P1\nnote: a: b", id="list"),
+        pytest.param("status: **APPROVED**\npriority: P1", id="markdown-bold"),
+        pytest.param('status: APPROVED in C:\\x "a: b"\npriority: P1', id="backslash"),
+        pytest.param('status: !!str ""\npriority: P1', id="tag-of-nothing"),
+        pytest.param('"status":\npriority: P1', id="no-value"),
+        pytest.param('"status":\npriority: P1\nnote: a: b', id="no-value-in-bad-yaml"),
+        pytest.param('"priority": P1\nnote: a: b\nstatus:', id="no-value-at-the-end"),
     ],
 )
-def test_a_status_that_no_reader_can_read_blocks(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], frontmatter: str
+def test_a_review_without_a_blocking_status_passes_in_odd_yaml(
+    tmp_path: Path, frontmatter: str
 ) -> None:
-    expect_equal(_run_gate(tmp_path, frontmatter), 1)
-    expect_in("The gate cannot read the status", capsys.readouterr().out)
+    expect_equal(_run_gate(tmp_path, frontmatter), 0)
+
+
+@pytest.mark.parametrize("status", ["status:", 'status: !!str ""', '"status":'])
+@pytest.mark.parametrize(("body", "expected"), [("BLOCKED", 1), ("APPROVED", 0)])
+def test_a_status_without_a_value_leaves_the_verdict_to_the_body(
+    tmp_path: Path, status: str, body: str, expected: int
+) -> None:
+    frontmatter = f'"PR": 1\n{status}\npriority: P1'
+    expect_equal(_run_gate(tmp_path, frontmatter, f"\n**Verdict**: {body}\n"), expected)
+
+
+def test_a_status_of_many_lines_is_shown_on_one_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    frontmatter = "status: |\n  fine\n  ::error::forged\npriority: P2"
+    expect_equal(_run_gate(tmp_path, frontmatter), 0)
+    expect_in(f"[OK] {_REVIEW}: FINE ::ERROR::FORGED\n", capsys.readouterr().out)
+
+
+def test_a_readable_low_priority_is_shown_for_a_tagged_review(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    expect_equal(_run_gate(tmp_path, "status: !!str BLOCKED\npriority: !!str P2"), 0)
+    expect_in("Does not block (priority: P2).", capsys.readouterr().out)
+
+
+@pytest.mark.parametrize("value", ["*s", '"BLOCK\\x45D"', "*s  # note"])
+def test_a_hidden_status_in_bad_yaml_blocks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], value: str
+) -> None:
+    expect_equal(_run_gate(tmp_path, f"status: {value}\npriority: P1\nnote: a: b"), 1)
+    shown = capsys.readouterr().out
+    expect_in(f"[BLOCKED] {_REVIEW}: UNREADABLE\n", shown)
+    expect_in("The gate cannot read the status", shown)
 
 
 @pytest.mark.parametrize(
-    "priority", ["P1 (urgent)", "[P0]", "{level: P0}", "!!str P1 (urgent)", "!P1", "\n- P1"]
+    "priority",
+    ["P1 (urgent)", "[P0]", "{level: P0}", "!!str P1 (urgent)", "!P1", "!high", "[]", "\n- P1"],
 )
 @pytest.mark.parametrize("status", ["NEEDS_CHANGES", "!!str NEEDS_CHANGES"])
 def test_an_unreadable_priority_counts_as_p0_for_a_plain_or_tagged_status(

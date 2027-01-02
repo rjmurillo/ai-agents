@@ -8,10 +8,9 @@ other review is advisory: the gate reports it and lets the merge go on.
 
 A flat reader reads each field that is one plain word on one line. A priority that it
 cannot read counts as P0. If it cannot read the status, a FAIL or REJECTED that it finds
-counts as BLOCKED. If that does not block, PyYAML reads both fields, so a tag, an anchor
-or a flow mapping cannot hide a verdict. A status that PyYAML cannot read either counts
-as BLOCKED, unless its line starts with a verdict that does not block. In YAML that
-loads, an unknown word, such as a misspelling, passes.
+counts as BLOCKED. A review that this lets through gets a second look, which reads any YAML
+spelling, such as a tag or a list, and can only add a block. There too, a status that
+nobody can read counts as BLOCKED. An unknown word, such as a misspelling, passes.
 
 Exit codes (ADR-035):
     0 - All reviews pass (no blocking verdicts)
@@ -36,9 +35,9 @@ sys.path.insert(0, workspace)
 
 from scripts.ai_review_common import write_output  # noqa: E402
 from scripts.design_review_fields import (  # noqa: E402
+    find_field,
     parse_yaml_frontmatter,
     read_field,
-    read_yaml_field,
 )
 
 # ADR-051, "CI Gate Logic": a verdict blocks merge only at one of these priorities
@@ -60,14 +59,14 @@ PASSING_VERDICTS = frozenset(
     }
 )
 
+# The verdict that the gate shows when nobody can read the status
+UNREADABLE = "UNREADABLE"
+
 # CI cannot start a skill, so the gate names the work and lets the review pass
 NEEDS_ADR_NEXT_STEP = (
     "NEEDS_ADR does not block. Next: run adr-generator, then adr-review, "
     "update the review, and continue."
 )
-
-# What can stand before the first word of a status: a YAML tag, an anchor, punctuation
-_BEFORE_FIRST_WORD_RE = re.compile(r"^(?:[!&]\S*\s+)*\W*")
 
 # Patterns for markdown header fields
 _VERDICT_RE = re.compile(
@@ -105,7 +104,11 @@ def extract_verdict(content: str) -> str:
     frontmatter = parse_yaml_frontmatter(content)
     if frontmatter.get("status"):
         return frontmatter["status"].upper()
+    return extract_body_verdict(content)
 
+
+def extract_body_verdict(content: str) -> str:
+    """Extract the verdict from the markdown headers, or an empty string."""
     for pattern in (_VERDICT_RE, _STATUS_RE):
         match = pattern.search(content)
         if match:
@@ -114,32 +117,36 @@ def extract_verdict(content: str) -> str:
     return ""
 
 
-def judge_with_yaml(content: str, flat_priority: str | None) -> tuple[str, bool]:
-    """Judge a review whose status the flat reader cannot read.
+def take_second_look(content: str) -> tuple[str, str | None, bool]:
+    """Judge a review in any YAML spelling.
 
-    When PyYAML cannot read the status either, the review blocks unless the status
-    line starts with a verdict that does not block. ``flat_priority`` counts only when
-    PyYAML cannot read the priority, and a priority that neither can read counts as P0.
+    A review without a status takes the verdict of its body. A status that nobody can
+    read counts as BLOCKED. A priority counts as P0 unless it is absent or one plain word.
 
     Returns:
-        The verdict, or ``""`` when none is found, and whether it blocks merge.
+        The verdict, the priority when it is readable, and whether the review blocks.
     """
-    status = read_yaml_field(content, "status")
-    priority = read_yaml_field(content, "priority")
-    if priority is None:
-        priority = flat_priority
-    text = parse_yaml_frontmatter(content).get("status", "") if status is None else status
-    text = text.upper()
-    word = re.split(r"\W", _BEFORE_FIRST_WORD_RE.sub("", text), maxsplit=1)[0]
-    names_block = word in BLOCKING_VERDICTS or (
-        status is None and word not in PASSING_VERDICTS | ADVISORY_VERDICTS
-    )
-    blocks_at_priority = (
-        priority is None
-        or priority in BLOCKING_PRIORITIES
-        or re.fullmatch(r"\w*", priority) is None
-    )
-    return word if word in BLOCKING_VERDICTS else text, names_block and blocks_at_priority
+    status = find_field(content, "status")
+    verdict = UNREADABLE
+    if status is not None:
+        known = [
+            word
+            for group in (BLOCKING_VERDICTS, ADVISORY_VERDICTS)
+            for word in status.words
+            if word in group
+        ]
+        verdict = known[0] if known else status.text or extract_body_verdict(content)
+
+    priority = find_field(content, "priority")
+    level = None
+    if priority is not None:
+        urgent = [word for word in priority.words if word in BLOCKING_PRIORITIES]
+        if urgent:
+            level = urgent[0]
+        elif re.fullmatch(r"\w+", priority.text) or not (priority.text or priority.words):
+            level = priority.text
+    names_block = verdict in BLOCKING_VERDICTS | {UNREADABLE}
+    return verdict, level, names_block and (level is None or level in BLOCKING_PRIORITIES)
 
 
 def check_review_file(file_path: str) -> ReviewResult:
@@ -150,8 +157,7 @@ def check_review_file(file_path: str) -> ReviewResult:
     An advisory verdict needs a status that the gate can read: a body that says
     REJECTED must not hide a frontmatter that says NEEDS_CHANGES.
 
-    PyYAML has the last word on a status that the flat reader cannot read, and it can
-    only add a block.
+    The flat reader decides first. Each review that it lets through gets a second look.
     """
     with open(file_path, encoding="utf-8") as f:
         content = f.read()
@@ -163,16 +169,18 @@ def check_review_file(file_path: str) -> ReviewResult:
     if fields["status"] is None:
         can_block |= ADVISORY_VERDICTS
     is_blocking = verdict in can_block and (priority is None or priority in BLOCKING_PRIORITIES)
-    if fields["status"] is None and not is_blocking:
-        yaml_verdict, is_blocking = judge_with_yaml(content, priority)
-        verdict = yaml_verdict or verdict
+    unreadable = tuple(name for name, value in fields.items() if value is None)
+    if not is_blocking:
+        verdict, level, is_blocking = take_second_look(content)
+        if level and not is_blocking and verdict in BLOCKING_VERDICTS:
+            priority, unreadable = level, ()
 
     return ReviewResult(
         file_path=file_path,
         verdict=verdict,
         priority=priority,
         is_blocking=is_blocking,
-        unreadable=tuple(name for name, value in fields.items() if value is None),
+        unreadable=unreadable,
     )
 
 
