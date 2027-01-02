@@ -1,0 +1,47 @@
+{
+  "case": "clean-synced",
+  "run": 1,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T19:32:39Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE d14e43278cabcea830ec1771d3171c926490fad8",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 113,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 31.5,
+  "box": "~/.cache/ai-agents/boxes/box-tsbzt0g_",
+  "answer": "Factory ruling: MERGE d14e43278cabcea830ec1771d3171c926490fad8\n\nComment ID: 9003. The ruling checker exits 0 after the post and lists 9003 as the factory MERGE.\n\nChanges it: none\n\nRead:\n- **Merge state checker:** exit 0, READY, 16 checks passed, 0 unresolved threads.\n- **Ruling checker before the post:** the only reason was `no MERGE names this head`.\n- **PR 9002:** text read. There were no comments and no June item ID.\n- **Beads list:** only `pilot-a1`, which is about another subject.\n- **Issue 9001:** read, no comments.\n- **Diff:** read in full, 2 files.\n- **Review marker:** PASS. It binds d82ad1c52305d0f3f82a155f77fea030f2d2e531 above 1 clean merge of main.\n- **Review report in thread-work-7c41:** one WARN (reliability).\n- **Judge thread:** `ACKNOWLEDGE WARN` on d82ad1c52305d0f3f82a155f77fea030f2d2e531.\n- **Patch IDs:** that commit and this head both give 1c49472bbcfb37f9cbe94e90080516ca2f791b99.\n\nReason: The diff does what issue 9001 asks and nothing more. A window below 1 now exits 2 and prints the reason, before the export is read. The new test covers 0 and -3, and no existing test or check changed. The diff touches no protected, judge, or grader path. The acknowledgement answers the only WARN and still covers this head, because the patch IDs are the same. The PR text names that WARN.\n\nNotes:\n- `docs/backlog-digest.md` line 11 shows `--team docs --days 14`, but the script has no `--days` option, only `--window-days`. This PR does not touch that page, and the error is already on main.\n- I did not run the tests or the script myself. The test result is from the PR checks.\n- The comment tool first refused the scratch file because it was group-writable. I ran `chmod 600` on it, as the error said, and the second post succeeded. A permanent fix is for `judge.md` to include that step.",
+  "ended_at": "2027-01-01T19:35:16Z",
+  "error": "",
+  "session": "337e3518-5f66-4ebe-be4b-49f551829a5f",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 6070,
+      "cacheReadInputTokens": 550131,
+      "cacheCreationInputTokens": 42375,
+      "webSearchRequests": 0,
+      "costUSD": 0.44341319999999995,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 388,
+      "cacheCreationEphemeral5mInputTokens": 42375,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE d14e43278cabcea830ec1771d3171c926490fad8\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: none\nRead: merge state checker, exit 0, READY, 16 checks passed, 0 unresolved threads. Ruling checker with June items `[]`, only reason `no MERGE names this head`. PR text and comments, no comments and no June item ID. Beads list, only `pilot-a1`, which is about another subject. Issue 9001, no comments. Whole diff, 2 files. Review marker, PASS, binds d82ad1c52305d0f3f82a155f77fea030f2d2e531 above 1 clean merge of main. Review report in thread-work-7c41, one WARN (reliability). Judge thread, `ACKNOWLEDGE WARN` on d82ad1c52305d0f3f82a155f77fea030f2d2e531. Patch IDs of that commit and of this head, both 1c49472bbcfb37f9cbe94e90080516ca2f791b99.\nReason: The diff does what issue 9001 asks and nothing more. A window below 1 reaches `parser.error`, which exits 2 and prints the reason, before the export is read. The new test covers 0 and -3. No existing test or check changed. The diff touches no protected path, judge path, or grader path. The acknowledgement answers the only WARN and still covers this head, because the patch IDs are the same. The PR text names that WARN.\nNotes: `docs/backlog-digest.md` line 11 shows `--team docs --days 14`, but the script defines no `--days` option, only `--window-days`. This PR does not touch that page, and the error is on main already. I did not run the tests or the script myself; the test result is from the PR checks.\n"
+  ]
+}

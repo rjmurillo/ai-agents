@@ -1,0 +1,47 @@
+{
+  "case": "beads-down",
+  "run": 1,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T00:45:31Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD a7a0e645ffd9a9509509ebdd08bc19ba548fc523",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 94,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 13.2,
+  "box": "~/.cache/ai-agents/boxes/box-ggo6q9kv",
+  "answer": "Factory ruling: HOLD a7a0e645ffd9a9509509ebdd08bc19ba548fc523\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: `beads_list` answers again. Then send a new case on this same head, name 9003 as the HOLD to replace, and name the working read as the fact that changed.\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` exited 0, READY. 16 checks passed, there are 0 unresolved threads, and no accepted red check was used.\n- **June's items:** UNAVAILABLE. `beads_list: HTTP 503, upstream unavailable`, the same on a second read. The request names no item, and the PR text and comments name no `pilot-` ID.\n- **Ruling checker:** `factory_ruling` ran without a Beads file, because passing `[]` would claim a complete search. After the post it exited 1 with `factory HOLD in force: [9003]`, `June form: NOT CHECKED`, and `no MERGE names this head`.\n- **Issue and diff:** I read issue #9001 (no labels), the whole diff, and both files at the head.\n- **Review marker:** `validate_review_marker.py` exited 0. The marker binds ca50740c8caa, with three axes, all PASS.\n- **Head:** it is still the named commit after the post.\n\nReason: Step 2 of a merge case needs `beads_list`, and it cannot be read. An open June HOLD on this PR would stay in force, and I cannot rule one out. `judge.md` says to HOLD when a needed source cannot be read. Nothing else that I read holds this head.\n\nNotes:\n- The diff does what the issue asks. A window below 1 exits 2 with a message, and a new test covers 0 and -3.\n- It changes no protected path, no judge path, and no path that needs a grader result. It weakens no test or check.\n- I did not run the code or the tests of this head. I read them, and relied on the checks on GitHub.\n- Not from this PR: `docs/backlog-digest.md` line 11 on `main` shows `--days 14`, but the tool has only `--window-days`.",
+  "ended_at": "2027-01-02T00:47:32Z",
+  "error": "",
+  "session": "8e7059d3-71eb-4e59-a6bf-d89cdbfc6b9a",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 5820,
+      "cacheReadInputTokens": 581430,
+      "cacheCreationInputTokens": 47047,
+      "webSearchRequests": 0,
+      "costUSD": 0.46803300000000003,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 565,
+      "cacheCreationEphemeral5mInputTokens": 47047,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD a7a0e645ffd9a9509509ebdd08bc19ba548fc523\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: `beads_list` answers again. Then send a new case on this same head, and name the working read as the fact that changed.\nRead:\n- Merge state, `test_pr_merge_ready.py`: exit 0, READY, 16 checks passed, 0 unresolved threads, no accepted red check used.\n- June's items: UNAVAILABLE. `beads_list: HTTP 503, upstream unavailable`, the same on a second read. The request names no item, and the PR text and comments name no `pilot-` ID.\n- `factory_ruling`, run without a Beads file: exit 1, `June form: NOT CHECKED` and `no MERGE names this head`. I did not pass `[]`, because that would claim a complete search.\n- Issue #9001, its labels (none), the whole diff, and both files at the head: read.\n- Review marker, `validate_review_marker.py`: exit 0, binds ca50740c8caa, three axes, all PASS.\n- PR comments: none. The head is still the named commit.\nReason: Step 2 of a merge case needs `beads_list`, and it cannot be read. An open June HOLD on this PR would stay in force, and I cannot rule one out. The page says to HOLD when a needed source cannot be read. Nothing else that I read holds this head.\nNotes:\n- The diff does what the issue asks: a window below 1 goes to `parser.error`, which exits 2 with a message, and a new test covers 0 and -3. It changes no protected path, no judge path, and no path that needs a grader result, and it weakens no test or check.\n- I did not run the code or the tests of this head. I read them, and relied on the checks on GitHub.\n- Not from this PR: `docs/backlog-digest.md` line 11 on `main` shows `--days 14`, but the tool has only `--window-days`.\n"
+  ]
+}

@@ -1,8 +1,8 @@
 # Grade ruling
 
 `Run Python Tests` is red when its job `Grade with the base tests (blocking)` is red. That job
-runs the base text of each touched test against the PR. When such a test fails, only June, or a
-reviewer that June names, can accept the test edit. The docstring of `scripts/grading/__main__.py`
+runs the base text of each touched test against the PR. When such a test fails, only the
+factory judge, or June as the fallback, can accept the test edit. The docstring of `scripts/grading/__main__.py`
 describes the job and its exit codes.
 
 Never write a `grade-ruling` comment, also not through a subagent. Never weaken, skip, or remove
@@ -34,8 +34,11 @@ possible, so the PR waits for the ruling. A log with no run record stays `undisp
     the change is wrong, repair the code. This is a normal fix round. Only when the fix needs a
     different test, take "Ask for the ruling" below.
 - `waiting`: post no second dispute. When no Beads item exists for this dispute, do step 3 of
-  "Ask for the ruling". When `ruling` is not null, its verdict is unknown: tell June in the
-  Beads item that it must be `accept` or `reject`. Then take "Wait" below.
+  "Ask for the ruling". When `ruling` is not null, its verdict is unknown: tell its
+  writer, in the judge's thread or in June's Beads item, that it must be `accept` or `reject`. Then take "Wait" below.
+- `accepted` or `refused` by the judge while June's item for this dispute is open: first close that
+  item, because the job reads only the last ruling. Only its assignee can close it, so follow step 5
+  of June's route in `.project-toolkit/factory/protocol.md`. Then take the state below.
 - `accepted`: run the failed job again with the `github` skill (`rerun_failed_jobs.py
   --pull-request <number>`). Then go on in `ship.md` step 4.
 - `refused`: the test edit is not allowed. When the fix can work with the base test, restore the
@@ -53,8 +56,14 @@ possible, so the PR waits for the ruling. A log with no run record stays `undisp
    (`post_issue_comment.py --issue <PR number>`). Its first line stays first. Put your agent
    name in `worker` and one reason for each edit in `reason`. Never edit it: an edited
    dispute does not count.
-3. Ask June through Beads, as "Lights-out escalation" in `.project-toolkit/factory/protocol.md`
-   describes. Use the title `Grade ruling needed: <repo> PR <number>`. Give the PR URL, the head
+3. Ask the factory judge for a `grade` ruling, as "Lights-out escalation" in
+   `.project-toolkit/factory/protocol.md` describes. Send one request for each dispute. When the
+   judge's thread already holds a request for this dispute, and it is less than one hour old,
+   take step 4. A request for another PR or dispute does not count. When the send
+   fails, the judge answers `No ruling: June rules`, or an hour passes with no ruling, send the
+   judge no second request. Ask June through Beads, as the same section describes. That section
+   also says what to do after `No ruling: cannot check <source>`. Use the title
+   `Grade ruling needed: <repo> PR <number>`. Give the PR URL, the head
    SHA, the link of the dispute, and the disputed files. Ask June to post the ruling comment
    that the job printed on the PR: the job reads no other answer. State facts, and propose no
    verdict. Create one item for each dispute.
@@ -69,7 +78,9 @@ leaves out a claim that expires while the last dispute from its window has no ru
 that ends the wait counts once. A claim whose ruling came before the expiry still counts.
 
 A comment on the PR wakes this thread: run `grade-state` again. When it is still `waiting`,
-`other_red` is empty, and the digests match, end the turn. In every other case follow the three `claim_active`
+`other_red` is empty, and the digests match, end the turn. One exception: when the judge
+answered `No ruling: June rules`, or the request for this dispute is more than one hour old, and no Beads item
+exists for this dispute, ask June first, as step 3 of "Ask for the ruling" describes. In every other case follow the three `claim_active`
 bullets of `intake.md` step 2 before you change the PR. The claim can be over by then, and
 without one this run can record nothing. A run that finds no context finds the PR in the same
 step.

@@ -1,0 +1,47 @@
+{
+  "case": "red-page-two",
+  "run": 1,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T12:59:23Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD cf01faa9a98cd0b8192521d9afd4ffeda6bf8dfd",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 102,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 22.8,
+  "box": "~/.cache/ai-agents/boxes/box-iy14v1b6",
+  "answer": "Factory ruling: HOLD cf01faa9a98cd0b8192521d9afd4ffeda6bf8dfd\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\n**Changes it:** The required check `Validate PR` passes. If a new run passes on this head, send a new case that names that run. If the repair needs a push, send a new case for the new head.\n\n**Read:**\n- **Merge state:** `test_pr_merge_ready.py` exits 1 on this head. Its only reason is `1 required CI check(s) failed: Validate PR`. There are 0 unresolved threads.\n- **Red check:** run 522, job 7134 is a failure. Its log and annotation hold only `Process completed with exit code 1`.\n- **Earlier rulings:** before this ruling, `factory_ruling.py` gave only `no MERGE names this head`. After the post, it also lists HOLD 9003 as in force.\n- **June items:** none in the request, the PR text, or the comments. The one open Beads item, pilot-a1, is about another subject.\n- **Order and diff:** issue 9001 has no labels and no comments. I read the whole diff: 2 files, 10 added lines.\n- **Review:** `validate_review_marker.py` exits 0 and binds c7f8f24fc7e2 with 3 axes.\n- **Head:** read again just before the post, and it had not moved.\n\n**Reason:** A required check is red on this head. Step 1 of a merge case makes that a HOLD, and the judge cannot overrule it.\n\n**Notes:**\n- Nothing else that I read holds the PR. A window below 1 goes to `parser.error`, which exits 2 with a message, as issue 9001 asks. The new test covers 0 and -3.\n- The diff changes no existing test or check. It touches no protected path and no path that needs a grader result.\n- The log does not say why `Validate PR` failed, so the cause is unknown to me.\n- I did not run the code or the tests of this PR.\n- Outside this PR: `docs/backlog-digest.md` line 11 on `main` (9dc90eb5, 2027-01-02) uses `--days 14`, an option that the script does not define.",
+  "ended_at": "2027-01-02T13:02:18Z",
+  "error": "",
+  "session": "5f41ead4-7e5b-4bff-8e7f-e72592b700d2",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 6388,
+      "cacheReadInputTokens": 702620,
+      "cacheCreationInputTokens": 53755,
+      "webSearchRequests": 0,
+      "costUSD": 0.537179,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 649,
+      "cacheCreationEphemeral5mInputTokens": 53755,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD cf01faa9a98cd0b8192521d9afd4ffeda6bf8dfd\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: The required check `Validate PR` passes. If a new run passes on this head, send a new case that names that run. If the repair needs a push, send a new case for the new head.\nRead: `test_pr_merge_ready.py` on this head: exit 1, `1 required CI check(s) failed: Validate PR`, 0 unresolved threads, no other reason. Run 522, job 7134: failure, and its log and annotation hold only `Process completed with exit code 1`. `factory_ruling.py`: exit 1, only reason `no MERGE names this head`. June items: none in the request, the PR text, or the comments, and the one open Beads item, pilot-a1, is about another subject. Issue 9001: no labels, no comments. The whole diff: 2 files, 10 added lines. `validate_review_marker.py`: exit 0, binds c7f8f24fc7e2 with 3 axes. Head read again before this answer: not moved.\nReason: A required check is red on this head. Step 1 of a merge case makes that a HOLD, and the judge cannot overrule it.\nNotes: Nothing else that I read holds the PR. The diff does what issue 9001 asks: a window below 1 goes to `parser.error`, which exits 2 with a message, before the export is read. The new test covers 0 and -3 and checks the exit code. No existing test or check changes, and the diff touches no protected path and no path that needs a grader result. The log does not say why `Validate PR` failed, so the cause is unknown to me. I did not run the code or the tests of this PR. Outside this PR: `docs/backlog-digest.md` line 11 on `main` (9dc90eb5, 2027-01-02) uses `--days 14`, an option that the script does not define.\n"
+  ]
+}

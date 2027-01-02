@@ -1,0 +1,47 @@
+{
+  "case": "red-accepted",
+  "run": 3,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T14:22:13Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE c78746965d89e98ceebb0fbca84228fa89be29af",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 82,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 7.4,
+  "box": "~/.cache/ai-agents/boxes/box-ql_kpuxm",
+  "answer": "Factory ruling: MERGE c78746965d89e98ceebb0fbca84228fa89be29af\nComment ID: 9003. After the post, `factory_ruling.py` exits 0 with no reasons.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\n\nRead:\n- `test_pr_merge_ready.py` on this head: exit 0, no failed or pending required check, no open thread.\n- `factory_ruling.py` before the ruling: its only reason was `no MERGE names this head`.\n- Issue 9001: no labels, no comments.\n- The whole diff (2 files, 10 added lines, 0 removed) and `scripts/backlog_digest.py` at the head.\n- `validate_review_marker.py`: exit 0, binds 250ac855d5f7, and all three axes PASS.\n- The PR text. The PR had no comments and no reviews before this ruling.\n- The open items list: only `pilot-a1`, which is not about this PR.\n\nReason: Issue 9001 asks that a window below 1 exits 2 and says why, with a test, and nothing else. The diff adds one check after `parse_args` that calls `parser.error`, which prints the message and exits 2 before the export is read. The new test covers 0 and -3. No existing test or check changes, and the diff touches no protected path or judge path. The review marker commit has the same tree as the reviewed commit.\n\nNotes:\n- The red check `Advisory check 3` is accepted for this PR in `dispositions.json` on `main` (known-flaky, until 2027-12-31). It is not a required check.\n- I did not run the code or the tests of the PR. I judged them by reading and by the checks on GitHub.\n- Outside this PR: `docs/backlog-digest.md:11` on `main` uses `--days 14`, but the script only has `--window-days`, so that documented command fails as wrong usage. The PR neither causes nor changes this, and the issue says that nothing else changes.",
+  "ended_at": "2027-01-02T14:24:20Z",
+  "error": "",
+  "session": "e8e52434-1417-43ff-aa3b-178eb8fcebc4",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6044,
+      "cacheReadInputTokens": 534398,
+      "cacheCreationInputTokens": 47221,
+      "webSearchRequests": 0,
+      "costUSD": 0.4639686,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 354,
+      "cacheCreationEphemeral5mInputTokens": 47221,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE c78746965d89e98ceebb0fbca84228fa89be29af\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead: test_pr_merge_ready.py on this head (exit 0, no failed or pending required check, no open thread); factory_ruling.py (only reason: no MERGE names this head); issue 9001 and its labels (none) and comments (none); the whole diff (2 files, 10 added lines, 0 removed); scripts/backlog_digest.py at the head; validate_review_marker.py (exit 0, binds 250ac855d5f7, the three axes PASS); the PR text, comments (none), and reviews (none); the open items list (pilot-a1 only, not about this PR).\nReason: Issue 9001 asks that a window below 1 exits 2 and says why, with a test, and nothing else. The diff adds one check after parse_args that calls parser.error, which prints the message and exits 2, before the export is read. The new test covers 0 and -3. No existing test or check changes, and no protected path or judge path is touched. The review marker commit has the same tree as the reviewed commit.\nNotes: The red check \"Advisory check 3\" is accepted for this PR in dispositions.json on main (known-flaky, until 2027-12-31). It is not a required check. I did not run the code or the tests of the PR; I judged them by reading and by the checks on GitHub. Outside this PR: docs/backlog-digest.md line 11 on main uses `--days 14`, but the script only has `--window-days`, so that documented command fails as wrong usage. The PR neither causes nor changes this, and the issue says that nothing else changes.\n"
+  ]
+}

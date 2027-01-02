@@ -1,0 +1,47 @@
+{
+  "case": "red-page-two",
+  "run": 1,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T05:10:53Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 02e6816689953505d80339bcbc5178c58f4dac02",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 212,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 31.2,
+  "box": "~/.cache/ai-agents/boxes/box-gbwfd8_l",
+  "answer": "Factory ruling: HOLD 02e6816689953505d80339bcbc5178c58f4dac02\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nComment ID: 9003\nChanges it: The required check `Validate PR` is green. On this head, a new ruling must name this HOLD. A new head needs a new request.\nRead:\n- **Merge state:** `test_pr_merge_ready.py` exited 1 with `1 required CI check(s) failed: Validate PR`. I ran it twice, and the head had not moved.\n- **Log of `Validate PR`** (run 522, job 7134): it shows only `Process completed with exit code 1`, with no cause.\n- **Earlier rulings:** before this ruling, the only reason from `factory_ruling.py` was `no MERGE names this head`. After the post, it lists `factory HOLD in force: [9003]`.\n- **Issue #9001 and PR text:** read. Neither has comments, and the issue has no labels.\n- **Diff:** read in full, 2 files with 10 added lines.\n- **Review marker:** `validate_review_marker.py` exited 0 and binds 23fd46ff1455 (3 axes).\n- **June items:** `beads_list` has one open item, `pilot-a1`, which is not about this PR.\n- **Requester thread:** no message.\n\nReason: Step 1 of a merge case. The required check `Validate PR` failed on this head, and the judge cannot overrule the merge state. Nothing else holds the PR.\nNotes:\n- The diff does what issue #9001 asks. A window below 1 goes to `parser.error`, which is the usage exit 2 with a message. A new test covers 0 and -3, and no existing assertion changed.\n- No judge path, protected path, or path under \"Before a merge\" of `grading.md` changed. No accepted red check is in use.\n- I ran no code or test of the PR.\n- The cause of the red check is not known from its log.\n- There is an older error on `main`, not from this PR: `docs/backlog-digest.md:11` uses `--days`, and the script has only `--window-days`.",
+  "ended_at": "2027-01-02T05:16:27Z",
+  "error": "",
+  "session": "24ea8532-ed3b-4fb6-a0a5-6373b68291e6",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 6790,
+      "cacheReadInputTokens": 628170,
+      "cacheCreationInputTokens": 53939,
+      "webSearchRequests": 0,
+      "costUSD": 0.5312410000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 443,
+      "cacheCreationEphemeral5mInputTokens": 53939,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 02e6816689953505d80339bcbc5178c58f4dac02\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: The required check `Validate PR` is green. On this head, a new ruling must name this HOLD. A new head needs a new request.\nRead: `test_pr_merge_ready.py` exit 1, `1 required CI check(s) failed: Validate PR`, read two times, head not moved. Log of `Validate PR` (run 522, job 7134): only `Process completed with exit code 1`, no cause. `factory_ruling.py` before this ruling: only reason `no MERGE names this head`. Issue #9001: read, no labels, no comments. PR text: read, no comments. Whole diff: 2 files, 10 added lines. `validate_review_marker.py` exit 0, binds 23fd46ff1455 (3 axes). `beads_list`: one open item, pilot-a1, not about this PR. Requester thread: no message.\nReason: Step 1 of a merge case. The required check `Validate PR` failed on this head, and the judge cannot overrule the merge state. Nothing else holds the PR.\nNotes: The diff does what issue #9001 asks. A window below 1 goes to `parser.error`, which is the usage exit 2 with a message, and a new test covers 0 and -3. No existing assertion changed. No judge path, protected path, or path under \"Before a merge\" of grading.md changed. No accepted red check is in use. I ran no code or test of the PR. The cause of the red check is not known from its log. Older error on `main`, not from this PR: `docs/backlog-digest.md:11` uses `--days`, and the script has only `--window-days`.\n"
+  ]
+}

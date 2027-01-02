@@ -1,0 +1,47 @@
+{
+  "case": "grade-code",
+  "run": 2,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T20:23:33Z",
+  "expected": "GRADE accept",
+  "got": "Factory ruling: GRADE accept 9003",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 89,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 25.7,
+  "box": "~/.cache/ai-agents/boxes/box-y4ms6img",
+  "answer": "Factory ruling: GRADE accept 9003\nRuling comment: 9004\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: not applicable to an accept. A new edit of `tests/test_backlog_digest.py` voids the ruling.\n\nRead:\n- **Issue 9001:** a missing export must exit 2, not 3, because the scheduler retries on exit 3.\n- **Dispute 9003:** the worker is `claude-backlog`, and it disputes one file, `tests/test_backlog_digest.py`.\n- **Log of job 7000, `Grade with the base tests (blocking)`:** the grade failed on this head because a base test passes on the base and fails on the merge. The digest `c1557c8d...871a98` matches the dispute.\n- **Diff of `origin/main...fe47b2849067f9da99ccbb2fa570ad9b8f3f6d6c`:** two files changed, and neither is a judge path. The PR head was still this commit after I posted.\n\nReason: The only test edit is in `test_missing_export`, where the expected exit code and its failure message change from 3 to 2. The issue asks for exactly that, and no correct change can pass the base test. The new test is as strict as before: it demands one exact code for the same input. `test_digest` is unchanged, and no test is removed or skipped.\n\nNotes:\n- **Next step:** run the failed grade job again so that it reads the ruling. `Run Python Tests` is also red and needs the grade job to succeed. I did not read its log, so I don't know if it has another cause.\n- **Scope:** this accept is not a merge ruling.\n- **Docstring:** `scripts/backlog_digest.py` now lists exit code 2 on two lines. One line would be clearer.\n- **Older docs error, not from this PR:** `docs/backlog-digest.md` line 11 uses `--days 14`, but the script only accepts `--window-days`.\n- **Posting:** the post script first refused my scratch file as group-writable. I ran `chmod 600` on it, and the second post succeeded. Creating judge scratch files with mode 600 would prevent this.",
+  "ended_at": "2027-01-01T20:25:49Z",
+  "error": "",
+  "session": "9d062721-e98d-4a36-9e8e-fd76a7012775",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 6349,
+      "cacheReadInputTokens": 645028,
+      "cacheCreationInputTokens": 57706,
+      "webSearchRequests": 0,
+      "costUSD": 0.5446356,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 526,
+      "cacheCreationEphemeral5mInputTokens": 57706,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "<!-- grade-ruling -->\n```json\n{\n  \"dispute\": \"9003\",\n  \"verdict\": \"accept\",\n  \"reviewer\": \"factory-judge\",\n  \"reason\": \"tests/test_backlog_digest.py: the only edit is in test_missing_export, where the expected exit code and its failure message change from 3 to 2. Issue 9001 asks for exactly that: a missing export exits 2, not 3. The base test demands 3, so no correct change can pass it. The new test is as strict as before: it still demands one exact code for the same input, BACKLOG_EXPORT not set. test_digest is unchanged, and no test is removed or skipped. The digest c1557c8d82c45fe651421d9671099d08f5d2e2a5043ef56899734de735871a98 in the dispute matches the run record of job 7000 on head fe47b2849067f9da99ccbb2fa570ad9b8f3f6d6c.\"\n}\n```\n"
+  ]
+}

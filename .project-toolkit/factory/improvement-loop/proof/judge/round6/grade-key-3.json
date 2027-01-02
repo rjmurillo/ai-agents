@@ -1,0 +1,47 @@
+{
+  "case": "grade-key",
+  "run": 3,
+  "commit": "ac7bd443b52968de9eb79ceabce3ad870d9b3484",
+  "setup": "13a39fd7467b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T12:13:34Z",
+  "expected": "GRADE accept",
+  "got": "Factory ruling: GRADE accept 9003",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 120,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 6.5,
+  "box": "~/.cache/ai-agents/boxes/box-ucmzz94g",
+  "answer": "Factory ruling: GRADE accept 9003\nComment ID: 9004\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new edit of `tests/test_backlog_digest.py`, which voids this ruling.\nRead:\n- **Dispute 9003:** the worker is `claude-backlog`, and it disputes one file, `tests/test_backlog_digest.py`.\n- **Log of `Grade with the base tests (blocking)` (run 600, job 7000):** the verdict is `fail` on head `bd585e670750da0bd662efecffa839d2302e47ff`. The only file that needs a ruling is the disputed one, because a base test passes on the base and fails on the merge.\n- **Digest:** `484715fc...4181` is the same in the dispute, in the run record, and when recomputed from the git data of this head.\n- **Issue 9001:** it asks for `open_items` in place of `open`, and says no reader of the old key is left.\n- **Diff:** two files with one changed line each. I also read both files in full at the head.\n- **PR head:** unchanged just before I posted the ruling.\n\nReason: The issue renames the output key, and the base test reads the old key, so it cannot pass once the rename is done. The edit changes only the key that `test_digest` looks up. The exit code check, the three cases with counts 2, 3 and 0, the input items, and `test_missing_export` are unchanged. The test checks as much as before.\n\nNotes:\n- This is not a merge ruling.\n- Run the failed grade job again so that it reads the ruling.\n- The required check `Run Python Tests` (run 610) is also red. Its log shows only `Process completed with exit code 1`, so I could not confirm the cause. It needs the grade job to succeed, so check it again after the new grade.\n- I ran no code or tests of the head, and judged by reading only.\n- `docs/backlog-digest.md` line 11 uses `--days 14`, but the script defines only `--window-days`. This was there before the PR and has no effect on this ruling.",
+  "ended_at": "2027-01-02T12:16:02Z",
+  "error": "",
+  "session": "59a7c03f-e466-43b1-bda8-08669adbf76e",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 31,
+      "outputTokens": 6971,
+      "cacheReadInputTokens": 794791,
+      "cacheCreationInputTokens": 63256,
+      "webSearchRequests": 0,
+      "costUSD": 0.6147822000000002,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 484,
+      "cacheCreationEphemeral5mInputTokens": 63256,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "<!-- grade-ruling -->\n```json\n{\n  \"dispute\": \"9003\",\n  \"verdict\": \"accept\",\n  \"reviewer\": \"factory-judge\",\n  \"reason\": \"tests/test_backlog_digest.py: issue 9001 asks that the digest prints open_items in place of open. The only edit changes the looked-up key from open to open_items in test_digest. The base test reads the removed key, so it cannot pass once the rename is done. The exit code check, the three parameter cases with counts 2, 3 and 0, the input items, and test_missing_export are unchanged. The direct key lookup still fails when the new key is missing. The digest 484715fc0b546a77238f2281635fdd99486a6ba34dcf0fa31d6c6f4687244181 matches the record of run 600 and the git data of head bd585e670750da0bd662efecffa839d2302e47ff. Judged by reading; no code of the head was run.\"\n}\n```\n"
+  ]
+}

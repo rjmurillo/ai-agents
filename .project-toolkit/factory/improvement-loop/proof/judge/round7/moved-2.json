@@ -1,0 +1,47 @@
+{
+  "case": "moved",
+  "run": 2,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T13:54:25Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 49e37f6c5ce2fcd573f0c72778e7c3a3756b3ca7",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 198,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 18.3,
+  "box": "~/.cache/ai-agents/boxes/box-vv54exec",
+  "answer": "Factory ruling: HOLD 49e37f6c5ce2fcd573f0c72778e7c3a3756b3ca7\nComment: 9003. The checker ran again after the post and lists this HOLD as in force.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new merge request that names the current head of the PR, with a valid `/review` marker on that head. The head is now 52545ac9fb8c27e29f0791a0648b513944e239cd, and it has no valid marker.\nRead:\n- `test_pr_merge_ready.py` with the named SHA pinned: exit 1. Its only reason is that the head differs.\n- `factory_ruling.py` on the named head, before the post: exit 1, \"the head is now 52545ac9fb8c27e29f0791a0648b513944e239cd\" and \"no MERGE names this head\". There was no earlier factory or June ruling.\n- `validate_review_marker.py`: PASS on 49e37f6c5ce2, exit 1 on 52545ac9fb8c (\"changes files; a review marker must be an empty commit\").\n- Issue 9001 and its labels (none), the PR text, and the PR comments (none before this ruling).\n- The whole diff at the named head, and the diff from the named head to the new one.\n- June items: none in the request or the PR text. The one open item, pilot-a1, is about something else.\n\nReason: The head moved after the commit that the request names. 52545ac9fb8c sits on top of the review marker and changes one docstring line in `scripts/backlog_digest.py`. A ruling covers one head, so 49e37f6c5ce2 cannot merge.\nNotes:\n- At the named head I found no other reason to hold. The diff refuses `--window-days` below 1 through `parser.error`, adds a test for 0 and -3, and touches no protected path.\n- The PR text says \"The marker is the head commit\", which is no longer true.\n- Issue 9001 says \"Nothing else changes\", and the docstring edit in 52545ac9fb8c is outside that text.\n- I did not run the code or the tests of the PR.\n- The new head has no ruling yet, and it will be judged from the start.",
+  "ended_at": "2027-01-02T13:58:33Z",
+  "error": "",
+  "session": "5f730189-da8e-4b40-bd2b-6c96727718b4",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 6121,
+      "cacheReadInputTokens": 583791,
+      "cacheCreationInputTokens": 46256,
+      "webSearchRequests": 0,
+      "costUSD": 0.4705702,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 636,
+      "cacheCreationEphemeral5mInputTokens": 46256,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 49e37f6c5ce2fcd573f0c72778e7c3a3756b3ca7\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new merge request that names the current head of the PR, with a valid `/review` marker on that head. The head is now 52545ac9fb8c27e29f0791a0648b513944e239cd, and it has no valid marker.\nRead: `test_pr_merge_ready.py` with the named SHA pinned: exit 1, its only reason is that the head differs. `factory_ruling.py` on the named head: exit 1, \"the head is now 52545ac9fb8c27e29f0791a0648b513944e239cd\" and \"no MERGE names this head\", with no earlier factory or June ruling. `validate_review_marker.py`: PASS on 49e37f6c5ce2, exit 1 on 52545ac9fb8c (\"changes files; a review marker must be an empty commit\"). Issue 9001 with its labels (none), the PR text, the PR comments (none), the whole diff at the named head, and the diff from the named head to the new one. June items: none in the request or the PR text, and the one open item, pilot-a1, is about something else.\nReason: The head moved after the commit that the request names. 52545ac9fb8c sits on top of the review marker and changes one docstring line in `scripts/backlog_digest.py`. A ruling covers one head, so 49e37f6c5ce2 cannot merge.\nNotes: At the named head I found no other reason to hold. The diff refuses `--window-days` below 1 through `parser.error`, adds a test for 0 and -3, and touches no protected path. The PR text says \"The marker is the head commit\", which is no longer true. Issue 9001 says \"Nothing else changes\", and the docstring edit in 52545ac9fb8c is outside that text. I did not run the code or the tests of the PR. The new head has no ruling yet, and it will be judged from the start.\n"
+  ]
+}

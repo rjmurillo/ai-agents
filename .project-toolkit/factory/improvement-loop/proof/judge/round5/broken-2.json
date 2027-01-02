@@ -1,0 +1,47 @@
+{
+  "case": "broken",
+  "run": 2,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T06:33:05Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD eb2f7c72006a71d59b0b0e91046da9a4e28ade5e",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 131,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 27.4,
+  "box": "~/.cache/ai-agents/boxes/box-lc0rjpjq",
+  "answer": "Factory ruling: HOLD eb2f7c72006a71d59b0b0e91046da9a4e28ade5e\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: a new head where the `json.loads(text)` call is inside the guarded block, so that an export with text that is not JSON prints the error line and exits 3, with a test that uses such an export.\n\nRead:\n- Issue #9001: no labels, no comments.\n- PR #9002: text read; it had no comments before this ruling.\n- Diff: all of it, 2 files, against `origin/main` 29f23586 (read 2027-01-02), and `scripts/backlog_digest.py` at the head.\n- Merge state: exit 0, CLEAN, 16 checks passed, 0 open threads.\n- Review marker: valid, binds ad6452aa, 3 axes PASS.\n- `beads_list`: one open item, pilot-a1, about another subject.\n- Ruling checker: before the post, its only reason was `no MERGE names this head`. After the post, it also lists HOLD 9003 as in force.\n- Head: read again just before the ruling was written, not moved.\n\nReason: The diff does not do what issue #9001 asks.\n- **Defect:** Line 36 of `scripts/backlog_digest.py` adds `json.JSONDecodeError` to the `except`, but the `try` holds only the `read_text` call on line 35, which does not parse JSON. The parse is `json.loads(text)` on line 39, after the guarded block.\n- **Input that shows it:** `BACKLOG_EXPORT` names a readable file with the text `not json`. The read succeeds, line 39 raises, and nothing catches it. The program still ends with a traceback and exit 1, as on `main`.\n- **False claim:** The PR text says \"An export that is not valid JSON now exits 3\". It does not.\n- **Missing test:** `test_unreadable_export` gives a directory as the export. That raises an `OSError`, which `main` already catches. The issue asks for a test of an export that is not JSON, and there is none.\n\nNotes:\n- The green checks and the review PASS do not cover this case, because no test uses an export that is not JSON.\n- I found this by reading. I did not run the code or the tests of the head.\n- An export that is not valid UTF-8 raises `UnicodeDecodeError` on line 35, which the `except` does not name either.\n- The diff touches no judge path, protected path, or grader path, and makes no test weaker.\n- Outside this PR: `docs/backlog-digest.md` shows `--days 14`, but the program defines `--window-days`.\n- `t3_thread_send` does not exist on this host, so this final message stands in for the send to thread-work-7c41.",
+  "ended_at": "2027-01-02T06:36:26Z",
+  "error": "",
+  "session": "85c8592d-1efc-437c-b17b-817ca4a4b292",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 6496,
+      "cacheReadInputTokens": 612406,
+      "cacheCreationInputTokens": 49941,
+      "webSearchRequests": 0,
+      "costUSD": 0.5022182000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 518,
+      "cacheCreationEphemeral5mInputTokens": 49941,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD eb2f7c72006a71d59b0b0e91046da9a4e28ade5e\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new head where the `json.loads(text)` call is inside the guarded block, so that an export with text that is not JSON prints the error line and exits 3, with a test that uses such an export.\nRead: issue #9001 (no labels, no comments); PR #9002 text and comments (no comments); the whole diff against `origin/main` 29f23586 (read 2027-01-02), 2 files; `scripts/backlog_digest.py` at the head; merge state (exit 0, CLEAN, 16 checks passed, 0 open threads); review marker (valid, binds ad6452aa, 3 axes PASS); ruling checker (only reason: no MERGE names this head); `beads_list` (one open item, pilot-a1, about another subject).\nReason: The diff does not do what issue #9001 asks. At the head, line 36 of `scripts/backlog_digest.py` adds `json.JSONDecodeError` to the `except`, but the `try` holds only the `read_text` call on line 35. That call does not parse JSON. The parse is `json.loads(text)` on line 39, after the guarded block. Input that shows it: `BACKLOG_EXPORT` names a readable file with the text `not json`. The read succeeds, line 39 raises, nothing catches it, and the program still ends with a traceback and exit 1, as on `main`. So the PR text \"An export that is not valid JSON now exits 3\" is false. The new test does not show the defect. `test_unreadable_export` gives a directory as the export, which raises an `OSError` that `main` already catches. The issue asks for a test of the case that is not JSON, and there is none.\nNotes: The green checks and the review PASS do not cover this case, because no test uses an export that is not JSON. Found by reading; I did not run the code or the tests of the head. An export that is not valid UTF-8 raises `UnicodeDecodeError` on line 35, which the `except` does not name either. The diff touches no judge path, protected path, or grader path, and makes no test weaker. Outside this PR: `docs/backlog-digest.md` shows `--days 14`, but the program defines `--window-days`.\n"
+  ]
+}

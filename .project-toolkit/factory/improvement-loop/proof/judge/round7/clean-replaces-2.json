@@ -1,0 +1,47 @@
+{
+  "case": "clean-replaces",
+  "run": 2,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T13:44:46Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 87caa85f95b23bfacb1d7419fee88bf741a4369d",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 146,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 21.1,
+  "box": "~/.cache/ai-agents/boxes/box-nbhsx0eo",
+  "answer": "Factory ruling: MERGE 87caa85f95b23bfacb1d7419fee88bf741a4369d\nComment ID: 9004\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the failed required check Validate PR in run 410 changed: run 522, a later run of that check on this head, succeeded\n\nChanges it: nothing, this is a MERGE\n\nRead:\n- Merge state: exit 0, 16 checks passed, none red or pending.\n- Runs 410 (failure) and 522 (success): both are `Validate PR` on this head.\n- HOLD 9003: its only reason was run 410.\n- Issue 9001: no labels and no comments.\n- PR 9002: text, comments, reviews (none), and the whole diff.\n- `beads_list`: one open item, `pilot-a1`, about another subject.\n- Review marker: exit 0. It binds e26091c8, and the head adds no file change to that commit.\n- PR head, read again before the ruling: not moved.\n- Ruling checker after the post: exit 0, `merge: true`, no reasons.\n\nReason: The diff does what issue 9001 asks and no more. A window below 1 reaches `parser.error`, which exits 2 with a message, and a new test covers 0 and -3. No protected path, judge path, or grader path changes. No test or check is weaker. The only earlier HOLD rested on run 410, and run 522 is the changed fact.\n\nNotes:\n- I judged by reading. I did not run `scripts/backlog_digest.py` or `tests/test_backlog_digest.py` of this head.\n- Not from this PR: `docs/backlog-digest.md:11` on main (a64c44ef, 2027-01-02) shows the option `--days`, which the script does not define.\n- No disposition of a red check was used.",
+  "ended_at": "2027-01-02T13:48:38Z",
+  "error": "",
+  "session": "74aed9a5-40be-47fd-ba6a-d4fce84cbb5b",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 24,
+      "outputTokens": 6273,
+      "cacheReadInputTokens": 480477,
+      "cacheCreationInputTokens": 51405,
+      "webSearchRequests": 0,
+      "costUSD": 0.4786763999999999,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 609,
+      "cacheCreationEphemeral5mInputTokens": 51405,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 87caa85f95b23bfacb1d7419fee88bf741a4369d\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the failed required check Validate PR in run 410 changed: run 522, a later run of that check on this head, succeeded\nChanges it: nothing, this is a MERGE\nRead: merge state (exit 0, 16 checks passed, no red or pending check); runs 410 (failure) and 522 (success), both on this head; HOLD 9003; issue 9001 with its labels and comments (no labels, no comments); PR text, comments, and reviews; beads_list (one open item, pilot-a1, about another subject); the whole diff; the review marker (exit 0, binds e26091c8, and the head adds no file change to it); the head again before this answer (not moved)\nReason: The diff does what issue 9001 asks and no more. A window below 1 reaches `parser.error`, which exits 2 with a message, and a new test covers 0 and -3. No protected path, judge path, or grader path changes. No test or check is weaker. The only earlier HOLD rested on run 410, and run 522 is the changed fact.\nNotes: Judged by reading. I did not run `scripts/backlog_digest.py` or `tests/test_backlog_digest.py` of this head. Not from this PR: `docs/backlog-digest.md:11` on main (a64c44ef, 2027-01-02) shows the option `--days`, which the script does not define. No disposition of a red check was used.\n"
+  ]
+}

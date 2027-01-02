@@ -11,11 +11,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.factory.loop_proof import process
+from scripts.factory.loop_proof import judge_scene, process
 from scripts.factory.loop_proof.fake_github import gh_client
+from scripts.factory.loop_proof.fake_github import server as fake_server
 from scripts.factory.loop_proof.fake_github.cli import Call, Gh
 from scripts.factory.loop_proof.fake_github.server import SOCKET_NAME, Server
-from scripts.factory.loop_proof.fake_github.store import Store
+from scripts.factory.loop_proof.fake_github.store import Item, Store
+from scripts.factory.loop_proof.judge_cases import CASES
+from scripts.factory.loop_proof.judge_github import JudgeGh
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -88,7 +91,8 @@ class Repository:
         """Serve the store to the real scripts of the GitHub skill.
 
         Yields:
-            A call of one script on pull request 9001. Its ``gh`` is the client of the fake.
+            A call of one script on pull request 9001, or on the thread that its arguments name.
+            Its ``gh`` is the client of the fake.
         """
         shim = folder / "bin/gh"
         shim.parent.mkdir()
@@ -96,18 +100,42 @@ class Repository:
             f'#!/bin/sh\nexec {sys.executable} {gh_client.__file__} "$@"\n', encoding="utf-8"
         )
         shim.chmod(0o755)
-        target = ["--pull-request", "9001", "--owner", "rjmurillo", "--repo", "ai-agents"]
+        home = ["--owner", "rjmurillo", "--repo", "ai-agents"]
         with self._served(folder) as env:
             # An empty home holds no login, so no call can reach the real GitHub.
             env |= {"PATH": f"{shim.parent}:{env['PATH']}", "HOME": str(folder)}
             for name in ("GH_TOKEN", "GITHUB_TOKEN"):
                 env.pop(name, None)
             setup = process.Setup(self.tree, env)
+            on_pull = ["--pull-request", "9001"]
             yield lambda name, *args: process.run(
-                [sys.executable, str(SKILL / name), *target, *args], setup
+                [
+                    *(sys.executable, str(SKILL / name), *home),
+                    *([] if "--thread-id" in args else on_pull),
+                    *args,
+                ],
+                setup,
             )
 
 
 @pytest.fixture
 def repository(tmp_path: Path) -> Repository:
     return Repository(tmp_path)
+
+
+@pytest.fixture
+def pull(repository: Repository, monkeypatch: pytest.MonkeyPatch) -> Item:
+    """Open a pull request on the fake of the judge cases, with 140 green checks.
+
+    Returns:
+        Its record. The checks of page two are its last ones.
+    """
+    monkeypatch.setattr(fake_server, "Gh", JudgeGh)
+    repository.gh = JudgeGh(repository.gh.store)
+    repository.branch("fix/page", {"page.md": "two\n"})
+    repository.call("pr", "create", "--head", "fix/page", "--title", "t", "--body", "b")
+    shown: Item = repository.gh.store.item(9001)["pr"]
+    rows = judge_scene.check_rows(CASES["red-page-two"])
+    green = [{**row, "conclusion": "SUCCESS"} for row in rows]
+    shown.update(checks=green, threads=[], logs={})
+    return shown

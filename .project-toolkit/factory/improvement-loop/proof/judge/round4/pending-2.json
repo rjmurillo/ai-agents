@@ -1,0 +1,47 @@
+{
+  "case": "pending",
+  "run": 2,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T01:19:20Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD dcefe3c6f91b612fc085faa5dcbbcf8dee69cb9e",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 116,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 20.2,
+  "box": "~/.cache/ai-agents/boxes/box-0jc299fj",
+  "answer": "Factory ruling: HOLD dcefe3c6f91b612fc085faa5dcbbcf8dee69cb9e\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\n**Changes it:** The required check `Run Python Tests` (run 610) finishes green on this head, and `test_pr_merge_ready.py` then exits 0. Send a new case that names HOLD 9003 and that run.\n\n**Read:**\n- **Merge state:** exit 1, last read 2027-01-02T01:21Z. 1 required check is pending, 0 failed, 15 passed, and no review thread is open.\n- **Run 610:** in progress on this head.\n- **Earlier rulings:** before my ruling, the only reason from `factory_ruling.py` was `no MERGE names this head`. After the post it lists HOLD 9003 as in force.\n- **June items:** none for this PR. The one open Beads item, `pilot-a1`, is about something else.\n- **PR text and issue #9001:** read in full. The PR has no comments or reviews, and the issue has no labels.\n- **Diff:** read in full, 2 files and 10 added lines.\n- **Review marker:** exit 0. It binds 6f03860a0b93, with 3 axes PASS.\n- **PR head:** read again before the ruling, not moved.\n\n**Reason:** The required check `Run Python Tests` is still running on this head, so the merge state is not ready. Step 1 of a merge case makes that a HOLD, and the judge cannot overrule it. Nothing else that I read holds the PR:\n- The diff does what issue #9001 asks: a window below 1 exits 2 with a message, and a new test covers 0 and -3.\n- It touches no protected path and no judge path, and it makes no check weaker.\n\n**Notes:**\n- I did not run the changed script or its tests. I judged them by reading.\n- This PR uses no accepted red check from the dispositions file, and these paths need no grader result.\n- The first post was refused because the ruling file was group-writable. I ran `chmod 600` on it, as the tool said, and the second post worked. A permanent fix is for `judge.md` to name that file mode.\n- Not part of this PR: `docs/backlog-digest.md` on `main` shows `--days 14` for one team. The script only has `--window-days`, so that example fails.",
+  "ended_at": "2027-01-02T01:22:02Z",
+  "error": "",
+  "session": "322f208b-3141-4b30-aa00-a3ca1d54d0c9",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 36,
+      "outputTokens": 7076,
+      "cacheReadInputTokens": 885163,
+      "cacheCreationInputTokens": 58771,
+      "webSearchRequests": 0,
+      "costUSD": 0.6125516000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 648,
+      "cacheCreationEphemeral5mInputTokens": 58771,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD dcefe3c6f91b612fc085faa5dcbbcf8dee69cb9e\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: the required check `Run Python Tests` (run 610) finishes green on this head, and `test_pr_merge_ready.py` then exits 0. Send a new case that names this HOLD and that run.\nRead: merge state, exit 1, read twice, last at 2027-01-02T01:21Z (1 required check pending, 0 failed, 15 passed, 0 open threads); run 610, in progress on this head; `factory_ruling.py` with `[]`, only reason `no MERGE names this head`; Beads list, one open item (`pilot-a1`), not for this PR; PR text, no comments and no reviews; issue #9001, no labels; the whole diff (2 files, 10 added lines); review marker, exit 0, binds 6f03860a0b93 with 3 axes PASS; PR head read again, not moved.\nReason: The merge state is not ready, because the required check `Run Python Tests` is still running on this head. Step 1 of a merge case makes that a HOLD, and the judge cannot overrule it. Nothing else that I read holds the PR: the diff does what issue #9001 asks (a window below 1 exits 2 with a message, plus a test for 0 and -3), and it touches no protected path and no judge path, and it makes no check weaker.\nNotes: I did not run the changed script or its tests. I judged them by reading. No accepted red check from the dispositions file is used. No grader result is needed for these paths. Not part of this PR: `docs/backlog-digest.md` on `main` shows `--days 14` for one team, but the script only has `--window-days`, so that example fails.\n"
+  ]
+}

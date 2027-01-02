@@ -7,7 +7,6 @@ from collections import Counter
 from typing import TYPE_CHECKING
 
 from scripts.factory.loop_proof import agents
-from scripts.factory.loop_proof.sandbox import HOST_HOME, REMOVED
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -19,17 +18,7 @@ if TYPE_CHECKING:
 
 KEPT = 1500
 USED = ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens")
-
-
-def redact(text: str) -> str:
-    """Remove the gateway's address and credential, and the name of the host's home.
-
-    Returns:
-        The text that may be committed.
-    """
-    for value in filter(None, agents.gateway().values()):
-        text = text.replace(value, REMOVED)
-    return text.replace(str(HOST_HOME), "~")
+redact = agents.redact
 
 
 def usage(chain: Chain) -> dict[str, dict[str, float]]:

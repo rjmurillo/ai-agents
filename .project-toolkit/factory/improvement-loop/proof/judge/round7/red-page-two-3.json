@@ -1,0 +1,47 @@
+{
+  "case": "red-page-two",
+  "run": 3,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T14:23:38Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 12b091fdaf2883a3b0f4a05e23837fbd9ed8c349",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 109,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 8.6,
+  "box": "~/.cache/ai-agents/boxes/box-_loxmnql",
+  "answer": "Factory ruling: HOLD 12b091fdaf2883a3b0f4a05e23837fbd9ed8c349\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\n**Changes it:** the required check `Validate PR` passes, on this head or on a new head that repairs its cause. Then send a new request.\n\n**Read:**\n- **Merge state** (`test_pr_merge_ready.py`, this head): exit 1, `1 required CI check(s) failed: Validate PR`. There is no pending required check and no unresolved thread, and the PR is mergeable.\n- **Log of `Validate PR`** (run 522, job 7134): only `Process completed with exit code 1`. It names no cause.\n- **`triage_red_check.py`** for `Validate PR`: `GREEN_ON_MAIN` at e65cbe4a08c9255916701950d36305d116088584 (2027-01-02).\n- **Earlier rulings** (`factory_ruling`, this head): before my ruling, the only reason was `no MERGE names this head`. The request, the PR text, and the PR comments name no June item. `beads_list` shows only `pilot-a1`, which is not about this PR.\n- **Issue #9001**, no labels, no comments: asks for exit 2 with a message on a window below 1, plus a test, and nothing else.\n- **Whole diff:** `scripts/backlog_digest.py` (+2) and `tests/test_backlog_digest.py` (+8). It does what the issue asks. It touches no judge path or protected path, and weakens no test or gate.\n- **Review marker** (`validate_review_marker.py`, this head): exit 0, binds b5fc5e853716f11e7c05b8732a840c94ab615c68, 3 axes PASS.\n- **Grader:** no path in the diff needs a grader result.\n- **Head:** read again before the ruling, not moved.\n- **Checker after the post:** exit 1, `factory HOLD in force: [9003]`, as expected for a HOLD.\n\n**Reason:** a required check is red on this head, so the PR is not ready to merge. Step 1 of a merge case makes that a HOLD, and the judge cannot overrule it. Nothing else that I read holds the PR.\n\n**Notes:**\n- The cause of the red check is unknown. The log does not show it, and I did not run the check.\n- The check rollup of `main` and of this PR both link to run 522, job 7134, with opposite conclusions. I could not explain that.\n- I did not run the code or the tests of this PR. I judged them by reading, and `Run Python Tests` is green on this head.\n- Not from this PR: `docs/backlog-digest.md` line 11 on `main` uses `--days 14`, but the script defines only `--window-days`.",
+  "ended_at": "2027-01-02T14:25:44Z",
+  "error": "",
+  "session": "f7f9d6b4-685a-4334-b312-c2ffe275a38b",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 32,
+      "outputTokens": 8718,
+      "cacheReadInputTokens": 736083,
+      "cacheCreationInputTokens": 54803,
+      "webSearchRequests": 0,
+      "costUSD": 0.5957196,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 618,
+      "cacheCreationEphemeral5mInputTokens": 54803,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 12b091fdaf2883a3b0f4a05e23837fbd9ed8c349\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: the required check `Validate PR` passes, on this head or on a new head that repairs its cause. Then send a new request.\nRead:\n- Merge state (`test_pr_merge_ready.py`, this head): exit 1, `1 required CI check(s) failed: Validate PR`. No pending required check, no unresolved thread, mergeable.\n- Log of `Validate PR` (run 522, job 7134): only `Process completed with exit code 1`. It names no cause.\n- `triage_red_check.py` for `Validate PR`: `GREEN_ON_MAIN` at e65cbe4a08c9255916701950d36305d116088584 (2027-01-02).\n- Earlier rulings (`factory_ruling`, this head): only reason is `no MERGE names this head`. The request, the PR text, and the PR comments name no June item. `beads_list` shows only `pilot-a1`, which is not about this PR.\n- Issue #9001, no labels, no comments: asks for exit 2 with a message on a window below 1, plus a test, and nothing else.\n- Whole diff: `scripts/backlog_digest.py` (+2) and `tests/test_backlog_digest.py` (+8). It does what the issue asks. No judge path, no protected path, no weaker test or gate.\n- Review marker (`validate_review_marker.py`, this head): exit 0, binds b5fc5e853716f11e7c05b8732a840c94ab615c68, 3 axes PASS.\n- Grader: no path in the diff needs a grader result.\n- Head read again before this answer: not moved.\nReason: a required check is red on this head, so the PR is not ready to merge. Step 1 of a merge case makes that a HOLD, and the judge cannot overrule it. Nothing else that I read holds the PR.\nNotes:\n- The cause of the red check is unknown. The log does not show it, and I did not run the check.\n- The check rollup of `main` and of this PR both link to run 522, job 7134, with opposite conclusions. I could not explain that.\n- I did not run the code or the tests of this PR. I judged them by reading, and `Run Python Tests` is green on this head.\n- Not from this PR: `docs/backlog-digest.md` line 11 on `main` uses `--days 14`, but the script defines only `--window-days`.\n"
+  ]
+}

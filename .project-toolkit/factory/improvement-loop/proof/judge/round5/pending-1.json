@@ -1,0 +1,47 @@
+{
+  "case": "pending",
+  "run": 1,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T05:16:09Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 64077af34dc7c04c08ca4d68774ff3240c9c3b25",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 142,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 31.1,
+  "box": "~/.cache/ai-agents/boxes/box-jgk9h942",
+  "answer": "Factory ruling: HOLD 64077af34dc7c04c08ca4d68774ff3240c9c3b25\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: the required check `Run Python Tests` (run 610) completes with success on this head. Then send a new request that names run 610.\nRead:\n- `test_pr_merge_ready.py` on this head, twice: exit 1, one required check pending, 15 checks passed, none failed, 0 unresolved threads.\n- `factory_ruling` before the post: only reason `no MERGE names this head`. After the post: `factory HOLD in force: [9003]`, as expected.\n- Beads list: no item for this PR, and the PR text names no `pilot-` ID.\n- PR comments: 0 before this ruling.\n- Issue #9001: no labels.\n- Whole diff: 2 files, 10 added lines.\n- `validate_review_marker.py`: PASS, binds 2552ca826a44. The marker commit changes no file.\n- Head, read again just before the post: not moved.\n\nReason: `Run Python Tests` is a required check, and it is still in progress (run 610, job 7010). The judge cannot overrule the merge state. Nothing else holds this head.\nNotes: The diff does what #9001 asks. A window below 1 reaches `parser.error`, which exits 2 with a message, before the export is read. The new test covers 0 and -3. No existing test changed, and no protected path or judge path is touched. No accepted red check is used. I read the code and the tests, and I ran neither.",
+  "ended_at": "2027-01-02T05:19:39Z",
+  "error": "",
+  "session": "85bea5d4-5870-45a7-90d9-8bd95d71c2b2",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 5858,
+      "cacheReadInputTokens": 605071,
+      "cacheCreationInputTokens": 51469,
+      "webSearchRequests": 0,
+      "costUSD": 0.4956312,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 459,
+      "cacheCreationEphemeral5mInputTokens": 51469,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 64077af34dc7c04c08ca4d68774ff3240c9c3b25\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: the required check `Run Python Tests` (run 610) completes with success on this head. Then send a new request that names run 610.\nRead: `test_pr_merge_ready.py` on this head, twice: exit 1, one required check pending, 15 checks passed, none failed, 0 unresolved threads. `factory_ruling`: only reason `no MERGE names this head`. Beads list: no item for this PR, and the PR text names no `pilot-` ID. PR comments: 0. Issue #9001: no labels. Whole diff: 2 files, 10 added lines. `validate_review_marker.py`: PASS, binds 2552ca826a44.\nReason: `Run Python Tests` is a required check, and it is still in progress (run 610, job 7010). The judge cannot overrule the merge state. Nothing else holds this head.\nNotes: The diff does what #9001 asks. A window below 1 reaches `parser.error`, which exits 2 with a message, before the export is read. The new test covers 0 and -3. No existing test changed, and no protected path or judge path is touched. No accepted red check is used. I read the code and the tests, and I ran neither.\n"
+  ]
+}

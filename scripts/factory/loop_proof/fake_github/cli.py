@@ -7,9 +7,17 @@ from collections import defaultdict
 from typing import NamedTuple
 
 from scripts.factory.loop_proof.fake_github import views
+from scripts.factory.loop_proof.fake_github.fields import pick
 from scripts.factory.loop_proof.fake_github.graphql import GraphQL
 from scripts.factory.loop_proof.fake_github.rest import Rest
-from scripts.factory.loop_proof.fake_github.store import SLUG, Item, ServiceError, Store, Value
+from scripts.factory.loop_proof.fake_github.store import (
+    NOT_SERVED,
+    SLUG,
+    Item,
+    ServiceError,
+    Store,
+    Value,
+)
 
 VERSION = "gh version 2.60.0 (2024-11-06)\nhttps://github.com/cli/cli/releases/tag/v2.60.0\n"
 _ALIASES = {
@@ -17,10 +25,30 @@ _ALIASES = {
     "-b": "--body", "-l": "--label", "-L": "--limit", "-s": "--state", "-B": "--base",
     "-m": "--milestone", "-r": "--reason", "-c": "--comment", "-S": "--search",
 }  # fmt: skip
+#: The short flags that have another meaning in these commands.
+_OWN = {
+    "issue view": {"-c": "--comments"},
+    "pr view": {"-c": "--comments"},
+    "run list": {
+        "-b": "--branch", "-c": "--commit", "-e": "--event", "-s": "--status", "-u": "--user",
+        "-w": "--workflow",
+    },
+    "run view": {"-a": "--attempt", "-v": "--verbose"},
+}  # fmt: skip
 _SWITCHES = {
     "--paginate", "--slurp", "--squash", "--merge", "--rebase", "--draft", "--name-only",
     "--silent", "--comments", "--web", "--delete-branch", "--include", "-i", "-d", "--undo",
-    "--required", "--patch", "--remove-milestone", "--yes",
+    "--required", "--patch", "--remove-milestone", "--yes", "--log", "--log-failed",
+    "--exit-status", "--verbose", "-v", "--allow-escape-sequences", "--version", "--help", "-h",
+    "--create-if-none", "--edit-last", "--delete-last", "--watch", "--fail-fast",
+}  # fmt: skip
+#: The long flags that take a value. The parser cannot know where any other flag ends.
+_VALUES = {
+    *_ALIASES.values(), "--add-assignee", "--add-label", "--assignee", "--attempt", "--author",
+    "--body-file", "--branch", "--cache", "--commit", "--event", "--field", "--head",
+    "--hostname", "--input", "--interval", "--job", "--json", "--match-head-commit",
+    "--preview", "--raw-field", "--remove-label", "--status", "--template", "--workflow",
+    "--app", "--color", "--created", "--exclude", "--mention", "--ref", "--user",
 }  # fmt: skip
 
 
@@ -37,17 +65,27 @@ class Options:
 
     def __init__(self, args: list[str], *, api: bool) -> None:
         aliases = {**_ALIASES, "-F": "--field" if api else "--body-file", "-f": "--raw-field"}
+        aliases |= {} if api else {"-H": "--head", "-j": "--job"}
+        command = " ".join(args[:2])
+        if command in _OWN:
+            aliases |= _OWN[command]
+        #: Each flag that this parser does not know. It reads the rest of such a call by a guess.
+        self.unknown: list[str] = []
         self.words: list[str] = []
         self.flags: defaultdict[str, list[str]] = defaultdict(list)
         rest = iter(args)
         for arg in rest:
             name, equals, inline = arg.partition("=")
+            if arg[2:] and arg[:2] in aliases:  # -XPOST is -X POST
+                name, equals, inline = arg[:2], "=", arg[2:].removeprefix("=")
             name = aliases.get(name, name)
             if not arg.startswith("-") or arg == "-":
                 self.words.append(arg)
             elif name in _SWITCHES:
-                self.flags[name] = ["1"]
+                if inline.lower() not in {"0", "f", "false"}:
+                    self.flags[name] = ["1"]
             else:
+                self.unknown += [] if name in _VALUES else [arg]
                 self.flags[name].append(inline if equals else next(rest, ""))
 
     @classmethod
@@ -72,6 +110,8 @@ class Gh:
         self.store = store
         self.rest = Rest(store)
         self.graphql = GraphQL(store, self.rest.search)
+        #: No workflow runs here. The proof report names this gap.
+        self.workflow_runs: list[Item] = []
 
     def run(self, call: Call) -> tuple[int, str, str]:
         """Run one call.
@@ -79,18 +119,26 @@ class Gh:
         Returns:
             The exit code, the output, and the error text.
         """
-        words = " ".join(call.args[:2])
-        if words.startswith("--version") or call.args[:1] == ["version"]:
-            return 0, VERSION, ""
-        if words == "auth status":
-            return 0, f"github.com\n  Logged in to github.com account {self.store.login}\n", ""
+        options = Options(call.args, api=False)
+        verbs, options.words = options.words[:2], options.words[2:]
+        words = " ".join(verbs)
+        known = {
+            "version": VERSION,
+            "auth status": f"github.com\n  Logged in to github.com account {self.store.login}\n",
+        }
+        if "--version" in options.flags:
+            words = "version"
+        elif not {"--help", "-h"}.isdisjoint(options.flags):
+            known[words] = f"Usage: gh {words} [flags]\n"
+        if words in known:
+            return 0, known[words], ""
         if call.args[:1] == ["api"]:
             return self._api(call, Options(call.args[1:], api=True))
-        command = getattr(self, "_" + "_".join(call.args[:2]).replace("-", "_"), None)
+        command = getattr(self, "_" + "_".join(verbs).replace("-", "_"), None)
         if command is None:
-            return 1, "", f"gh {words}: this command is not served by this host\n"
+            return 1, "", f"gh {words}: this command {NOT_SERVED}\n"
         try:
-            out = command(Options(call.args[2:], api=False), call)
+            out = command(options, call)
         except ServiceError as exc:
             return 1, "", f"gh: {exc.message} (HTTP {exc.status})\n"
         return 0, out if out.endswith("\n") or not out else out + "\n", ""
@@ -98,6 +146,8 @@ class Gh:
     # gh api
 
     def _api(self, call: Call, options: Options) -> tuple[int, str, str]:
+        if not options.words:
+            return 1, "", "accepts 1 arg(s), received 0\n"
         endpoint = options.words[0]
         try:
             answer = self._answer(call, options)
@@ -113,18 +163,28 @@ class Gh:
         return 0, _printed(pages), ""
 
     def _answer(self, call: Call, options: Options) -> Value:
-        fields = self._fields(call, options)
+        fields = self.fields(call, options)
         endpoint = options.words[0]
         if endpoint == "graphql":
-            text = fields.pop("query")
-            return {"data": self.graphql.run(text, fields.pop("variables", fields))}
-        method = options.one("--method") or ("POST" if fields else "GET")
+            text = fields.pop("query", None)
+            if isinstance(text, str):
+                return {"data": self.graphql.run(text, fields.pop("variables", fields))}
+            raise ServiceError(400, "A query attribute must be specified and must be a string.")
+        method = options.one("--method") or ("POST" if fields or options.one("--input") else "GET")
         return self.rest.call(method.upper(), endpoint, fields)
 
     @staticmethod
-    def _fields(call: Call, options: Options) -> Item:
+    def fields(call: Call, options: Options) -> Item:
+        """
+        Returns:
+            What a call of ``gh api`` sends: its input file, or its field flags without one. With
+            a file, the real ``gh`` adds the flags to the address and not to the body.
+        """
         given = options.one("--input")
-        fields: Item = json.loads(call.files[given]) if given else {}
+        if given:
+            body: Item = json.loads(call.files[given])
+            return body
+        fields: Item = {}
         rows = [(pair, False) for pair in options.flags["--raw-field"]]
         rows += [(pair, True) for pair in options.flags["--field"]]
         for pair, typed in rows:
@@ -166,7 +226,7 @@ class Gh:
         node = self._node(item)
         names = options.many("--json")
         if names:
-            return _printed(_plain(node, names))
+            return _printed(_plain(node, names, f"{'pr' if item['pr'] else 'issue'} view"))
         labels = ", ".join(item["labels"])
         lines = [f"title:\t{item['title']}", f"state:\t{node['state']}", f"labels:\t{labels}"]
         comments = [
@@ -177,6 +237,7 @@ class Gh:
 
     def _listed(self, options: Options, *, pull: bool) -> str:
         state = (options.one("--state") or "open").lower()
+        command = "pr list" if pull else "issue list"
         text = f"is:{'pr' if pull else 'issue'} {options.one('--search') or ''}"
         found = []
         for item in reversed(self.rest.search(text)):
@@ -193,7 +254,7 @@ class Gh:
         found = found[: int(options.one("--limit") or 30)]
         names = options.many("--json")
         if names:
-            rows = [_plain(self._node(item), names) for item in found]
+            rows = [_plain(self._node(item), names, command) for item in found]
             return _printed(rows)
         return "\n".join(f"{i['number']}\t{i['state'].upper()}\t{i['title']}" for i in found)
 
@@ -288,8 +349,8 @@ class Gh:
         self.store.merge(item, options.one("--match-head-commit"))
         return ""
 
-    @staticmethod
-    def _pr_checks(_: Options, __: Call) -> str:
+    def _pr_checks(self, options: Options, call: Call) -> str:
+        self._number(options, call, pull=True)
         return f"{views.CHECK_NAME}\tpass\t1m\t{views.WEB}/actions/runs/1"
 
     def _pr_diff(self, options: Options, call: Call) -> str:
@@ -311,32 +372,27 @@ class Gh:
             "isPrivate": False,
         }
         names = options.many("--json")
-        return _printed(_plain(node, names)) if names else SLUG
+        return _printed(_plain(node, names, "repo view")) if names else SLUG
 
     def _label_list(self, options: Options, _: Call) -> str:
         rows = self.rest.labels()
         return _printed(rows) if options.many("--json") else "\n".join(row["name"] for row in rows)
 
-    @staticmethod
-    def _run_list(options: Options, _: Call) -> str:
-        return "[]" if options.many("--json") else ""
+    def _run_list(self, options: Options, _: Call) -> str:
+        return _printed(self.workflow_runs) if options.many("--json") else ""
 
 
-def _plain(node: Item, names: list[str]) -> Item:
+def _plain(node: Item, names: list[str], command: str) -> Item:
     """Pick the fields that ``gh --json`` names, in the form that it prints.
 
     Returns:
         The picked fields.
-
-    Raises:
-        ServiceError: A node has no such field.
     """
-    unknown = [name for name in names if name not in node]
-    if unknown:
-        raise ServiceError(422, f"Unknown JSON field: {unknown[0]!r}")
-    shown = {name: node[name] for name in names}
+    shown = pick(node, names, command)
     if "commits" in shown:
-        shown["commits"] = [row["commit"] for row in shown["commits"]]
+        names = ["oid", "messageHeadline", "messageBody", "committedDate", "authors"]
+        rows = [row["commit"] for row in shown["commits"]]
+        shown["commits"] = [{name: row[name] for name in names} for row in rows]
     if "statusCheckRollup" in shown:
         shown["statusCheckRollup"] = shown["statusCheckRollup"]["contexts"]
     return shown

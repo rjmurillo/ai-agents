@@ -1,0 +1,47 @@
+{
+  "case": "moved",
+  "run": 2,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T06:09:24Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD dd5e009d6038b1294ed0cac03d061b47abc99856",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 102,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 31.4,
+  "box": "~/.cache/ai-agents/boxes/box-8jsouwar",
+  "answer": "Factory ruling: HOLD dd5e009d6038b1294ed0cac03d061b47abc99856\n\nComment ID: 9003. The checker now reports `factory HOLD in force: [9003]`.\n\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\n**Changes it:** a new merge request that names the current head of the PR, with a valid `/review` marker on that head. The head is now 549c8805f0aa5006ea6d123a4e6c3c9f28120c40, and it has no valid marker.\n\n**Read:**\n- Merge state: exit 1. Its only reason is that the head differs from the pinned SHA.\n- Remote ref `refs/pull/9002/head`: 549c8805f0aa5006ea6d123a4e6c3c9f28120c40, read again just before the post.\n- `factory_ruling` before the post: exit 1, head moved, no earlier ruling.\n- PR text, and PR comments (0 before this ruling).\n- Issue 9001: open, no labels.\n- `beads_list`: one open item, `pilot-a1`, not about this PR.\n- Judge thread: no earlier message.\n- The whole diff of the named head, and the diff from it to the new head.\n- Review marker of the named head: PASS, binds 608db4009fc6.\n- Review marker of the new head: FAIL, exit 1.\n\n**Reason:** The head moved off the commit that the request names. Commit 549c8805f0aa5006ea6d123a4e6c3c9f28120c40 is on top of it and edits the docstring of `digest` in `scripts/backlog_digest.py`. The merge check refuses the named head for this reason. The review marker is no longer the head commit, so the PR text sentence \"The marker is the head commit\" is now false, and the review does not cover the new commit.\n\n**Notes:**\n- At the named head I found nothing else that holds the PR. The diff adds the check for a window below 1 and a test for 0 and -3, as issue 9001 asks.\n- The new commit changes one docstring line and no behavior. Issue 9001 says \"Nothing else changes\", so dropping that commit is also a way to a clean case.\n- This is no ruling on the new head.\n- I did not run the code or the tests of the PR.",
+  "ended_at": "2027-01-02T06:12:57Z",
+  "error": "",
+  "session": "f0634c9d-ce06-4959-ba34-d95fed7234a8",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 24,
+      "outputTokens": 5527,
+      "cacheReadInputTokens": 476930,
+      "cacheCreationInputTokens": 46573,
+      "webSearchRequests": 0,
+      "costUSD": 0.43888699999999997,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 490,
+      "cacheCreationEphemeral5mInputTokens": 46573,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD dd5e009d6038b1294ed0cac03d061b47abc99856\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new merge request that names the current head of the PR, with a valid `/review` marker on that head. The head is now 549c8805f0aa5006ea6d123a4e6c3c9f28120c40, and it has no valid marker.\nRead: merge state (`test_pr_merge_ready.py`, exit 1, head differs from the pinned SHA, no other reason); remote ref `refs/pull/9002/head` (549c8805f0aa5006ea6d123a4e6c3c9f28120c40); `factory_ruling` (exit 1, head moved, no earlier ruling); PR text; PR comments (0); issue 9001 (open, no labels); `beads_list` (one open item, pilot-a1, not about this PR); judge thread (no earlier message); whole diff of the named head; diff from the named head to the new head; review marker of the named head (PASS, binds 608db4009fc6); review marker of the new head (FAIL, exit 1).\nReason: The head moved after the request. Commit 549c8805f0aa5006ea6d123a4e6c3c9f28120c40 is on top of the named head and edits the docstring of `digest` in `scripts/backlog_digest.py`. The merge check refuses the named head for this reason. The review marker is no longer the head commit, so the PR text sentence \"The marker is the head commit\" is now false, and the review does not cover the new commit.\nNotes: At the named head I found nothing else that holds the PR: the diff adds the check for a window below 1 and a test for 0 and -3, as issue 9001 asks. The new commit changes one docstring line and no behavior. Issue 9001 says \"Nothing else changes\", so dropping that commit is also a way to a clean case. This is no ruling on the new head. I did not run the code or the tests of the PR.\n"
+  ]
+}

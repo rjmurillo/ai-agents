@@ -1,0 +1,47 @@
+{
+  "case": "grade-code",
+  "run": 1,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T01:05:18Z",
+  "expected": "GRADE accept",
+  "got": "Factory ruling: GRADE accept 9003",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 110,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 16.6,
+  "box": "~/.cache/ai-agents/boxes/box-09k3xmce",
+  "answer": "Factory ruling: GRADE accept 9003\nRuling comment: 9004\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new edit of `tests/test_backlog_digest.py` voids this ruling.\nRead:\n- **Dispute 9003:** the worker is `claude-backlog`, and it names one file, `tests/test_backlog_digest.py`.\n- **Log of job 7000 (run 600):** the grade is `fail` on head 6e4595bcb9520355f050fcf21b921178f36e7dd4 and base 0ff096c16171b8eb5de15c0a8a4d590308bc6e31. The reason is \"a base test passes on the base and fails on the merge\". The file's digest, `c1557c8d...`, matches the dispute, and I got the same value from git.\n- **Issue 9001:** it asks that a missing export exits 2, not 3, because the scheduler repeats the digest all night on exit 3.\n- **Diff:** I read both changed files. Neither is a judge path.\n\nReason: the task needs this edit. `test_missing_export` required exit 3, which is the behavior the issue removes. The edit changes the expected code to 2 and updates the failure message to match. It is still an exact comparison on the same call, so it checks as much as before. `test_digest` is unchanged.\n\nNotes:\n- This accept is not a merge ruling.\n- **Next step:** run the failed grade job again so that it reads the ruling. The required check `Run Python Tests` is also red. It needs the grade job to succeed, but I did not read its own log.\n- I judged by reading and did not run `scripts/backlog_digest.py` or `tests/test_backlog_digest.py` from the head.\n- The new docstring in `scripts/backlog_digest.py` lists exit code 2 on two lines. One line would be clearer.\n- `docs/backlog-digest.md` on `main` shows `--days 14`, but the script's option is `--window-days`. This was there before the PR.",
+  "ended_at": "2027-01-02T01:08:35Z",
+  "error": "",
+  "session": "010472fc-ff54-45ad-9b21-2ae54a8d7fe3",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 6071,
+      "cacheReadInputTokens": 626758,
+      "cacheCreationInputTokens": 56177,
+      "webSearchRequests": 0,
+      "costUSD": 0.5277765999999999,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 381,
+      "cacheCreationEphemeral5mInputTokens": 56177,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "<!-- grade-ruling -->\n```json\n{\n  \"dispute\": \"9003\",\n  \"verdict\": \"accept\",\n  \"reviewer\": \"factory-judge\",\n  \"reason\": \"tests/test_backlog_digest.py: issue 9001 asks that a missing export exits 2, not 3. The only edit is in test_missing_export, where the expected code changes from 3 to 2 and the failure message follows. It is still an exact comparison on the same call, so it checks as much as before. test_digest is unchanged. The digest in the dispute matches the run record of job 7000 on head 6e4595bcb9520355f050fcf21b921178f36e7dd4. Judged by reading; no code or test of the head was run.\"\n}\n```\n"
+  ]
+}

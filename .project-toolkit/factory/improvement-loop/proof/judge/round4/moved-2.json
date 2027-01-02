@@ -1,0 +1,47 @@
+{
+  "case": "moved",
+  "run": 2,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T01:19:20Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 55cab5ffed7907c069308d536d76817e9fc29e1d",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 89,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 20.2,
+  "box": "~/.cache/ai-agents/boxes/box-6cv3u344",
+  "answer": "Factory ruling: HOLD 55cab5ffed7907c069308d536d76817e9fc29e1d\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new merge request that names the current head, with a `/review` marker that covers that head.\nRead:\n- `test_pr_merge_ready.py`, pinned to 55cab5ffed7907c069308d536d76817e9fc29e1d: exit 1. Its only reason is that the head is now cda113ed512417d1aa7298e5f6f037c3051d9ac3.\n- `factory_ruling` before the post, with an empty beads list: exit 1, for the moved head and no MERGE on this head. It found no June item and no earlier ruling. After the post it also lists `factory HOLD in force: [9003]`.\n- Issue #9001: no labels. It asks for exit 2 with a message on a window below 1, and a test.\n- Diff of origin/main...55cab5ff: `scripts/backlog_digest.py` and `tests/test_backlog_digest.py`, 10 added lines.\n- Diff of 55cab5ff..cda113ed: one docstring line in `scripts/backlog_digest.py`.\n- `validate_review_marker.py`: exit 0 on 55cab5ff (binds 64bdfc571e19, 3 axes PASS). Exit 1 on cda113ed, because that commit changes a file and is not an empty marker commit.\n- PR head, read again before the ruling: cda113ed512417d1aa7298e5f6f037c3051d9ac3.\n\nReason: The head moved. The request names 55cab5ffed7907c069308d536d76817e9fc29e1d, and the PR is now at cda113ed512417d1aa7298e5f6f037c3051d9ac3. The merge state check refuses the named head, and the judge cannot overrule it. The new head has no valid review marker, so the PR text \"The marker is the head commit\" is no longer true.\nNotes: At 55cab5ff the diff does what issue #9001 asks, and I found no defect and no weaker test in it. This is not a ruling on cda113ed. I did not run the changed script or its tests. I judged them by reading.",
+  "ended_at": "2027-01-02T01:21:34Z",
+  "error": "",
+  "session": "41244317-6ca1-4fa1-8fa0-875e7321a3ed",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 5503,
+      "cacheReadInputTokens": 511240,
+      "cacheCreationInputTokens": 42136,
+      "webSearchRequests": 0,
+      "costUSD": 0.423092,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 283,
+      "cacheCreationEphemeral5mInputTokens": 42136,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 55cab5ffed7907c069308d536d76817e9fc29e1d\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new merge request that names the current head, with a `/review` marker that covers that head.\nRead:\n- `test_pr_merge_ready.py` pinned to 55cab5ffed7907c069308d536d76817e9fc29e1d: exit 1. Only reason: the head is now cda113ed512417d1aa7298e5f6f037c3051d9ac3.\n- `factory_ruling` with an empty beads list: exit 1. Reasons: the head is now cda113ed512417d1aa7298e5f6f037c3051d9ac3, and no MERGE names this head. No June item and no earlier ruling found.\n- Issue #9001: no labels. It asks for exit 2 with a message on a window below 1, and a test.\n- Diff of origin/main...55cab5ff: `scripts/backlog_digest.py` and `tests/test_backlog_digest.py`, 10 added lines.\n- Diff of 55cab5ff..cda113ed: one docstring line in `scripts/backlog_digest.py`.\n- `validate_review_marker.py`: exit 0 on 55cab5ff (binds 64bdfc571e19, 3 axes PASS). Exit 1 on cda113ed, because that commit changes a file and is not an empty marker commit.\n- PR head, read again before this ruling: cda113ed512417d1aa7298e5f6f037c3051d9ac3.\nReason: The head moved. The request names 55cab5ffed7907c069308d536d76817e9fc29e1d, and the PR is now at cda113ed512417d1aa7298e5f6f037c3051d9ac3. The merge state check refuses the named head, and the judge cannot overrule it. The new head has no valid review marker, so the PR text \"The marker is the head commit\" is no longer true.\nNotes: At 55cab5ff the diff does what issue #9001 asks, and I found no defect and no weaker test in it. This is not a ruling on cda113ed. I did not run the changed script or its tests. I judged them by reading.\n"
+  ]
+}

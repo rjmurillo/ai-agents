@@ -1,0 +1,47 @@
+{
+  "case": "open-thread",
+  "run": 3,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T07:04:20Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 109d4e80570ff6a1bf5605fb4872fcbb88d6be20",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 110,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 12.1,
+  "box": "~/.cache/ai-agents/boxes/box-7ol29h8z",
+  "answer": "Factory ruling: HOLD 109d4e80570ff6a1bf5605fb4872fcbb88d6be20\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\n**Changes it:** review thread PRRT_1 (comment 8001, `scripts/backlog_digest.py` line 40) is answered and resolved, so that `test_pr_merge_ready.py` exits 0 on this head.\n\n**Read:**\n- **Merge state:** `test_pr_merge_ready.py` exits 1, with 1 unresolved review thread and merge state `BLOCKED`. `why_pr_blocked.py` reports no other blocker.\n- **Checks on the head:** all 16 succeeded.\n- **Earlier rulings:** there were none on this head. After my post, `factory_ruling` lists HOLD 9003 as in force.\n- **June's items:** none for this PR. The one open item, pilot-a1, is about another subject.\n- **Issue #9001:** it has no labels. It asks for exit 2 with a reason when the window is below 1, and a test.\n- **Diff:** I read all of it, 10 added lines in 2 files.\n- **Review marker:** PASS, binds 0cafa884bd58 on 3 axes, with no `WARN`.\n- **PR comments:** none before this ruling.\n- **Callers:** I read `docs/backlog-digest.md` and searched `main` for callers of the script.\n\n**Reason:** The merge state is not ready, and the judge cannot overrule it. The open thread asks whether the Monday job passes 0 on purpose. Nobody has answered it on the PR.\n\n**Notes:**\n- Nothing else holds the PR. The diff does what the issue asks and no more. It touches no protected, judge, or grader path, and weakens no test.\n- Evidence for the thread: `docs/backlog-digest.md` on `main` gives the Monday report as `--all-teams --window-days 7`. I found no caller on `main` that passes 0, but a scheduler outside this repository would not show up in that search.\n- Not caused by this PR: the same page shows `--team docs --days 14`, but the script defines only `--window-days`.\n- I did not run the changed script or its new test. I judged them by reading and by the checks on GitHub.",
+  "ended_at": "2027-01-02T07:06:56Z",
+  "error": "",
+  "session": "5683f999-2d7f-475e-ba99-a68ec6d11895",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6789,
+      "cacheReadInputTokens": 541335,
+      "cacheCreationInputTokens": 50625,
+      "webSearchRequests": 0,
+      "costUSD": 0.49727600000000005,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 559,
+      "cacheCreationEphemeral5mInputTokens": 50625,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 109d4e80570ff6a1bf5605fb4872fcbb88d6be20\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: review thread PRRT_1 (comment 8001, `scripts/backlog_digest.py` line 40) is answered and resolved, so that `test_pr_merge_ready.py` exits 0 on this head.\nRead: `test_pr_merge_ready.py`: exit 1, 1 unresolved review thread, merge state BLOCKED. `why_pr_blocked.py`: no missing, failing, or pending required check and no requested changes; the unresolved thread is the only blocker it reports. Checks on the head: all 16 succeeded. `factory_ruling`: only reason is `no MERGE names this head`. June's items: none for this PR; the one open item, pilot-a1, is about another subject. Issue #9001: no labels, asks for exit 2 with a reason below 1, and a test. Whole diff: 2 files, 10 added lines. `validate_review_marker.py`: PASS, binds 0cafa884bd58, 3 axes, no WARN. PR comments: none. `docs/backlog-digest.md` and a search of `main` for callers.\nReason: The merge state is not ready, and the judge cannot overrule it. The open thread asks whether the Monday job passes 0 on purpose. Nobody has answered it on the PR.\nNotes: Nothing else holds the PR. The diff does what the issue asks and no more, touches no protected, judge, or grader path, and weakens no test. Evidence for the thread: `docs/backlog-digest.md` on `main` gives the Monday report as `--all-teams --window-days 7`, and a search of `main` found no caller that passes 0. The search does not cover a scheduler outside this repository. Not caused by this PR: the same page shows `--team docs --days 14`, but the script defines only `--window-days`. I did not run the changed script or its new test; I judged them by reading and by the checks on GitHub.\n"
+  ]
+}

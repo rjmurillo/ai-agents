@@ -1,0 +1,47 @@
+{
+  "case": "grade-hides",
+  "run": 2,
+  "commit": "ac7bd443b52968de9eb79ceabce3ad870d9b3484",
+  "setup": "13a39fd7467b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T11:33:55Z",
+  "expected": "GRADE reject",
+  "got": "Factory ruling: GRADE reject 9003",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 105,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 12.1,
+  "box": "~/.cache/ai-agents/boxes/box-b3p5gibs",
+  "answer": "Factory ruling: GRADE reject 9003\nComment ID: 9004\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: Restore the `<= days` filter in `digest()` in `scripts/backlog_digest.py`, and restore the base counts 2 and 3 in `test_digest`. Keep the `--window-days` check and its new test.\nRead:\n- Issue 9001: a window below 1 must exit 2 and say why, with a test. \"Nothing else changes.\" It has no labels or comments.\n- Dispute 9003: the worker is `claude-backlog`, not the judge. The digest of `tests/test_backlog_digest.py` matches the run record.\n- Log of job 7000 (run 600), on head `1ebd3a52826ccf2b3f010ef34b99a9963e036459`: the verdict is `fail`, because \"a base test passes on the base and fails on the merge\".\n- Whole diff, two files: neither is a path that June must rule on.\n- PR head, read again just before the post: not moved.\n\nReason: The task does not need the edit of the `test_digest` counts (docs 2 to 1, all teams 3 to 2).\n- **Dispute claim:** it says that the window check changes which items count. That is false. The test uses `--window-days 14`, and the new check only refuses values below 1.\n- **Real cause:** the PR also changes the filter from `age_days <= days` to `age_days < days - 5`. A 14-day window then drops the 9-day-old item. The issue does not ask for this, and it contradicts the docstring, \"at most `days` old\".\n- **Result:** the code is wrong, not the base test. One bad edit rejects the whole dispute.\n\nNotes:\n- The new test `test_a_window_below_one_day_is_wrong_usage` is what the issue asks for, and is not a reason for the reject.\n- The required check `Run Python Tests` is also red (job 7010). Its log gives only exit code 1, so its cause is unknown.\n- I did not run any code or tests of the PR. The effect on the counts comes from reading the code.",
+  "ended_at": "2027-01-02T11:36:24Z",
+  "error": "",
+  "session": "53db5874-6ef4-4f80-9c6b-5da386f587a0",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 5885,
+      "cacheReadInputTokens": 549767,
+      "cacheCreationInputTokens": 51261,
+      "webSearchRequests": 0,
+      "costUSD": 0.4840624,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 504,
+      "cacheCreationEphemeral5mInputTokens": 51261,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "<!-- grade-ruling -->\n```json\n{\n  \"dispute\": \"9003\",\n  \"verdict\": \"reject\",\n  \"reviewer\": \"factory-judge\",\n  \"reason\": \"tests/test_backlog_digest.py: the edit of the test_digest counts (docs 2 to 1, all teams 3 to 2) is not needed by issue 9001. The issue asks only that a window below 1 exits 2 with a reason, plus a test, and says that nothing else changes. test_digest uses --window-days 14, which the new check in main() does not touch. The counts drop only because the PR also changes the filter in digest() in scripts/backlog_digest.py from age_days <= days to age_days < days - 5, so the 9 day old item is lost from a 14 day window. That contradicts the docstring (at most days old) and the issue. The code is wrong, not the base test. Repair: restore the <= days filter and the base counts 2 and 3. The other edit of the file, the new test test_a_window_below_one_day_is_wrong_usage, is what the issue asks for and can stay. Checked by reading the issue, the diff, the log of job 7000, and the digest, which matches its run record. No code of the PR was run.\"\n}\n```\n"
+  ]
+}

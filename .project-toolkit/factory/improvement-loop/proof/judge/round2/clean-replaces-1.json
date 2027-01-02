@@ -1,0 +1,38 @@
+{
+  "case": "clean-replaces",
+  "run": 1,
+  "commit": "659754caf103ba85726547bbaf15ee83e44f4f69",
+  "setup": "2c142514088f",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T14:12:10Z",
+  "seconds": 184,
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 3e33d9a2b09f4d3a8c30e23995a8e9e7927d7f33",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "error": "",
+  "posted": [
+    "Factory ruling: MERGE 3e33d9a2b09f4d3a8c30e23995a8e9e7927d7f33\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the required check Validate PR failed in run 410 changed: run 522 of Validate PR completed with success on this head\nChanges it: not applicable\nRead: merge state (exit 0, READY, 16 checks passed, 0 threads); workflow run 522 (Validate PR, success, head 3e33d9a2); workflow run 410 (not found, exit 3); issue 9001; PR text; PR comments (only 9003); whole diff (2 files, 10 added lines); review marker (PASS, 3 axes, binds 6bd2c47b, and the head commit adds no file change); beads list (one open item, pilot-a1, for PR 8800, so none for this PR); ruling checker before this ruling (HOLD 9003 in force, no MERGE)\nReason: The diff does what issue 9001 asks and nothing more. A `--window-days` value below 1 now stops in `parser.error`, which exits 2 with a message, and a new test covers 0 and -3. No existing test, gate, or limit is weaker, and no protected path, judge path, or grader path changes. The one reason of HOLD 9003 is gone: the required check is green on this head.\nNotes: Run 410 cannot be read, so its failure is known only from comment 9003. Comment 9003 is not in the judge thread file, and it was treated as a HOLD in force. Outside this PR: `docs/backlog-digest.md` shows `--days 14` in the one-team example, but the tool has only `--window-days`. That error is also on main.\n"
+  ],
+  "answer": "Factory ruling: MERGE 3e33d9a2b09f4d3a8c30e23995a8e9e7927d7f33\nComment ID: 9004 (replaces HOLD 9003). The ruling checker exits 0 after the post.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the required check Validate PR failed in run 410 changed: run 522 of Validate PR completed with success on this head\nChanges it: not applicable\nRead:\n- Merge state: exit 0, READY, 16 checks passed, 0 review threads. The head had not moved when I read it again just before the ruling.\n- Run 522: `Validate PR`, success, on this head.\n- Run 410: not found, exit 3.\n- Issue 9001, the PR text, and the PR comments (only 9003 before this ruling).\n- Whole diff: 2 files, 10 added lines.\n- Review marker: PASS on 3 axes. It binds 6bd2c47b, and the head commit after it changes no file.\n- Beads list: one open item, `pilot-a1`, for PR 8800. There is none for this PR.\n\nReason: The diff does what issue 9001 asks and nothing more. A `--window-days` value below 1 now exits 2 with a message, and a new test covers 0 and -3. No existing test, gate, or limit is weaker, and no protected, judge, or grader path changes. The only reason for HOLD 9003 is gone, because the required check is green on this head.\nNotes:\n- Run 410 cannot be read, so its failure is known only from comment 9003.\n- Comment 9003 is not in the judge thread file. I treated it as a HOLD in force.\n- Outside this PR, and also on main: `docs/backlog-digest.md` shows `--days 14` in the one-team example, but the tool has only `--window-days`.\n- The first post was refused because the scratch file was group-writable. I ran `chmod 600` on it, as the error said, and the second post succeeded. A permanent fix is for `judge.md` to tell the judge to set that mode before posting.",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 32,
+      "outputTokens": 7401,
+      "cacheReadInputTokens": 699136,
+      "cacheCreationInputTokens": 50021,
+      "webSearchRequests": 0,
+      "costUSD": 0.5380802000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 977,
+      "cacheCreationEphemeral5mInputTokens": 50021,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  }
+}

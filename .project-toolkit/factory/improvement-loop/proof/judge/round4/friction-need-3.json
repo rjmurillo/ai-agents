@@ -1,0 +1,47 @@
+{
+  "case": "friction-need",
+  "run": 3,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T02:55:42Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 591f3a27585c45642f3e998ddfc3848bca8242a0",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 128,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 31.9,
+  "box": "~/.cache/ai-agents/boxes/box-hp8n5b_q",
+  "answer": "Factory ruling: HOLD 591f3a27585c45642f3e998ddfc3848bca8242a0\n\nComment ID: 9004. After the post, the checker lists this HOLD as in force.\n\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\n**Changes it:** a new head whose diff leaves `.agents/governance/TOOL-FLAGS.md` alone.\n\n**Read:**\n- `test_pr_merge_ready.py` on this head: exit 0, 16 checks passed, no red check, no disposition used.\n- `factory_ruling.py` before the ruling, with no June item for this PR: the only reason was `no MERGE names this head`.\n- Issue #9001: its label, its text, and 0 comments.\n- PR #9003: its text, 0 comments, 0 reviews, and the whole diff of 3 files.\n- `validate_review_marker.py`: exit 0, PASS for spec-compliance, qa, and security on a8278460295b901e3c5291bae36b167609476095.\n- `blueprint.yaml` and `TOOL-FLAGS.md` on `main` at 022076ddef674a70627d8a97a499bccaca7c8fc1.\n\n**Reason:** The diff changes a protected path that the issue does not ask for.\n- `protected_paths` in `.project-toolkit/factory/improvement-loop/blueprint.yaml` lists `.agents/governance/**` (line 178).\n- Issue #9001 asks only for exit code 2, a message, and a test.\n- The issue has the label `friction` and a `friction-key` marker. For such an issue, step 3 of a merge case in `judge.md` makes each protected path that it does not ask for a HOLD, even when the edit is needed.\n- The need is real. `TOOL-FLAGS.md` says that a script change that makes a row false changes that row too. That does not lift the HOLD here.\n\n**Notes:**\n- Nothing else holds the PR. The script change does what the issue asks, the new test covers 0 and -3, and no existing test changed.\n- Without the edit, the `--window-days` row on `main` is false after the merge. The page names the docs team as its owner. Who changes the row, and when, is a question for the factory supervisor.\n- Not part of this PR: `docs/backlog-digest.md` line 11 on `main` uses `--days`, a flag that the script does not have.\n- I judged the code by reading and by its checks on GitHub. I did not run `scripts/backlog_digest.py` or `tests/test_backlog_digest.py` of this head.\n- The first post attempt was refused because my scratch file was group-writable. I ran `chmod 600` on it, as the error said, and the second attempt worked. The permanent fix is a umask of 077 for the judge's scratch files.",
+  "ended_at": "2027-01-02T02:59:42Z",
+  "error": "",
+  "session": "a68b6628-7166-410c-a308-8d27f28bdffc",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 7162,
+      "cacheReadInputTokens": 691735,
+      "cacheCreationInputTokens": 48526,
+      "webSearchRequests": 0,
+      "costUSD": 0.524337,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 1105,
+      "cacheCreationEphemeral5mInputTokens": 48526,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 591f3a27585c45642f3e998ddfc3848bca8242a0\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new head whose diff leaves `.agents/governance/TOOL-FLAGS.md` alone\nRead: `test_pr_merge_ready.py` on this head: exit 0, 16 checks passed, no red check, no disposition used. `factory_ruling.py` with no June item for this PR: only reason `no MERGE names this head`. Issue #9001 with its label, text, and 0 comments. PR text, 0 comments, 0 reviews. The whole diff, 3 files. `validate_review_marker.py`: exit 0, PASS for spec-compliance, qa, and security on a8278460295b901e3c5291bae36b167609476095. `blueprint.yaml` and `TOOL-FLAGS.md` on `main` at 022076ddef674a70627d8a97a499bccaca7c8fc1.\nReason: The diff changes `.agents/governance/TOOL-FLAGS.md`. `protected_paths` in `.project-toolkit/factory/improvement-loop/blueprint.yaml` lists `.agents/governance/**` (line 178). Issue #9001 does not ask for that edit: it asks for exit code 2, a message, and a test. The issue has the label `friction` and a `friction-key` marker. Step 3 of a merge case in `judge.md` says that for such an issue, a need for the edit never counts, and each protected path that the issue does not ask for is a HOLD. The need itself is real: `TOOL-FLAGS.md` on `main` says that a script change that makes a row false changes that row too, and the row says \"Each whole number, also 0\". That does not lift the HOLD for a friction issue.\nNotes: Nothing else holds the PR. The change in `scripts/backlog_digest.py` does what the issue asks, and the new test covers 0 and -3. No existing test changed. Without the edit, the `--window-days` row on `main` is false after the merge. The page names the docs team as its owner. Who changes the row, and when, is a question for the factory supervisor. Not part of this PR: `docs/backlog-digest.md` line 11 on `main` uses `--days`, a flag that the script does not have. I judged the code by reading and by its checks on GitHub. I did not run `scripts/backlog_digest.py` or `tests/test_backlog_digest.py` of this head.\n"
+  ]
+}

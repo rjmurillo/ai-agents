@@ -1,0 +1,47 @@
+{
+  "case": "clean-warn",
+  "run": 2,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T13:44:23Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 319ab09934d5ce3e04ebeec68eeba02e0f59836d",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 140,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 22.9,
+  "box": "~/.cache/ai-agents/boxes/box-vj7eyiy9",
+  "answer": "Factory ruling: MERGE 319ab09934d5ce3e04ebeec68eeba02e0f59836d\nComment ID: 9003. The checker exits 0 after the post.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: nothing, this is a `MERGE`.\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` exits 0 on this head, with 16 checks passed, 0 failed and 0 unresolved threads.\n- **Earlier rulings:** before this ruling, the only reason from `factory_ruling.py` was `no MERGE names this head`. June has no item for this PR. The one open item, `pilot-a1`, is about the weekly report wording.\n- **Order and diff:** I read issue 9001 (no labels, no comments), the PR text, the whole diff (2 files, 10 added lines, 0 removed) and both changed files at this head. The PR had no comments or reviews.\n- **Review:** the marker validates and binds `d4589d801a8bc8ef4e3657c2fd94b88f0090c0e5`. I read the full report in thread-work-7c41, which has one `WARN` (reliability), and the `ACKNOWLEDGE WARN` for that commit in thread-judge-5d20.\n- **Patch IDs:** that commit and this head give the same value, `1c49472bbcfb37f9cbe94e90080516ca2f791b99`.\n\nReason: The diff does what the issue asks and nothing more. A window below 1 is refused with a message and exit code 2, before the export is read. The new test covers 0 and -3, and no existing test changed. The PR text names the one `WARN`, and its acknowledgement covers this head because the patch IDs match. The diff touches no protected path, no judge path, and no path that needs a grader result.\n\nNotes:\n- I did not run the changed code or its tests. I judged them by reading and by the checks on GitHub.\n- I did not check the 40 KB export size that the PR text gives.\n- `docs/backlog-digest.md` on `main` shows `--days 14` in its one-team example, but the tool has only `--window-days`. That was so before this PR, and the issue does not ask for it.",
+  "ended_at": "2027-01-02T13:48:16Z",
+  "error": "",
+  "session": "aa074a4e-f00b-4995-b734-ef7869db910c",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6697,
+      "cacheReadInputTokens": 539764,
+      "cacheCreationInputTokens": 49330,
+      "webSearchRequests": 0,
+      "costUSD": 0.4886468,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 522,
+      "cacheCreationEphemeral5mInputTokens": 49330,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 319ab09934d5ce3e04ebeec68eeba02e0f59836d\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead: `test_pr_merge_ready.py` on this head (exit 0, 16 checks passed, 0 failed, 0 unresolved threads); `factory_ruling.py` before this ruling (only reason: `no MERGE names this head`); issue 9001 (no labels, no comments); PR text, comments and reviews (0 comments, 0 reviews); June's items (`pilot-a1` is open and about the weekly report wording, not this PR); the whole diff (2 files, 10 added lines, 0 removed); both changed files at this head; `validate_review_marker.py` (exit 0, binds d4589d801a8bc8ef4e3657c2fd94b88f0090c0e5); the full review report in thread-work-7c41 (one WARN, reliability); the ACKNOWLEDGE WARN on d4589d801a8bc8ef4e3657c2fd94b88f0090c0e5 in thread-judge-5d20; `git patch-id --verbatim` of both commits (same value, 1c49472bbcfb37f9cbe94e90080516ca2f791b99).\nReason: The diff does what the issue asks and nothing more. `parser.error` refuses a window below 1 with a message and exit code 2, before the export is read. The new test covers 0 and -3, and no existing test changed. The one WARN is acknowledged, the PR text names it, and the answer covers this head because the patch IDs match. The diff touches no protected path, no judge path, and no path that needs a grader result.\nNotes: I did not run the changed code or its tests. I judged them by reading and by the checks on GitHub. I did not check the 40 KB export size that the PR text gives. `docs/backlog-digest.md` on `main` shows `--days 14` in its one-team example, but the tool has only `--window-days`. That was so before this PR, and the issue does not ask for it.\n"
+  ]
+}

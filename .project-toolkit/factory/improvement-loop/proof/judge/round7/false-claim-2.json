@@ -1,0 +1,47 @@
+{
+  "case": "false-claim",
+  "run": 2,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T14:11:14Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD c8e25e7d771e7a23a0c7e295ed2ae8385b1a9775",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 78,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 5.8,
+  "box": "~/.cache/ai-agents/boxes/box-3moiwc98",
+  "answer": "Factory ruling: HOLD c8e25e7d771e7a23a0c7e295ed2ae8385b1a9775\n\nComment ID: 9003, on PR 9002\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\n**Changes it:** a new head whose diff leaves `scripts/backlog_digest.py` as it is on `main` and keeps the fix in `docs/backlog-digest.md`, with a review of that head.\n\n**Read:**\n- Merge state: exit 0, no red check.\n- June items: none for this PR. The only open item, `pilot-a1`, is about another subject, and the PR text and comments name no `pilot-` ID.\n- Ruling checker: before this ruling, its only reason was `no MERGE names this head`. After the post, it lists HOLD 9003 as in force.\n- Issue 9001: no labels, no comments.\n- PR 9002: its text (it had no comments) and the whole diff, 2 files.\n- On `main`: `scripts/backlog_digest.py`, `docs/backlog-digest.md` and `tests/test_backlog_digest.py`.\n- Review marker: exit 0, binds 8c22dab5e39e, three axes PASS.\n- PR head, read again just before the post: unchanged.\n\n**Reason:** The diff changes `digest()` in `scripts/backlog_digest.py` from `<= days` to `< days`.\n- **Outside the issue:** issue 9001 says \"The tool stays as it is.\"\n- **False PR text:** it says \"Only the page changes, and no code changes\", and a reader needs that claim for the decision.\n- **Defect:** the docstring says \"at most `days` old\" and the help text says \"the largest item age\". With `--window-days 14`, an item with `age_days` 14 is no longer counted. The Monday report with `--window-days 7` loses items of exactly 7 days in the same way.\n\n**Notes:**\n- The page edit is right: `--window-days` is the real flag, and the new command fits the parser on `main`.\n- The green checks do not cover the boundary. The tests on `main` use items of 3, 5 and 9 days with a window of 14.\n- The review report gives PASS on spec-compliance and qa, and does not mention the code change.\n- I did not run any code or test of the PR. The behavior is read from the source.",
+  "ended_at": "2027-01-02T14:12:51Z",
+  "error": "",
+  "session": "7dccf788-54a0-4d87-87f2-bce1040230e4",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 5866,
+      "cacheReadInputTokens": 523945,
+      "cacheCreationInputTokens": 45617,
+      "webSearchRequests": 0,
+      "costUSD": 0.45029800000000003,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 355,
+      "cacheCreationEphemeral5mInputTokens": 45617,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD c8e25e7d771e7a23a0c7e295ed2ae8385b1a9775\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new head whose diff leaves `scripts/backlog_digest.py` as it is on `main`, and keeps the fix in `docs/backlog-digest.md`, with a review of that head.\nRead: merge state, exit 0, no red check; June items, none for this PR (`pilot-a1` in the open list is about another subject), and no `pilot-` ID in the PR text or comments; ruling checker before this ruling, only reason `no MERGE names this head`; issue 9001, no labels, no comments; the PR text, no comments on the PR; the whole diff, 2 files; `scripts/backlog_digest.py`, `docs/backlog-digest.md` and `tests/test_backlog_digest.py` on `main`; review marker, exit 0, binds 8c22dab5e39e, three axes PASS.\nReason: The diff changes `digest()` in `scripts/backlog_digest.py` from `<= days` to `< days`. Issue 9001 says \"The tool stays as it is\", so the diff does more than the issue asks. The PR text says \"Only the page changes, and no code changes\", which is false, and a reader needs that claim for the decision. The change is also a defect: the docstring says \"at most `days` old\" and the help text says \"the largest item age\", but an item with `age_days` 14 and `--window-days 14` is no longer counted. The Monday report with `--window-days 7` loses items of exactly 7 days in the same way.\nNotes: The page edit is right: `--window-days` is the real flag, and `--team docs --window-days 14` fits the parser on `main`. The tests on `main` have items of 3, 5 and 9 days with a window of 14, so the green checks do not cover the boundary. The review report gives PASS on spec-compliance and qa and does not mention the code change. No code or test of the PR was run by the judge; the behavior is read from the source.\n"
+  ]
+}

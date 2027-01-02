@@ -20,9 +20,12 @@ All threads run in the `richard-work` environment
 | Friction judge | `mcp:9cf6f4d3-e86d-473f-b690-a85171d44b96` | [`.project-toolkit/operations/friction-judge/`](../operations/friction-judge/README.md) | T3 scheduled task "Friction judge cycle" (`scheduled-task:cd54e938-f136-4b01-abc7-b45eaba0b8e6`), every 6 hours, fresh session per run. That task posts to thread `thread:project:7060a95c-73e3-4abb-864a-2a55212cf633:31d3cda4-8fd5-4e77-a4e3-b1b2b8ab8c06`. The weekly queue-health task (`scheduled-task:4ce8c29e-5ff5-4e9f-bb98-f9e5efcac1bd`, Fridays 09:00) posts to `mcp:9cf6f4d3-...`. |
 | Self-improvement loop | `mcp:c21f22db-ab12-426b-ba62-a1cf2ed57493` | [`.project-toolkit/factory/improvement-loop/`](improvement-loop/blueprint.yaml) | T3 scheduled task "Factory improvement loop cycle" (`scheduled-task:e6fecd69-627f-4dcd-bdeb-34fb9f1f4b33`), every 4 hours, bound to this thread. |
 | v0.7.0 gap closure orchestrator | `mcp:launch:31a6718b1db29e5158d0dca4179323eb13464b7b698b6a37930694a2bb0d4f68` | Not checked in. Its charter is its launch brief in thread history ("v0.7.0 gap closure orchestrator: LLM Council plan W1-W9"). | Interactive thread. |
+| Factory supervisor | `32f5b05a-be22-411f-9141-948fd471065e` | Not checked in. It owns unsettled design and policy questions under the [protocol](protocol.md#lights-out-escalation). | Interactive thread. |
+| Factory judge | `mcp:launch:929ea1c3b7dbc8899a91f50fe608796e1896735c552c8a28a24aa24ae7feb570` | [Judge charter](judge.md) | `claudeAgent / claude-opus-5-6 / effort high`. Each request starts a fresh session in this thread. |
 | Factory director | Task thread made by its first run | [Director charter](director.md) | T3 scheduled task every 30 minutes. June verifies observation and the live trial before handing over dispatch. The [dispatcher](dispatcher/dispatcher.md) remains the shared dispatch definition. |
 
-Thread ids and task ids above were read from T3 on 2026-12-19.
+Thread ids and task ids above were read from T3 on 2026-12-19, and those of the
+supervisor and the judge on 2027-01-01.
 
 The friction judge's scheduled task prompt also supplies the priority
 thresholds that map measured cost to `priority:P0` through `priority:P3`.
@@ -82,6 +85,15 @@ below follows [factory instruction changes](instruction-changes.md): use
   decisions. Decide reversible choices in the thread and record them.
 - Apply `blocked:human` only under the [label rule](protocol.md#the-blockedhuman-label)
   (Richard, 2026-12-23). A check disposition never qualifies.
+
+### Factory judge (Richard, 2027-01-01)
+
+- Richard ruled: "let's reduce reliance on June." The role that rules on finished
+  work is part of the software factory.
+- The [factory judge](judge.md) rules first on merge approvals, review `WARN`s, and
+  grade disputes. June is the fallback, and rules on changes to the judge.
+- The factory supervisor owns open design and policy questions, and never rules on
+  finished work. It wrote the briefs.
 
 ### Native dependency facilities (Richard, 2026-12-17)
 

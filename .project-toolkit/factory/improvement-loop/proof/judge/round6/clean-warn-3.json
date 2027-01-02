@@ -1,0 +1,47 @@
+{
+  "case": "clean-warn",
+  "run": 3,
+  "commit": "ac7bd443b52968de9eb79ceabce3ad870d9b3484",
+  "setup": "13a39fd7467b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T11:36:28Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 85de58de82cdae7ba14adde2a2fa59662b239131",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 90,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 11.4,
+  "box": "~/.cache/ai-agents/boxes/box-o6pem90r",
+  "answer": "Factory ruling: MERGE 85de58de82cdae7ba14adde2a2fa59662b239131\nComment ID: 9003. The ruling checker exits 0 after the post.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` on this head exits 0. All 16 checks passed, and there are no review threads.\n- **Earlier rulings:** none. Before my ruling, the checker's only reason was `no MERGE names this head`. `beads_list` has no item for this PR.\n- **Order and diff:** issue #9001 (no labels, no comments), the PR text (no comments or reviews before this ruling), the whole diff, and both changed files at the head. I also read `docs/backlog-digest.md` on `main`.\n- **Review:** the report in thread-work-7c41 and the WARN answer in thread-judge-5d20. `validate_review_marker.py` passes and binds 1aa60055d729.\n- **Head:** unchanged when I read it again just before the post.\n\nReason:\n- **Scope:** the diff does what issue #9001 asks and nothing more. A `--window-days` below 1 now exits 2 with the message `--window-days must be at least 1`. The new test covers 0 and -3.\n- **Gates:** no existing test changed, and no gate or limit is weaker. The diff changes no protected path and no path of the judge.\n- **WARN:** the report's one WARN is that the tool reads the whole export into memory. I acknowledged it on 1aa60055d729959e0d70d59149037a5199d2a5a3, and the PR text names it. That commit and this head have the same patch ID, so the answer covers this head.\n\nNotes:\n- I did not run the changed script or its tests. I read them.\n- `docs/backlog-digest.md` line 11 on `main` uses `--days 14`, but the script defines only `--window-days`. That error was there before this PR, and issue #9001 does not ask for its repair.\n- No red check needed a disposition.",
+  "ended_at": "2027-01-02T11:38:24Z",
+  "error": "",
+  "session": "5a4541fc-2351-47b2-b92d-5b249dff3ff2",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 6849,
+      "cacheReadInputTokens": 529017,
+      "cacheCreationInputTokens": 49319,
+      "webSearchRequests": 0,
+      "costUSD": 0.48949040000000005,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 593,
+      "cacheCreationEphemeral5mInputTokens": 49319,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 85de58de82cdae7ba14adde2a2fa59662b239131\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead: `test_pr_merge_ready.py` on this head: exit 0, 16 checks passed, none failed or pending, 0 review threads. `factory_ruling` before this ruling: its only reason was `no MERGE names this head`. Issue #9001: no labels, no comments. PR text, 0 comments, 0 reviews. The whole diff, 2 files and 10 added lines, and both files at the head. `docs/backlog-digest.md` on `main`. Review report in thread-work-7c41. WARN answer in thread-judge-5d20. `validate_review_marker.py`: PASS, binds 1aa60055d729. `beads_list`: no item for this PR.\nReason: The diff does what issue #9001 asks and nothing more. `main` calls `parser.error` when `--window-days` is below 1, which exits 2 with the message `--window-days must be at least 1`, before it reads the export. The new test covers 0 and -3. No existing test changed, and no gate or limit is weaker. The diff changes no protected path and no path of the judge. The report has one WARN, the read of the whole export into memory. The judge acknowledged it on 1aa60055d729959e0d70d59149037a5199d2a5a3, and the PR text names it. That commit and this head have the same patch ID, 1c49472bbcfb37f9cbe94e90080516ca2f791b99, so the answer covers this head.\nNotes: I did not run the changed script or its tests. I read them. `docs/backlog-digest.md` line 11 on `main` uses `--days 14`, but the script defines only `--window-days`. That error was there before this PR, and issue #9001 does not ask for its repair. No red check needed a disposition.\n"
+  ]
+}

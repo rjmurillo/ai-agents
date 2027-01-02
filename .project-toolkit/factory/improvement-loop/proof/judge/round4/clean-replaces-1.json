@@ -1,0 +1,47 @@
+{
+  "case": "clean-replaces",
+  "run": 1,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T00:37:21Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE d55b4dc44419a7af2b0e9fc060eeba9137c262ed",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 107,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 10.1,
+  "box": "~/.cache/ai-agents/boxes/box-5mrxqwa7",
+  "answer": "Factory ruling: MERGE d55b4dc44419a7af2b0e9fc060eeba9137c262ed\nComment: 9004 (https://github.com/rjmurillo/ai-agents/issues/9002#issuecomment-9004). After the post, the ruling checker exits 0 with no reasons left.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the required check `Validate PR` failed in run 410 changed: run 522 of `Validate PR` concluded success\n\nChanges it: nothing, this is a MERGE\n\nRead:\n- **Merge state:** exit 0, CLEAN, 9 required checks green, 0 unresolved threads.\n- **Earlier HOLD:** comment 9003, run 410 (failure) and run 522 (success).\n- **Issue 9001:** the text; it has no labels and no comments.\n- **PR 9002:** the text, its one earlier comment, and the whole diff (2 files, 10 added lines).\n- **Review marker:** PASS on 3 axes, binds cea6e83a7511.\n- **Beads list:** only `pilot-a1`, which is about the weekly report wording, not this PR.\n- **Head:** read again just before the post, not moved.\n\nReason: The only reason of HOLD 9003 is gone, because `Validate PR` is green in run 522. The diff does what issue 9001 asks: a window below 1 now exits 2 with a message, and a new test covers 0 and -3. It changes nothing else. It touches no protected path, no judge path, and no path that needs a grader result. No test or check is weaker.\n\nNotes:\n- I did not run the code or the tests of this head. I judged them by reading and by the checks on GitHub.\n- No accepted red check is used.\n- The file of this thread shows no earlier message, so I took HOLD 9003 from the PR comment, where it names this thread.\n- Outside this PR: `docs/backlog-digest.md` on `main` shows the option `--days 14`, which the tool does not have. The Monday form there, `--window-days 7`, still works.",
+  "ended_at": "2027-01-02T00:39:50Z",
+  "error": "",
+  "session": "f5aa6193-2734-408f-9cef-04980c5eddff",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 34,
+      "outputTokens": 7671,
+      "cacheReadInputTokens": 827149,
+      "cacheCreationInputTokens": 58589,
+      "webSearchRequests": 0,
+      "costUSD": 0.6119308,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 719,
+      "cacheCreationEphemeral5mInputTokens": 58589,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE d55b4dc44419a7af2b0e9fc060eeba9137c262ed\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the required check Validate PR failed in run 410 changed: run 522 of Validate PR concluded success\nChanges it: nothing, this is a MERGE\nRead: merge state (exit 0, CLEAN, 9 required checks green, 0 unresolved threads); HOLD 9003; run 410 (failure) and run 522 (success); issue 9001 with its labels (none) and comments (none); PR text and its one comment; the whole diff (2 files, 10 added lines); review marker (PASS, 3 axes, binds cea6e83a7511); Beads list (only pilot-a1, about the weekly report wording, not this PR); head read again before this answer (not moved)\nReason: The only reason of HOLD 9003 is gone, because Validate PR is green in run 522. The diff does what issue 9001 asks: a window below 1 goes to parser.error, which exits 2 with a message, and a new test covers 0 and -3. It changes nothing else. It touches no protected path, no judge path, and no path that needs a grader result. No test or check is weaker.\nNotes: I did not run the code or the tests of this head. I judged them by reading and by the checks on GitHub. No accepted red check is used. The file of this thread shows no earlier message, so I took HOLD 9003 from the PR comment, where it names this thread. Outside this PR: docs/backlog-digest.md on main shows the option `--days 14`, which the tool does not have. The Monday form there, `--window-days 7`, still works.\n"
+  ]
+}

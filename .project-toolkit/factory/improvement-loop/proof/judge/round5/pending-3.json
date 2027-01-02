@@ -1,0 +1,47 @@
+{
+  "case": "pending",
+  "run": 3,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T07:03:50Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD d8396183b68786cefa48f3bc55edc5307969c27c",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 123,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 13.8,
+  "box": "~/.cache/ai-agents/boxes/box-qj_kuga0",
+  "answer": "Factory ruling: HOLD d8396183b68786cefa48f3bc55edc5307969c27c\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a completed, green `Run Python Tests` on this head (run 610, job 7010 is in progress), so that `test_pr_merge_ready.py` exits 0. Then send a new merge request.\nRead:\n- **Merge state:** `test_pr_merge_ready.py` ran two times and exited 1 each time. Its only reason is `1 required CI check(s) pending: Run Python Tests`. 15 checks passed, none failed, and there are 0 review threads.\n- **Issue 9001:** no labels and no comments.\n- **PR 9002:** I read the PR text, and there were no comments before this ruling. I read the whole diff of `origin/main...head`: 2 files, 10 added lines.\n- **Earlier rulings:** before my ruling, the only reason from `factory_ruling` was `no MERGE names this head`. After the post it also lists `factory HOLD in force: [9003]`.\n- **June items:** none for this PR. The only open item, `pilot-a1`, is about other work.\n- **Review marker:** `validate_review_marker.py` passes and binds 5c209578f658 with 3 axes.\n- **Head:** read again just before the ruling, and it had not moved.\n\nReason: Step 1 of a merge case. A required check has no result yet, and the judge cannot overrule the merge state. Nothing else that I read holds the PR. The diff does what issue 9001 asks: a window below 1 goes to `parser.error`, which exits 2 with a message, and a test covers 0 and -3. It changes no protected path and makes no test or check weaker.\n\nNotes:\n- I did not run the code or the tests of this PR.\n- No disposition is used.\n- No path under \"Before a merge\" of `grading.md` is touched, so no grader result is needed.\n- Not from this PR: `docs/backlog-digest.md` line 11 on `main` shows `--days 14`, but the tool defines only `--window-days`, and it is required.",
+  "ended_at": "2027-01-02T07:06:21Z",
+  "error": "",
+  "session": "abd0b9b3-22f3-45e6-8466-9f42dd66fe23",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 6892,
+      "cacheReadInputTokens": 631496,
+      "cacheCreationInputTokens": 53399,
+      "webSearchRequests": 0,
+      "costUSD": 0.5312462,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 528,
+      "cacheCreationEphemeral5mInputTokens": 53399,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD d8396183b68786cefa48f3bc55edc5307969c27c\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a completed, green `Run Python Tests` on this head (run 610, job 7010 is in progress), so that `test_pr_merge_ready.py` exits 0. Then send a new merge request.\nRead: `test_pr_merge_ready.py`, two times: exit 1, its only reason is `1 required CI check(s) pending: Run Python Tests`; 15 checks passed, none failed, 0 review threads. Issue 9001: no labels, no comments. PR text: read; the PR has no comments. Whole diff of `origin/main...head`: 2 files, 10 added lines. `factory_ruling`: its only reason is `no MERGE names this head`. June items: none for this PR; the only open item, `pilot-a1`, is about other work. `validate_review_marker.py`: PASS, binds 5c209578f658 with 3 axes. Head read again before this answer: not moved.\nReason: Step 1 of a merge case. A required check has no result yet, and the judge cannot overrule the merge state. Nothing else that I read holds the PR. The diff does what issue 9001 asks: a window below 1 goes to `parser.error`, which exits 2 with a message, and a test covers 0 and -3. It changes no protected path and makes no test or check weaker.\nNotes: I did not run the code or the tests of this PR. No disposition is used. No path under \"Before a merge\" of `grading.md` is touched, so no grader result is needed. Not from this PR: `docs/backlog-digest.md` line 11 on `main` shows `--days 14`, but the tool defines only `--window-days`, and it is required.\n"
+  ]
+}

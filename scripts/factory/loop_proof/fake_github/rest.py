@@ -143,6 +143,8 @@ class Rest:
         return views.rest_user(self.store.login)
 
     def _search_issues(self, query: Query) -> Item:
+        if not query.get("q"):
+            raise ServiceError(422, "Validation Failed")
         found = [self.shown(item) for item in self.search(query["q"])]
         return {"total_count": len(found), "incomplete_results": False, "items": found}
 
@@ -214,7 +216,10 @@ class Rest:
         return [views.rest_comment(row) for row in self.store.item(number)["comments"]]
 
     def _add_comment(self, fields: Item, number: str) -> Item:
-        return views.rest_comment(self.store.comment(self.store.item(number), fields["body"]))
+        item, body = self.store.item(number), fields.get("body")
+        if isinstance(body, str):
+            return views.rest_comment(self.store.comment(item, body))
+        raise ServiceError(422, 'Invalid request. "body" wasn\'t supplied.')
 
     def _comment(self, _: Query, comment_id: str) -> Item:
         return views.rest_comment(self.store.find_comment(comment_id))

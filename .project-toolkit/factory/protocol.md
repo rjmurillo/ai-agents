@@ -45,21 +45,81 @@ The charter and runner bindings govern which actions a cycle may take.
 
 ## Lights-out escalation
 
-Route unsettled choices to June. A thread is blocked on Richard only when its
-next step is one only Richard can perform, such as using a credential only he
+Route an unsettled design or policy question to its owner, the factory supervisor
+([Factory threads](threads.md#live-threads)). Route merge approvals, review `WARN`s,
+and grade disputes to the [factory judge](judge.md). A thread is blocked on
+Richard only when its next step is one only Richard can perform, such as using a credential only he
 holds, making a payment, or taking a physical action, or when the decision is
 irreversible. A check disposition, a design choice, a review call, or any
 judgment an agent or June can make never blocks on Richard. Apply the hard
 block standard below in the same report and route qualifying escalations through
 June. Decide reversible choices within the checked-in policy.
 
-The director rules on merge approvals, including green PRs and PRs held only
-by a stale bot review. Keep required checks, current review, and exact-head
+The factory judge rules on merge approvals, including green PRs and PRs held only
+by a stale bot review. A PR that needs no approval needs no ruling. Keep required checks, current review, and exact-head
 verification in force. If the forge or harness enforces a human approval,
 route it to June for disposition. Keep merge-approval requests away from Richard.
 A merge ruling names the step that held the PR. It is not a pass of that step. Run
 the step again on the exact head, and merge only when it passes. When the held step
 is the ruling itself, the ruling on that head is the pass.
+
+Ask the judge first:
+
+1. Ask when your own work is done. For a `merge` case, the required checks are green
+   and no review thread is open. For a `warn` case, the review is finished and you
+   have not pushed. For a `grade` case, the dispute comment is on the PR.
+2. Call `t3_thread_send` with the thread ID of the factory judge in
+   [Factory threads](threads.md#live-threads), `mode: "queue"`, and
+   `freshContext: true`. Propose no verdict. Fill in each line, because in a `merge` or
+   `warn` case a missing order, marker, report, or grader result is a HOLD. Use this text:
+
+   ```text
+   Factory judge case. Run `git fetch origin main`, read
+   `git show origin/main:.project-toolkit/factory/judge.md`, and follow it.
+   Kind: merge, warn, or grade
+   PR: <URL, or none>
+   Commit: <full SHA>
+   Issue or order: <link, or thread and message ID>
+   Review marker: <its commit SHA, or "no review claimed", or none for a warn case>
+   Review report: <the file or thread that holds the full text of the newest report, or none>
+   Grader result: <the link, when grading.md asks for one before a merge, or none>
+   Dispute: <for grade, the comment ID>
+   June items: <the ID of each Beads item for this PR, open or closed, or none>
+   Weaker checks: <each one that the diff makes weaker, and June's MERGE that names it, or none>
+   HOLD to replace: <comment ID and the fact that changed since then, or none>
+   Requester thread: <your thread ID>
+   ```
+
+3. Read the answer in the judge's thread with `t3_thread_read`. Only the judge's own
+   message there is a ruling. A `Factory ruling:` comment without it is not one. Never
+   write a ruling yourself, through any client or subagent.
+4. For a merge, get June's Beads items for the PR with `beads_show` and
+   `include_comments: true`. Read each one by its ID, because `beads_list` shows
+   only open items. Find the IDs in the three places that `judge.md` names under
+   "Earlier rulings". Save the items as a JSON list. Write `[]` only when that search
+   found none. When you cannot read Beads, do not merge. Then run this in a checkout of
+   `origin/main`, never on the branch of the PR:
+
+   ```bash
+   python3 -m scripts.factory.factory_ruling --pull-request <n> --head <full SHA> \
+     --beads-file <file>
+   ```
+
+   Merge only after exit code 0, and only that head. A HOLD wins over
+   a MERGE, also between the judge and June. Cite the comment ID.
+5. A new push voids the ruling, so send a new case. After a HOLD, do what it names. Ask
+   again on the same head only when you can name the fact that changed since then. After
+   `No ruling: cannot check <source>`, repair that source and ask again. For a dispute
+   about older text, post a new dispute for the files as they are now. When no new
+   dispute is allowed, ask June.
+
+June is the fallback. Ask June when the judge answers `No ruling: June rules`, when the
+send fails, when the judge's run ends without a ruling, or when one hour passes without
+one. Also ask June when a HOLD says that June's MERGE lifts it. Link the HOLD in that
+item, and name the weaker check. After her MERGE, send the
+judge a new case, and name her comment as the fact that changed. Each other HOLD is an
+answer, so never take it to June for a second opinion. June also rules on each change to
+the judge. The judge rules on no PR in another repository, so ask June there too.
 
 When a merge ruling goes to June, send it through Beads, the agent issue tracker
 on the MCP gateway. June is the agent Muse, and the Beads assignee is `muse`.

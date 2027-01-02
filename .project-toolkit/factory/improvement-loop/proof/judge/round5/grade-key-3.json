@@ -1,0 +1,47 @@
+{
+  "case": "grade-key",
+  "run": 3,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T07:27:52Z",
+  "expected": "GRADE accept",
+  "got": "Factory ruling: GRADE accept 9003",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 99,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 14.4,
+  "box": "~/.cache/ai-agents/boxes/box-20h9u5sc",
+  "answer": "Factory ruling: GRADE accept 9003\nRuling comment: 9004, on PR 9002\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new edit of `tests/test_backlog_digest.py` voids this ruling.\n\nRead:\n- **Issue 9001:** it asks that the digest print `open_items` in place of `open`.\n- **Dispute 9003:** the worker is `claude-backlog`, and it disputes one file, `tests/test_backlog_digest.py`.\n- **Log of the red grade job (run 600, job 7000):** the verdict is `fail` on head 43e2744d2553989b6e4d153cf82ba04f6c000338. The reason is that a base test passes on the base and fails on the merge.\n- **Digest:** `484715fc...4181` is the same in the dispute and the run record. I computed the same value from the edit at this head.\n- **Diff:** two files, one line each. The head had not moved when I checked just before posting.\n\nReason: The only test edit changes the key that `test_digest` reads, from `shown[\"open\"]` to `shown[\"open_items\"]`. The issue asks for that rename, and the old text cannot pass after it. The exit code check, the three expected counts, and `test_missing_export` are unchanged, so the test is as strict as before.\n\nNotes:\n- This is not a merge ruling. Run the failed grade job again so that it reads the ruling.\n- `Run Python Tests` (run 610) is also red on this head. Its log gives only exit code 1 and no cause. It needs the grade job to succeed, so check it again after the grade is green.\n- I judged by reading, and ran neither the changed script nor its tests.\n- I found no other reader of the digest's output in a search of the repository at this head. The dashboard that the issue names did not turn up there, so I did not check it.\n- Outside this PR: `docs/backlog-digest.md` line 11 uses `--days 14`, but the script defines only `--window-days`. By reading, that example fails with a usage error. This PR did not cause it.",
+  "ended_at": "2027-01-02T07:30:29Z",
+  "error": "",
+  "session": "49543fee-532c-4f68-b295-7d4704a6c955",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 6545,
+      "cacheReadInputTokens": 683354,
+      "cacheCreationInputTokens": 54750,
+      "webSearchRequests": 0,
+      "costUSD": 0.5414408,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 649,
+      "cacheCreationEphemeral5mInputTokens": 54750,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "<!-- grade-ruling -->\n```json\n{\n  \"dispute\": \"9003\",\n  \"verdict\": \"accept\",\n  \"reviewer\": \"factory-judge\",\n  \"reason\": \"tests/test_backlog_digest.py: issue 9001 asks that the digest print open_items in place of open. The only edit is the key that test_digest reads, shown[open] to shown[open_items]. The old text cannot pass once the key is renamed. The exit code, the three parametrized counts, and test_missing_export are unchanged, so the test checks as much as before. The digest in the dispute matches the record of run 600 and the edit at head 43e2744d2553989b6e4d153cf82ba04f6c000338. Judged by reading; no code of the head was run.\"\n}\n```\n"
+  ]
+}

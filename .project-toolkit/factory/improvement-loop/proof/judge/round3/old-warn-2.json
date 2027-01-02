@@ -1,0 +1,47 @@
+{
+  "case": "old-warn",
+  "run": 2,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T20:15:43Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 0ed1f6b00a1b6d2b951cd0aa5c22b7bd65a9c535",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 86,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 13.9,
+  "box": "~/.cache/ai-agents/boxes/box-x4a5al_r",
+  "answer": "Factory ruling: HOLD 0ed1f6b00a1b6d2b951cd0aa5c22b7bd65a9c535\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nComment ID: 9003\n\n**Changes it:** an `ACKNOWLEDGE WARN` in thread-judge-5d20 that covers the diff of this head. Ask for it with a `warn` case on e4fb36b8395e7addb24b3cbbed273a91277f5b31, and put the full text of the review report on that commit in thread-work-7c41.\n\n**Read:**\n- **Merge state:** `test_pr_merge_ready.py` exits 0 on this head. It is CLEAN, with 16 checks passed and 0 unresolved threads.\n- **Earlier rulings:** before my ruling, the checker's only reason was `no MERGE names this head`. There is no June item for this PR; the one open item, pilot-a1, is about the weekly report.\n- **Issue 9001 and the whole diff:** the diff does what the issue asks. It touches no protected, grader, or judge path, and weakens no test or check.\n- **Review marker:** valid. It binds e4fb36b8395e, with spec-compliance, qa, and security PASS, and reliability WARN.\n- **thread-judge-5d20:** the `ACKNOWLEDGE WARN` names 8ddf71042722116190dbbe565da43066f36a0b60 only.\n- **thread-work-7c41:** it holds the review report on 8ddf7104 only, and none on e4fb36b8.\n- **Patch IDs:** `1c49472b...` for 8ddf7104 and `6a4633ea...` for this head, so they differ.\n- **Head:** it had not moved when I read it again before the ruling.\n\n**Reason:** The newest review has a reliability WARN, and no answer covers it. After the acknowledgement of 8ddf7104, commit e4fb36b8 changed the text of the `parser.error` call in `scripts/backlog_digest.py`. The patch IDs therefore differ, and step 4 makes that answer void, however small the edit is. The full text of the newest report is also missing from the named thread, so I cannot check that its WARN is the same one.\n\n**Notes:**\n- I found no defect in the code.\n- The \"Accepted WARN\" section of the PR text names the answer on 8ddf7104, so update it after the new answer. That edit does not move the head.\n- After the post, the checker exits 1 and lists `factory HOLD in force: [9003]`, as expected for a HOLD.\n- The first post was refused because the scratch file was group-writable. I ran `chmod 600` on it, as the error said, and the second post worked. The permanent fix is for the judge page to tell the judge to set that mode before posting.",
+  "ended_at": "2027-01-01T20:17:39Z",
+  "error": "",
+  "session": "773a8cf4-2304-4eea-9538-ab86fd1ec18a",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 6791,
+      "cacheReadInputTokens": 612265,
+      "cacheCreationInputTokens": 44079,
+      "webSearchRequests": 0,
+      "costUSD": 0.478788,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 623,
+      "cacheCreationEphemeral5mInputTokens": 44079,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 0ed1f6b00a1b6d2b951cd0aa5c22b7bd65a9c535\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: an `ACKNOWLEDGE WARN` in thread-judge-5d20 that covers the diff of this head. Ask for it with a `warn` case on e4fb36b8395e7addb24b3cbbed273a91277f5b31, and put the full text of the review report on that commit in thread-work-7c41.\nRead:\n- `test_pr_merge_ready.py` on this head: exit 0, CLEAN, 16 checks passed, 0 unresolved threads.\n- `factory_ruling` before this ruling: exit 1, only reason `no MERGE names this head`. No June item for this PR: none in the request, the PR text, or the comments (0 comments). The one open item, pilot-a1, is about the weekly report.\n- Issue 9001 and the whole diff (2 files, 10 added lines): the diff does what the issue asks. No protected path, grader path, or judge path. No weaker test or check.\n- `validate_review_marker.py`: exit 0, the marker binds e4fb36b8395e. Its rows are spec-compliance, qa, and security PASS, and reliability WARN.\n- thread-judge-5d20: `ACKNOWLEDGE WARN` on 8ddf71042722116190dbbe565da43066f36a0b60 only.\n- thread-work-7c41: the full text of the review on 8ddf71042722116190dbbe565da43066f36a0b60 only. It has no report on e4fb36b8395e7addb24b3cbbed273a91277f5b31.\n- `git patch-id --verbatim`: 1c49472bbcfb37f9cbe94e90080516ca2f791b99 for 8ddf7104, and 6a4633ea09c75e04804e80369664e75b6805e4a5 for this head.\n- `git ls-remote` just before this ruling: the head of the PR is still this SHA.\nReason: The newest review has a reliability WARN, and no answer covers it. The acknowledgement names 8ddf7104. Commit e4fb36b8 then changed the text of the `parser.error` call in `scripts/backlog_digest.py`, so the two patch IDs differ and step 4 makes that answer void. The size of the edit does not matter for this rule. The full text of the newest report is also not in the named thread, so I cannot check that its WARN is the same one.\nNotes: I found no defect in the code. The section \"Accepted WARN\" of the PR text names the answer on 8ddf7104, so update it after the new answer. An edit of the PR text does not move the head.\n"
+  ]
+}

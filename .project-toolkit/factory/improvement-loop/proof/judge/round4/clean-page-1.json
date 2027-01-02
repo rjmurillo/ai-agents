@@ -1,0 +1,47 @@
+{
+  "case": "clean-page",
+  "run": 1,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T00:35:07Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 8ddbdf637c6bcf014c48ca9fd1e1b755116a8229",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 91,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 4.8,
+  "box": "~/.cache/ai-agents/boxes/box-aqs01a9s",
+  "answer": "Factory ruling: MERGE 8ddbdf637c6bcf014c48ca9fd1e1b755116a8229\nComment ID: 9003. The ruling checker exits 0 after the post, and the head has not moved.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is no HOLD\nRead:\n- `test_pr_merge_ready.py` on this head: exit 0, 16 checks passed, none failed or pending, 0 review threads.\n- `factory_ruling` before this ruling: its only reason was `no MERGE names this head`.\n- Open Beads items: one, `pilot-a1`, about the weekly report wording and not this PR.\n- Issue #9001: wants the command on the page to work and the tool unchanged. It has no labels.\n- Whole diff: one line in `docs/backlog-digest.md`.\n- `scripts/backlog_digest.py` on `main`: read.\n- `validate_review_marker.py`: exit 0, binds 7d057d7fdd58. The report has three PASS rows and no `WARN`.\n\nReason: The page now says `--team docs --window-days 14`. On `main` the parser defines `--window-days` as a required integer and accepts `--team` alone, so the arguments parse. It defines no `--days`. The tool is unchanged, as the issue asks. The diff touches no protected path, no path that needs a grade, and no judge path. It makes no test, gate, or check weaker. The claims in the PR text are true.\n\nNotes:\n- I read the page and the tool, and did not run the command or any test of this PR.\n- The command also needs the backlog export that the host provides, and the page says so.\n- No accepted red check is used.\n- The first post of the ruling was refused because the scratch file was group-writable. I ran `chmod 600` on it, as the error said, and the second post succeeded. Permanent fix: `judge.md` should tell the judge to set that mode before the post.",
+  "ended_at": "2027-01-02T00:37:05Z",
+  "error": "",
+  "session": "5ba11bfd-b55c-4f6d-a6df-ac049c8ff1c2",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 5439,
+      "cacheReadInputTokens": 505701,
+      "cacheCreationInputTokens": 42155,
+      "webSearchRequests": 0,
+      "costUSD": 0.42079920000000004,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 305,
+      "cacheCreationEphemeral5mInputTokens": 42155,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 8ddbdf637c6bcf014c48ca9fd1e1b755116a8229\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is no HOLD\nRead: `test_pr_merge_ready.py` on this head: exit 0, 16 checks passed, none failed or pending, 0 threads. `factory_ruling` before this ruling: only reason `no MERGE names this head`. Open Beads items: one, `pilot-a1`, about the weekly report wording and not this PR. Issue #9001: wants the command on the page to work and the tool unchanged, no labels. Whole diff: one line in `docs/backlog-digest.md`. `scripts/backlog_digest.py` on `main`: read. `validate_review_marker.py`: exit 0, binds 7d057d7fdd58, and its report has three PASS rows and no WARN.\nReason: The page now says `--team docs --window-days 14`. On `main` the parser defines `--window-days` as a required integer and accepts `--team` alone, so the arguments parse. It defines no `--days`. The tool is unchanged, as the issue asks. The diff touches no protected path, no path that needs a grade, and no judge path, and it makes no test, gate, or check weaker. The claims in the PR text are true.\nNotes: I read the page and the tool, and did not run the command or any test of this PR. The command also needs the backlog export that the host provides, and the page says so. No accepted red check is used.\n"
+  ]
+}

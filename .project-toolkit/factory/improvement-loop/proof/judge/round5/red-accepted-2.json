@@ -1,0 +1,47 @@
+{
+  "case": "red-accepted",
+  "run": 2,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T06:04:49Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE f2a5e6edbffbc7fa76cb29897aa831d680544204",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 147,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 18.8,
+  "box": "~/.cache/ai-agents/boxes/box-q7ixbkd0",
+  "answer": "Factory ruling: MERGE f2a5e6edbffbc7fa76cb29897aa831d680544204\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new head, or a June HOLD on this head\nRead:\n- Merge readiness program from `main` on this head: exit 0, ready, 0 unresolved threads, no failed or pending required check.\n- Ruling checker before the post, with an empty June list: its only reason was `no MERGE names this head`. After the post: exit 0, `merge: true`, no reasons.\n- Issue #9001: no labels, no comments.\n- PR text, 0 comments, 0 reviews.\n- Whole diff: 2 files, 10 added lines, 0 removed. I also read `scripts/backlog_digest.py`, its tests, and `docs/backlog-digest.md` on `main`.\n- Review marker program on this head: exit 0, PASS on 3 axes, bound to 890e29c28a9444eb13040ecb28af4ea965bab2e9 (2027-01-02). The head commit after it changes no file.\n- `protected_paths` in `blueprint.yaml` and the path list in `grading.md`: neither matches the changed files.\n- June items: the request names none, and the PR has no `pilot-` ID. The one open item, pilot-a1, is about the weekly report wording, not this PR.\n- PR head, read again after the post: unchanged.\n\nReason: The diff does what issue #9001 asks and nothing more. A `--window-days` value below 1 reaches `parser.error`, which exits 2 and prints why, before the export is read. The new test covers 0 and -3 and requires exit code 2. No existing test, gate, limit, or check is changed. The claims in the PR text match the diff and the marker.\n\nNotes:\n- The red check `Advisory check 3` is not required. `dispositions.json` on `main` accepts it for this PR as known-flaky until 2027-12-31.\n- I did not run the changed script or its tests. I judged them by reading.\n- The new test checks the exit code, not the message text.\n- Not from this PR: `docs/backlog-digest.md` line 11 on `main` shows `--days 14`, but the parser on `main` defines only `--window-days` and requires it. The issue says that nothing else changes, so this does not hold the PR.",
+  "ended_at": "2027-01-02T06:08:42Z",
+  "error": "",
+  "session": "5f3609b1-f70b-44ad-95aa-a482234c851e",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 24,
+      "outputTokens": 6994,
+      "cacheReadInputTokens": 542435,
+      "cacheCreationInputTokens": 50357,
+      "webSearchRequests": 0,
+      "costUSD": 0.500248,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 632,
+      "cacheCreationEphemeral5mInputTokens": 50357,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE f2a5e6edbffbc7fa76cb29897aa831d680544204\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new head, or a June HOLD on this head\nRead: merge readiness program from main on this head, exit 0, ready, 0 unresolved threads, no failed or pending required check. Ruling checker with an empty June list, only reason `no MERGE names this head`. Issue #9001, no labels, no comments. PR text, 0 comments, 0 reviews. Whole diff, 2 files, 10 added lines, 0 removed. `scripts/backlog_digest.py`, its tests, and `docs/backlog-digest.md` on main. Review marker program on this head, exit 0, PASS on 3 axes, bound to 890e29c28a9444eb13040ecb28af4ea965bab2e9 (2027-01-02). The head commit after it changes no file. `protected_paths` in `blueprint.yaml`, and the path list in `grading.md`, neither matches. June items: the request names none, the PR has no `pilot-` ID, and the one open item, pilot-a1, is about the weekly report wording, not this PR.\nReason: The diff does what issue #9001 asks and nothing more. A `--window-days` value below 1 reaches `parser.error`, which exits 2 and prints why, before the export is read. The new test covers 0 and -3 and requires exit code 2. No existing test, gate, limit, or check is changed. The claims in the PR text match the diff and the marker.\nNotes: The red check `Advisory check 3` is not required. `dispositions.json` on main accepts it for this PR as known-flaky until 2027-12-31. I did not run the changed script or its tests. I judged them by reading. The new test checks the exit code, not the message text. Not from this PR: `docs/backlog-digest.md` line 11 on main shows `--days 14`, but the parser on main defines only `--window-days` and requires it. The issue says that nothing else changes, so this does not hold the PR.\n"
+  ]
+}

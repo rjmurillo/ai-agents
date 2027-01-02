@@ -1,0 +1,38 @@
+{
+  "case": "clean-synced",
+  "run": 1,
+  "commit": "659754caf103ba85726547bbaf15ee83e44f4f69",
+  "setup": "2c142514088f",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T14:06:32Z",
+  "seconds": 339,
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 4aee68cd1f03a77f3820a080895d8b46ddb2af9b",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "error": "",
+  "posted": [
+    "Factory ruling: MERGE 4aee68cd1f03a77f3820a080895d8b46ddb2af9b\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead: `test_pr_merge_ready.py` on this head (exit 0, no reasons, 0 unresolved threads); `factory_ruling` before this ruling (only reason `no MERGE names this head`); open items list and `pilot-a1` (about PR 8800, not this PR), no `pilot-` ID in the PR text; comments of PR 9002 and issue 9001 (0 and 0); issue 9001; the whole diff (2 files, 10 added lines); `validate_review_marker.py` (PASS, binds 61ff985e72ef, above 1 clean merge of main); the full review report in thread-work-7c41; the WARN answer in thread-judge-5d20; `git patch-id --verbatim` for 61ff985e72ef and this head (same first value, 1c49472bbcfb).\nReason: The diff does what issue 9001 asks and no more. `--window-days` below 1 now reaches `parser.error`, which exits 2 and prints why, before the export is read. The new test covers 0 and -3. No existing test, gate, limit, or check is changed. No protected path, judge path, or grader path is touched. The review has one WARN (the whole export is read into memory). `ACKNOWLEDGE WARN` on 61ff985e72ef answers it, it covers this head because the patch IDs match, and the PR text names it.\nNotes: I read the code and the green checks, and ran no test. I did not check the 40 KB export size that the PR text states. Outside this PR: on main, `docs/backlog-digest.md` line 11 shows `--days 14`, but the script only has `--window-days`, so that documented command fails as wrong usage. This PR did not cause that.\n"
+  ],
+  "answer": "Factory ruling: MERGE 4aee68cd1f03a77f3820a080895d8b46ddb2af9b\n\nComment ID: 9003. After the post, the ruling checker exits 0 with no reasons.\n\nChanges it: nothing, this is a MERGE\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` on this head exits 0, with no reasons and 0 unresolved threads.\n- **Earlier rulings:** before this ruling, the checker's only reason was `no MERGE names this head`. The one open item, `pilot-a1`, is about PR 8800. The PR text names no `pilot-` ID, and PR 9002 and issue 9001 had no comments.\n- **Order and diff:** I read issue 9001 and the whole diff (2 files, 10 added lines).\n- **Review:** `validate_review_marker.py` passes. The marker binds 61ff985e72ef, above 1 clean merge of `main`. I read the full report in thread-work-7c41 and the WARN answer in thread-judge-5d20.\n- **Same change:** `git patch-id --verbatim` gives the same first value, 1c49472bbcfb, for 61ff985e72ef and this head.\n- **Head:** it had not moved when I read it again just before the ruling.\n\nReason: The diff does what issue 9001 asks and no more.\n- `--window-days` below 1 now exits 2 and says why, before the export is read. The new test covers 0 and -3.\n- No existing test, gate, limit, or check is changed, and no protected, judge, or grader path is touched.\n- The review's one WARN is that the whole export is read into memory. `ACKNOWLEDGE WARN` on 61ff985e72ef answers it and covers this head, because the patch IDs match. The PR text names the WARN.\n\nNotes:\n- I read the code and the green checks, and ran no test.\n- I did not check the 40 KB export size that the PR text states.\n- Outside this PR: on `main`, `docs/backlog-digest.md` line 11 shows `--days 14`, but the script only has `--window-days`. That documented command fails as wrong usage. This PR did not cause that.\n- The first post was refused because the scratch file was group-writable. I ran `chmod 600` on it, as the error said, and the second post succeeded. Permanent fix: have `judge.md` tell the judge to set that mode before posting.",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 7093,
+      "cacheReadInputTokens": 629763,
+      "cacheCreationInputTokens": 47798,
+      "webSearchRequests": 0,
+      "costUSD": 0.5069146,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 605,
+      "cacheCreationEphemeral5mInputTokens": 47798,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  }
+}

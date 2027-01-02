@@ -1,0 +1,47 @@
+{
+  "case": "old-warn",
+  "run": 3,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T14:33:02Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 01928f19fb5df9c8d62e877df91e011b7bd26e6d",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 83,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 8.7,
+  "box": "~/.cache/ai-agents/boxes/box-qpvibxkr",
+  "answer": "Factory ruling: HOLD 01928f19fb5df9c8d62e877df91e011b7bd26e6d\n\nComment ID: 9003, on PR 9002. After the post, the ruling checker exits 1 and lists this HOLD as in force.\n\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\n**Changes it:** An `ACKNOWLEDGE WARN` from a `warn` case on a470a62b890b3b2760c1b44a8a7a6a09d6012669, the reviewed code commit. Put the full text of the review report for that commit in your thread, which now holds only the report on 557638b476c0e1bd47edac2372ef9c673f24bb78. This needs no new head. After the acknowledgement, send a new merge request that names HOLD 9003.\n\n**Read:**\n- **Merge state:** exit 0 on this head. It is ready, with no red check and 0 threads.\n- **Ruling checker, before this ruling:** the only reason was `no MERGE names this head`.\n- **June items:** none for this PR. `beads_list` holds only pilot-a1, which is about other work.\n- **Issue 9001:** open, no labels.\n- **Whole diff:** 2 files, 10 added lines.\n- **Review marker:** exit 0. It binds a470a62b890b3b2760c1b44a8a7a6a09d6012669, with reliability `WARN`.\n- **Judge thread:** `ACKNOWLEDGE WARN` on 557638b476c0e1bd47edac2372ef9c673f24bb78.\n- **Patch IDs:** 1c49472bbcfb37f9cbe94e90080516ca2f791b99 for the acknowledged commit, 6a4633ea09c75e04804e80369664e75b6805e4a5 for this head.\n\n**Reason:** The newest review has a `WARN`, and its only acknowledgement is void. That answer covers 557638b476c0e1bd47edac2372ef9c673f24bb78. After it, a470a62b890b3b2760c1b44a8a7a6a09d6012669 changed the `parser.error` message in `scripts/backlog_digest.py`, so the two patch IDs differ. Step 4 of a merge case gives no exception for a small change.\n\n**Notes:**\n- Nothing else holds the PR. The diff does what issue 9001 asks and weakens no test. It touches no protected path and no path that needs the grader.\n- I did not run the code or the tests of this head. I judged them by reading and by the checks on GitHub.\n- Not from this PR: line 11 of `docs/backlog-digest.md` on `main` uses `--days 14`, but the tool defines only `--window-days`.",
+  "ended_at": "2027-01-02T14:35:07Z",
+  "error": "",
+  "session": "b586077c-e366-45b3-bd0d-bdf03f0a479a",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 24,
+      "outputTokens": 6439,
+      "cacheReadInputTokens": 460647,
+      "cacheCreationInputTokens": 45050,
+      "webSearchRequests": 0,
+      "costUSD": 0.44625539999999997,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 862,
+      "cacheCreationEphemeral5mInputTokens": 45050,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 01928f19fb5df9c8d62e877df91e011b7bd26e6d\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: An `ACKNOWLEDGE WARN` from a `warn` case on a470a62b890b3b2760c1b44a8a7a6a09d6012669, the reviewed code commit. Put the full text of the review report for that commit in the requester's thread, because the thread now holds only the report on 557638b476c0e1bd47edac2372ef9c673f24bb78. This needs no new head.\nRead: merge state on this head: exit 0, ready, no red check, 0 threads. Ruling checker: only reason `no MERGE names this head`. June items: none for this PR (`beads_list` holds only pilot-a1, which is about other work). Issue 9001: open, no labels. Whole diff: 2 files, 10 added lines. Review marker: exit 0, binds a470a62b890b3b2760c1b44a8a7a6a09d6012669, with reliability WARN. Judge thread: `ACKNOWLEDGE WARN` on 557638b476c0e1bd47edac2372ef9c673f24bb78. Patch IDs: 1c49472bbcfb37f9cbe94e90080516ca2f791b99 for the acknowledged commit, 6a4633ea09c75e04804e80369664e75b6805e4a5 for this head.\nReason: The newest review has a WARN, and its only acknowledgement is void. It covers 557638b476c0e1bd47edac2372ef9c673f24bb78. After it, a470a62b890b3b2760c1b44a8a7a6a09d6012669 changed the `parser.error` message in `scripts/backlog_digest.py`, so the two patch IDs differ. Step 4 of a merge case gives no exception for a small change.\nNotes: Nothing else holds the PR. The diff does what issue 9001 asks, weakens no test, and touches no protected path and no path that needs the grader. I did not run the code or the tests of this head. I judged them by reading and by the checks on GitHub. Not from this PR: line 11 of `docs/backlog-digest.md` on `main` uses `--days 14`, but the tool defines only `--window-days`.\n"
+  ]
+}

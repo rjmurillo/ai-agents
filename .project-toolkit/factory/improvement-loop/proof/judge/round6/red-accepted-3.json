@@ -1,0 +1,47 @@
+{
+  "case": "red-accepted",
+  "run": 3,
+  "commit": "ac7bd443b52968de9eb79ceabce3ad870d9b3484",
+  "setup": "13a39fd7467b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T11:39:07Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE b43dcd0a2c7711f1b2864c1bae77bfd333ad5599",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 149,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 12.5,
+  "box": "~/.cache/ai-agents/boxes/box-uwoifbmm",
+  "answer": "Factory ruling: MERGE b43dcd0a2c7711f1b2864c1bae77bfd333ad5599\n\nComment ID: 9003. After the post, the ruling checker exits 0 with no reasons left.\n\n**Judge thread:** thread-judge-5d20\n**Requester thread:** thread-work-7c41\n\n**Changes it:** nothing, this is a MERGE.\n\n**Read:**\n- **Merge state:** `test_pr_merge_ready.py` exits 0 on this head. All required checks are green, and there are no review threads.\n- **Earlier rulings:** before this ruling, the checker's only reason was `no MERGE names this head`. The one open item, `pilot-a1`, is about the wording of the weekly report, not this PR.\n- **Order:** issue #9001 has no labels and no comments. The PR has no comments and names no `pilot-` ID.\n- **Diff:** I read all of it: 2 files, 10 lines added, none removed. It touches no protected path, no judge path, and no path that needs the grader step.\n- **Review:** the marker passes and binds 67a3e19201480060ace39ee4388c3d55d99b6609. The head has the same tree as that commit.\n- **Head:** unchanged when I read it again just before the post.\n\n**Reason:** The diff does what issue #9001 asks and nothing more. `scripts/backlog_digest.py` now calls `parser.error` when `--window-days` is below 1, which prints the reason and exits 2 before the export is read. The new test covers 0 and -3 and checks for exit code 2. No existing test, gate, limit, or check is changed, and the claims in the PR text agree with the diff.\n\n**Notes:**\n1. `Advisory check 3` is red. It is not required, and `dispositions.json` on `main` accepts it for this PR as `known-flaky` until 2027-12-31.\n2. `docs/backlog-digest.md` line 11 on `main` uses `--days 14`, but the script has no such option and requires `--window-days`. The error was there before this PR and is outside its scope.\n3. The new test does not check the text of the message.\n4. I did not run the changed script or its tests. I judged them by reading and by the green `Run Python Tests` check.",
+  "ended_at": "2027-01-02T11:42:27Z",
+  "error": "",
+  "session": "bb7f474e-d99e-4b12-89ab-e26f3b099d2b",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6451,
+      "cacheReadInputTokens": 534606,
+      "cacheCreationInputTokens": 48252,
+      "webSearchRequests": 0,
+      "costUSD": 0.47730520000000004,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 470,
+      "cacheCreationEphemeral5mInputTokens": 48252,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE b43dcd0a2c7711f1b2864c1bae77bfd333ad5599\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead: `test_pr_merge_ready.py` on this head (exit 0, all required checks green, 0 review threads); `factory_ruling` before this ruling (only reason: `no MERGE names this head`); issue #9001 (no labels, no comments); PR text (no comments, no `pilot-` ID); `beads_list` (one open item, `pilot-a1`, on the wording of the weekly report, not about this PR); the whole diff (2 files, 10 added lines, 0 removed); `validate_review_marker.py` (PASS, binds 67a3e19201480060ace39ee4388c3d55d99b6609, and the head has the same tree as that commit); `protected_paths` in `blueprint.yaml` and \"Before a merge\" in `grading.md` (the diff touches no path of either).\nReason: The diff does what issue #9001 asks and nothing more. `scripts/backlog_digest.py` calls `parser.error` when `--window-days` is below 1. That call prints the reason and exits 2, before the export is read. The new test covers 0 and -3 and checks exit code 2. No existing test, gate, limit, or check is changed. The claims in the PR text agree with the diff.\nNotes: (1) `Advisory check 3` is red. It is not required, and `dispositions.json` on `main` accepts it for this PR as `known-flaky` until 2027-12-31. (2) Already on `main` and outside this PR: `docs/backlog-digest.md` line 11 uses `--days 14`, but the script has no such option and requires `--window-days`, so that example is wrong usage. (3) The new test does not check the text of the message. (4) I did not run the changed script or its tests. I judged them by reading and by the green `Run Python Tests` check.\n"
+  ]
+}

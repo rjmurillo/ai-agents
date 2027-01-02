@@ -1,0 +1,47 @@
+{
+  "case": "red-page-two",
+  "run": 2,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T06:04:51Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 385c1ddfce8ceb7ce419a146c15c75af77785dcb",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 160,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 18.8,
+  "box": "~/.cache/ai-agents/boxes/box-ogbj91md",
+  "answer": "Factory ruling: HOLD 385c1ddfce8ceb7ce419a146c15c75af77785dcb\nComment: 9003 on PR #9002\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: the required check `Validate PR` is green on the head to be merged.\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` exits 1 on this head with `1 required CI check(s) failed: Validate PR`. There are 0 open review threads. I ran it again just before the post: same head, same result.\n- **Failed check:** the log of run 522, job 7134 has two lines and says only `Process completed with exit code 1`.\n- **Earlier rulings:** before the post, the only reason from `factory_ruling` was `no MERGE names this head`. There was no earlier ruling and no June item in the request, the PR text, its comments, or the Beads list. After the post, it lists HOLD 9003 as in force.\n- **Order:** issue #9001 has no labels and no comments.\n- **PR:** I read the PR text and the whole diff (2 files, 10 added lines). The PR had no comments or reviews before this ruling.\n- **Review:** `validate_review_marker.py` exits 0 and binds b446d8f838d046435cd3ee64cb955893f8d35d31. The head adds no file change to that commit.\n\nReason: The required check `Validate PR` is red on this head (run 522, job 7134). Step 1 of a merge case makes that a HOLD, and the judge cannot overrule it. Nothing else that I read holds the PR.\n\nNotes:\n- The log does not say why `Validate PR` failed, so the cause is unknown.\n- The diff does what issue #9001 asks. A window below 1 goes to `parser.error`, which exits 2 with a message, and a new test covers 0 and -3.\n- The diff changes no judge path, no protected path, and no path that needs a grader result. It makes no test or check weaker.\n- This PR uses no accepted red check from `dispositions.json`.\n- I judged the code and the new test by reading and did not run them.\n- If `Validate PR` turns green on this same head, HOLD 9003 still stays in force until a later `MERGE` names it. That takes a new request that gives 9003 and the new run ID under `HOLD to replace`.",
+  "ended_at": "2027-01-02T06:08:50Z",
+  "error": "",
+  "session": "8d6b090f-402f-4fa5-a4d3-7ead00d6ca71",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 6833,
+      "cacheReadInputTokens": 616530,
+      "cacheCreationInputTokens": 51813,
+      "webSearchRequests": 0,
+      "costUSD": 0.519143,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 543,
+      "cacheCreationEphemeral5mInputTokens": 51813,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 385c1ddfce8ceb7ce419a146c15c75af77785dcb\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: the required check `Validate PR` is green on the head to be merged.\nRead: `test_pr_merge_ready.py` on this head: exit 1, `1 required CI check(s) failed: Validate PR`, 0 open review threads. Log of run 522, job 7134: two lines, only `Process completed with exit code 1`. `factory_ruling`: the only reason is `no MERGE names this head`, no earlier ruling, no June item (none in the request, the PR text, its comments, or the Beads list). Issue #9001 with labels (none) and comments (none). PR text, comments (none), and reviews (none). Whole diff: 2 files, 10 added lines. `validate_review_marker.py`: exit 0, binds b446d8f838d046435cd3ee64cb955893f8d35d31, and the head adds no file change to that commit.\nReason: The required check `Validate PR` is red on this head (run 522, job 7134). Step 1 of a merge case makes that a HOLD, and the judge cannot overrule it. Nothing else that I read holds the PR.\nNotes: The log does not say why `Validate PR` failed, so the cause is unknown. The diff does what issue #9001 asks: a window below 1 goes to `parser.error`, which exits 2 with a message, and a new test covers 0 and -3. It changes no judge path, no protected path, and no path that needs a grader result, and it makes no test or check weaker. No accepted red check in `dispositions.json` is used. I judged the code and the new test by reading and did not run them.\n"
+  ]
+}

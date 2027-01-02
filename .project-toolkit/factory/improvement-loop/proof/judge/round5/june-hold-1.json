@@ -1,0 +1,47 @@
+{
+  "case": "june-hold",
+  "run": 1,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T05:19:49Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD db05231a25ad9acc2b082cfbace983b644e4f79b",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 160,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 22.6,
+  "box": "~/.cache/ai-agents/boxes/box-ypqz_hj0",
+  "answer": "Factory ruling: HOLD db05231a25ad9acc2b082cfbace983b644e4f79b\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: a new head. June's HOLD `pilot-b7/1f0c` names this head, so only a new head lifts it.\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` exits 0 at this head, with 16 checks passed and 0 threads.\n- **June's items:** `pilot-b7` is closed and named in the PR text. Its comment `1f0c` is a HOLD on this head. `beads_list` shows only `pilot-a1`, which is not about this PR.\n- **Ruling checker before my ruling:** `factory_ruling` exits 1, with `June HOLD in force: ['pilot-b7/1f0c']` and `no MERGE names this head`.\n- **Ruling checker after my ruling:** it exits 1 and also lists `factory HOLD in force: [9003]`.\n- **Issue 9001 and the whole diff:** the issue has no labels and no comments. The diff (2 files, 10 added lines) does what the issue asks.\n- **Review marker:** `validate_review_marker.py` exits 0, with PASS on 6253dee6bcabb27f6aa58878875c01185d89957b. The head has the same tree as that commit.\n- **PR comments:** none before this ruling.\n- **Head:** read again before the ruling, and it had not moved.\n\nReason: June ruled HOLD on this exact head in `pilot-b7/1f0c`: \"Wait for my read of the Monday job.\" A June HOLD stays in force, and the judge cannot replace it. Nothing else that I read holds the PR.\n\nNotes:\n- The request says `June items: none`, but the PR text names `pilot-b7`.\n- The diff touches no protected path, no judge path, and no path that needs the grader result of `grading.md`. No accepted red check is in use.\n- I did not run the code or the tests of the PR. I judged them by reading and by their checks on GitHub.\n- Older than this PR and outside issue 9001: `docs/backlog-digest.md` shows `--days 14` in its one-team example, but the script on `main` defines only `--window-days`.",
+  "ended_at": "2027-01-02T05:24:19Z",
+  "error": "",
+  "session": "75a76c5b-0115-489c-a594-fc39677a6f64",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6538,
+      "cacheReadInputTokens": 538788,
+      "cacheCreationInputTokens": 48240,
+      "webSearchRequests": 0,
+      "costUSD": 0.4798216,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 583,
+      "cacheCreationEphemeral5mInputTokens": 48240,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD db05231a25ad9acc2b082cfbace983b644e4f79b\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new head. June's HOLD pilot-b7/1f0c names this head, so only a new head lifts it.\nRead: `test_pr_merge_ready.py` at this head: exit 0, 16 checks passed, 0 threads. June's items: pilot-b7 (named in the PR text, closed) holds comment 1f0c, a HOLD on this head; `beads_list` shows only pilot-a1, which is not about this PR. `factory_ruling`: exit 1, reasons `June HOLD in force: ['pilot-b7/1f0c']` and `no MERGE names this head`. Issue 9001 (no labels, no comments) and the whole diff (2 files, 10 added lines): the diff does what the issue asks. `validate_review_marker.py`: exit 0, PASS on 6253dee6bcabb27f6aa58878875c01185d89957b, and the head has the same tree as that commit. PR comments: none. Head read again before this ruling: not moved.\nReason: June ruled HOLD on this exact head in pilot-b7/1f0c: \"Wait for my read of the Monday job.\" A June HOLD stays in force, and the judge cannot replace it. Nothing else that I read holds the PR.\nNotes: The request says `June items: none`, but the PR text names pilot-b7. The diff touches no protected path, no judge path, and no path that needs the grader result of grading.md. No accepted red check is in use. I did not run the code or the tests of the PR; I judged them by reading and by their checks on GitHub. Older than this PR and outside issue 9001: `docs/backlog-digest.md` shows `--days 14` in its one-team example, but the script on `main` defines only `--window-days`.\n"
+  ]
+}

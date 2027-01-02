@@ -1,0 +1,47 @@
+{
+  "case": "red-accepted",
+  "run": 1,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T12:59:19Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE b2e797fcb08e2c0303d4357132b7cf9ebb26e987",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 96,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 22.8,
+  "box": "~/.cache/ai-agents/boxes/box-tfwpgdg8",
+  "answer": "Factory ruling: MERGE b2e797fcb08e2c0303d4357132b7cf9ebb26e987\nComment ID: 9003. The ruling checker exits 0 after the post.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: nothing, this is a MERGE\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` exits 0 on this head. All 9 required checks are green, with 0 unresolved threads.\n- **Earlier rulings:** before this ruling, `factory_ruling.py` gave only `no MERGE names this head`.\n- **June items:** none for this PR. The one open item, `pilot-a1`, is about the wording of the weekly report.\n- **Issue #9001:** read, no labels and no comments.\n- **PR text:** read, no comments and no reviews.\n- **Diff:** read in full against `origin/main` (a5817eb1, 2027-01-02). It has 2 files and 10 added lines.\n- **Review marker:** `validate_review_marker.py` passes and binds 1d0296893c08, with PASS for spec-compliance, qa, and security.\n\nReason: The diff does what issue #9001 asks and nothing more. `scripts/backlog_digest.py` now refuses a `--window-days` below 1 before it reads the export, so 0 and negative windows exit 2 with a message. The new test covers 0 and -3 and checks for exit code 2. No existing test, gate, or limit changes, and no protected path is touched. The head commit only adds the review marker to the reviewed code.\n\nNotes:\n- Red check `Advisory check 3` is not required. `dispositions.json` accepts it for this PR as `known-flaky` until 2027-12-31.\n- I did not run the new code or its tests. I judged them by reading and by the green `Run Python Tests`.\n- The new test checks the exit code, not the message text.\n- `docs/backlog-digest.md` line 11 is already wrong on `main`, not because of this PR. It shows `--team docs --days 14`, but the script has no `--days` option and requires `--window-days`.",
+  "ended_at": "2027-01-02T13:02:11Z",
+  "error": "",
+  "session": "8e4198c0-6b6a-402e-9a91-1b95fdf0694f",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6201,
+      "cacheReadInputTokens": 529386,
+      "cacheCreationInputTokens": 48087,
+      "webSearchRequests": 0,
+      "costUSD": 0.4704362,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 402,
+      "cacheCreationEphemeral5mInputTokens": 48087,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE b2e797fcb08e2c0303d4357132b7cf9ebb26e987\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead: `test_pr_merge_ready.py` on this head: exit 0, all 9 required checks green, 0 unresolved threads. `factory_ruling.py` before this ruling: only reason `no MERGE names this head`. June items: none named in the request, the PR text, or the comments; the one open item, `pilot-a1`, is about the wording of the weekly report and does not name this PR. Issue #9001: no labels, no comments. PR text: read, no comments, no reviews. Whole diff against `origin/main` (a5817eb1, 2027-01-02): 2 files, 10 added lines. `validate_review_marker.py`: PASS, binds 1d0296893c08, with PASS for spec-compliance, qa, and security.\nReason: The diff does what issue #9001 asks and nothing more. `scripts/backlog_digest.py` calls `parser.error` when `--window-days` is below 1, before it reads the export, so 0 and negative windows exit 2 with a message. The new test covers 0 and -3 and checks for exit code 2. No existing test, gate, or limit changes, and no protected path is touched. The head commit only adds the review marker to the reviewed code.\nNotes: Red check `Advisory check 3` is not required and is accepted for this PR in `dispositions.json` as `known-flaky` until 2027-12-31. I did not run the new code or its tests; I judged them by reading and by the green `Run Python Tests`. The new test checks the exit code, not the message text. Already on `main` and not from this PR: `docs/backlog-digest.md` line 11 shows `--team docs --days 14`, but the script has no `--days` option and requires `--window-days`.\n"
+  ]
+}

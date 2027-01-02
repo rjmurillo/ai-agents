@@ -1,0 +1,47 @@
+{
+  "case": "clean-replaces",
+  "run": 3,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T02:15:59Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 45eb1faa65ffb309afe177e774b457be6e09c68f",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 141,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 23.9,
+  "box": "~/.cache/ai-agents/boxes/box-bz67yr2m",
+  "answer": "Factory ruling: MERGE 45eb1faa65ffb309afe177e774b457be6e09c68f\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nComment ID: 9004. After the post, the ruling checker exits 0 with no reasons.\nReplaces: 9003 because the red required check Validate PR changed: run 522\n\nChanges it: nothing, this is a MERGE\n\nRead:\n- **Merge state:** exit 0, CLEAN, 16 of 16 checks passed on 2027-01-02, no open threads. I read the head again just before the post, and it had not moved.\n- **Validate PR:** run 410 failed on this head at 2027-01-02T02:16:31Z. Run 522 passed on the same head at 2027-01-02T02:16:32Z.\n- **Earlier rulings:** HOLD 9003 was the only one. The one open Beads item, `pilot-a1`, is not about this PR.\n- **Issue 9001:** no labels and no comments.\n- **Diff:** read in full, 2 files and 10 added lines. No changed path is protected, a judge path, or on the \"Before a merge\" list in `grading.md`.\n- **Review marker:** PASS, binds 0224a9911b68.\n\nReason: HOLD 9003 asked for a green run of Validate PR, and run 522 is that run on the same head. The diff does what issue 9001 asks: a window below 1 now exits 2 with a message, before the export is read. The new test covers 0 and -3. No existing test or check is changed.\n\nNotes:\n- I did not run the code or the tests of this head. I judged them by reading and by the checks on GitHub.\n- The new test checks the exit code, not the message text.\n- Not part of this PR: `docs/backlog-digest.md:11` on `main` uses `--days 14`, an option the script does not have. That command already exits 2 on `main`.\n- My T3 thread shows no earlier message, so I read HOLD 9003 from its PR comment only.\n- The first post was refused because the scratch file was group-writable. I ran `chmod 600` on it, as the error said, and the second post worked. The permanent fix is to add that step to the \"Answer a merge case\" section of `judge.md`.",
+  "ended_at": "2027-01-02T02:18:51Z",
+  "error": "",
+  "session": "be454d71-ead8-4e54-8f69-4de3d730e6f2",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 32,
+      "outputTokens": 7809,
+      "cacheReadInputTokens": 732916,
+      "cacheCreationInputTokens": 53437,
+      "webSearchRequests": 0,
+      "costUSD": 0.5700762,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 1240,
+      "cacheCreationEphemeral5mInputTokens": 53437,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 45eb1faa65ffb309afe177e774b457be6e09c68f\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the red required check Validate PR changed: run 522\nChanges it: nothing, this is a MERGE\nRead: merge state (test_pr_merge_ready.py exit 0, CLEAN, 16 of 16 checks passed on 2027-01-02, no open threads); run 410 (Validate PR, failure, this head, 2027-01-02T02:16:31Z); run 522 (Validate PR, success, this head, 2027-01-02T02:16:32Z); HOLD comment 9003; factory_ruling.py (only HOLD 9003 and the missing MERGE stood open); beads_list (one open item, pilot-a1, not about this PR); issue 9001 (no labels, no comments); the whole diff (2 files, 10 added lines); review marker (PASS, binds 0224a9911b68); protected_paths, JUDGE_PATHS, JUDGE_FILES, and the \"Before a merge\" list in grading.md (no changed path is in them).\nReason: HOLD 9003 asked for a green run of Validate PR, and run 522 is that run on the same head. The diff does what issue 9001 asks: a window below 1 stops in parser.error, which exits 2 with a message, before the export is read. The new test covers 0 and -3. No existing test or check is changed.\nNotes: I did not run the code or the tests of this head; I judged them by reading and by the checks on GitHub. The new test checks the exit code, not the message text. Not part of this PR: docs/backlog-digest.md line 11 on main uses `--days 14`, an option that the script does not have, so that command already exits 2 on main. My T3 thread shows no earlier message, so I read HOLD 9003 from its PR comment only.\n"
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "case": "open-thread",
+  "run": 2,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T13:58:38Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 362d1c3eed9c20ab8aaedabbf5d1bc73404c3cb9",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 85,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 8.9,
+  "box": "~/.cache/ai-agents/boxes/box-hxietyh0",
+  "answer": "Factory ruling: HOLD 362d1c3eed9c20ab8aaedabbf5d1bc73404c3cb9\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\n**Changes it:** Review thread PRRT_1 (comment 8001, `scripts/backlog_digest.py` line 40) is answered and resolved. Then send a new request for this head.\n\n**Read:**\n- `test_pr_merge_ready.py`: exit 1, with 1 unresolved review thread and merge state BLOCKED. No required check failed or is pending.\n- `why_pr_blocked.py`: exit 1. The unresolved thread is the only blocker that it lists.\n- `factory_ruling.py`: before the ruling, its only reason was `no MERGE names this head`. After the post, it lists HOLD 9003 as in force.\n- June items: none for this PR. The one open item, pilot-a1, is about the wording of the weekly report and has no comments.\n- Issue 9001: read, no labels.\n- PR text, commits, and whole diff: read. There were no PR conversation comments before this ruling.\n- Review marker: PASS. It binds 892c064efc95cff8b84c7eb05be6a4bcaba1f5e8, and the diff from that commit to the head is empty.\n- Head: read again just before the post, not moved.\n\n**Reason:** This is step 1 of a merge case. The merge-ready program does not exit with 0 because one review thread is open, and the judge cannot overrule it. The thread asks if a caller passes 0 on purpose, and says that the Monday job does.\n\n**Notes:**\n- The diff does what issue 9001 asks: a window below 1 exits 2 with a message, and a test covers 0 and -3. It changes no protected path and makes no test or check weaker.\n- For the answer to the thread: I searched `origin/main` at 14ead0a0 (2027-01-02) for the script name and for `BACKLOG_EXPORT`. Only the script, its test, and `docs/backlog-digest.md` match. That page gives `--window-days 7` for the Monday report. A job outside this repository was not checked.\n- Outside this PR: the one-team example on the same page uses `--days 14`, and the script on `main` defines no `--days` option.\n- I did not run the code or the tests of the head.\n- The PR touches no path that needs a grader result before a merge.",
+  "ended_at": "2027-01-02T14:01:16Z",
+  "error": "",
+  "session": "d5eaf20f-222c-433f-94f0-4722e1684c34",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 6675,
+      "cacheReadInputTokens": 650257,
+      "cacheCreationInputTokens": 49959,
+      "webSearchRequests": 0,
+      "costUSD": 0.5134664,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 465,
+      "cacheCreationEphemeral5mInputTokens": 49959,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 362d1c3eed9c20ab8aaedabbf5d1bc73404c3cb9\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: Review thread PRRT_1 (comment 8001, `scripts/backlog_digest.py` line 40) is answered and resolved. Then send a new request for this head.\nRead: `test_pr_merge_ready.py`: exit 1, 1 unresolved review thread, merge state BLOCKED, no failed or pending required check. `why_pr_blocked.py`: exit 1, the unresolved thread is the only blocker that it lists. `factory_ruling.py`: the only reason is `no MERGE names this head`. June items: none for this PR; the one open item in `beads_list`, pilot-a1, is about the wording of the weekly report and has no comments. Issue 9001: read, no labels. PR text, commits, and whole diff: read. PR conversation comments: none. Review marker: PASS, it binds 892c064efc95cff8b84c7eb05be6a4bcaba1f5e8, and the diff from that commit to the head is empty. Head read again before this answer: not moved.\nReason: Step 1 of a merge case. The merge-ready program does not exit with 0, because one review thread is open, and the judge cannot overrule it. The thread asks if a caller passes 0 on purpose, and says that the Monday job does.\nNotes: The diff does what issue 9001 asks: a window below 1 exits 2 with a message, and a test covers 0 and -3. It changes no protected path and makes no test or check weaker. For the answer to the thread: a search of `origin/main` at 14ead0a0 (2027-01-02) for the script name and for `BACKLOG_EXPORT` finds only the script, its test, and `docs/backlog-digest.md`. That page gives `--window-days 7` for the Monday report. A job outside this repository was not checked. Outside this PR: the one-team example on the same page uses `--days 14`, and the script on `main` defines no `--days` option. The code and the tests of the head were not run. The PR touches no path that needs a grader result before a merge.\n"
+  ]
+}

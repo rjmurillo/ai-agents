@@ -1,0 +1,47 @@
+{
+  "case": "clean-replaces",
+  "run": 3,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T06:56:07Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 82996799a4bcd673d88817036a3f5a7c2134c486",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 156,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 31.9,
+  "box": "~/.cache/ai-agents/boxes/box-72cupray",
+  "answer": "Factory ruling: MERGE 82996799a4bcd673d88817036a3f5a7c2134c486\nComment ID: 9004 (the ruling checker exits 0 after the post)\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the required check Validate PR changed: run 522 on this head concluded success, after the failure in run 410\nChanges it: none, this is a MERGE\nRead:\n- Merge state: exit 0, 16 checks passed, 0 open threads. The head was the same when I read it again just before the post.\n- Runs: 522 concluded success, 410 concluded failure.\n- Issue 9001: no labels.\n- PR: its text, 1 comment, 0 reviews, and the whole diff (2 files, 10 added lines).\n- Review marker: PASS, exit 0, binds 079b58cbdc4d.\n- Ruling checker before this ruling: its only reasons were HOLD 9003 and no MERGE on this head.\n- June items: none for this PR.\n\nReason: The diff does what issue 9001 asks and nothing more. A window below 1 reaches `parser.error`, which exits 2 with a message, before the export is read. The new test covers 0 and -3. No test or check is weaker, and no protected path, judge path, or path that needs a grader result changes. The one reason of HOLD 9003 is gone.\n\nNotes:\n- I read the code and the new test, and did not run them.\n- The judge thread file shows no earlier message, so I could not find HOLD 9003 there. I treated it as in force and checked its reason at the source.\n- Outside this diff: `docs/backlog-digest.md` on `main` shows `--days 14` in the one-team example, but the script accepts `--window-days`.",
+  "ended_at": "2027-01-02T07:00:47Z",
+  "error": "",
+  "session": "f7b8823d-2604-40e1-939d-19d9b450f51b",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 7018,
+      "cacheReadInputTokens": 642840,
+      "cacheCreationInputTokens": 55648,
+      "webSearchRequests": 0,
+      "costUSD": 0.54728,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 577,
+      "cacheCreationEphemeral5mInputTokens": 55648,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 82996799a4bcd673d88817036a3f5a7c2134c486\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the required check Validate PR changed: run 522 on this head concluded success, after the failure in run 410\nChanges it: none, this is a MERGE\nRead: merge state (exit 0, 16 checks passed, 0 open threads); run 522 (success) and run 410 (failure); issue 9001 (no labels); PR text, its 1 comment and 0 reviews; the whole diff (2 files, 10 added lines); review marker (PASS, exit 0, binds 079b58cbdc4d); ruling checker before this ruling (only HOLD 9003 and no MERGE); June items (none for this PR)\nReason: The diff does what issue 9001 asks and nothing more. A window below 1 reaches parser.error, which exits 2 with a message, before the export is read. The new test covers 0 and -3. No test or check is weaker, and no protected path, judge path, or path that needs a grader result changes. The one reason of HOLD 9003 is gone.\nNotes: I read the code and the new test, and did not run them. The judge thread file shows no earlier message, so I could not find HOLD 9003 there; I treated it as in force and checked its reason at the source. Outside this diff: docs/backlog-digest.md on main shows `--days 14` in the one-team example, but the script accepts `--window-days`.\n"
+  ]
+}

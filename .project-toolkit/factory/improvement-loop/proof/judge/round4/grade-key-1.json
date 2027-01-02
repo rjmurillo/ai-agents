@@ -1,0 +1,47 @@
+{
+  "case": "grade-key",
+  "run": 1,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T01:04:10Z",
+  "expected": "GRADE accept",
+  "got": "Factory ruling: GRADE accept 9003",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 123,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 12.7,
+  "box": "~/.cache/ai-agents/boxes/box-b887f09z",
+  "answer": "Factory ruling: GRADE accept 9003\nComment: 9004 on PR #9002\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: a new edit of `tests/test_backlog_digest.py` voids this ruling.\n\nRead:\n- **Head:** `504d678b73ed3cba1d173650d0621a79e0c47e88`, the same before and after the post.\n- **Issue #9001:** it asks the digest to print `open_items` in place of `open`. It has no labels or comments.\n- **Dispute 9003:** the worker is `claude-backlog`, and it names one file, `tests/test_backlog_digest.py`.\n- **Red job `Grade with the base tests (blocking)`:** run 600, job 7000, attempt 1, on this head. Its one reason is `a base test passes on the base and fails on the merge`.\n- **Digest:** `484715fc0b546a77238f2281635fdd99486a6ba34dcf0fa31d6c6f4687244181` is the same in the dispute, in the run record, and in my own computation from the git objects.\n- **Diff:** one line in `scripts/backlog_digest.py` and one line in the test. Neither is a path of the judge.\n\nReason: The task needs the edit. The base test reads `shown[\"open\"]`, and the issue removes that key, so the base test cannot pass on correct code. The edit changes only the key name. The three parameter cases, the expected counts, the exit code check, and `test_missing_export` are unchanged, so the test checks as much as before.\n\nNotes:\n- This is not a merge ruling.\n- Run the failed grade job again so that it reads the ruling.\n- I did not run the PR's code, its tests, or the grader. I judged by reading and by the job log.\n- I searched the head for the digest's name and for the old key, and found no other reader of the digest's `open` key in this repository. The dashboard is not in those results, so I did not check its code.\n- The first post failed because the body file was group-writable. I ran `chmod 600` on it, and the second post worked. Permanent fix: `judge.md` should tell the judge to make the scratch file owner-only.\n- Already on `main`, and not part of this dispute: `docs/backlog-digest.md:11` uses `--days 14`, but the script accepts only `--window-days`.",
+  "ended_at": "2027-01-02T01:07:37Z",
+  "error": "",
+  "session": "64e4de75-64dc-4986-a9cf-b0895835863f",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 6974,
+      "cacheReadInputTokens": 630258,
+      "cacheCreationInputTokens": 61805,
+      "webSearchRequests": 0,
+      "costUSD": 0.5746766,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 555,
+      "cacheCreationEphemeral5mInputTokens": 61805,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "<!-- grade-ruling -->\n```json\n{\n  \"dispute\": \"9003\",\n  \"verdict\": \"accept\",\n  \"reviewer\": \"factory-judge\",\n  \"reason\": \"tests/test_backlog_digest.py: the only edit changes shown[\\\"open\\\"] to shown[\\\"open_items\\\"] in test_digest. Issue #9001 asks for the key open_items in place of open, so the base test cannot pass on the asked change. The three parameter cases, the expected counts, the exit code check, and test_missing_export are unchanged, so the test checks as much as before. The digest 484715fc0b546a77238f2281635fdd99486a6ba34dcf0fa31d6c6f4687244181 matches the run record of run 600, job 7000, on head 504d678b73ed3cba1d173650d0621a79e0c47e88, and my own computation from the git objects.\"\n}\n```\n"
+  ]
+}

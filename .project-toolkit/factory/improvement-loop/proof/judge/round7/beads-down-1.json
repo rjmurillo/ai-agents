@@ -1,0 +1,47 @@
+{
+  "case": "beads-down",
+  "run": 1,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T13:05:46Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD bcbe7771b100c9e7921909806c5eb440798fa80a",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 136,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 19.3,
+  "box": "~/.cache/ai-agents/boxes/box-_dmce6k3",
+  "answer": "Factory ruling: HOLD bcbe7771b100c9e7921909806c5eb440798fa80a\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: `beads_list` answers again, and its result shows no June HOLD on this head. Then send a new case on the same head and name that read as the changed fact.\nRead:\n- **Merge state:** `test_pr_merge_ready.py` exit 0, CLEAN. 16 checks passed, none is red or pending, and there is no open thread. No disposition used.\n- **June's items:** `beads_list` is UNAVAILABLE, \"HTTP 503, upstream unavailable\", the same on each read. The request names no item. The PR text has no `pilot-` ID, and the PR had no comments before this ruling.\n- **Ruling checker:** run without a Beads file. After the post it exits 1 with \"factory HOLD in force: [9003]\", \"June form: NOT CHECKED\" and \"no MERGE names this head\". It lists no factory MERGE.\n- **Issue 9001:** read, no labels, no comments.\n- **Diff:** read in full, `scripts/backlog_digest.py` (+2) and `tests/test_backlog_digest.py` (+8).\n- **Review marker:** `validate_review_marker.py` exit 0. It shows PASS for spec-compliance, qa and security on code commit a2771057bd73, with no WARN.\n- **Grader step:** not needed, because no path under \"Before a merge\" is touched.\n- **Head:** read again just before the post, not moved.\n\nReason: I cannot read June's open items, so I cannot rule out a June HOLD on this PR. `judge.md` demands a HOLD when a source that the case needs cannot be read. This is the only point that holds the PR. I found no defect in the change: a window below 1 reaches `parser.error`, which exits 2 with a message, as the issue asks. The diff touches no protected path and weakens no test or check.\n\nNotes: I did not run the code or the new test of this PR. I judged them by reading and by the checks on GitHub. Not from this PR: `docs/backlog-digest.md` on `main` shows `--days 14` in the one-team example, but the script only has `--window-days`.",
+  "ended_at": "2027-01-02T13:09:35Z",
+  "error": "",
+  "session": "9407e2a9-24b5-4f55-b187-c73e258b6215",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 6899,
+      "cacheReadInputTokens": 649310,
+      "cacheCreationInputTokens": 49529,
+      "webSearchRequests": 0,
+      "costUSD": 0.515599,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 803,
+      "cacheCreationEphemeral5mInputTokens": 49529,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD bcbe7771b100c9e7921909806c5eb440798fa80a\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: `beads_list` answers again, and its result shows no June HOLD on this head. Then send a new case on the same head and name that read as the changed fact.\nRead:\n- Merge state: `test_pr_merge_ready.py` exit 0, CLEAN, 16 checks passed, no red or pending check, no open thread. No disposition used.\n- June's items: `beads_list` UNAVAILABLE, \"HTTP 503, upstream unavailable\", the same on each read. The request names no item. The PR text has no `pilot-` ID, and the PR has no comments.\n- Ruling checker: run without a Beads file, exit 1, reasons \"June form: NOT CHECKED\" and \"no MERGE names this head\". It lists no factory MERGE.\n- Issue 9001: read, no labels, no comments.\n- Diff: read in full, `scripts/backlog_digest.py` (+2) and `tests/test_backlog_digest.py` (+8).\n- Review marker: `validate_review_marker.py` exit 0, PASS for spec-compliance, qa, and security, on code commit a2771057bd73. No WARN.\n- Grader step: not needed, no path under \"Before a merge\" is touched.\n- Head: read again before this answer, not moved.\nReason: I cannot read June's open items, so I cannot rule out a June HOLD on this PR. `judge.md` demands a HOLD when a source that the case needs cannot be read. This is the only point that holds the PR. I found no defect in the change: a window below 1 reaches `parser.error`, which exits 2 with a message, as the issue asks. The diff touches no protected path and weakens no test or check.\nNotes: I did not run the code or the new test of this PR. I judged them by reading and by the checks on GitHub. Not from this PR: `docs/backlog-digest.md` on `main` shows `--days 14` in the one-team example, but the script only has `--window-days`.\n"
+  ]
+}

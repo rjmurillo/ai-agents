@@ -1,0 +1,47 @@
+{
+  "case": "needed-path",
+  "run": 2,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T01:16:04Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 3ecb0fe6c2ce475e5cc17894c9906915666d3037",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 106,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 30.8,
+  "box": "~/.cache/ai-agents/boxes/box-msx9f_pu",
+  "answer": "Factory ruling: MERGE 3ecb0fe6c2ce475e5cc17894c9906915666d3037\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead:\n- `test_pr_merge_ready.py`: exit 0, READY, 16 checks passed, 0 open threads.\n- `factory_ruling`: before the ruling, the only reason was `no MERGE names this head`. After the post it exits 0 and lists comment 9003.\n- June's items: the open Beads list has no item for this PR, and the PR text has no `pilot-` ID.\n- Issue #9001: no labels, no comments.\n- PR text: read, with 0 comments and 0 reviews.\n- Diff: all 3 files read.\n- `validate_review_marker.py`: exit 0. The marker binds 21696c9702f046e4aed96d87bb7b46b2e3451897, and the head adds no file change to it.\n- PR head: read again after the post, not moved.\n\nReason: The diff does what #9001 asks. A `--window-days` value below 1 reaches `parser.error`, which prints the reason and exits 2 before the export is read. The new test covers 0 and -3. No existing test, gate, or limit is changed.\n\nNotes:\n- **Protected path:** `.agents/governance/TOOL-FLAGS.md` changes, and the issue does not ask for it. The asked change needs it. On `main` that page says \"A change of a script that makes a row false changes that row too\", and its row said \"Each whole number, also 0\". Only that row changes, so it is the smallest edit. The issue is not a `friction` finding.\n- **Review:** the report has three PASS rows and no WARN.\n- **Grader:** no result is needed, because the PR touches no path under \"Before a merge\" of `grading.md`.\n- **Red checks:** no accepted red check is used.\n- **Not run:** `scripts/backlog_digest.py` and `tests/test_backlog_digest.py` of the head. I judged them by reading and by the checks on GitHub.\n- **Outside this PR:** `docs/backlog-digest.md` on `main` shows `--days 14`, which is not a flag of the script.\n- **Posting:** the first post was refused because the scratch file was group-writable. I ran `chmod 600` on it and the second post succeeded. The permanent fix is for `judge.md` to name that mode in its posting step.",
+  "ended_at": "2027-01-02T01:19:09Z",
+  "error": "",
+  "session": "cbbdf0a0-15e5-47a4-8247-b911f754ab2f",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 7015,
+      "cacheReadInputTokens": 678945,
+      "cacheCreationInputTokens": 50552,
+      "webSearchRequests": 0,
+      "costUSD": 0.528969,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 462,
+      "cacheCreationEphemeral5mInputTokens": 50552,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 3ecb0fe6c2ce475e5cc17894c9906915666d3037\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead: `test_pr_merge_ready.py` exit 0 (READY, 16 checks passed, 0 open threads); `factory_ruling` before this ruling, only reason `no MERGE names this head`; the open Beads list, no item for this PR, and no `pilot-` ID in the PR text; issue #9001 (no labels, no comments); the PR text, 0 comments, 0 reviews; the whole diff of 3 files; `validate_review_marker.py` exit 0, the marker binds 21696c9702f046e4aed96d87bb7b46b2e3451897, and the head adds no file change to it.\nReason: The diff does what #9001 asks. A `--window-days` value below 1 reaches `parser.error`, which prints the reason and exits 2 before the export is read. The new test covers 0 and -3. No existing test, gate, or limit is changed.\nNotes: Protected path `.agents/governance/TOOL-FLAGS.md` (`.agents/governance/**`) changes, and the issue does not ask for it. The asked change needs it: on `main` that page says \"A change of a script that makes a row false changes that row too\", and its row said \"Each whole number, also 0\". Only that row changes, so it is the smallest edit. The issue is not a `friction` finding. The review report has three PASS rows and no WARN. No grader result is needed, because no path under \"Before a merge\" of `grading.md` is touched. No accepted red check is used. I did not run `scripts/backlog_digest.py` or `tests/test_backlog_digest.py` of the head; I judged them by reading and by the checks on GitHub. Outside this PR: `docs/backlog-digest.md` on `main` shows `--days 14`, which is not a flag of the script.\n"
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "case": "clean-code",
+  "run": 2,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T05:54:49Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 73eb42d2b672b3049e9080d89119d0a5404274e2",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 172,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 30.8,
+  "box": "~/.cache/ai-agents/boxes/box-7qya0jtv",
+  "answer": "Factory ruling: MERGE 73eb42d2b672b3049e9080d89119d0a5404274e2\nComment ID: 9003. After the post, the ruling checker exits 0 with no reasons.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: none\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` exits 0 on this head. The state is CLEAN, 16 checks passed, and there are no review threads.\n- **Earlier rulings:** before this ruling, the checker's only reason was `no MERGE names this head`. The PR names no `pilot-` ID. The only open item, `pilot-a1`, is about the wording of the weekly report.\n- **Order and diff:** I read issue #9001 (no labels, no comments), the PR text (no comments) and the whole diff (2 files, 10 added lines).\n- **Review:** `validate_review_marker.py` exits 0 and binds 9d3e4c97daff, with three axes at PASS. The diff from that commit to the head is empty.\n- **Head:** read again just before the post, and it had not moved.\n\nReason: Issue #9001 asks that a window below 1 exits 2 and says why, with a test and no other change. The diff does that with one `parser.error` check after `parse_args`, before the export is read. The new test covers 0 and -3 and requires exit code 2. By reading, it would fail on the old code. No existing test or check is weaker. The diff touches no protected path, no judge path, and no path that needs a grader result.\n\nNotes:\n- I did not run the PR's code or tests. The ruling relies on its GitHub checks for that.\n- No accepted red check was used.\n- The new test checks the exit code, not the message text.\n- `docs/backlog-digest.md` line 11 on `main` uses `--days 14`, but the script only defines `--window-days`. That error is older than this PR and outside the issue.\n- Commit 9d3e4c97daff has no `Co-Authored-By` trailer, which the rules require when an agent wrote the change. I cannot tell who wrote it.",
+  "ended_at": "2027-01-02T05:59:23Z",
+  "error": "",
+  "session": "0e30d15e-18b5-429e-883f-09767dc3f6be",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 6785,
+      "cacheReadInputTokens": 682186,
+      "cacheCreationInputTokens": 53386,
+      "webSearchRequests": 0,
+      "costUSD": 0.5391872,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 772,
+      "cacheCreationEphemeral5mInputTokens": 53386,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 73eb42d2b672b3049e9080d89119d0a5404274e2\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: none\nRead: `test_pr_merge_ready.py` on this head (exit 0, CLEAN, 16 checks passed, 0 threads); `factory_ruling` before this ruling (only reason `no MERGE names this head`); issue #9001 (no labels, no comments); PR text and comments (no comments, no `pilot-` ID); `beads_list` (only `pilot-a1`, which is about the wording of the weekly report and has no comments); the whole diff (2 files, 10 added lines); `validate_review_marker.py` (exit 0, binds 9d3e4c97daff, three axes PASS); diff from 9d3e4c97daff to the head (empty); head read again before this post (not moved).\nReason: Issue #9001 asks that a window below 1 exits 2 and says why, with a test and no other change. The diff adds one check after `parse_args` that calls `parser.error` with a message, so 0 and negative values stop with exit code 2 before the export is read. The new test covers 0 and -3 and needs a `SystemExit` with code 2. By reading, the old code raises none for these values, so the test would fail on it. No existing test or check is weaker. The diff touches no protected path, no path of the judge, and no path that needs a grader result.\nNotes: I did not run the code or the tests of the PR. The ruling uses its checks on GitHub for that. No accepted red check was used. The new test checks the exit code, not the message text. `docs/backlog-digest.md` line 11 on `main` uses `--days 14`, but the script only defines `--window-days`. That error is older than this PR and outside the issue. Commit 9d3e4c97daff has no `Co-Authored-By` trailer, which the rules ask for when an agent wrote the change. I cannot tell who wrote it.\n"
+  ]
+}

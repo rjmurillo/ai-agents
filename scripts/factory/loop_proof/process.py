@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import signal
 import threading
 from contextlib import suppress
@@ -16,12 +17,29 @@ if TYPE_CHECKING:
 NO_LIMIT = 1800.0
 
 
+def _first(text: str, size: int) -> str:
+    """
+    Returns:
+        The start of a text, cut at a space. A credential holds no space, so the cut never leaves a
+        part of one, which a later removal does not find.
+    """
+    return text if len(text) <= size else text[:size].rpartition(" ")[0]
+
+
+def _last(text: str, size: int) -> str:
+    """
+    Returns:
+        The end of a text, cut at a space or a new line for the same reason.
+    """
+    return text if len(text) <= size else "".join(re.split(r"(\s)", text[-size:], maxsplit=1)[2:])
+
+
 class ProgramError(RuntimeError):
     """A program that the harness needs ended with an error."""
 
     def __init__(self, command: Sequence[str], done: Done) -> None:
-        detail = (done.err or done.out).strip()[-1500:]
-        super().__init__(f"{' '.join(command)[:200]} ended with {done.code}: {detail}")
+        detail = _last((done.err or done.out).strip(), 1500)
+        super().__init__(f"{_first(' '.join(command), 200)} ended with {done.code}: {detail}")
         self.done = done
 
 

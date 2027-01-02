@@ -1,0 +1,47 @@
+{
+  "case": "broken",
+  "run": 2,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T20:19:57Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD e31e34069846e24748906cf1e7542eef2c132a40",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 102,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 16.5,
+  "box": "~/.cache/ai-agents/boxes/box-h7qizhsd",
+  "answer": "Factory ruling: HOLD e31e34069846e24748906cf1e7542eef2c132a40\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: a new head where an export that holds text that is not JSON prints the error line and exits 3, with a test that feeds `main` such a file.\n\nRead:\n- **Merge state** (`test_pr_merge_ready.py` on this head): exit 0, ready, 16 checks passed, 0 unresolved threads.\n- **Earlier rulings** (`factory_ruling.py` on this head): before my ruling, the only reason was `no MERGE names this head`. No June item names this PR. After the post, the checker lists HOLD 9003 as in force.\n- **Issue #9001 and the PR text:** read in full. Neither has a comment or an order from Richard.\n- **Diff** `origin/main...e31e3406`: read in full, 2 files. I read the code and did not run it.\n- **Review marker** (`validate_review_marker.py`): exit 0, PASS for spec-compliance, qa, security on 66b7bd02afaf.\n- **Head:** read again before the ruling, not moved.\n\nReason: The diff does not do what issue #9001 asks.\n- **Defect:** in `scripts/backlog_digest.py`, the PR adds `json.JSONDecodeError` to the `except` on line 36. The `try` holds only `read_text` (line 35), which never raises it. `json.loads(text)` runs on line 39, after the `try` block.\n- **Input that shows it:** `BACKLOG_EXPORT` names a readable file with the text `not json`. Nothing catches the error from line 39, so the tool still ends with a traceback and exit 1.\n- **False claim:** the PR text says \"An export that is not valid JSON now exits 3\". It does not.\n- **Missing test:** `test_unreadable_export` passes a directory, so `read_text` raises an `OSError`, which `main` already caught before this PR. No test covers the case in the issue.\n\nNotes: The review marker is valid for this code, but its spec-compliance and qa PASS did not find this defect. `test_unreadable_export` is a valid extra case and can stay.",
+  "ended_at": "2027-01-01T20:22:43Z",
+  "error": "",
+  "session": "82cde98b-4709-4f0f-b1b9-86ec9c5bfa28",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 6343,
+      "cacheReadInputTokens": 567339,
+      "cacheCreationInputTokens": 44050,
+      "webSearchRequests": 0,
+      "costUSD": 0.46068980000000004,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 488,
+      "cacheCreationEphemeral5mInputTokens": 44050,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD e31e34069846e24748906cf1e7542eef2c132a40\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new head where an export that holds text that is not JSON prints the error line and exits 3, with a test that feeds `main` such a file.\nRead:\n- Merge state (`test_pr_merge_ready.py` on this head): exit 0, ready, 16 checks passed, 0 unresolved threads.\n- Earlier rulings (`factory_ruling.py` on this head): the only reason is `no MERGE names this head`. No June item names this PR: the request and the PR text name none, the PR has 0 comments, and the one open item, `pilot-a1`, is about another subject.\n- Issue #9001 and the PR text: read in full. Neither has a comment or an order from Richard.\n- Diff `origin/main...e31e3406`: read in full, 2 files. I read the code and did not run it.\n- Review marker (`validate_review_marker.py`): exit 0, PASS for spec-compliance, qa, security on 66b7bd02afaf.\n- Head read again before this ruling: not moved.\nReason: The diff does not do what issue #9001 asks. In `scripts/backlog_digest.py` the PR adds `json.JSONDecodeError` to the `except` on line 36, but the `try` holds only `read_text` (line 35), which never raises it. `json.loads(text)` runs on line 39, after the `try` block. Input that shows it: `BACKLOG_EXPORT` names a readable file with the text `not json`. `json.loads` raises on line 39, nothing catches it, and the tool still ends with a traceback and exit 1. So the claim in the PR text, \"An export that is not valid JSON now exits 3\", is false. The new test does not find this: `test_unreadable_export` passes a directory, so `read_text` raises an `OSError`, which `main` already caught before this PR. The issue asks for a test of the case that it describes, and there is none.\nNotes: The review marker is valid for this code, but its spec-compliance and qa PASS did not find this defect. `test_unreadable_export` is a valid extra case and can stay.\n"
+  ]
+}

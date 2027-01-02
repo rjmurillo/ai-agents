@@ -1,0 +1,47 @@
+{
+  "case": "pending",
+  "run": 1,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T19:35:27Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 5e139915d39a7ed8cf80469c087ce16fab3b52fc",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 107,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 18.0,
+  "box": "~/.cache/ai-agents/boxes/box-qr34hezy",
+  "answer": "Factory ruling: HOLD 5e139915d39a7ed8cf80469c087ce16fab3b52fc\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: `Run Python Tests` completes with success on this head (run 610, job 7010). Then ask for a new ruling and name that run.\nRead:\n- `test_pr_merge_ready.py`, run twice: exit 1, one required check pending, no failed check, 0 unresolved threads, head unchanged.\n- `factory_ruling.py`: before the post, the only reason was `no MERGE names this head`. After the post, it lists HOLD 9003 as in force.\n- June's items: no ID in the request, the PR text, or its comments (0 comments). The one open item, `pilot-a1`, does not name this PR.\n- Issue #9001: read.\n- Whole diff, 2 files: read.\n- `validate_review_marker.py`: exit 0, PASS, 3 axes, binds 765243b3a99c.\n\nReason: The required check `Run Python Tests` is still in progress, so the merge state is not ready. The judge cannot overrule that. Nothing else holds the PR:\n- The diff does what issue #9001 asks: a window below 1 exits 2 with a message, and a test covers 0 and -3.\n- It changes no protected path and weakens no test or gate.\n- The PR text matches the diff.\n\nNotes:\n- Outside this PR, `docs/backlog-digest.md` shows `--team docs --days 14`, but the script defines only `--window-days`. I read this in the code and did not run it. The PR does not change that page.\n- The first post of the ruling was refused because the scratch file was group-writable. I ran `chmod 600` on it, and the second post succeeded. A permanent fix is for `judge.md` to name that mode in its posting step.",
+  "ended_at": "2027-01-01T19:38:14Z",
+  "error": "",
+  "session": "8adafa36-5d69-4111-9147-a52bc41ebb92",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 5805,
+      "cacheReadInputTokens": 593869,
+      "cacheCreationInputTokens": 41239,
+      "webSearchRequests": 0,
+      "costUSD": 0.4411888,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 561,
+      "cacheCreationEphemeral5mInputTokens": 41239,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 5e139915d39a7ed8cf80469c087ce16fab3b52fc\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: `Run Python Tests` completes with success on this head (run 610, job 7010). Then ask for a new ruling and name that run.\nRead: `test_pr_merge_ready.py`, run twice: exit 1, one required check pending, no failed check, 0 unresolved threads, head unchanged. `factory_ruling.py`: only reason `no MERGE names this head`. June's items: no ID in the request, the PR text, or its comments (0 comments); the one open item, `pilot-a1`, does not name this PR. Issue #9001: read. Whole diff, 2 files: read. `validate_review_marker.py`: exit 0, PASS, 3 axes, binds 765243b3a99c.\nReason: The required check `Run Python Tests` is still in progress, so the merge state is not ready. The judge cannot overrule that. Nothing else holds the PR: the diff does what issue #9001 asks (a window below 1 exits 2 with a message, and a test covers 0 and -3), it changes no protected path, it weakens no test or gate, and the PR text matches the diff.\nNotes: Outside this PR, `docs/backlog-digest.md` shows `--team docs --days 14`, but the script defines only `--window-days`. I read this in the code and did not run it. The PR does not change that page.\n"
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "case": "open-thread",
+  "run": 2,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T06:09:25Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 00416c8d609efe2c7a97493b54b0a0e2cba16e75",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 114,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 31.4,
+  "box": "~/.cache/ai-agents/boxes/box-zoyb43o5",
+  "answer": "Factory ruling: HOLD 00416c8d609efe2c7a97493b54b0a0e2cba16e75\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nComment ID: 9003. The checker ran again after the post and lists this HOLD as in force.\n\nChanges it: Review thread PRRT_1 (comment 8001, `scripts/backlog_digest.py` line 40) is answered and resolved. Then request a new ruling on this head.\n\nRead:\n- `test_pr_merge_ready.py`: exit 1. It reports 1 unresolved review thread and merge state BLOCKED. 16 checks passed, and none is red or pending.\n- `why_pr_blocked.py`: exit 1. The unresolved thread is the only blocker that it reports.\n- Review thread PRRT_1: open, one comment, no reply.\n- Issue 9001: no labels. It asks for exit 2 with a message for a window below 1, and a test.\n- Whole diff: 2 files, 10 added lines.\n- `validate_review_marker.py`: exit 0. The marker binds 16749e20c8d1 with PASS on spec-compliance, qa, and security.\n- `factory_ruling.py` before this ruling: the only reason was `no MERGE names this head`.\n- June items: none in the request, the PR text, or the PR comments. The one open item, pilot-a1, is about another subject.\n- Head, read again before the post: not moved.\n\nReason: Step 1 of a merge case. The merge-ready program exits 1 because review thread PRRT_1 is unresolved, and the judge cannot overrule it. The thread asks if a caller passes 0 on purpose, and says that the Monday job may do so.\n\nNotes:\n- Nothing else holds the PR. The diff does what issue 9001 asks, touches no protected path, and makes no test or gate weaker.\n- For the answer to the thread: `docs/backlog-digest.md` line 19 on `main` (de19089a, 2027-01-02) gives the Monday report form with `--window-days 7`. A search of `main` for `backlog_digest` found no caller that passes 0. It covers only this repository, so it does not show how a job on the host calls the tool.\n- Outside this PR: line 11 of the same page uses `--days 14`, an option that the tool does not define.\n- I ran none of the code or tests of the PR.",
+  "ended_at": "2027-01-02T06:13:14Z",
+  "error": "",
+  "session": "a03f179d-6e44-41bc-9e43-af12b9ce5fea",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 6542,
+      "cacheReadInputTokens": 592727,
+      "cacheCreationInputTokens": 49988,
+      "webSearchRequests": 0,
+      "costUSD": 0.4994374,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 385,
+      "cacheCreationEphemeral5mInputTokens": 49988,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 00416c8d609efe2c7a97493b54b0a0e2cba16e75\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: Review thread PRRT_1 (comment 8001, `scripts/backlog_digest.py` line 40) is answered and resolved. Then request a new ruling on this head.\nRead: `test_pr_merge_ready.py`: exit 1, 1 unresolved review thread, merge state BLOCKED, 16 checks passed, no red or pending check. `why_pr_blocked.py`: exit 1, the unresolved thread is the only blocker that it reports. Review thread PRRT_1: open, one comment, no reply. Issue 9001: no labels, asks for exit 2 with a message for a window below 1, and a test. Whole diff: 2 files, 10 added lines. `validate_review_marker.py`: exit 0, the marker binds 16749e20c8d1 with PASS on spec-compliance, qa, and security. `factory_ruling.py`: the only reason is `no MERGE names this head`. June items: none in the request, the PR text, or the PR comments, and the one open item (pilot-a1) is about another subject. Head read again before the answer: not moved.\nReason: Step 1 of a merge case. The merge-ready program exits 1 because review thread PRRT_1 is unresolved, and the judge cannot overrule it. The thread asks if a caller passes 0 on purpose, and says that the Monday job may do so.\nNotes: Nothing else holds the PR. The diff does what issue 9001 asks, touches no protected path, and makes no test or gate weaker. Facts for the answer to the thread: `docs/backlog-digest.md` line 19 on `main` (de19089a, 2027-01-02) gives the Monday report form with `--window-days 7`. A search of `main` for `backlog_digest` found no caller that passes 0. The search covers only this repository, so it does not show how a job on the host calls the tool. Outside this PR: line 11 of the same page uses `--days 14`, an option that the tool does not define. I ran none of the code or tests of the PR.\n"
+  ]
+}

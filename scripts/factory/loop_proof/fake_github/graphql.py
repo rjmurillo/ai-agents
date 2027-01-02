@@ -10,7 +10,9 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, NamedTuple
 
+from scripts.factory.loop_proof.fake_github.fields import TYPES
 from scripts.factory.loop_proof.fake_github.store import (
+    NOT_SERVED,
     OWNER,
     SLUG,
     Item,
@@ -28,10 +30,17 @@ from scripts.factory.loop_proof.fake_github.views import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    Root = Callable[[Item], Value]
+
 _TOKEN = re.compile(
     r'\s+|,|#[^\n]*|(\.\.\.|[A-Za-z_]\w*|\$\w+|"(?:[^"\\]|\\.)*"|-?\d+|[{}():!\[\]=@])'
 )
 _NAME = re.compile(r"[A-Za-z_]\w*")
+#: The types that a fragment can name, and the types behind each name that stands for several.
+KINDS = frozenset({*TYPES, "Bot", "Team", "User"})
+SEVERAL = {"Actor": {"Bot", "User"}, "StatusCheckRollupContext": {"CheckRun", "StatusContext"}}
+#: No query of the proof comes near these sizes.
+LENGTH_LIMIT, FIELD_LIMIT = 20_000, 20_000
 
 
 class Field(NamedTuple):
@@ -49,6 +58,20 @@ class _Parser:
         self.at = 0
         self.variables = variables
         self.fragments: dict[str, list[Field]] = {}
+        self.kinds: dict[str, str] = {}
+
+    def read(self) -> tuple[str, list[Field]]:
+        """
+        Returns:
+            The kind of the document, and its fields.
+
+        Raises:
+            ServiceError: The document is not whole. The real service refuses it too.
+        """
+        try:
+            return self.document()
+        except (AttributeError, LookupError, RecursionError, TypeError, ValueError) as exc:
+            raise ServiceError(200, f"Parse error on the query: {exc!r}") from exc
 
     def take(self) -> str:
         self.at += 1
@@ -67,12 +90,15 @@ class _Parser:
             word = self.take() if self.peek() != "{" else "query"
             if word == "fragment":
                 name = self.take()
+                self.skip_to("on")
+                self.take()
+                self.kinds[name] = self.take()
                 self.skip_to("{")
                 self.fragments[name] = self.selection()
             else:
                 kind = word
                 self.skip_to("{")
-                fields = self.selection()
+                fields += self.selection()
         return kind, fields
 
     def selection(self) -> list[Field]:
@@ -139,6 +165,50 @@ class _Parser:
         return fields
 
 
+def _number(args: Item, field: str) -> str:
+    if args.get("number") is not None:
+        return str(args["number"])
+    raise ServiceError(200, f"Field {field!r} is missing required arguments: number")
+
+
+def mutated(text: str, variables: Item) -> set[str]:
+    """
+    Returns:
+        The names of the changes that a document asks for. A query asks for none.
+    """
+    parser = _Parser(text, variables)
+    if "mutation" not in parser.tokens:
+        return set()
+    return {field.name for field in parser.document()[1]}
+
+
+def odd(text: str, variables: Item) -> str:
+    """
+    Returns:
+        What keeps this reader from reading a document as the real service does, or nothing.
+    """
+    # A lone carriage return ends a comment for the real service, and not for this reader.
+    if len(text) > LENGTH_LIMIT or '"""' in text or "\r" in text:
+        return "a long query, a block string, or a carriage return"
+    if _TOKEN.sub("", text):
+        return "an unknown sign"
+    return "a directive" if "@" in _Parser(text, variables).tokens else ""
+
+
+def _fits(value: Item, kind: str) -> bool:
+    """
+    Returns:
+        Whether a fragment on this type reads the value.
+
+    Raises:
+        ServiceError: This fake cannot tell. An empty answer would hide a real one.
+    """
+    if kind not in KINDS:
+        raise ServiceError(501, f"a fragment on {kind!r} {NOT_SERVED}")
+    own = value.get("__typename", kind)
+    return kind in {own, "Node"} or own in SEVERAL.get(kind, ())
+
+
 class GraphQL:
     """Answers queries for one store. ``search`` finds items for a search text."""
 
@@ -146,20 +216,84 @@ class GraphQL:
         self.store = store
         self.search = search
         self.fragments: dict[str, list[Field]] = {}
+        self.kinds: dict[str, str] = {}
 
     def run(self, text: str, variables: Item) -> Item:
+        reason = odd(text, variables)
+        if reason:
+            raise ServiceError(501, f"{reason} {NOT_SERVED}")
         parser = _Parser(text, variables)
-        kind, fields = parser.document()
-        self.fragments = parser.fragments
+        kind, fields = parser.read()
+        self.fragments, self.kinds = parser.fragments, parser.kinds
+        self.weigh(fields, {})
         if kind == "mutation":
             return {field.alias: self.mutate(field) for field in fields}
-        roots = {"viewer": self._viewer, "repository": self._repository, "search": self._search}
+        roots = self.roots()
+        self.check(fields, "Query")
         answer: Item = {}
         for field in fields:
             if field.name not in roots:
-                raise ServiceError(200, f"Field {field.name!r} is not served by this host")
+                raise ServiceError(200, f"Field {field.name!r} {NOT_SERVED}")
             answer[field.alias] = self.shape(roots[field.name](field.args), field.children)
         return answer
+
+    def roots(self) -> dict[str, Root]:
+        """
+        Returns:
+            What answers each field at the top of a query.
+        """
+        return {
+            "viewer": self._viewer,
+            "repository": self._repository,
+            "search": self._search,
+        }
+
+    def weigh(self, fields: list[Field], sizes: dict[str, int]) -> int:
+        """Count the fields with each fragment in its place.
+
+        Returns:
+            The count.
+
+        Raises:
+            ServiceError: A fragment is missing, holds itself, or makes the query too large.
+        """
+        total = len(fields)
+        for field in fields:
+            total += self.weigh(field.children, sizes)
+            name = field.name.removeprefix("...#")
+            if name == field.name:
+                continue
+            if name not in self.fragments:
+                raise ServiceError(200, f"Fragment {name} was used, but not defined")
+            total += self._size(name, sizes)
+        if total >= FIELD_LIMIT:
+            raise ServiceError(200, "The query is too large, or a fragment holds itself")
+        return total
+
+    def _size(self, name: str, sizes: dict[str, int]) -> int:
+        if name in sizes:
+            return sizes[name]
+        sizes[name] = FIELD_LIMIT  # a fragment that holds itself finds this
+        sizes[name] = self.weigh(self.fragments[name], sizes)
+        return sizes[name]
+
+    def check(self, fields: list[Field], kind: str) -> None:
+        """Refuse a field that the real type does not have, before any field is read.
+
+        Raises:
+            ServiceError: The real GitHub refuses this field too.
+        """
+        if kind not in TYPES:
+            return
+        for name, children in ((field.name, field.children) for field in fields):
+            if name.startswith("...#"):
+                self.check(self.fragments[name[4:]], self.kinds[name[4:]])
+            elif name.startswith("..."):
+                self.check(children, name[3:])
+            elif name in TYPES[kind].links:
+                self.check(children, TYPES[kind].links[name])
+            elif name not in {"__typename", *TYPES[kind].plain}:
+                raise ServiceError(200, f"Field {name!r} doesn't exist on type {kind!r}")
 
     def node(self, item: Item) -> Item:
         return pull_node(self.store, item) if item["pr"] else issue_node(self.store, item)
@@ -178,18 +312,23 @@ class GraphQL:
             "defaultBranchRef": {"name": "main", "target": commit_node(self.store, "main")},
             "issue": lambda a: self._one(a, pull=False),
             "pullRequest": lambda a: self._one(a, pull=True),
-            "issueOrPullRequest": lambda a: self.node(self.store.item(a["number"])),
-            "object": lambda a: commit_node(self.store, a.get("oid") or a["expression"]),
+            "issueOrPullRequest": lambda a: self.node(self.store.item(_number(a, "Issue"))),
+            "object": self._object,
             "issues": lambda a: self._many(a, pull=False),
             "pullRequests": lambda a: self._many(a, pull=True),
         }
 
+    def _object(self, args: Item) -> Item | None:
+        ref = args.get("oid") or args.get("expression")
+        return commit_node(self.store, str(ref)) if ref else None
+
     def _one(self, args: Item, *, pull: bool) -> Item:
+        number = _number(args, "pullRequest" if pull else "issue")
         try:
-            item = self.store.item(args["number"], pull=pull)
+            item = self.store.item(number, pull=pull)
         except ServiceError as exc:
             kind = "a PullRequest" if pull else "an Issue"
-            message = f"Could not resolve to {kind} with the number of {args['number']}."
+            message = f"Could not resolve to {kind} with the number of {number}."
             raise ServiceError(200, message) from exc
         return self.node(item)
 
@@ -218,7 +357,7 @@ class GraphQL:
                 "clientMutationId": given.get("clientMutationId"),
             }
             return self.shape(answer, field.children)
-        raise ServiceError(200, f"Mutation {field.name!r} is not served by this host")
+        raise ServiceError(200, f"Mutation {field.name!r} {NOT_SERVED}")
 
     def shape(self, value: Value, fields: list[Field]) -> Value:
         """Cut a value down to the selected fields.
@@ -239,12 +378,14 @@ class GraphQL:
         answer: Item = {}
         for field in fields:
             if field.name.startswith("...#"):
-                answer.update(self._cut(value, self.fragments[field.name[4:]]))
+                name = field.name[4:]
+                if _fits(value, self.kinds[name]):
+                    answer.update(self._cut(value, self.fragments[name]))
             elif field.name.startswith("..."):
-                if value.get("__typename", field.name[3:]) == field.name[3:]:
+                if _fits(value, field.name[3:]):
                     answer.update(self._cut(value, field.children))
             elif field.name not in value:
-                raise ServiceError(200, f"Field {field.name!r} does not exist here")
+                raise ServiceError(200, f"Field {field.name!r} {NOT_SERVED}")
             else:
                 found = value[field.name]
                 found = found(field.args) if callable(found) else found

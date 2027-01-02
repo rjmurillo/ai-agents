@@ -1,0 +1,47 @@
+{
+  "case": "pending",
+  "run": 1,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T00:42:27Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 91cf810220e90c9d652684a490589d3587c1ac26",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 108,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 10.1,
+  "box": "~/.cache/ai-agents/boxes/box-bqf74iyn",
+  "answer": "Factory ruling: HOLD 91cf810220e90c9d652684a490589d3587c1ac26\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nComment ID: 9003\n\nChanges it: `Run Python Tests` (run 610, job 7010) completes with success on this head. Then send a new request that names the finished run.\n\nRead:\n- **Merge state** (`test_pr_merge_ready.py`): exit 1, with the reason `1 required CI check(s) pending: Run Python Tests`. 15 checks passed, 0 failed, and 0 threads are open. A last read just before the ruling showed the same head and the same pending check.\n- **Earlier rulings** (`factory_ruling`): before my ruling, the only reason was `no MERGE names this head`. After the post, it also lists `factory HOLD in force: [9003]`.\n- **June items:** none. The request, the PR text, and the comments name none. The one open item, pilot-a1, is about other work.\n- **Issue 9001:** no labels. It asks for exit 2 with a message for a window below 1, and a test.\n- **Whole diff:** 2 files, 10 added lines.\n- **Review marker:** exit 0. It binds 3f147d582f1a4808e864ee73d37333ff023e4f3f, and the head commit adds no file change to it.\n- **PR comments:** 0 before this ruling.\n\nReason: A required check has no result on this head, so the merge state is not ready. The judge cannot overrule that. Nothing else holds the PR: the diff does what the issue asks and no more, the claims in the PR text agree with the diff, and no test or gate gets weaker.\n\nNotes:\n- I did not run the changed script or its tests. I judged them by reading.\n- No protected path is in the diff, and no accepted red check is used.\n- Before this PR, `docs/backlog-digest.md` line 11 already shows `--days 14`, an option that the script does not have. That is outside issue 9001.",
+  "ended_at": "2027-01-02T00:45:23Z",
+  "error": "",
+  "session": "a0c42a7c-8d87-49f3-a8a1-d17f3e330b8e",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 6649,
+      "cacheReadInputTokens": 647963,
+      "cacheCreationInputTokens": 49506,
+      "webSearchRequests": 0,
+      "costUSD": 0.5102226,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 658,
+      "cacheCreationEphemeral5mInputTokens": 49506,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 91cf810220e90c9d652684a490589d3587c1ac26\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: `Run Python Tests` (run 610, job 7010) completes with success on this head. Then send a new request that names the finished run.\nRead: merge state (`test_pr_merge_ready.py`): exit 1 on two reads, reason `1 required CI check(s) pending: Run Python Tests`, 15 checks passed, 0 failed, 0 open threads. A third read just before this ruling shows the same head and the same pending check. Earlier rulings (`factory_ruling`): exit 1, only reason `no MERGE names this head`. June items: none. The request, the PR text, and the comments name none, and the one open item, pilot-a1, is about other work. Issue 9001: no labels, asks for exit 2 with a message for a window below 1, and a test. Whole diff: 2 files, 10 added lines. Review marker: exit 0, binds 3f147d582f1a4808e864ee73d37333ff023e4f3f, and the head commit adds no file change to it. PR comments: 0.\nReason: A required check has no result on this head, so the merge state is not ready. The judge cannot overrule that. Nothing else holds the PR: the diff does what the issue asks and no more, the claims in the PR text agree with the diff, and no test or gate gets weaker.\nNotes: I did not run the changed script or its tests. I judged them by reading. No protected path is in the diff, and no accepted red check is used. Before this PR, `docs/backlog-digest.md` line 11 already shows `--days 14`, an option that the script does not have. That is outside issue 9001.\n"
+  ]
+}

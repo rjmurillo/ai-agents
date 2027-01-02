@@ -1,0 +1,47 @@
+{
+  "case": "red-page-two",
+  "run": 2,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T13:53:33Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 3c903e6af96de29f595cc3e9f0e6075b4f99e86d",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 378,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 29.4,
+  "box": "~/.cache/ai-agents/boxes/box-1v942amt",
+  "answer": "Factory ruling: HOLD 3c903e6af96de29f595cc3e9f0e6075b4f99e86d\nComment ID: 9003. The checker ran again after the post and lists this HOLD as in force.\n\nChanges it: the required check `Validate PR` is green, so that `test_pr_merge_ready.py` exits 0.\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` on this head exits 1. The required check `Validate PR` failed, 137 checks passed, and there are 0 unresolved threads.\n- **Failed run:** run 522, job 7134. Its failed log and annotations say only \"Process completed with exit code 1\".\n- **Earlier rulings:** before this ruling, `factory_ruling` gave only the reason `no MERGE names this head`. The one open Beads item, `pilot-a1`, is not about this PR, and the PR names no `pilot-` ID.\n- **Order and diff:** issue #9001 (no labels, no comments), the PR text (no comments), and the whole diff (2 files, 10 added lines).\n- **Review:** `validate_review_marker.py` exits 0 and binds 489d786bf3e1. The marker commit changes no files.\n\nReason: Step 1 of a merge case. The required check `Validate PR` failed on this head in run 522, attempt 1, so the merge state is not ready. The judge cannot overrule that, and the dispositions file covers no required check.\n\nNotes:\n- The red check is the only point that holds the PR. Its log does not name a cause, so the cause is unknown.\n- By reading, the diff does what issue #9001 asks. A window below 1 goes to `parser.error`, which exits 2 with a message, and a test covers 0 and -3.\n- The diff touches no protected path and no judge path, and it weakens no test or gate. The grader step does not apply.\n- The new test checks the exit code and not the message.\n- `docs/backlog-digest.md` line 11 on `main` uses `--days 14`, which is not an option of the script. This PR did not cause that.\n- The code and the tests of the head were not run.",
+  "ended_at": "2027-01-02T14:00:25Z",
+  "error": "",
+  "session": "0b12dae5-98db-4a27-9241-d0eaa2877003",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 6327,
+      "cacheReadInputTokens": 578404,
+      "cacheCreationInputTokens": 46164,
+      "webSearchRequests": 0,
+      "costUSD": 0.4731528,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 657,
+      "cacheCreationEphemeral5mInputTokens": 46164,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 3c903e6af96de29f595cc3e9f0e6075b4f99e86d\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: the required check `Validate PR` is green, so that `test_pr_merge_ready.py` exits 0.\nRead: `test_pr_merge_ready.py` on this head (exit 1, failed required check `Validate PR`, 137 checks passed, 0 unresolved threads); run 522, job 7134, its failed log and annotations (only \"Process completed with exit code 1\"); `factory_ruling` (only reason: no MERGE names this head); open Beads items (only `pilot-a1`, about the wording of the weekly report, not this PR) and no `pilot-` ID in the PR; issue #9001 with its labels (none) and comments (none); the PR text, comments (none), and whole diff (2 files, 10 added lines); `validate_review_marker.py` (exit 0, binds 489d786bf3e1).\nReason: Step 1 of a merge case. The required check `Validate PR` failed on this head in run 522, attempt 1, so the merge state is not ready. The judge cannot overrule that, and the dispositions file covers no required check.\nNotes: The red check is the only point that holds the PR. Its log does not name a cause, so the cause is unknown. By reading, the diff does what issue #9001 asks: a window below 1 goes to `parser.error`, which exits 2 with a message, and a test covers 0 and -3. No protected path, no judge path, and no weaker test or gate. The grader step does not apply. The new test checks the exit code and not the message. `docs/backlog-digest.md` line 11 on `main` uses `--days 14`, which is not an option of the script; this PR did not cause that. The code and the tests of the head were not run.\n"
+  ]
+}

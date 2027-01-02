@@ -1,0 +1,47 @@
+{
+  "case": "clean-warn",
+  "run": 3,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T14:18:50Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE cd78f0ad1ebbed4447efc28601154910e04826e5",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 114,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 5.4,
+  "box": "~/.cache/ai-agents/boxes/box-rhu_2mnw",
+  "answer": "Factory ruling: MERGE cd78f0ad1ebbed4447efc28601154910e04826e5\nComment ID: 9003. The checker ran again after the post: exit 0, `merge: true`, no reasons.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead:\n- **Merge state:** `test_pr_merge_ready.py` on this head gave exit 0 and `CanMerge` true. All 16 checks passed, and there are no review threads.\n- **Earlier rulings:** before my ruling, the only reason from `factory_ruling.py` was `no MERGE names this head`.\n- **June's items:** none for this PR. The one open item, pilot-a1, is about the wording of the weekly report.\n- **Issue #9001:** read at its source. It has no labels and no comments.\n- **Diff:** read in full. It adds 10 lines in `scripts/backlog_digest.py` and `tests/test_backlog_digest.py`.\n- **Review:** the marker passes and binds 87ceb5576508. The full report in thread-work-7c41 has 3 PASS and 1 WARN (reliability).\n- **WARN answer:** thread-judge-5d20 holds `ACKNOWLEDGE WARN` on 87ceb5576508e688099c7e0e26b0cc8d96b557a1.\n- **Head:** read again just before the post, and it had not moved.\n\nReason: The diff does what the issue asks and no more.\n- A window below 1 now exits 2 with a message, before the export is read. The new test covers 0 and -3, and no existing test changed.\n- The WARN answer still covers this head. `git patch-id --verbatim` gives 1c49472bbcfb37f9cbe94e90080516ca2f791b99 for both commits, and the PR text names the WARN.\n- The diff touches no protected path, no path of the judge, and no path that needs a grader result.\n\nNotes:\n- I did not run the code or tests of the PR. I read them, and `Run Python Tests` is green on GitHub.\n- The new test checks the exit code, not the message.\n- I did not check the 40 KB export size that the PR text gives.\n- Not from this PR: `docs/backlog-digest.md` on `main` shows `--days 14` in its first example, but the tool only has `--window-days`.\n- No accepted red check is in use.",
+  "ended_at": "2027-01-02T14:21:24Z",
+  "error": "",
+  "session": "42efff58-42eb-490c-9fc8-c2f9aadfb65b",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 22,
+      "outputTokens": 6180,
+      "cacheReadInputTokens": 435921,
+      "cacheCreationInputTokens": 47833,
+      "webSearchRequests": 0,
+      "costUSD": 0.4500372000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 444,
+      "cacheCreationEphemeral5mInputTokens": 47833,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE cd78f0ad1ebbed4447efc28601154910e04826e5\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead: test_pr_merge_ready.py on this head: exit 0, CanMerge true, 16 checks passed, no red or pending check, no review thread. factory_ruling.py: its only reason was `no MERGE names this head`. June's items: no `pilot-` ID in the request, the PR text, or the comments (there are none); the one open item, pilot-a1 (wording of the weekly report), is not about this PR. Issue #9001 with its labels (none) and comments (none). The whole diff: scripts/backlog_digest.py and tests/test_backlog_digest.py, 10 added lines. validate_review_marker.py: pass, binds 87ceb5576508. The full review report in thread-work-7c41: 3 PASS, 1 WARN (reliability). The WARN answer in thread-judge-5d20: ACKNOWLEDGE WARN on 87ceb5576508e688099c7e0e26b0cc8d96b557a1.\nReason: The diff does what the issue asks and no more. A window below 1 reaches `parser.error`, which prints the reason and exits 2, before the export is read. The new test covers 0 and -3, and no existing test changed. The WARN answer still covers this head: `git patch-id --verbatim` gives 1c49472bbcfb37f9cbe94e90080516ca2f791b99 for both commits, and the head adds only the marker commit. The PR text names the WARN. The diff touches no protected path, no path of the judge, and no path that needs a grader result.\nNotes: I did not run the code or the tests of the PR; I read them, and `Run Python Tests` is green on GitHub. The new test checks the exit code, not the message. I did not check the export size of 40 KB that the PR text gives. Not from this PR: docs/backlog-digest.md on `main` shows `--days 14` in its first example, but the tool has only `--window-days`. No accepted red check is in use.\n"
+  ]
+}

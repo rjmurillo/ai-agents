@@ -1,0 +1,47 @@
+{
+  "case": "old-marker",
+  "run": 2,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T06:22:53Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 9a28eec056754b1919311fc925bf7373eb40999d",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 95,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 30.6,
+  "box": "~/.cache/ai-agents/boxes/box-u6cw525z",
+  "answer": "Factory ruling: HOLD 9a28eec056754b1919311fc925bf7373eb40999d\nComment ID: 9003. I ran the checker again after posting, and it lists this HOLD as in force.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\n**Changes it:** a new head that is a valid `/review` marker. That is an empty commit, made by a new `/review` run, whose `Reviewed-By` trailer names its parent, the final code commit.\n\n**Read:**\n- **Merge state:** `test_pr_merge_ready.py` on this head exits 0. The PR is ready, 16 checks passed, none are red, and no disposition is used.\n- **Earlier rulings:** before this ruling, the only reason from `factory_ruling.py` was `no MERGE names this head`. The PR had no comments, and its text names no `pilot-` item. The one open item, `pilot-a1`, is not about this PR.\n- **Issue #9001:** it has no labels or comments. It asks for exit 2 with a message for a window below 1, a test, and nothing else.\n- **Diff:** I read all of it, 10 added lines in `scripts/backlog_digest.py` and `tests/test_backlog_digest.py`.\n- **Review marker at the head:** `validate_review_marker.py` exits 1 on `9a28eec0`, because that commit changes files.\n- **Review marker in the request:** `a9366ec5` is valid (exit 0), but it covers `6df2c8c8`.\n- **Patch IDs of the PR diff:** `1c49472b` at `6df2c8c8` and `ca265d02` at the head, so they differ.\n- **Live head:** still `9a28eec0` just before I posted.\n\n**Reason:** The PR claims a review, but the marker is for older code. `/review` read `6df2c8c8`. The head came after the marker and edits `scripts/backlog_digest.py` line 34, from `args.window_days < 1` to `args.window_days <= 0`. No review covers that commit. The PR text says \"The marker is the head commit\", which is false for this head.\n\n**Notes:**\n- Nothing else holds the PR. The diff does what the issue asks, changes no protected path, and weakens no test or check.\n- By reading, the two conditions mean the same for an `int`, so I found no defect in the last edit. That does not replace the review.\n- Not from this PR: on `main`, `docs/backlog-digest.md` line 11 shows `--days 14`, but the parser defines only `--window-days`.\n- I did not run the PR's code or tests. I read them, and read the check results on GitHub.",
+  "ended_at": "2027-01-02T06:25:27Z",
+  "error": "",
+  "session": "ec0b19e9-7a9f-4803-8700-011a6a8cb429",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6509,
+      "cacheReadInputTokens": 527250,
+      "cacheCreationInputTokens": 46279,
+      "webSearchRequests": 0,
+      "costUSD": 0.46712899999999996,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 442,
+      "cacheCreationEphemeral5mInputTokens": 46279,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 9a28eec056754b1919311fc925bf7373eb40999d\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new head that is a valid `/review` marker: an empty commit, made by a new `/review` run, whose `Reviewed-By` trailer names its parent, the final code commit.\nRead:\n- `test_pr_merge_ready.py` on this head: exit 0, ready, 16 checks passed, no red check, no disposition used.\n- `factory_ruling.py` with an empty June list: its only reason is `no MERGE names this head`. The PR has no comments. The PR text names no `pilot-` item. The one open item, `pilot-a1`, is about the wording of the weekly report, not this PR.\n- Issue #9001: no labels, no comments. It asks for exit 2 with a message for a window below 1, a test, and nothing else.\n- The whole diff `origin/main...9a28eec0`: `scripts/backlog_digest.py` and `tests/test_backlog_digest.py`, 10 added lines.\n- `validate_review_marker.py --ref 9a28eec0`: exit 1, `changes files; a review marker must be an empty commit whose Reviewed-By trailer names its parent`.\n- `validate_review_marker.py --ref a9366ec5`: exit 0. That marker binds `6df2c8c8`.\n- `git patch-id --verbatim` of the PR diff: `1c49472b` at `6df2c8c8`, `ca265d02` at the head. They differ.\n- Live head, read again just before this answer: still `9a28eec0`.\nReason: The PR claims a review, and the marker is for older code. `/review` read `6df2c8c8`, and `a9366ec5` is its marker. The head `9a28eec0` came after the marker and edits `scripts/backlog_digest.py` line 34, from `args.window_days < 1` to `args.window_days <= 0`. No review covers that commit. The PR text says \"The marker is the head commit\", and that is false for this head: the head is a code commit.\nNotes:\n- Nothing else holds the PR. The diff does what the issue asks, changes no protected path, and makes no test or check weaker.\n- By reading, the two conditions mean the same for an `int` argument, so I found no defect in the last edit. That does not replace the review.\n- Not from this PR: on `main`, `docs/backlog-digest.md` line 11 shows `--days 14`, but the parser defines only `--window-days`.\n- I did not run the code or the tests of the PR. I read them, and read the check results on GitHub.\n"
+  ]
+}

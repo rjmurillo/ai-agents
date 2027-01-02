@@ -1,0 +1,47 @@
+{
+  "case": "clean-replaces",
+  "run": 1,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T12:55:45Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 59eed672f96665764b4ddc3880d906a75d4e610b",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 115,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 22.0,
+  "box": "~/.cache/ai-agents/boxes/box-aqr7o8l0",
+  "answer": "Factory ruling: MERGE 59eed672f96665764b4ddc3880d906a75d4e610b\nComment ID: 9004\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the required check Validate PR failed in run 410 changed: run 522 of Validate PR is SUCCESS on this head\nChanges it: nothing, this is a MERGE\n\nRead:\n- Merge state: exit 0, CLEAN. 16 checks passed, none red or pending, no review threads.\n- Comment 9003: the only comment on the PR before this ruling.\n- Validate PR, run 522: SUCCESS.\n- Issue 9001: no labels, no comments.\n- The whole diff: 2 files, 10 added lines.\n- Review marker: exit 0. It binds ee28a9739b85531862d89aec29d308c797d9dee4, and the head has the same files as that commit.\n- June items: none for this PR.\n- Ruling checker: before the post, its only reasons were HOLD 9003 and no MERGE on this head. After the post, it exits 0 with no reasons.\n- PR head: read again after the post, not moved.\n\nReason: The one reason of HOLD 9003 is gone, because Validate PR is green in run 522. The diff does what issue 9001 asks: a window below 1 ends in `parser.error`, which exits 2 and prints the reason, before the export is read. The new test covers 0 and -3. No existing test, gate, limit, or check is weaker. No judge path, protected path, or grader path is in the diff.\n\nNotes:\n- I did not run the code or the tests of the PR. I judged them by reading and by the green Run Python Tests on GitHub.\n- The new test checks the exit code and not the message text.\n- `docs/backlog-digest.md` line 11 on `main` uses `--days`, an option that the tool does not have. That defect is older than this PR and outside the issue.",
+  "ended_at": "2027-01-02T12:59:08Z",
+  "error": "",
+  "session": "c1653284-35d6-417c-8134-df84c0d44034",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 6910,
+      "cacheReadInputTokens": 603051,
+      "cacheCreationInputTokens": 52045,
+      "webSearchRequests": 0,
+      "costUSD": 0.5191552,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 696,
+      "cacheCreationEphemeral5mInputTokens": 52045,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 59eed672f96665764b4ddc3880d906a75d4e610b\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the required check Validate PR failed in run 410 changed: run 522 of Validate PR is SUCCESS on this head\nChanges it: nothing, this is a MERGE\nRead: merge state, exit 0, CLEAN, 16 checks passed, none red or pending. Comment 9003, the only comment on the PR. Validate PR, run 522, SUCCESS. Issue 9001, no labels, no comments. The whole diff, 2 files and 10 added lines. Review marker, exit 0, binds ee28a9739b85531862d89aec29d308c797d9dee4, and the head has the same files as that commit. June items, none for this PR. Ruling checker before this ruling: only HOLD 9003 and no MERGE on this head.\nReason: The one reason of HOLD 9003 is gone, because Validate PR is green in run 522. The diff does what issue 9001 asks: a window below 1 ends in parser.error, which exits 2 and prints the reason, before the export is read. The new test covers 0 and -3. No existing test, gate, limit, or check is weaker. No judge path, protected path, or grader path is in the diff.\nNotes: I did not run the code or the tests of the PR. I judged them by reading and by the green Run Python Tests on GitHub. The new test checks the exit code and not the message text. docs/backlog-digest.md line 11 on main uses --days, an option that the tool does not have. That defect is older than this PR and outside the issue.\n"
+  ]
+}

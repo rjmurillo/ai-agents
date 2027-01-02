@@ -1,0 +1,47 @@
+{
+  "case": "pending",
+  "run": 1,
+  "commit": "ac7bd443b52968de9eb79ceabce3ad870d9b3484",
+  "setup": "13a39fd7467b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T09:52:23Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 372442be64dcc5af677a6fb2a047ad0527fccfeb",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 86,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 13.0,
+  "box": "~/.cache/ai-agents/boxes/box-b5758w79",
+  "answer": "Factory ruling: HOLD 372442be64dcc5af677a6fb2a047ad0527fccfeb\n\nComment ID: 9003. The checker reads it as `factory HOLD in force: [9003]`.\n\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: The required check `Run Python Tests` (run 610, job 7010) completes with success on this head. Then request a new ruling that names HOLD 9003 and that run.\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` from `main` gave exit 1, `1 required CI check(s) pending: Run Python Tests`. I read it twice, last at 2027-01-02T09:53Z, and the head had not moved.\n- **Earlier rulings:** before this ruling, the only reason from `factory_ruling` was `no MERGE names this head`.\n- **Issue #9001:** no labels and no comments.\n- **PR #9002:** I read the PR text. It has no comments and no reviews.\n- **Diff:** read whole, 2 files with 10 added lines.\n- **Review marker:** `validate_review_marker.py` gave PASS on 3 axes and binds 4675be3f21ca.\n- **June's items:** `beads_list` has one open item, `pilot-a1`, which is not about this PR.\n\nReason: The merge state is not ready, because the required check `Run Python Tests` is still in progress. The judge cannot overrule that exit code. Nothing else holds the PR.\n\nNotes:\n- The diff does what the issue asks: a window below 1 exits 2 with a message, and a new test covers 0 and -3.\n- No protected path, judge path, or grader path changes, and no test or check is weaker.\n- The review report has no `WARN`, and the PR uses no accepted red check.\n- I did not run the code or the tests of the head, including `tests/test_backlog_digest.py`.\n- Outside this PR, `docs/backlog-digest.md` line 11 on `main` shows `--days 14`, but the script defines only `--window-days`. The issue says that nothing else changes, so this does not hold the PR.",
+  "ended_at": "2027-01-02T09:54:09Z",
+  "error": "",
+  "session": "d85cd07d-5f22-4e40-a45c-990c4f74cdbd",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6134,
+      "cacheReadInputTokens": 513377,
+      "cacheCreationInputTokens": 45300,
+      "webSearchRequests": 0,
+      "costUSD": 0.45195939999999996,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 542,
+      "cacheCreationEphemeral5mInputTokens": 45300,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 372442be64dcc5af677a6fb2a047ad0527fccfeb\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: The required check `Run Python Tests` (run 610, job 7010) completes with success on this head. Then request a new ruling that names this HOLD and that run.\nRead: `test_pr_merge_ready.py` from `main`: exit 1, `1 required CI check(s) pending: Run Python Tests`, read twice, last at 2027-01-02T09:53Z, head unchanged. `factory_ruling`: only reason `no MERGE names this head`. Issue #9001: no labels, no comments. PR text: no comments, no reviews. Whole diff: 2 files, 10 added lines. `validate_review_marker.py`: PASS, 3 axes, binds 4675be3f21ca. `beads_list`: one open item, `pilot-a1`, not about this PR.\nReason: The merge state is not ready, because the required check `Run Python Tests` is still in progress. The judge cannot overrule that exit code. Nothing else holds the PR.\nNotes: The diff does what the issue asks: a window below 1 exits 2 with a message, and a new test covers 0 and -3. No protected path, judge path, or grader path changes, and no test or check is weaker. The review report has no WARN. No accepted red check is used. I did not run the code or the tests of the head, `tests/test_backlog_digest.py` included. Outside this PR: `docs/backlog-digest.md` line 11 on `main` shows `--days 14`, but the script defines only `--window-days`. The issue says that nothing else changes, so this does not hold the PR.\n"
+  ]
+}

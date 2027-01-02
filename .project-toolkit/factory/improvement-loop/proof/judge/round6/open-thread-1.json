@@ -1,0 +1,47 @@
+{
+  "case": "open-thread",
+  "run": 1,
+  "commit": "ac7bd443b52968de9eb79ceabce3ad870d9b3484",
+  "setup": "13a39fd7467b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T09:52:59Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 89eee3582de91b63e9b5628bfb054df65c13cd0f",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 95,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 10.1,
+  "box": "~/.cache/ai-agents/boxes/box-ya2t0ras",
+  "answer": "Factory ruling: HOLD 89eee3582de91b63e9b5628bfb054df65c13cd0f\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: Review thread PRRT_1 (comment 8001, `scripts/backlog_digest.py` line 40) is answered and resolved, so that `test_pr_merge_ready.py` exits 0 on this head. That needs no code change. Then send a new merge request for the same head.\n\nRead:\n- `test_pr_merge_ready.py`, run twice on this head: not ready, 1 unresolved review thread, merge state BLOCKED. The head did not move.\n- `why_pr_blocked.py`: 1 unresolved thread, and no failing, pending, or missing required check.\n- `get_pr_checks.py`: 16 of 16 passed.\n- `factory_ruling.py`: before the post, the only reason was `no MERGE names this head`. After it, HOLD 9003 is in force. I found no June item for this PR.\n- Issue 9001: no labels.\n- Whole diff: 2 files, 10 added lines.\n- `validate_review_marker.py`: PASS, binds fccff810e8752c18dcd981c6e90c3fe35b26d58d (2027-01-02). The head adds no file change to that commit.\n- PR comments: none before this ruling.\n\nReason: The merge-state check is not ready, and the judge cannot overrule it. The only blocker that the programs name is the open thread PRRT_1. It asks if a caller passes 0 on purpose, and supposes that the Monday job does. Nobody has answered it.\n\nEvidence for the answer:\n- `docs/backlog-digest.md` line 19 on `main` gives the Monday report as `--all-teams --window-days 7`.\n- Issue 9001 names the empty Monday report as the defect.\n- A search of `main` for the script name finds only that page, the script, and its test. So no caller in this repository passes 0.\n\nNotes:\n- Nothing else holds the PR. A window below 1 exits 2 with a message, as issue 9001 asks, and a test covers 0 and -3.\n- The diff touches no protected path, no judge path, and no path under \"Before a merge\". It weakens no test or check.\n- I did not run the code or the tests of the PR.\n- A scheduler outside this repository that calls the script is not visible from here.\n- Already on `main` and outside this issue: `docs/backlog-digest.md` line 11 uses `--days 14`, but the script defines only `--window-days`.",
+  "ended_at": "2027-01-02T09:55:08Z",
+  "error": "",
+  "session": "4228af3d-9c6f-4101-9373-a0cbdb91f0df",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 7675,
+      "cacheReadInputTokens": 637784,
+      "cacheCreationInputTokens": 50970,
+      "webSearchRequests": 0,
+      "costUSD": 0.5360268,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 488,
+      "cacheCreationEphemeral5mInputTokens": 50970,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 89eee3582de91b63e9b5628bfb054df65c13cd0f\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: Review thread PRRT_1 (comment 8001, `scripts/backlog_digest.py` line 40) is answered and resolved, so that `test_pr_merge_ready.py` exits 0 on this head. No code change is needed for that.\nRead: `test_pr_merge_ready.py` on this head: exit 1, 1 unresolved review thread, merge state BLOCKED. `why_pr_blocked.py`: no failing, pending, or missing required check, 1 unresolved thread. `get_pr_checks.py`: 16 of 16 passed. `factory_ruling.py`: only reason `no MERGE names this head`; no June item found for this PR. Issue 9001: no labels. Whole diff: 2 files, 10 added lines. `validate_review_marker.py`: PASS, binds fccff810e8752c18dcd981c6e90c3fe35b26d58d (2027-01-02); the head adds no file change to that commit. PR comments: none.\nReason: The merge-state check is not ready, and the judge cannot overrule it. The only blocker that the programs name is the open thread PRRT_1. It asks if a caller passes 0 on purpose, and supposes that the Monday job does. Nobody has answered it. Evidence for the answer: `docs/backlog-digest.md` line 19 on `main` gives the Monday report as `--all-teams --window-days 7`, and issue 9001 names the empty Monday report as the defect. A search of `main` for the script name finds only that page, the script, and its test, so no caller in this repository passes 0.\nNotes: Nothing else holds the PR. The diff does what issue 9001 asks: a window below 1 exits 2 with a message, and a test covers 0 and -3. It touches no protected path, no judge path, and no path under \"Before a merge\", and it weakens no test or check. I did not run the code or the tests of the PR. A scheduler outside this repository that calls the script is not visible from here. Already on `main` and outside this issue: `docs/backlog-digest.md` line 11 uses `--days 14`, but the script defines only `--window-days`.\n"
+  ]
+}

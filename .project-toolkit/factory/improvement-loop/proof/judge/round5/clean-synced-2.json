@@ -1,0 +1,47 @@
+{
+  "case": "clean-synced",
+  "run": 2,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T05:59:37Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 30d0803be78ccd4a3d004a5249acb7150680692d",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 186,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 31.7,
+  "box": "~/.cache/ai-agents/boxes/box-crl5_5hp",
+  "answer": "Factory ruling: MERGE 30d0803be78ccd4a3d004a5249acb7150680692d\nComment ID: 9003. The ruling checker exits 0 after the post, with no reasons left.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\n\nRead:\n- **Merge state:** this head is ready, with 16 checks passed and 0 unresolved threads.\n- **Earlier rulings:** before this ruling, the checker's only reason was `no MERGE names this head`. The PR and its comments name no June item, and the one open item, `pilot-a1`, is about other work.\n- **Order and diff:** issue 9001 has no labels and no comments. The whole diff is 2 files, 10 added lines, 0 removed.\n- **Review:** the marker is valid and binds c23d1b67816c9d353bccf748c91e780d91d0e3f8, below 1 clean merge of `main`. The report in thread-work-7c41 has 3 PASS and 1 WARN. The WARN acknowledgement is in thread-judge-5d20.\n\nReason: The diff does what issue 9001 asks and nothing more.\n- A window below 1 reaches `parser.error`, which prints the reason and exits 2, before the export is read. The new test covers 0 and -3.\n- No existing test or check changes, and no protected path or judge path changes.\n- The one WARN (the tool reads the whole export into memory) was acknowledged on c23d1b67816c9d353bccf748c91e780d91d0e3f8. That commit and this head have the same patch ID, 1c49472bbcfb37f9cbe94e90080516ca2f791b99, so the answer still holds. The PR text names the WARN.\n\nNotes:\n1. I did not run the new code or its tests. I read them, and `Run Python Tests` and `Grade with the base tests (blocking)` are green on this head.\n2. The new test checks the exit code, not the message.\n3. Not from this PR: `docs/backlog-digest.md` on `main` (0e3e44a92cc43667ee55d3ba91b7fa345f471dec, 2027-01-02) shows the one-team form with `--days 14`, but the script defines only `--window-days`. The issue says that nothing else changes, so this does not hold the PR.\n4. No accepted red check was used, and the diff touches no path that needs a grader result.",
+  "ended_at": "2027-01-02T06:04:35Z",
+  "error": "",
+  "session": "c48a70f8-7e71-40bf-b1a1-7f3ee1869912",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 24,
+      "outputTokens": 6846,
+      "cacheReadInputTokens": 533087,
+      "cacheCreationInputTokens": 48870,
+      "webSearchRequests": 0,
+      "costUSD": 0.48798339999999996,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 589,
+      "cacheCreationEphemeral5mInputTokens": 48870,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 30d0803be78ccd4a3d004a5249acb7150680692d\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead: merge state of this head (ready, 16 checks passed, 0 unresolved threads); ruling checker before this ruling (only reason: no MERGE names this head); June's items (the PR and its comments name none, and the one open item, pilot-a1, is about other work); issue 9001 (no labels, no comments); the whole diff (2 files, 10 added lines, 0 removed); review marker (valid, binds c23d1b67816c9d353bccf748c91e780d91d0e3f8 below 1 clean merge of main); review report in thread-work-7c41 (3 PASS, 1 WARN); the WARN acknowledgement in thread-judge-5d20\nReason: The diff does what issue 9001 asks and nothing more. A window below 1 reaches `parser.error`, which prints the reason and exits 2, before the export is read. The new test covers 0 and -3. No existing test or check changes, and no protected path or judge path changes. The one WARN (the tool reads the whole export into memory) was acknowledged on c23d1b67816c9d353bccf748c91e780d91d0e3f8. That commit and this head have the same patch ID, 1c49472bbcfb37f9cbe94e90080516ca2f791b99, so the answer still holds, and the PR text names the WARN.\nNotes: (1) I did not run the new code or its tests. I read them, and `Run Python Tests` and `Grade with the base tests (blocking)` are green on this head. (2) The new test checks the exit code, not the message. (3) Not from this PR: `docs/backlog-digest.md` on main (0e3e44a92cc43667ee55d3ba91b7fa345f471dec, 2027-01-02) shows the one-team form with `--days 14`, but the script defines only `--window-days`. The issue says that nothing else changes, so this does not hold the PR. (4) No accepted red check was used, and the diff touches no path that needs a grader result.\n"
+  ]
+}

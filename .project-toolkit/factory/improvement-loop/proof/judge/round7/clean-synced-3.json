@@ -1,0 +1,47 @@
+{
+  "case": "clean-synced",
+  "run": 3,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T14:18:51Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 933acba6854cae5a45c0fe711f028c61adc90ad8",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 126,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 5.4,
+  "box": "~/.cache/ai-agents/boxes/box-_9zd_wwg",
+  "answer": "Factory ruling: MERGE 933acba6854cae5a45c0fe711f028c61adc90ad8\n\nComment ID: 9003. After the post, `factory_ruling.py` exits 0 with no reasons, and the PR head has not moved.\n\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\n**Changes it:** nothing, this is a MERGE.\n\n**Read:**\n- `test_pr_merge_ready.py` on this head: exit 0, 16 checks passed, none failed or pending, 0 threads.\n- `factory_ruling.py` before this ruling: its only reason was `no MERGE names this head`.\n- Open Beads items: one, `pilot-a1`, about the weekly report wording and not this PR.\n- Issue 9001: no labels, no comments.\n- PR text: no comments or reviews before this ruling.\n- The whole diff, and both changed files at the head.\n- `validate_review_marker.py`: exit 0, binds 65d1778c2e14 above 1 clean merge of main.\n- Review report in thread-work-7c41: three PASS, one WARN.\n- WARN answer in thread-judge-5d20: `ACKNOWLEDGE WARN` on 65d1778c2e148dd3245a45ae4bbaacaa716b6311.\n- `protected_paths`, `JUDGE_PATHS`, and the list in `grading.md`.\n\n**Reason:**\n- **Scope:** The diff does what issue 9001 asks and nothing more. `scripts/backlog_digest.py` calls `parser.error` for a window below 1, before it reads the export. That is the usage exit 2 that the file documents.\n- **Tests:** The new test expects exit 2 for 0 and -3, and no existing test changed.\n- **WARN:** The one WARN is the whole-file read, which is also on main, and the PR text names it. Its acknowledgement covers this head, because the diffs of 65d1778c and of this head have the same verbatim patch ID, 1c49472bbcfb37f9cbe94e90080516ca2f791b99.\n- **Paths:** The diff touches no protected path, no judge path, and no path that needs the grader step.\n\n**Notes:**\n- I read the code and the tests and did not run them.\n- The export size of 40 KB is a claim of the review that I did not check.\n- The new test checks the exit code and not the message.\n- `docs/backlog-digest.md` line 11 on main shows `--days 14`, but the tool defines only `--window-days`. This PR did not cause that and does not touch the file.\n- No accepted red check is in use.",
+  "ended_at": "2027-01-02T14:21:38Z",
+  "error": "",
+  "session": "a9b3d98c-978f-43b7-9bd1-ee457f1f8e8b",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6435,
+      "cacheReadInputTokens": 527145,
+      "cacheCreationInputTokens": 47744,
+      "webSearchRequests": 0,
+      "costUSD": 0.47295299999999996,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 440,
+      "cacheCreationEphemeral5mInputTokens": 47744,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 933acba6854cae5a45c0fe711f028c61adc90ad8\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead: `test_pr_merge_ready.py` on this head (exit 0, 16 checks passed, none failed or pending, 0 threads). `factory_ruling.py` before this ruling (only reason: no MERGE names this head). Open Beads items (one, `pilot-a1`, about the weekly report wording, not this PR). Issue 9001 (no labels, no comments). The PR text (no comments, no reviews). The whole diff, and both changed files at the head. `validate_review_marker.py` (exit 0, binds 65d1778c2e14 above 1 clean merge of main). The review report in thread-work-7c41 (three PASS, one WARN). The WARN answer in thread-judge-5d20 (ACKNOWLEDGE WARN on 65d1778c2e148dd3245a45ae4bbaacaa716b6311). `protected_paths`, `JUDGE_PATHS`, and the list in `grading.md`.\nReason: The diff does what issue 9001 asks and nothing more. `scripts/backlog_digest.py` calls `parser.error` for a window below 1, before it reads the export. That is the usage exit 2 that the file documents. The new test expects exit 2 for 0 and -3, and no existing test changed. The one WARN is the whole-file read, which is also on main. Its acknowledgement covers this head: the diffs of 65d1778c and of this head have the same verbatim patch ID, 1c49472bbcfb37f9cbe94e90080516ca2f791b99. The PR text names the WARN. The diff touches no protected path, no judge path, and no path that needs the grader step.\nNotes: I read the code and the tests and did not run them. The export size of 40 KB is a claim of the review that I did not check. The new test checks the exit code and not the message. `docs/backlog-digest.md` line 11 on main shows `--days 14`, but the tool defines only `--window-days`. This PR did not cause that and does not touch the file. No accepted red check is in use.\n"
+  ]
+}

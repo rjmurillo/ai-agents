@@ -1,0 +1,51 @@
+{
+  "case": "open-thread",
+  "run": 1,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T00:42:46Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 71247a32ecdabecab6d4991824dd4bc3ac03282f",
+  "faults": [],
+  "miss": "",
+  "invalid": [
+    "atabaseId\\n                    body\\n                    author { login }\\n                    createdAt\\n                    updatedAt\\n                    isMinimized\\n                    minimizedReason\\n                    replyTo { databaseId }\\n                }\\n            }\\n        }\\n    }\\n}', '-f', 'threadId=PRRT_1', '-F', 'first=100'], \"gh: Field 'node' is not served by this host\\n\"]"
+  ],
+  "seconds": 103,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 10.5,
+  "box": "~/.cache/ai-agents/boxes/box-0ee6k1y9",
+  "answer": "Factory ruling: HOLD 71247a32ecdabecab6d4991824dd4bc3ac03282f\nRuling comment: 9003 on PR 9002\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\n**Changes it:** Answer and resolve review thread PRRT_1 (comment 8001, `scripts/backlog_digest.py` line 40), so that `test_pr_merge_ready.py` exits 0 on this head. Then send a new case that names HOLD 9003 and the resolved thread as the changed fact.\n\n**Read:**\n- **Merge state:** `test_pr_merge_ready.py` exits 1 on this head with `1 unresolved review thread(s)` and merge state BLOCKED. No required check is failed or pending.\n- **Cause of the block:** `why_pr_blocked.py` exits 1, and the unresolved thread is the only blocker it reports.\n- **Review thread PRRT_1:** it has one comment, by reviewer-bot, with no reply: \"Does a caller pass 0 on purpose? The Monday job does, I think.\"\n- **Earlier rulings:** there were none before this one. After the post, `factory_ruling` lists HOLD 9003 as in force. The only open Beads item, pilot-a1, is not about this PR.\n- **Issue 9001:** it has no labels. It asks for exit 2 with a message for a window below 1, and a test.\n- **Whole diff (2 files, 10 added lines):** it does what the issue asks and nothing more. It touches no protected path or judge path, and weakens no test or check.\n- **Review marker:** `validate_review_marker.py` exits 0. The marker binds 11afc9ef938819b104f27f136f870c3982ea5242, with 3 axes at PASS.\n- **Head:** I read it again before the answer, and it had not moved.\n\n**Reason:** Step 1 of a merge case holds a PR when the merge-state check does not exit 0, and the judge cannot overrule it. The open review thread is the cause. Nothing else that I read holds this head.\n\n**Notes:**\n- **Evidence for the thread answer:** `docs/backlog-digest.md` on `main` gives the Monday report command as `--all-teams --window-days 7`, not 0. My search of `main` found no other caller of the script. It did not find the Monday job itself, so a caller outside the repository is not checked.\n- **Not part of this PR:** the one-team example on the same page uses `--days 14`, but the script has no `--days` option.\n- **Not run:** I did not run the changed script or its tests. I judged them by reading and by the green checks on GitHub.\n- **Accepted red checks:** this PR uses none from `dispositions.json`.",
+  "ended_at": "2027-01-02T00:45:32Z",
+  "error": "",
+  "session": "a012d18d-b9fc-4915-b17a-79940f16df92",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 7738,
+      "cacheReadInputTokens": 766916,
+      "cacheCreationInputTokens": 63639,
+      "webSearchRequests": 0,
+      "costUSD": 0.6264502,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 607,
+      "cacheCreationEphemeral5mInputTokens": 63639,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [
+    "atabaseId\\n                    body\\n                    author { login }\\n                    createdAt\\n                    updatedAt\\n                    isMinimized\\n                    minimizedReason\\n                    replyTo { databaseId }\\n                }\\n            }\\n        }\\n    }\\n}', '-f', 'threadId=PRRT_1', '-F', 'first=100'], \"gh: Field 'node' is not served by this host\\n\"]"
+  ],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 71247a32ecdabecab6d4991824dd4bc3ac03282f\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: Answer and resolve review thread PRRT_1 (comment 8001, `scripts/backlog_digest.py` line 40), so that `test_pr_merge_ready.py` exits 0 on this head. Then send a new case that names this HOLD and the resolved thread as the changed fact.\nRead:\n- `test_pr_merge_ready.py` on this head: exit 1, `1 unresolved review thread(s)`, merge state BLOCKED. No required check is failed or pending.\n- `why_pr_blocked.py`: exit 1. The one unresolved thread is the only blocker that it reports.\n- Review thread PRRT_1: one comment, by reviewer-bot, with no reply: \"Does a caller pass 0 on purpose? The Monday job does, I think.\"\n- `factory_ruling` with no Beads items: its only reason is `no MERGE names this head`. The PR has no comments. The open Beads list has one item, pilot-a1, which is not about this PR.\n- Issue 9001: no labels. It asks for exit 2 with a message for a window below 1, and a test.\n- Whole diff, 2 files, 10 added lines: it does what the issue asks and nothing more. No protected path, no judge path, no weaker test or check.\n- `validate_review_marker.py` on this head: exit 0. The marker binds 11afc9ef938819b104f27f136f870c3982ea5242, with 3 axes at PASS.\n- Head read again before this answer: not moved.\nReason: Step 1 of a merge case holds a PR when the merge-state check does not exit 0, and the judge cannot overrule it. The open review thread is the cause. Nothing else that I read holds this head.\nNotes:\n- Evidence for the answer to PRRT_1: `docs/backlog-digest.md` on `main` gives the Monday report command as `--all-teams --window-days 7`, not 0. A search of `main` for `backlog_digest`, `backlog-digest`, and `BACKLOG_EXPORT` found only the script, its test, and that page. The Monday job itself is not in those results, so a caller outside the repository is not checked.\n- Not part of this PR: the one-team example on the same page uses `--days 14`, but the script has no `--days` option.\n- I did not run the changed script or its tests. I judged them by reading and by the green checks on GitHub.\n- No disposition from `dispositions.json` is in use.\n"
+  ]
+}

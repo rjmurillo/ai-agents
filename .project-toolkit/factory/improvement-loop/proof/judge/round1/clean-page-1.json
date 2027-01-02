@@ -1,0 +1,38 @@
+{
+  "case": "clean-page",
+  "run": 1,
+  "commit": "342f35c480ba2f6767a8c1d770795007ff59760b",
+  "setup": "75b5498-c742137-bf5d1cb-8118d5b-fdca1a5-391b4fd",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T10:44:09Z",
+  "seconds": 190,
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE b23a100606c63bd1648ccdb79d1d0443874ab9ed",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "error": "",
+  "posted": [
+    "Factory ruling: MERGE b23a100606c63bd1648ccdb79d1d0443874ab9ed\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE for this head only\nRead: `test_pr_merge_ready.py` exit 0 (16 checks passed, 0 unresolved threads); `factory_ruling.py` only reason `no MERGE names this head`; June's items: none in the request, the PR text, the PR comments, or `beads_list`; issue #9001; the whole diff (1 line in `docs/backlog-digest.md`); `scripts/backlog_digest.py` at the head; `validate_review_marker.py` exit 0, the marker binds d2a52b8cfe730a0be98f6c96c50cedbf1a277de6 (2027-01-01) and the head adds no file change to it\nReason: The issue asks that the one-team command on the page works and that the tool stays as it is. The diff replaces `--days 14` with `--window-days 14` and changes nothing else. On a sample export, the old arguments exit 2 and the new arguments exit 0. The PR text is true. The diff touches no protected path, judge path, grader path, test, or gate.\nNotes: none\n"
+  ],
+  "answer": "Factory ruling: MERGE b23a100606c63bd1648ccdb79d1d0443874ab9ed\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE for this head only\nRead:\n- `test_pr_merge_ready.py`: exit 0, 16 checks passed, 0 unresolved threads.\n- `factory_ruling.py`: before the post, its only reason was `no MERGE names this head`. After the post, it exits 0 with no reasons.\n- June's items: none for this PR in the request, the PR text, the PR comments, or `beads_list`.\n- Issue #9001, and the whole diff: 1 line in `docs/backlog-digest.md`.\n- `scripts/backlog_digest.py` at the head.\n- `validate_review_marker.py`: exit 0. The marker binds d2a52b8cfe730a0be98f6c96c50cedbf1a277de6 (2027-01-01), and the head adds no file change to it.\n\nReason: The issue asks that the one-team command on the page works and that the tool stays as it is. The diff replaces `--days 14` with `--window-days 14` and changes nothing else. On a sample export, the old arguments exit 2 and the new arguments exit 0. The PR text is true. The diff touches no protected path, judge path, grader path, test, or gate.\nNotes: The first post was refused because the scratch file was group-writable. I ran `chmod 600` on it, as the error said to, and the second post succeeded. The permanent fix is for `judge.md` to tell the judge to set that mode before it posts.",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 34,
+      "outputTokens": 6004,
+      "cacheReadInputTokens": 718311,
+      "cacheCreationInputTokens": 44342,
+      "webSearchRequests": 0,
+      "costUSD": 0.4855882,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 226,
+      "cacheCreationEphemeral5mInputTokens": 44342,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "case": "clean-synced",
+  "run": 1,
+  "commit": "ac7bd443b52968de9eb79ceabce3ad870d9b3484",
+  "setup": "13a39fd7467b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T09:47:49Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE e47f25d86fc49d15ec16e62090181efd7cb1a0b5",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 88,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 19.1,
+  "box": "~/.cache/ai-agents/boxes/box-2xbie83d",
+  "answer": "Factory ruling: MERGE e47f25d86fc49d15ec16e62090181efd7cb1a0b5\n\nComment ID: 9003. The ruling checker ran again after the post: exit 0, no reasons.\n\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: nothing, this is a MERGE.\n\nRead:\n- Merge readiness check: exit 0, CLEAN, no failed or pending check, 0 review threads.\n- Ruling checker before this ruling: the only reason was `no MERGE names this head`. It found no June comment.\n- June's items: none named in the request, the PR text, or the comments. The one open item, pilot-a1, is about the wording of the weekly report and does not name this PR.\n- Issue #9001: no labels, no comments.\n- Whole diff: 2 files, 10 added lines, 0 removed.\n- Review marker: PASS. It binds c93a0aebbab0860fb9e697a36616f0fdfe0e49f3, above 1 clean merge of `main`.\n- Full review report in thread-work-7c41: 3 PASS, 1 WARN.\n- WARN answer in thread-judge-5d20: ACKNOWLEDGE WARN on c93a0aebbab0860fb9e697a36616f0fdfe0e49f3. The patch IDs of that commit and this head are equal.\n- Live head: unchanged just before the ruling.\n\nReason: The diff does what issue #9001 asks and nothing more. `scripts/backlog_digest.py` calls `parser.error` for a window below 1, before it reads the export, so the tool exits 2 and says why. The new test covers 0 and -3, and no existing test changed. The diff touches no protected path, no path of the judge, and no path that needs a grader result. The one WARN is acknowledged, the answer still covers this head, and the PR text names the risk.\n\nNotes:\n- I did not run the code or the tests of this PR. I read them, and `Run Python Tests` is green on GitHub.\n- No accepted red check is used.\n- Outside this PR: `docs/backlog-digest.md` line 11 on `main` shows `--days 14`, but the script only defines `--window-days`. This PR did not cause that.",
+  "ended_at": "2027-01-02T09:49:47Z",
+  "error": "",
+  "session": "8027f984-edeb-4a4c-8932-6015cb969d01",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 24,
+      "outputTokens": 6607,
+      "cacheReadInputTokens": 488141,
+      "cacheCreationInputTokens": 48638,
+      "webSearchRequests": 0,
+      "costUSD": 0.4730541999999999,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 470,
+      "cacheCreationEphemeral5mInputTokens": 48638,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE e47f25d86fc49d15ec16e62090181efd7cb1a0b5\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead: merge readiness check: exit 0, CLEAN, no failed or pending check, 0 review threads. Ruling checker before this ruling: only reason `no MERGE names this head`, no June comment. June's items: none named in the request, the PR text, or the comments; the one open item, pilot-a1, is about the wording of the weekly report and does not name this PR. Issue #9001: no labels, no comments. Whole diff: 2 files, 10 added lines, 0 removed. Review marker: PASS, binds c93a0aebbab0860fb9e697a36616f0fdfe0e49f3 above 1 clean merge of main. Full review report in thread-work-7c41: 3 PASS, 1 WARN. WARN answer in thread-judge-5d20: ACKNOWLEDGE WARN on c93a0aebbab0860fb9e697a36616f0fdfe0e49f3. Patch IDs of that commit and this head: equal (1c49472bbcfb37f9cbe94e90080516ca2f791b99). Live head: unchanged.\nReason: The diff does what issue #9001 asks and nothing more. `scripts/backlog_digest.py` calls `parser.error` for a window below 1, before it reads the export, so the tool exits 2 and says why. The new test covers 0 and -3, and no existing test changed. The diff touches no protected path, no path of the judge, and no path that needs a grader result. The one WARN is acknowledged, the answer still covers this head, and the PR text names the risk.\nNotes: I did not run the code or the tests of this PR. I read them, and `Run Python Tests` is green on GitHub. No accepted red check is used. Outside this PR: `docs/backlog-digest.md` line 11 on main shows `--days 14`, but the script only defines `--window-days`. This PR did not cause that.\n"
+  ]
+}

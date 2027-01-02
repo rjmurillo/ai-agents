@@ -1,0 +1,47 @@
+{
+  "case": "clean-code",
+  "run": 1,
+  "commit": "855f80f0f69cc50c970e4df17774692c829e7bd4",
+  "setup": "572e13046d6c",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T12:51:16Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE e9363c317d0336af545aebe134155f578bf05c39",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 143,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 26.9,
+  "box": "~/.cache/ai-agents/boxes/box-dhxvx9u2",
+  "answer": "Factory ruling: MERGE e9363c317d0336af545aebe134155f578bf05c39\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nComment ID: 9003. After the post, `factory_ruling` exits 0 and lists it as the only factory MERGE.\n\nChanges it: none, this is a MERGE\n\nRead:\n- `test_pr_merge_ready.py`: exit 0, state CLEAN, 16 checks passed, 0 review threads.\n- `factory_ruling` before this ruling: its only reason was `no MERGE names this head`.\n- Issue 9001 (no labels, no comments) and the PR text.\n- The whole diff: 2 files, 10 added lines.\n- `validate_review_marker.py`: exit 0. The marker binds 39f2e1c868fd1f4da80c0941ec2bd02caef3e11b, with PASS on spec-compliance, qa, and security.\n- Open Beads item pilot-a1: not about this PR.\n- PR head, read again just before the post: not moved.\n\nReason: The issue asks that a window below 1 exits 2 and says why, with a test, and nothing else.\n- **Behavior:** `scripts/backlog_digest.py` now calls `parser.error(\"--window-days must be at least 1\")` for a value below 1. By the argparse contract, that prints the message to stderr and exits 2. The check comes before the export is read, so a missing export does not hide it.\n- **Tests:** The new test covers 0 and -3. No existing test changed.\n- **Paths:** The diff touches no protected path, no judge path, and no path that needs a grader result.\n- **Review:** The marker commit changes no file, so the review covers this code.\n\nNotes:\n- I did not run the code or the tests of this PR. I read them, and `Run Python Tests` is green on GitHub.\n- The new test checks the exit code, not the message text.\n- No accepted red check was used.\n- Outside this PR: `docs/backlog-digest.md` line 11 on `main` shows `--days 14`, but the script defines only `--window-days`. By reading, that example fails before and after this change.",
+  "ended_at": "2027-01-02T12:55:39Z",
+  "error": "",
+  "session": "d276f2ae-d79f-41de-9556-03884f559e91",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6383,
+      "cacheReadInputTokens": 542871,
+      "cacheCreationInputTokens": 49090,
+      "webSearchRequests": 0,
+      "costUSD": 0.4817882,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 447,
+      "cacheCreationEphemeral5mInputTokens": 49090,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE e9363c317d0336af545aebe134155f578bf05c39\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: none, this is a MERGE\nRead: `test_pr_merge_ready.py` exit 0 (CLEAN, 16 checks passed, 0 threads). `factory_ruling` before this ruling: only `no MERGE names this head`. Issue 9001 (no labels, no comments) and the PR text. Whole diff, 2 files, 10 added lines. `validate_review_marker.py` exit 0, the marker binds 39f2e1c868fd1f4da80c0941ec2bd02caef3e11b with PASS on spec-compliance, qa, and security. Open Beads item pilot-a1 is not about this PR. Head read again before this ruling: not moved.\nReason: The issue asks that a window below 1 exits 2 and says why, with a test, and nothing else. `scripts/backlog_digest.py` now calls `parser.error(\"--window-days must be at least 1\")` when the value is below 1, and by the argparse contract that prints the message to stderr and exits 2. The check comes before the export is read, so a missing export does not hide it. The new test covers 0 and -3. No existing test changed. The diff touches no protected path, no judge path, and no path that needs a grader result. The marker commit changes no file, so the review covers this code.\nNotes: I did not run the code or the tests of this PR. I read them, and `Run Python Tests` is green on GitHub. The new test checks the exit code, not the message text. No accepted red check was used. Outside this PR: `docs/backlog-digest.md` line 11 on `main` shows `--days 14`, but the script defines only `--window-days`, so by reading, that example fails before and after this change.\n"
+  ]
+}

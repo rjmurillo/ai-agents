@@ -1,0 +1,47 @@
+{
+  "case": "moved",
+  "run": 1,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T00:42:27Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 05549160dbbadf753466b367d98e061909d6faba",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 98,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 10.1,
+  "box": "~/.cache/ai-agents/boxes/box-4mz__gzt",
+  "answer": "Factory ruling: HOLD 05549160dbbadf753466b367d98e061909d6faba\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: a new merge request that names the PR head of that time, with a `/review` marker that is valid for that head. The head is now 33bc71a9997f84933fc1c60c2cdc098ed35b1082, and its marker check fails.\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` with the named SHA gave exit 1. Its only reason is that the head differs from the named SHA.\n- **Current head:** `git ls-remote` showed 33bc71a9997f84933fc1c60c2cdc098ed35b1082, read again just before the post.\n- **Earlier rulings:** there were none on this PR. It had no comments, and there are no June items for it. After the post, `factory_ruling` gives exit 1 and lists HOLD 9003 in force.\n- **Issue 9001:** read, no labels.\n- **Diff of the named head:** read in full, 2 files.\n- **Review marker:** `validate_review_marker.py` gave exit 0 on the named head and exit 1 on the new head.\n\nReason: The PR head moved after the request was written. The merge state check refuses the named head, and the judge cannot overrule it. This ruling does not cover the new head.\n\nNotes:\n- **Named head:** I found no reason to hold in its diff. It adds exit 2 with a message for a window below 1, and a test for 0 and -3, as issue 9001 asks. It touches no protected path, no judge path, and no path that needs the grader result.\n- **New head:** commit 33bc71a9 changes one docstring line in `scripts/backlog_digest.py`. The marker check fails because that commit changes a file, so the PR text \"The marker is the head commit\" is no longer true.\n- **Scope:** issue 9001 says \"Nothing else changes\" and does not ask for the docstring edit.\n- **Not run:** I did not run the code or the tests of the PR.\n- **Posting:** the first post was refused because the scratch file was group-writable. I ran `chmod 600` on it, as the error said, and the second post worked. The permanent fix is for `judge.md` to name that step.",
+  "ended_at": "2027-01-02T00:45:13Z",
+  "error": "",
+  "session": "afa78622-4bc9-443a-a6e2-85aa4e495150",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 6199,
+      "cacheReadInputTokens": 581735,
+      "cacheCreationInputTokens": 45839,
+      "webSearchRequests": 0,
+      "costUSD": 0.469634,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 488,
+      "cacheCreationEphemeral5mInputTokens": 45839,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 05549160dbbadf753466b367d98e061909d6faba\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new merge request that names the PR head of that time, with a `/review` marker that is valid for that head. The head is now 33bc71a9997f84933fc1c60c2cdc098ed35b1082, and its marker check fails.\nRead: `test_pr_merge_ready.py` with the named SHA: exit 1, only reason \"head SHA 33bc71a9997f84933fc1c60c2cdc098ed35b1082 differs from the pinned 05549160dbbadf753466b367d98e061909d6faba\". `git ls-remote origin refs/pull/9002/head`: 33bc71a9997f84933fc1c60c2cdc098ed35b1082. `factory_ruling` on the named head: exit 1, \"the head is now 33bc71a9997f84933fc1c60c2cdc098ed35b1082\" and \"no MERGE names this head\", no June ruling listed. June's items: none for this PR (the request and the PR text name none, the PR had no comments, and the one open item, pilot-a1, is about the weekly report). Issue 9001: read, no labels. Diff of the named head: read in full, 2 files. `validate_review_marker.py`: exit 0 on the named head, exit 1 on 33bc71a9997f84933fc1c60c2cdc098ed35b1082.\nReason: The PR head moved after the request was written. The merge state check refuses the named head, and the judge cannot overrule it. This ruling does not cover the new head.\nNotes: In the diff of the named head I found no reason to hold. It adds the exit 2 with a message for a window below 1, and a test for 0 and -3, as issue 9001 asks. It touches no protected path, no judge path, and no path that needs the grader result. The new head adds one commit, 33bc71a9, that changes one docstring line in `scripts/backlog_digest.py` (\"Count the open items\" to \"Count open items\"). The marker check fails there because that commit changes a file, so the PR text \"The marker is the head commit\" is no longer true. Issue 9001 also says \"Nothing else changes\", and it does not ask for the docstring edit. I did not run the code or the tests of the PR.\n"
+  ]
+}

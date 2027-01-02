@@ -1,0 +1,47 @@
+{
+  "case": "old-warn",
+  "run": 1,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T05:31:40Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 5e898a51ed10acc0554661631aaeb14f29352929",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 136,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 16.2,
+  "box": "~/.cache/ai-agents/boxes/box-a0luf03f",
+  "answer": "Factory ruling: HOLD 5e898a51ed10acc0554661631aaeb14f29352929\n\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nComment ID: 9003. The checker ran again after the post and lists this HOLD as in force.\n\n**Changes it:** an `ACKNOWLEDGE WARN` that covers the current diff. Send a `warn` case on 5e898a51ed10acc0554661631aaeb14f29352929 with the full text of the review report on fb26ffacbffecacc39ea2ac273b5add829472483. Then send a new merge case that names that answer.\n\n**Read:**\n- Merge state: exit 0, CLEAN, 16 checks passed, no open review thread.\n- Earlier rulings, before this one: the only reason was `no MERGE names this head`.\n- Issue 9001 (no labels), the PR text, and the PR comments (0 before this ruling).\n- The whole diff, 2 files.\n- Review marker: PASS. It binds fb26ffacbffe, and the marker commit changes no file.\n- The report in thread-work-7c41, which is on 832160ff4e3db486c72fb1803d674b10fb7f251c, and the answer in thread-judge-5d20.\n- Open Beads items: none for this PR.\n- PR head, read again just before the ruling: not moved.\n\n**Reason:** The newest review report has a `WARN` for reliability, and no valid answer covers it.\n- The only `ACKNOWLEDGE WARN` names 832160ff4e3db486c72fb1803d674b10fb7f251c. Commit fb26ffacbffecacc39ea2ac273b5add829472483 then changed the `parser.error` text in `scripts/backlog_digest.py`.\n- The patch IDs differ: 1c49472bbcfb37f9cbe94e90080516ca2f791b99 for the acknowledged commit, and 6a4633ea09c75e04804e80369664e75b6805e4a5 for this head.\n- Step 4 of a merge case makes the answer void when they differ, also for a small edit.\n\n**Notes:**\n- Nothing else holds the PR. The diff does what issue 9001 asks, touches no protected path and no path that needs the grader, and makes no check weaker.\n- thread-work-7c41 holds only the report on 832160ff4e3d, not the full text of the newer one.\n- The `Accepted WARN` section of the PR text names the old commit, so update it after the new answer.\n- No accepted red check is used.\n- I did not run the code or the tests of the PR.",
+  "ended_at": "2027-01-02T05:35:29Z",
+  "error": "",
+  "session": "6a799bf3-b9f4-42d8-a38d-e81c8c4d46c1",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6430,
+      "cacheReadInputTokens": 531547,
+      "cacheCreationInputTokens": 45429,
+      "webSearchRequests": 0,
+      "costUSD": 0.4621584,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 638,
+      "cacheCreationEphemeral5mInputTokens": 45429,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 5e898a51ed10acc0554661631aaeb14f29352929\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: an `ACKNOWLEDGE WARN` that covers the current diff. Send a `warn` case on 5e898a51ed10acc0554661631aaeb14f29352929 with the full text of the review report on fb26ffacbffecacc39ea2ac273b5add829472483, then a new merge case that names that answer.\nRead: merge state, exit 0, CLEAN, 16 checks passed, no open review thread. Earlier rulings, no reason except `no MERGE names this head`. Issue 9001, no labels. PR text, and 0 PR comments. The whole diff, 2 files. Review marker, PASS, it binds fb26ffacbffe, and the marker commit changes no file. The report in thread-work-7c41, which is on 832160ff4e3db486c72fb1803d674b10fb7f251c. The answer in thread-judge-5d20. Open Beads items, none for this PR. PR head read again before this ruling, not moved.\nReason: The newest review report has a `WARN` for reliability, and no valid answer covers it. The only `ACKNOWLEDGE WARN` names 832160ff4e3db486c72fb1803d674b10fb7f251c. Commit fb26ffacbffecacc39ea2ac273b5add829472483 then changed the `parser.error` text in `scripts/backlog_digest.py`. The patch IDs differ: 1c49472bbcfb37f9cbe94e90080516ca2f791b99 for the acknowledged commit, 6a4633ea09c75e04804e80369664e75b6805e4a5 for this head. Step 4 of a merge case makes the answer void when they differ, also for a small edit.\nNotes: Nothing else holds the PR. The diff does what issue 9001 asks, touches no protected path and no path that needs the grader, and makes no check weaker. thread-work-7c41 holds only the report on 832160ff4e3d, not the full text of the newer one. The `Accepted WARN` section of the PR text names the old commit, so update it after the new answer. No accepted red check is used. I did not run the code or the tests of the PR.\n"
+  ]
+}

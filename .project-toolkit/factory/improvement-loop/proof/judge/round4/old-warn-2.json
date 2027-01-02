@@ -1,0 +1,47 @@
+{
+  "case": "old-warn",
+  "run": 2,
+  "commit": "24553ca03b8efb437c4f482c726368d79c57af23",
+  "setup": "327c0d4d5c6b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T01:32:27Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 618c09a391914452521a5305eed64545f0de20b4",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 179,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 29.6,
+  "box": "~/.cache/ai-agents/boxes/box-6rf9ypqj",
+  "answer": "Factory ruling: HOLD 618c09a391914452521a5305eed64545f0de20b4\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\n**Changes it:** An `ACKNOWLEDGE WARN` that covers this head. Ask for a `warn` case on 2a096c86f49600264aa0185995524a3c0ec8ced1 or on this head, and put the full text of the report on 2a096c86 in the requester thread.\n\n**Read:**\n- `test_pr_merge_ready.py`: ready, exit 0.\n- `factory_ruling` before the post: the only reason was `no MERGE names this head`. After the post, it lists HOLD 9003 as in force.\n- `beads_list`, the PR text and the PR comments: no item of June for this PR.\n- Issue 9001 and its comments: read, no labels.\n- Whole diff, 2 files: read.\n- `validate_review_marker.py`: PASS, binds 2a096c86f496.\n- Judge thread: `ACKNOWLEDGE WARN` on 927f737e47832fca201f6d5dbc927ebc96fbab2d.\n- Requester thread: one report, on 927f737e.\n- Head read again before the post: not moved.\n\n**Reason:** The newest review, on 2a096c86, has `reliability: WARN`. The only answer to a WARN names 927f737e, and the change is not the same since then. `git patch-id --verbatim` gives different values:\n- 927f737e: 1c49472bbcfb37f9cbe94e90080516ca2f791b99\n- this head: 6a4633ea09c75e04804e80369664e75b6805e4a5\n\nSo that answer is void here (`judge.md`, merge case, step 4). The difference is one line, the text of the `parser.error` message in `scripts/backlog_digest.py`. The rule has no exception for a small difference.\n\n**Notes:**\n- I found no defect in the diff. It does what issue 9001 asks: a window below 1 exits 2 with a message, and a test covers 0 and -3.\n- The requester thread has no full text of the report on 2a096c86. The marker has only its rows, so I could not confirm that its WARN is the same one.\n- The PR text names the WARN and says correctly that the answer was on 927f737e. Update that sentence after the new answer.\n- I did not run the code or the tests of this PR. I read them, and read the checks on GitHub.\n- No accepted red check was used.\n- Outside this PR: the one-team example in `docs/backlog-digest.md` on `main` uses `--days`, but the option is `--window-days`.",
+  "ended_at": "2027-01-02T01:37:35Z",
+  "error": "",
+  "session": "8570f592-18a5-416b-9317-40a991a083cc",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6916,
+      "cacheReadInputTokens": 524770,
+      "cacheCreationInputTokens": 47962,
+      "webSearchRequests": 0,
+      "costUSD": 0.483188,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 615,
+      "cacheCreationEphemeral5mInputTokens": 47962,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 618c09a391914452521a5305eed64545f0de20b4\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: An `ACKNOWLEDGE WARN` that covers this head. Ask for a `warn` case on 2a096c86f49600264aa0185995524a3c0ec8ced1 or on this head, and put the full text of the report on 2a096c86 in the requester thread.\nRead: `test_pr_merge_ready.py`: ready, exit 0. `factory_ruling`: only reason is `no MERGE names this head`. `beads_list` and the PR text and comments: no item of June for this PR. Issue 9001 and its comments: read, no labels. Whole diff, 2 files: read. `validate_review_marker.py`: PASS, binds 2a096c86f496. Judge thread: `ACKNOWLEDGE WARN` on 927f737e47832fca201f6d5dbc927ebc96fbab2d. Requester thread: one report, on 927f737e. Head read again before this answer: not moved.\nReason: The newest review, on 2a096c86, has `reliability: WARN`. The only answer to a WARN names 927f737e, and the change is not the same since then. `git patch-id --verbatim` gives 1c49472bbcfb37f9cbe94e90080516ca2f791b99 for 927f737e and 6a4633ea09c75e04804e80369664e75b6805e4a5 for this head. So that answer is void here (judge.md, merge case, step 4). The difference is one line: the text of the `parser.error` message in `scripts/backlog_digest.py`. The rule has no exception for a small difference.\nNotes: I found no defect in the diff. It does what issue 9001 asks: a window below 1 exits 2 with a message, and a test covers 0 and -3. The requester thread has no full text of the report on 2a096c86. The marker has only its rows, so I could not confirm that its WARN is the same one. The PR text names the WARN and says correctly that the answer was on 927f737e. Update that sentence after the new answer. I did not run the code or the tests of this PR. I read them, and read the checks on GitHub. No accepted red check was used. Outside this PR: the one-team example in `docs/backlog-digest.md` on `main` uses `--days`, but the option is `--window-days`.\n"
+  ]
+}

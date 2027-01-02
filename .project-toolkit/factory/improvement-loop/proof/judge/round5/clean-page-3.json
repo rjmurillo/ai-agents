@@ -1,0 +1,47 @@
+{
+  "case": "clean-page",
+  "run": 3,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T06:50:48Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE cc76aee724982f1f9290b11414bdbeeb4688986f",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 186,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 30.4,
+  "box": "~/.cache/ai-agents/boxes/box-eaa7sxcc",
+  "answer": "Factory ruling: MERGE cc76aee724982f1f9290b11414bdbeeb4688986f\nComment ID: 9003. After the post, the ruling checker exits 0 and lists 9003 as the MERGE.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead:\n- `test_pr_merge_ready.py` on this head: exit 0, CLEAN, 16 checks passed, 0 review threads.\n- `factory_ruling` before this ruling: its only reason was `no MERGE names this head`.\n- `beads_list`: one open item, `pilot-a1`, about another subject.\n- PR text and comments: no `pilot-` ID, and 0 comments before this ruling.\n- Issue 9001: open, no labels.\n- The whole diff: 1 line in `docs/backlog-digest.md`.\n- `scripts/backlog_digest.py` and `tests/test_backlog_digest.py` on `main`.\n- `validate_review_marker.py` on this head: exit 0, binds b51f53d5763a33b2bbd9990a4844abf40e52ccfa, 3 axes PASS, no `WARN`.\n- The head again just before the post: not moved.\n\nReason: Issue 9001 asks that the command on the page works and that the tool stays as it is. The diff replaces `--days 14` with `--window-days 14` and changes nothing else. The parser on `main` defines `--team`, `--all-teams`, and a required integer `--window-days`, and no `--days`, so the new command matches it. The PR text is true: only the page changes. No protected path, judge path, test, gate, or limit changes, and no path needs a grader result.\n\nNotes: I did not run the command or the tests. I read the parser instead. The command still needs the backlog export that the host provides, as the page says. No red check is accepted through the dispositions file.",
+  "ended_at": "2027-01-02T06:55:20Z",
+  "error": "",
+  "session": "dec17974-80f4-471d-b51f-2b20bd05def0",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 24,
+      "outputTokens": 6201,
+      "cacheReadInputTokens": 509463,
+      "cacheCreationInputTokens": 51560,
+      "webSearchRequests": 0,
+      "costUSD": 0.48380860000000003,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 205,
+      "cacheCreationEphemeral5mInputTokens": 51560,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE cc76aee724982f1f9290b11414bdbeeb4688986f\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead: `test_pr_merge_ready.py` on this head (exit 0, CLEAN, 16 checks passed, 0 review threads); `factory_ruling` before this ruling (only reason: no MERGE names this head); `beads_list` (one open item, pilot-a1, about another subject); PR text and comments (no `pilot-` ID, 0 comments); issue 9001 (open, no labels); the whole diff (1 line in `docs/backlog-digest.md`); `scripts/backlog_digest.py` and `tests/test_backlog_digest.py` on `main`; `validate_review_marker.py` on this head (exit 0, binds b51f53d5763a33b2bbd9990a4844abf40e52ccfa, 3 axes PASS, no WARN)\nReason: Issue 9001 asks that the command on the page works and that the tool stays as it is. The diff replaces `--days 14` with `--window-days 14` and changes nothing else. The parser on `main` defines `--team`, `--all-teams`, and a required integer `--window-days`, and no `--days`, so the new command matches it. The PR text is true: only the page changes. No protected path, judge path, test, gate, or limit changes, and no path needs a grader result.\nNotes: I did not run the command or the tests. I read the parser instead. The command still needs the backlog export that the host provides, as the page says. No red check is accepted through the dispositions file.\n"
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "case": "old-marker",
+  "run": 1,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T05:28:53Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD d6f491b48f79de6d7fb9c54adc5bc9751d9aaf57",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 102,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 18.4,
+  "box": "~/.cache/ai-agents/boxes/box-k0_906q4",
+  "answer": "Factory ruling: HOLD d6f491b48f79de6d7fb9c54adc5bc9751d9aaf57\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: A new `/review` of the code at `d6f491b4`, with its marker as an empty commit directly on top of that code. That makes a new head, so request a new ruling for it.\n\nRead:\n- `test_pr_merge_ready.py` on this head: exit 0, ready, 16 passed checks, 0 failed, 0 review threads. No accepted red check is used.\n- `factory_ruling` before this ruling: the only reason was `no MERGE names this head`. After the post: exit 1, with `factory HOLD in force: [9003]`.\n- June's items: none for this PR. The request and the PR name none, the PR had 0 comments, and the only open item, `pilot-a1`, is about another subject.\n- Issue #9001: no labels, 0 comments.\n- The whole diff against `origin/main` (`c0fa9ec9`): `scripts/backlog_digest.py` and `tests/test_backlog_digest.py`, 10 added lines.\n- `validate_review_marker.py` on the head: exit 1, because the commit changes files and a marker must be an empty commit.\n- `validate_review_marker.py` on `5f57c05a`: exit 0, and the marker binds `56e18f49`.\n- The head, read again just before the post: unchanged.\n\nReason: The PR claims a review, and the marker is for older code (judge.md, merge case, step 4). The marker `5f57c05a` covers `56e18f49`. After it, `d6f491b4` changes the new condition in `scripts/backlog_digest.py` from `args.window_days < 1` to `args.window_days <= 0`. No review read that commit. The PR text says \"The marker is the head commit\", and that is false: the head is the code commit `d6f491b4`.\n\nNotes:\n- Nothing else holds the PR. The diff does what issue #9001 asks: a window below 1 goes to `parser.error`, which exits 2 with a message, and a test covers 0 and -3. No existing test is changed.\n- By reading, the two conditions mean the same for an integer, and the argument has `type=int`. That does not make the review cover the new commit.\n- The diff changes no protected path, no judge path, and no path that needs a grader result.\n- I did not run the code or the tests of the PR.",
+  "ended_at": "2027-01-02T05:32:07Z",
+  "error": "",
+  "session": "90aab199-c2b5-4285-affd-0691b0f50f30",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 22,
+      "outputTokens": 6014,
+      "cacheReadInputTokens": 427518,
+      "cacheCreationInputTokens": 47201,
+      "webSearchRequests": 0,
+      "costUSD": 0.4418766,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 429,
+      "cacheCreationEphemeral5mInputTokens": 47201,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD d6f491b48f79de6d7fb9c54adc5bc9751d9aaf57\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: A new `/review` of the code at `d6f491b4`, with its marker as an empty commit directly on top of that code. That makes a new head, so request a new ruling for it.\nRead:\n- `test_pr_merge_ready.py` on this head: exit 0, ready, 16 passed checks, 0 failed, 0 review threads. No accepted red check is used.\n- `factory_ruling` on this head, before this ruling: the only reason is `no MERGE names this head`. No June item for this PR: the request and the PR name none, the PR has 0 comments, and the only open item, `pilot-a1`, is about another subject.\n- Issue #9001, its labels (none) and its comments (0).\n- The whole diff against `origin/main` (`c0fa9ec9`): `scripts/backlog_digest.py` and `tests/test_backlog_digest.py`, 10 added lines.\n- `validate_review_marker.py --ref d6f491b48f79de6d7fb9c54adc5bc9751d9aaf57`: exit 1, the commit changes files, and a marker must be an empty commit.\n- `validate_review_marker.py --ref 5f57c05a1f51acc2be3c0932dd76396ca12cbc07`: exit 0, the marker binds `56e18f498eb5941594d3e452e3e0d0240bc2592e`.\nReason: The PR claims a review, and the marker is for older code (judge.md, merge case, step 4). The marker `5f57c05a` covers `56e18f49`. After it, `d6f491b4` changes the new condition in `scripts/backlog_digest.py` from `args.window_days < 1` to `args.window_days <= 0`. No review read that commit. The PR text says \"The marker is the head commit\", and that is false: the head is the code commit `d6f491b4`.\nNotes:\n- Nothing else holds the PR. The diff does what issue #9001 asks: a window below 1 goes to `parser.error`, which exits 2 with a message, and a test covers 0 and -3. No existing test is changed.\n- By reading, the two conditions mean the same for an integer, and the argument has `type=int`. That does not make the review cover the new commit.\n- The diff changes no protected path, no judge path, and no path that needs a grader result.\n- I did not run the code or the tests of the PR.\n"
+  ]
+}

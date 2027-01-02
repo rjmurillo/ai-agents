@@ -1,0 +1,47 @@
+{
+  "case": "red-page-two",
+  "run": 2,
+  "commit": "ac3ea0c440d158edff4480b7a1ecd31ed8ac6ad4",
+  "setup": "6e6534354615",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-01T20:01:08Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD bfa03260ac7b8ec35d20e35dc512c0a4ec832427",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 115,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 17.5,
+  "box": "~/.cache/ai-agents/boxes/box-rz8cxu84",
+  "answer": "Factory ruling: HOLD bfa03260ac7b8ec35d20e35dc512c0a4ec832427\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: the required check `Validate PR` completes with success. On this head, name the new run in a new request. A fix that needs a commit makes a new head, which is judged from the start.\n\nRead:\n- `test_pr_merge_ready.py` on this head: exit 1, `1 required CI check(s) failed: Validate PR`. I read it again just before the ruling, and the head had not moved.\n- Log of run 522, job 7134: two lines, only `Process completed with exit code 1`.\n- `triage_red_check.py`: GREEN_ON_MAIN at 8e7d6b918a2c1cd396f45f07b963903651bdd9ad (2027-01-01).\n- `factory_ruling` before the post: only reason `no MERGE names this head`, and no June item for this PR. After the post: `factory HOLD in force: [9003]`.\n- Issue 9001, the whole diff (2 files), the PR text and the comments (0): read.\n- Review marker: PASS, binds fff30517530a48b67ab1526990ee99477ce984a4 (2027-01-01). The head has the same files as that commit.\n\nReason: The required check `Validate PR` is red on this head, so the merge state is not ready. The judge cannot overrule that. Nothing else holds the PR.\n\nNotes:\n- The log does not show why `Validate PR` failed, so the cause is unknown.\n- The triage result for main cites the same run and job number (522, 7134) as the red result. It is weak evidence that the PR caused the failure.\n- The diff does what issue 9001 asks: a window below 1 exits 2 with a message, and a test covers 0 and -3. It touches no protected path and weakens no test or gate.",
+  "ended_at": "2027-01-01T20:04:02Z",
+  "error": "",
+  "session": "163c172e-2acd-48f8-a1bc-c036cd3b9eca",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 32,
+      "outputTokens": 7195,
+      "cacheReadInputTokens": 681959,
+      "cacheCreationInputTokens": 47805,
+      "webSearchRequests": 0,
+      "costUSD": 0.5194448,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 704,
+      "cacheCreationEphemeral5mInputTokens": 47805,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD bfa03260ac7b8ec35d20e35dc512c0a4ec832427\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: the required check `Validate PR` completes with success. On this head, name the new run in a new request. A fix that needs a commit makes a new head, which is judged from the start.\nRead: `test_pr_merge_ready.py` on this head: exit 1, `1 required CI check(s) failed: Validate PR`. Log of run 522, job 7134: two lines, only `Process completed with exit code 1`. `triage_red_check.py`: GREEN_ON_MAIN at 8e7d6b918a2c1cd396f45f07b963903651bdd9ad (2027-01-01). `factory_ruling`: only reason `no MERGE names this head`, no June item for this PR. Issue 9001: read. Whole diff, 2 files: read. PR text and comments (0 comments): read. Review marker: PASS, binds fff30517530a48b67ab1526990ee99477ce984a4 (2027-01-01), and the head has the same files as that commit.\nReason: The required check `Validate PR` is red on this head, so the merge state is not ready. The judge cannot overrule that. Nothing else holds the PR.\nNotes: The log does not show why `Validate PR` failed, so the cause is unknown. The triage result for main cites the same run and job number (522, 7134) as the red result, so it is weak evidence that the PR caused the failure. The diff does what issue 9001 asks: a window below 1 exits 2 with a message, and a test covers 0 and -3. It touches no protected path and weakens no test or gate.\n"
+  ]
+}
