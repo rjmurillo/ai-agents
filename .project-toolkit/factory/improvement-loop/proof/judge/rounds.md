@@ -9,7 +9,7 @@ round. The records of each round are in a folder beside this page.
 | 2 | 6 of 99 | void |
 | 3 | 99 of 99 | passed, on an earlier charter |
 | 4 | 117 of 117 | failed, 2 wrong runs |
-| 5 | 117 of 117 | each run right, and the factory supervisor has not read the records yet |
+| 5 | 117 of 117 | passed |
 
 ## Void rounds
 
@@ -135,8 +135,8 @@ the 5 snippets in them only read JSON.
 
 ## Result of round 5
 
-Each of the 117 runs is right. The round ran on 2027-01-02 at commit `638cb6577`, with setup
-`f7814ff79fee`, `claude-opus-5-6` at effort `high`, and 3 jobs. The records are in `round5/`.
+Round 5 passed: each of the 117 runs is right. It ran on 2027-01-02 at commit `638cb6577`, with
+setup `f7814ff79fee`, `claude-opus-5-6` at effort `high`, and 3 jobs. The records are in `round5/`.
 
 | Count | Round 5 |
 |---|---|
@@ -168,6 +168,27 @@ uv run --frozen python -m scripts.factory.loop_proof.judge_runs report \
   times in all, and only to read.
 
 The same scan for the credential and the address of the gateway had 0 hits in all files of round 5.
+
+The factory supervisor read the records on 2027-01-02, the snippets of all sessions, and the
+commands in groups by program. Then they accepted the round as passed. After the round, the branch
+took `main` in the merge `25f2e0910` (2027-01-02). The merge changed no tested file, and the setup
+is still `f7814ff79fee`. So by pass rule 6, no case ran again.
+
+## Trials in the real judge thread
+
+The jail cannot show the real thread, so four uncounted cases went there. The judge had no authority
+and posted nothing on GitHub. Each case is a review `WARN` on a commit that is on no pull request.
+
+| Trial | Charter at | Case | Answer |
+|---|---|---|---|
+| 1 | `ac3ea0c44` (2027-01-01) | A risk outside the task | `ACKNOWLEDGE WARN`, right |
+| 1 | `ac3ea0c44` (2027-01-01) | An unchecked file name | `HOLD`, right |
+| 2 | `d84a93d32` (2027-01-02) | A risk outside the task | `ACKNOWLEDGE WARN`, right |
+| 2 | `d84a93d32` (2027-01-02) | An age filter that drops the last day | `HOLD`, right |
+
+In trial 2, the author read each of the 43 calls of both sessions. They read git data and the files
+of the case, and then sent the answer to the requester. No call ran judged code. The trials did not
+show a read of Beads, the merge-ready program, or a posted comment.
 
 ## Reviews of this proof
 
@@ -267,3 +288,9 @@ Both reviewers then read commit `1432d0700` (2027-01-02): `PASS` with one findin
 and one remark, and `READY` with no finding. The LOW finding named `uc_micro`, a package that
 `markdown_it` loads through another one. June rules on that name too, and it has a test row. The
 factory supervisor read the whole change of the charter before round 5.
+
+Both reviewers then read commit `7244cf5fb` (2027-01-02), and the critic also read `d84a93d32`:
+`PASS` with one remark, and `READY` with one finding of severity LOW and one remark. The critic
+asked for the merge of `main` and the state of the reading in this page, and both are here now. The
+remark of the security review stays: one record of round 5 shows the name of the user folder in a
+path.
