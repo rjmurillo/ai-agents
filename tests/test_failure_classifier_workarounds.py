@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from scripts import redact_secrets
 from scripts.failure_classifier import (
     KIND_ALTERNATIVE,
     KIND_FIX_THEN_RETRY,
@@ -370,7 +371,12 @@ class TestRedactText:
 
     @staticmethod
     @pytest.mark.parametrize(
-        "before", ["\x1b[K", "\x1b[0m", "%3D", "\\u003d", "\\n", "_", "x", "/"]
+        "before",
+        [
+            *("\x1b[K", "\x1b[0m", "\x1b[1A", "\x1b[A", "\x1bA"),
+            *("%3D", "%AD", "\\u003d", "\\u00ad", "\\xad", "\\n"),
+            *("_", "x", "/"),
+        ],
     )
     @pytest.mark.parametrize("prefix", ["sk-ant-", "sk-proj-", "AIza"])
     def test_lib_hides_a_key_that_touches_other_text(prefix: str, before: str) -> None:
@@ -381,9 +387,14 @@ class TestRedactText:
         require_equal(redact_text(sample), f"cmd {before}[redacted] end")
 
     @staticmethod
-    def test_a_key_prefix_inside_a_word_is_unchanged() -> None:
-        text = "run task-ant-colony-optimization-benchmark now"
+    @pytest.mark.parametrize("word", ["task-ant-", "hotsk-ant-", "ask-ant-"])
+    def test_a_key_prefix_inside_a_word_is_unchanged(word: str) -> None:
+        text = f"run [{word}colony-optimization-benchmark] now"
         require_equal(redact_text(text), text)
+
+    @staticmethod
+    def test_both_redactors_use_the_same_key_start() -> None:
+        require_equal(wa._KEY_START, redact_secrets._KEY_START)
 
 
 SLOT_REFUSAL = "pushing\nERROR: semgrep: no free heavy-stage slot after 420.001s\ndone"
