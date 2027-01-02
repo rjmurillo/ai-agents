@@ -111,9 +111,12 @@ def _cmd_query(args: argparse.Namespace, test: EffortTest) -> str:
 
 
 def private_list(found: Sorted) -> str:
-    """List skipped launches, then handoffs, one JSON object per line. It is private.
+    """List skipped launches, then handoffs, one JSON object per line.
 
     Other people write titles. JSON escapes the control characters in them.
+
+    Returns:
+        The list. It holds thread IDs and titles, so it is private.
     """
     groups = (("skipped", found.skipped), ("handoff", found.handoffs))
     keys = ("created_at", "connection", "thread", "title")

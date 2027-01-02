@@ -34,7 +34,11 @@ def handoff_section() -> str:
 
 
 def templates() -> tuple[str, str]:
-    """Read the brief of the standing thread and the message of one launch from the page."""
+    """Read both texts of the handoff from the page.
+
+    Returns:
+        The brief of the standing thread, and the message of one launch.
+    """
     brief, message = (block.split("```")[0] for block in handoff_section().split("```text\n")[1:])
     return brief, message
 
