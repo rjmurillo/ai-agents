@@ -49,8 +49,8 @@ The pre-PR runner and ``git_hook_policy.py count-ratchets`` both delegate to thi
 module. Since 2026-11-27 the pre-push hook no longer runs it: CI is the test
 authority and runs every entry in required jobs (``pytest.yml``
 ``count-ratchet-guard`` and ``test``, ``pr-validation.yml`` ``validate-pr``).
-``pre_pr.py`` skips the ``Count Ratchets`` gate inside the pre-push hook for the
-same reason (``ci_owned_by`` in ``pre_pr_sequence.py``).
+``pre_pr.py`` runs the ``Count Ratchets`` gate on demand, and ``ci_owned_by`` in
+``pre_pr_sequence.py`` names the CI jobs that own it.
 """
 
 from __future__ import annotations

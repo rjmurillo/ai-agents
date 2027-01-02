@@ -177,7 +177,7 @@ line-length = 100
 # fixtures. Exclude the file so the anti-detection pattern is preserved.
 #
 # The vulnerable_samples tree is an answer key graded by external scanners.
-# Reformatting it trips the semgrep pre-push gate. See the per-file-ignores
+# Reformatting it trips the semgrep gate in CI. See the per-file-ignores
 # rationale for the same path below.
 exclude = [
     "tests/validation/test_git_hook_policy_causal_restore.py",
@@ -223,10 +223,10 @@ max-complexity = 15
 # an answer key graded by external scanners, not ordinary source, and editing it
 # to satisfy a style linter has a cost the linter cannot see: the files carry
 # intentional `shell=True` payloads, so any commit that touches one puts it in
-# the changed set that the `security-scan` pre-push job feeds to semgrep, which
-# then blocks the push on three CWE-78 findings the corpus exists to contain.
+# the changed set that the CI job `semgrep-changed-files` scans, which
+# then blocks the merge on three CWE-78 findings the corpus exists to contain.
 # Reformatting an answer key to trip a security gate is the wrong trade. A
-# `.semgrepignore` would not help either: git_hook_policy.py's pre-push scan
+# `.semgrepignore` would not help either: the scan in git_hook_policy.py
 # invokes semgrep with --x-ignore-semgrepignore-files, so that file is
 # deliberately ignored and cannot scope this gate.
 ".project-toolkit/security/benchmarks/vulnerable_samples/**/*.py" = ["RUF100", "I001", "E501"]
@@ -572,7 +572,6 @@ module = [
     "scripts.validation.portability_git",
     "scripts.validation.pr_description",
     "scripts.validation.pre_pr",
-    "scripts.validation.pre_pr_headroom",
     "scripts.validation.pre_pr_sequence",
     "scripts.validation.promotion_fetch",
     "scripts.validation.push_file_list",
@@ -730,9 +729,8 @@ module = [
 ]
 disable_error_code = ["type-arg"]
 
-# Module boundaries, enforced by `lint-imports` (import-linter) in the pre-push
-# `import-boundaries` job and the pytest workflow. Each contract states a rule
-# the repository already documents; tests/test_import_linter_contracts.py ties
+# Module boundaries, enforced by `lint-imports` (import-linter) in the pytest
+# workflow. Each contract states a rule the repository already documents; tests/test_import_linter_contracts.py ties
 # the module lists to their sources and pins the ignore count.
 [tool.importlinter]
 root_packages = ["scripts", "memory_enhancement", "tests"]

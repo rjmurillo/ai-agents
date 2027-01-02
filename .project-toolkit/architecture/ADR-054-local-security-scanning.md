@@ -1,7 +1,7 @@
 ---
 id: ADR-054
 status: accepted
-date: 2026-12-24
+date: 2027-01-01
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -11,11 +11,31 @@ implemented: true
 
 # ADR-054: Local Security Scanning
 
-**Status**: Accepted (amended 2026-05-02, 2026-09-29, 2026-12-20, 2026-12-23)
+**Status**: Accepted (amended 2026-05-02, 2026-09-29, 2026-12-20, 2026-12-23, 2027-01-01)
 **Date**: 2026-02-19
-**Revised**: 2026-12-24
+**Revised**: 2027-01-01
 **Deciders**: Security Agent, DevOps Agent
 **Context**: Pre-push security scanning to complement CI-based CodeQL
+
+---
+
+## Amendment 2027-01-01: the Semgrep scan moves from pre-push to CI
+
+Change: the `security-scan` job leaves the pre-push hook. The `semgrep-changed-files`
+job in `.github/workflows/pytest.yml` runs the same scan with
+`git_hook_policy.py semgrep-range`, on the files a change touches. `Run Python Tests`
+needs that job, so a finding blocks the merge. A developer can run the same command on
+demand.
+
+Reason: the owner directed on 2027-01-01 that local hooks are fast feedback and that CI
+is the gate (ADR-135, Amendment 2027-01-01). Semgrep never runs in a hook.
+
+Budget: the scan stops itself at 480 seconds, inside the 600 second limit of the job, so
+the log names the cause. One run over 26 files took 112 seconds on 2027-01-01. The 840
+second budget stays for the on-demand `semgrep-push` command.
+
+What this amendment does NOT change: the rules, the exclusions, the finding policy, and
+the exit codes. Read each later statement that places the scan in pre-push as history.
 
 ---
 
@@ -188,7 +208,8 @@ ADR-041 established CodeQL integration with a multi-tier strategy. Tier 1 (CI/CD
 
 ## Decision
 
-Add a Lefthook pre-push job that scans changed code files.
+Scan changed code files with Semgrep: in CI since 2027-01-01, in a Lefthook pre-push job
+before.
 
 **Tool choice**: The pinned Semgrep executable only. Bandit remains an
 alternative considered, not a fallback.
@@ -214,7 +235,7 @@ backstop.
 
 ### Implementation
 
-The `security-scan` job in `lefthook.yml` invokes
+Until 2027-01-01 the `security-scan` job in `lefthook.yml` invoked
 `scripts/validation/git_hook_policy.py semgrep-push`. For each pushed ref
 update, the policy computes changed paths from its resolved push range. It uses
 the `origin/main` merge base when available, with existing-remote or `main`
@@ -291,8 +312,9 @@ environment. A missing executable is an environment failure, not a silent skip.
 
 | Boundary | Enforced budget |
 |----------|----------------:|
-| Python Semgrep child process | 840 seconds |
-| Lefthook `security-scan` job | 900 seconds |
+| On-demand `semgrep-push` scan deadline | 840 seconds |
+| CI `semgrep-range` scan deadline | 480 seconds |
+| CI `semgrep-changed-files` job limit | 600 seconds |
 
 ### Exit Code Handling
 

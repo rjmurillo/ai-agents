@@ -2,7 +2,7 @@
 
 A ``pre_pr_pool`` worker imports its gate table by module name, so the table
 lives here and not in the test. The rows are real ``pre_pr_sequence.Gate``
-rows, one for each way a gate ends and each way the loop skips one, so the
+rows, one for each way a gate ends and the way the loop skips one, so the
 serial run and the pooled run are compared on every branch of the runner.
 
 A row that prints from a child process captures the child's output and prints
@@ -84,11 +84,6 @@ def _prints_what_a_child_printed(_repo_root: Path, _args: argparse.Namespace) ->
     return False
 
 
-def _must_not_run(_repo_root: Path, _args: argparse.Namespace) -> bool:
-    message = "the loop skips this gate, so nothing may run it"
-    raise AssertionError(message)
-
-
 _Gate = pre_pr_sequence.Gate
 
 GATES = (
@@ -96,20 +91,15 @@ GATES = (
     _Gate("Passes With An Outcome", _passes_with_an_outcome),
     _Gate("Fails With An Outcome", _fails_with_an_outcome),
     _Gate("Fails With Counts", _fails_with_counts),
-    _Gate("Already Run", _must_not_run, already_run_by="some-pre-push-job"),
     _Gate("Fails With False", _fails_with_false),
     _Gate("Raises", _raises),
     _Gate("Has No Script", _has_no_script),
     _Gate("Skipped When Quick", _passes, skip_when_quick=True),
     _Gate("Prints What A Child Printed", _prints_what_a_child_printed),
-    _Gate("Owned By CI", _must_not_run, ci_owned_by="some.yml some-job"),
     _Gate("Passes Last", _passes),
 )
 
 #: The examined count and the finding count of the ``Fails With Counts`` row.
 FAILS_WITH_COUNTS = (7, 2)
-
-#: Rows the pre-push hook defers. Outside the hook they run and raise.
-DEFERRED = ("Already Run", "Owned By CI")
 
 REGISTRY = (__name__, "GATES")

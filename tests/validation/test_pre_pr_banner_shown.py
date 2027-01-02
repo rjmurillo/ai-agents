@@ -47,7 +47,7 @@ class TestHookModeBanner:
         captured = capsys.readouterr()
         assert "Verify the push landed" in captured.out
         assert "same SHA" in captured.out
-        assert "sibling hook jobs" not in captured.out
+        assert "other CI jobs" not in captured.out
 
     @patch(
         "pre_pr_sequence._SEQUENCE",

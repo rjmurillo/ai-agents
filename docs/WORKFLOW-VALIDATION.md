@@ -94,7 +94,8 @@ curl -s https://raw.githubusercontent.com/nektos/act/master/install.sh | sudo ba
 
 Workflow validation is integrated into the Lefthook pre-push jobs declared in
 `lefthook.yml`. Lefthook filters changed workflow and action files, then runs
-the named validators.
+the named validators. This is fast feedback: CI is the gate, and a pull request runs its
+own changed workflows (ADR-135).
 
 To enable the hooks:
 
@@ -235,7 +236,8 @@ Method: the 79 gates in `_SEQUENCE` (`scripts/validation/pre_pr_sequence.py`) we
 listed by importing the module. Each gate's implementation was matched against
 the script stems on non-comment lines of the 56 files in `.github/workflows/`
 and against `lefthook.yml`. Every match below was confirmed by reading the
-workflow step and the gate wrapper. No workflow invokes `pre_pr.py` itself.
+workflow step and the gate wrapper. No workflow invoked `pre_pr.py` itself on that
+date; the `pre-pr-gates` job does since ADR-135.
 
 Two rules decide the disposition:
 
@@ -276,17 +278,17 @@ CI-only checks.
 |---|---|---|---|
 | Python Syntax (compile gate) | `pytest.yml` | Yes, same script | Keep both. |
 | Index Line Endings | `pytest.yml` | Yes, same script | Keep both. |
-| Legacy .agents Write Targets | `validate-vendor-portability.yml` (also pre-commit `agents-write-targets`) | Yes, same script | Keep both. |
+| Legacy .agents Write Targets | `validate-vendor-portability.yml` | Yes, same script | Keep both. |
 | Spec ID Uniqueness | `validate-spec-id-uniqueness.yml` | Yes, same script | Keep both. |
 | Vendor Portability, Skill Script Portability, Skill Markdown Portability, Skill Markdown Exec Portability, Skill Resolver Anchoring, Plugin-Root Interpreter, Skill Contract Tests (7 gates) | `validate-vendor-portability.yml` | Yes, same scripts | Keep both. `test_pre_pr_covers_vendor_portability.py` pins the parity. |
 | Rule Activation Coverage | `validate-rule-activation-coverage.yml` | Yes, same script | Keep both. |
-| Path Normalization | `validate-paths.yml`; pre-push fast stage runs it once | Yes, same script | Keep both. The `already_run_by` field prevents a second local run. |
+| Path Normalization | `validate-paths.yml`; `pytest.yml` `pre-pr-gates` | Yes, same script | Keep both. No hook runs the gate (2027-01-01). |
 | Planning Artifacts (deleted) | `validate-planning-artifacts.yml` (deleted) | Yes, same script | Both sides deleted 2026-12-25: no agent or skill writes the format the script checked. |
 | Plugin Version Bump | `validate-plugin-version-bump.yml` through `run_plugin_version_bump_ci.py` | Yes, same underlying script | Keep both. |
 | Hook Anchoring (Claude + Copilot) | `validate-plugin-manifests.yml` | Yes, same script | Keep both. |
 | Copilot Agent Frontmatter | `validate-generated-agents.yml` | Yes, same script | Keep both. |
 | Argument-Hint Frontmatter | `validate-generated-agents.yml` | Yes, same script | Keep both. |
-| Generated Artifact Staleness | `validate-generated-agents.yml` (`build_all.py --check`) | Yes, same command | Keep both. Inside the pre-push hook the gate is skipped (`ci_owned_by`, 2026-11-27) because CI owns it. |
+| Generated Artifact Staleness | `validate-generated-agents.yml` (`build_all.py --check`) | Yes, same command | Keep both. No hook runs the gate (2026-11-27): CI owns it. |
 | Instruction Budget (always-on) | `instruction-budget.yml` (`--ci`) | Yes, same command | Keep both. |
 | Count Ratchets: `ruff_ratchet.py`, `ruff_count_ratchet.py`, `subprocess_encoding_count_ratchet.py` (3 of the 9 registered ratchets) | `pytest.yml` | Yes, same scripts | Keep both. |
 | YAML Style Validation | `yaml-lint.yml` | Same tool and `.yamllint.yml`; the CI version comes from an action pin, so ADR-093 cannot call it identical | Keep both. Local is advisory. |
@@ -294,19 +296,20 @@ CI-only checks.
 Result: 24 same-script duplicates (21 gates and 3 ratchets), 1 same-tool pair.
 The totals in this section date from 2026-09-29 and still count Planning Artifacts.
 
-The 79 rows are registered gates. A pre-push run defers 3 of them to separate hook
-jobs (`already_run_by`), skips 2 that CI owns (`ci_owned_by`, 2026-11-27), and
-`--quick` skips 3 (both counts as of 2026-12-25).
+The 79 rows are the gates that existed on 2026-09-29. The registry holds 139 on
+2027-01-01. No hook runs the sequence. The `pre-pr-gates` job in `pytest.yml` runs 126 of
+the 139, 4 more name another CI job (`ci_owned_by`), and 9 have no CI job: 5 read the state
+of one clone, 2 advisories need a GitHub login, and pre-push covers 2 (`Workflow Local Run`, `Review Marker`) (ADR-135, counts as of 2027-01-01). This table does not list those
+gates one by one.
 
-The other 54 gates have no workflow step that runs the same script (79 gates,
+The other 54 gates had no workflow step of their own on 2026-09-29 (79 gates,
 minus 25 with one: `Count Ratchets`, `Rule Scope Declarations`, `Model Pin
 Governance`, `YAML Style Validation`, and the 21 gates in the table above). Two of
 the 54 sit beside a CI check that uses a different tool: `Workflow YAML
 Validation` (actionlint locally, `validate_workflows.py` in CI) and `Documented
 Interpreter Portability` (a different script from `check_python3_entrypoints.py`).
-Examples are `Nested Test Detection`, `Sync Registry Provenance`, and `Agent
-Drift Detection`. They run only through `pre_pr.py`, so a hook-skipping push
-reaches CI without them.
+Since 2027-01-01 `pre-pr-gates` runs them in CI, so a push that skips the hooks still
+meets them.
 
 Total: 32 same-script duplicate check pairs across both tables (8 plus 24; the
 workflow YAML pair is a pre-commit hook, not a `_SEQUENCE` gate), against the

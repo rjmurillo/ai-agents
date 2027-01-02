@@ -76,9 +76,9 @@ jobs:
         run: python3 -m pip install 'PyYAML==6.0.5'
 
       # Server-side enforcement of the hook-anchoring contract (issue #2205,
-      # FM #11, ADR-071). The pre-push hook also runs this, but pre-push is
-      # local and bypassable; this gate runs in CI on any plugin hooks.json or
-      # manifest change so a hand-edit or merge cannot ship an unanchored path.
+      # FM #11, ADR-071). No git hook runs this. It runs on any plugin hooks.json or
+      # manifest change, so a hand-edit or merge cannot ship an unanchored path.
+      # The pre-pr-gates job in pytest.yml runs the same script on every change.
       - name: Run hook anchoring gate
         run: python3 scripts/validation/validate_hook_anchoring.py
 

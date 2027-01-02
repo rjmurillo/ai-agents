@@ -193,9 +193,8 @@ jobs:
       # This job is the right host because it is a required check that reports
       # status on every PR regardless of touched paths.
       #
-      # actionlint stays out on purpose. It is not in the runner image, so adding
-      # it means adding a download-and-trust step, which is a supply-chain
-      # decision worth making on its own rather than smuggling into this one.
+      # actionlint runs in the `hook-replay` job of pytest.yml, which installs the
+      # pinned release and replays the pre-commit hook over the changed files.
       # This script runs in under a second across all the workflows and covers
       # YAML syntax, duplicate keys, structure, and action SHA pinning.
       #
@@ -228,18 +227,16 @@ jobs:
       # Only a source-tree check catches the first; this gate catches all three.
       #
       # Unconditional and hosted here for the same reason as the ratchets below.
-      # The pre-push `pre-pr-validation` lefthook job already runs this via
-      # pre_pr.py, but no workflow invokes pre_pr.py, so the hook was the only
-      # enforcement. A push from a clone without `lefthook install`, the web
+      # When this step was added, a pre-push hook was the only enforcement. A push from a clone without `lefthook install`, the web
       # editor, or the API could regress a rule back to `applyTo:` with nothing
       # on the remote to catch it. A gate that only fires locally is not a gate.
       - name: Check rule scope declarations (paths:)
         run: uv run --frozen python3 scripts/validation/check_rule_scope_keys.py
 
       # Issue #5397: the NL structural debt ratchet (duplicate normative blocks
-      # and stale derived counts in authored rules, skills, and agents). Hosted
-      # here because pre_pr.py is not invoked by any workflow, so the pre-push
-      # job alone would leave a push from the web editor or the API unchecked.
+      # and stale derived counts in authored rules, skills, and agents). CI is
+      # the gate (ADR-135): a push from the web editor or the API runs no hook,
+      # so this step checks it.
       #
       # Issue #6506: --base-ref makes the baseline at the fork point the ceiling,
       # so a PR cannot raise its own allowance in the commit that adds the debt.
@@ -339,7 +336,7 @@ jobs:
         env: {GH_TOKEN: "", BASE_REF: "${{ github.base_ref || github.event.repository.default_branch }}"}
         run: git fetch origin "$BASE_REF" && uv run --frozen python3 scripts/validation/check_correction_cases.py --base-ref FETCH_HEAD
       # Issue #4313: 425 atomic memories are unreachable through the retrieval
-      # path AGENTS.md points at. The pre-push ratchet stops the count rising,
+      # path AGENTS.md points at. A local run of the ratchet stops the count rising,
       # but every route that skips local hooks reaches the remote unchecked:
       # `--no-verify`, a clone where `lefthook install` was never run, a bot
       # push, a cloud agent. The gate needs a server-side leg for the same

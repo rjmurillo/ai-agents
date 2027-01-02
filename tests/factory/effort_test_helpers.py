@@ -20,9 +20,12 @@ if TYPE_CHECKING:
     from scripts.factory.loop_core import Json
 
 FACTORY = effort_test.ROUTER_FOLDER.parent
-#: The live definition as it is while the test runs. The suites must also pass after the ruling.
-_LIVE = read_test(effort_test.ROUTER_FOLDER)
-TEST = _LIVE._replace(active=True, default=Route(_LIVE.instance, _LIVE.model, _LIVE.arms[0]))
+LIVE = read_test(effort_test.ROUTER_FOLDER)
+#: The definition as it is while the test runs. The suites must also pass after a ruling, which can
+#: stop the test or raise its stop limit.
+TEST = LIVE._replace(
+    active=True, default=Route(LIVE.instance, LIVE.model, LIVE.arms[0]), stop_after=10
+)
 HIGH = ("claude-opus-5-6", "high")
 MEDIUM = ("claude-opus-5-6", "medium")
 COLUMNS = ["session_id", "model", "requests", "input", "output", "cache_read", "cache_write"]
@@ -38,7 +41,7 @@ def key_of(effort: str, start: int = 0) -> str:
 
 def definition_in(folder: Path, change: Callable[[dict], None] | None = None) -> Path:
     raw = yaml.safe_load((effort_test.ROUTER_FOLDER / "worker-effort-test.yaml").read_text("utf-8"))
-    raw["status"] = "active"
+    raw |= {"status": "active", "stop_after_decided_prs": TEST.stop_after}
     if change:
         change(raw)
     (folder / "worker-effort-test.yaml").write_text(yaml.safe_dump(raw), encoding="utf-8")

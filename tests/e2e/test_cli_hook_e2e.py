@@ -27,16 +27,17 @@ path. Source: https://docs.github.com/en/copilot/reference/hooks-configuration
 (verified 2026-06-04). The Claude probe keeps ``SessionStart`` because Claude
 Code dispatches it under ``claude -p``.
 
-Why opt-in: these spawn real CLIs that need authentication and spend model
-credits, which bare CI does not have. They run wherever the CLIs are installed
-and ``RUN_CLI_E2E=1`` is set (local dev, or the pre-push ``hook-anchoring-e2e``
-job; no workflow runs them since 2026-11-25); elsewhere
-they SKIP with a loud reason so a skipped run never reads as a passed run. The
+Why opt-in: these spawn real CLIs, and a login makes them spend model credits. They
+run wherever the CLIs are installed and ``RUN_CLI_E2E=1`` is set. The ``cli-e2e`` job
+of pytest.yml runs the Claude test on every pull request with
+``CLAUDE_E2E_LOCAL_API=1``, which points the CLI at a local API, so it needs no login.
+Elsewhere they SKIP with a loud reason so a skipped run never reads as a passed run. The
 fast, always-on guards are the unit/runtime-contract tests and the
 ``validate_hook_anchoring`` gate; this is the belt-and-suspenders e2e layer.
 
 Run locally:
-    RUN_CLI_E2E=1 uv run pytest tests/e2e/test_cli_hook_e2e.py -v -m "not copilot"
+    RUN_CLI_E2E=1 CLAUDE_E2E_LOCAL_API=1 \\
+      uv run pytest tests/e2e/test_cli_hook_e2e.py -v -m "not copilot"
 
 CI runs no Copilot test from this file since the agent-copilot smoke leg was deleted.
 """

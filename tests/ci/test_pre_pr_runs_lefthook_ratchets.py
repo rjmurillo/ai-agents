@@ -143,7 +143,7 @@ class TestAggregateLefthookDelegation:
 
     def test_pre_push_job_detector_sees_a_present_job(self) -> None:
         """Negative control: the detector reports a job that does exist."""
-        assert "pre-pr-validation" in _pre_push_job_names()
+        assert "python-type-check" in _pre_push_job_names()
 
     def test_registry_contains_every_registered_ratchet(self) -> None:
         assert (

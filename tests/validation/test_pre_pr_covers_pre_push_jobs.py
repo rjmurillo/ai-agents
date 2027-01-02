@@ -1,8 +1,8 @@
 """Bind pre_pr's gate list to every job the pre-push hook runs (issue #6426).
 
-Ten closed issues record the same event: ``pre_pr.py`` printed "All validations
-passed", the push ran, and a pre-push job rejected it up to ten minutes later.
-Each fix wired one gap. This test closes the class. Both sides are derived:
+CI runs the ``pre_pr.py`` gates, and a contributor can skip a hook. So a pre-push
+job that blocks needs a gate that asks the same question, or a stated reason.
+Both sides are derived:
 
 - Hook side: every job under ``pre-push`` in ``lefthook.yml``, groups flattened.
 - pre_pr side: ``pre_pr_sequence._SEQUENCE``.
@@ -20,8 +20,6 @@ Negative controls, each verified to fail before shipping:
 - Delete a job from ``lefthook.yml`` and keep its row:
   ``test_every_pre_push_job_is_classified`` fails on the stale row.
 - List a job in both tables: ``test_no_job_is_both_gated_and_exempt`` fails.
-- Point a deferral at a job whose row names another gate:
-  ``test_deferred_gates_match_their_gated_row`` fails.
 """
 
 from __future__ import annotations
@@ -47,11 +45,6 @@ _MIN_REASON_LENGTH = 40
 
 # Pre-push job -> the pre_pr gate that runs the same check.
 GATED: dict[str, str] = {
-    "python-unreachable-statements": "Unreachable Code Detection",
-    "python-unused-arguments": "Unused Argument Detection",
-    "path-normalization": "Path Normalization",
-    "dash-prohibition": "Em/en-dash Prohibition",
-    "import-boundaries": "Import Boundaries",
     "security-suppression-policy": "Security Suppressions Diff",
     "placeholder-identity": "Placeholder Identity",
     "python-type-check": "Mypy Changed Files (ratchet)",
@@ -89,23 +82,6 @@ EXEMPT: dict[str, str] = {
         "ambiguous input. Session log creation is discontinued, and pre-commit "
         "runs the same check on every commit."
     ),
-    "security-scan": (
-        "Semgrep over each pushed head. The job owns a 15 minute cap and reads the "
-        "ref payload, while pre-pr-validation keeps only 8 minutes for its gates, "
-        "so a semgrep run cannot fit inside pre_pr."
-    ),
-    "pre-pr-validation": (
-        "This is the job that runs pre_pr.py. A gate cannot be its own parity row."
-    ),
-    "worktree-gc-report": (
-        "Advisory report on registered worktrees, run through report_advisory_result. "
-        "It reports machine state and does not block the push."
-    ),
-    "python-lint-advisory": (
-        "Advisory ruff report over pushed files. Findings do not block the push. "
-        "pre-commit python-check runs ruff on staged files, and Count Ratchets "
-        "runs the ruff ratchets."
-    ),
     "branch-config-prune-report": (
         "Advisory report on stale branch sections in the shared .git/config, run "
         "through report_advisory_result. It reports machine state, never blocks "
@@ -114,14 +90,6 @@ EXEMPT: dict[str, str] = {
     "additions-advisory": (
         "Advisory size report on branch additions against origin/main. It "
         "warns and does not block the push."
-    ),
-    "hook-anchoring-e2e": (
-        "Launches a real Claude or Copilot CLI over the network with credentials. "
-        "The Hook Anchoring gate is the offline half and runs in pre_pr."
-    ),
-    "plugin-load-e2e": (
-        "Launches a real Claude or Copilot CLI over the network with credentials "
-        "to load the plugin. No offline equivalent exists."
     ),
     "bot-cascade-advisory": (
         "Advisory report that calls gh for the open pull request. It needs a "
@@ -173,13 +141,8 @@ def test_every_pre_push_job_is_classified() -> None:
 def test_the_hook_scan_finds_the_known_jobs() -> None:
     """A scan that finds nothing would pass the test above for the wrong reason."""
     jobs = pre_push_jobs()
-    assert len(jobs) > 20
-    for known in (
-        "python-type-check",
-        "security-scan",
-        "pre-pr-validation",
-        "python-lint-advisory",
-    ):
+    assert len(jobs) > 10
+    for known in ("push-ref-policy", "python-type-check", "workflow-local-run"):
         assert known in jobs
 
 
@@ -193,21 +156,22 @@ def test_gated_rows_name_a_real_gate() -> None:
     assert not missing, f"GATED rows name gates that _SEQUENCE lacks: {missing}"
 
 
-def test_deferred_gates_match_their_gated_row() -> None:
-    """A gate that defers to a pre-push job must be the gate that job's row names."""
-    for gate in pre_pr_sequence._SEQUENCE:
-        if not gate.already_run_by:
-            continue
-        assert GATED.get(gate.already_run_by) == gate.name, (
-            f"{gate.name} defers to {gate.already_run_by}, but GATED maps that job to "
-            f"{GATED.get(gate.already_run_by)!r}"
-        )
-
-
 def test_ci_owned_heavy_jobs_left_the_hook() -> None:
-    """Owner ruling 2026-11-27: CI owns these, so no hook job and no table row remains."""
+    """Owner rulings 2026-11-27 and 2027-01-01: CI owns these, so no hook job remains."""
     jobs = pre_push_jobs()
-    for removed in ("count-ratchets", "plugin-scanner"):
+    for removed in (
+        "count-ratchets",
+        "dash-prohibition",
+        "hook-anchoring-e2e",
+        "import-boundaries",
+        "plugin-load-e2e",
+        "plugin-scanner",
+        "pre-pr-validation",
+        "python-lint-advisory",
+        "python-unreachable-statements",
+        "python-unused-arguments",
+        "security-scan",
+    ):
         assert removed not in jobs
         assert removed not in GATED
         assert removed not in EXEMPT

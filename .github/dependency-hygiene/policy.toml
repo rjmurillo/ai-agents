@@ -74,8 +74,8 @@ evidence_pattern = "^pre-push:"
 [[manifest.tool_only]]
 package = "import-linter"
 reason = "architecture contract checker run as lint-imports"
-evidence_file = "lefthook.yml"
-evidence_pattern = "lint-imports"
+evidence_file = ".github/workflows/pytest.yml"
+evidence_pattern = "--extra dev lint-imports"
 
 # DEP003 (transitive import) exemptions: tests import a module that a declared
 # package pulls in. Each is valid only under tests/ and only while the declared

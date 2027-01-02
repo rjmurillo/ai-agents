@@ -25,6 +25,7 @@ import yaml
 
 from scripts.validation import check_git_hook_health, lefthook_shim_staleness
 from scripts.validation import git_hook_policy as policy
+from tests.lib.expectations import expect_equal
 from tests.support.lefthook_binary import resolve_lefthook
 
 pytestmark = pytest.mark.windows_path
@@ -553,9 +554,12 @@ def test_configuration_uses_named_native_jobs() -> None:
         "action-pin-policy",
         "markdown-autofix",
         "markdown-check",
+        "markdown-links",
         "python-autofix",
+        "python-format-fix",
         "python-check",
         "python-quality-advisory",
+        "secret-scan",
         "workflow-validation",
         "actionlint",
         "yaml-advisory",
@@ -583,17 +587,11 @@ def test_configuration_uses_named_native_jobs() -> None:
         "repo-health",
         "repair-packed-refs",
         "push-ref-policy",
-        "pre-pr-validation",
-        "python-lint-advisory",
         "python-type-check",
-        "security-scan",
         "security-suppression-policy",
         "workflow-local-run",
-        "path-normalization",
         "placeholder-identity",
         "additions-advisory",
-        "hook-anchoring-e2e",
-        "plugin-load-e2e",
         "bot-cascade-advisory",
     }
     assert expected_pre_commit <= set(_job_map(config, "pre-commit"))
@@ -644,9 +642,6 @@ def test_configuration_bounds_every_job() -> None:
     # reports DEGRADED in 0.42s because actionlint is absent there, which is
     # not the `act` run the cap protects.
     assert pre_push["workflow-local-run"]["timeout"] == "30m"
-    assert pre_push["security-scan"]["timeout"] == "15m"
-    assert pre_push["hook-anchoring-e2e"]["timeout"] == "20m"
-    assert pre_push["plugin-load-e2e"]["timeout"] == "20m"
 
 
 def _parse_lefthook_duration(value: str) -> int:
@@ -788,12 +783,19 @@ def test_configuration_uses_native_filters_scheduling_and_staging() -> None:
     assert "scripts/validation/pre_pr.py --markdown-lint-only" in markdown_check_run
     assert pre_commit_jobs["markdown-check"]["env"] == {"SKIP_AUTOFIX": "1"}
     assert pre_commit_jobs["python-autofix"]["stage_fixed"] is True
+    assert pre_commit_jobs["python-format-fix"]["stage_fixed"] is True
+    # A fixer that runs beside a reader lets the reader fail on the unfixed file.
+    commit_order = [str(job["name"]) for job in _flatten_jobs(pre_commit["jobs"])]
+    assert commit_order.index("python-format-fix") < commit_order.index("python-format")
+    assert commit_order.index("python-autofix") < commit_order.index("python-check")
     merge_exempt_jobs = {
         "session-policy",
         "staged-dash-policy",
         "markdown-autofix",
         "markdown-check",
+        "markdown-links",
         "python-autofix",
+        "python-format-fix",
         "generate-mcp-config",
         "stage-mcp-config",
         "generate-agents",
@@ -808,6 +810,7 @@ def test_configuration_uses_native_filters_scheduling_and_staging() -> None:
         "taste-advisory",
     }
     pure_jobs = {
+        "secret-scan",
         "action-pin-policy",
         # ADR-101 Application A: the policy owns the merge case itself
         # (`_merge_authored_adr_paths`), so lefthook must not skip it.
@@ -832,20 +835,9 @@ def test_configuration_uses_native_filters_scheduling_and_staging() -> None:
         skip = pre_commit_jobs[name].get("skip", [])
         assert isinstance(skip, list)
         assert "merge" not in skip
-    assert "glob" not in pre_push_jobs["pre-pr-validation"]
     assert "python-tests" not in pre_push_jobs
     assert "zero-collection-tests" not in pre_push_jobs
-    assert pre_push_jobs["pre-pr-validation"]["env"] == {
-        "AI_AGENTS_PRE_PR_FAST_STAGE_RAN": "1",
-        "SKIP_AUTOFIX": "1",
-        # The job's own timeout in seconds, consumed by the
-        # generated-staleness gate's outer-cap clamp; the cross-check
-        # against the actual timeout lives in
-        # tests/validation/test_check_generated_staleness.py.
-        "PRE_PR_OUTER_CAP_SECONDS": "240",
-    }
     assert pre_push_jobs["push-ref-policy"]["use_stdin"] is True
-    assert pre_push_jobs["security-scan"]["use_stdin"] is True
     assert pre_push_jobs["security-suppression-policy"]["use_stdin"] is True
     piped_stdin_groups = [
         item["group"]
@@ -862,16 +854,6 @@ def test_configuration_uses_native_filters_scheduling_and_staging() -> None:
         "security-suppression-policy",
         "placeholder-identity",
     ]
-    # Issue #5066: security-scan (semgrep) left the cheap stdin group so a
-    # fast-stage failure no longer waits on it. It stays a top-level job
-    # under the piped hook, which serializes stdin delivery exactly as the
-    # piped group does (ci-scripts.md MUST-21 forbids parallel use_stdin).
-    top_level_names = [
-        str(item.get("name"))
-        for item in pre_push["jobs"]
-        if isinstance(item, dict) and "group" not in item
-    ]
-    assert "security-scan" in top_level_names
     markdown_groups = [
         item["group"]
         for item in pre_commit["jobs"]
@@ -885,7 +867,6 @@ def test_configuration_uses_native_filters_scheduling_and_staging() -> None:
     # push-ref-policy, which scores merge-base(origin/main, pushed SHA).
     assert "infrastructure-advisory" not in pre_push_jobs
     for name in (
-        "python-lint-advisory",
         "python-type-check",
         "workflow-local-run",
     ):
@@ -895,13 +876,6 @@ def test_configuration_uses_native_filters_scheduling_and_staging() -> None:
     workflow_run = pre_push_jobs["workflow-local-run"]["run"]
     assert isinstance(workflow_run, str)
     assert "--no-full" not in workflow_run
-    # Issue #5079 review: the standalone build-all-check job is gone on
-    # purpose. pre-pr-validation's Generated Artifact Staleness gate runs
-    # build_all.py --check inside the sequence; a second concurrent
-    # invocation in the same parallel group raced its snapshot/restore over
-    # the same owned prefixes, and its 15m lefthook timeout was a SIGKILL
-    # that skipped build_all's restoring finally.
-    assert "build-all-check" not in pre_push_jobs
     pre_commit_parallel = False
     for item in pre_commit["jobs"]:
         group = item.get("group")
@@ -918,23 +892,35 @@ def test_configuration_uses_native_filters_scheduling_and_staging() -> None:
     assert pre_push_parallel
 
 
-def test_actionlint_and_cli_trigger_scopes_are_native_globs() -> None:
+def test_actionlint_trigger_scope_is_a_native_glob() -> None:
     config = yaml.safe_load((PROJECT_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
     pre_commit = _job_map(config, "pre-commit")
-    pre_push = _job_map(config, "pre-push")
 
     assert pre_commit["actionlint"]["glob"] == ".github/workflows/**/*.{yml,yaml}"
     assert ".github/actions/**" not in str(pre_commit["actionlint"]["glob"])
-    hook_globs = pre_push["hook-anchoring-e2e"]["glob"]
-    plugin_globs = pre_push["plugin-load-e2e"]["glob"]
-    assert isinstance(hook_globs, list)
-    assert isinstance(plugin_globs, list)
-    assert "tests/e2e/copilot_hook_probe.py" in hook_globs
-    assert "tests/e2e/copilot_hook_probe.py" in plugin_globs
-    assert "tests/e2e/smoke_skip_policy.py" in hook_globs
-    assert "tests/e2e/smoke_skip_policy.py" in plugin_globs
-    assert "src/copilot-cli/hooks/**" in hook_globs
-    assert "src/copilot-cli/**" in plugin_globs
+
+
+@pytest.mark.parametrize("skip_autofix", ["0", "1"])
+def test_one_markdown_lint_and_one_link_check_run_in_each_mode(skip_autofix: str) -> None:
+    """The fix job also lints, and markdown-check also checks links, so each runs alone."""
+    config = yaml.safe_load((PROJECT_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
+    jobs = _job_map(config, "pre-commit")
+    ran = set()
+    for name in ("markdown-autofix", "markdown-check", "markdown-links"):
+        skip = jobs[name]["skip"]
+        assert isinstance(skip, list)
+        conditions = [item["run"] for item in skip if isinstance(item, dict)]
+        expect_equal(len(conditions), 1)
+        skipped = subprocess.run(
+            ["sh", "-c", conditions[0]],
+            env={**os.environ, "SKIP_AUTOFIX": skip_autofix},
+            check=False,
+        )
+        if skipped.returncode != 0:
+            ran.add(name)
+
+    expected = {"markdown-check"} if skip_autofix == "1" else {"markdown-autofix", "markdown-links"}
+    expect_equal(ran, expected)
 
 
 def test_autofix_and_tool_skip_conditions_are_explicit() -> None:
@@ -944,6 +930,7 @@ def test_autofix_and_tool_skip_conditions_are_explicit() -> None:
     for name in (
         "markdown-autofix",
         "python-autofix",
+        "python-format-fix",
         "generate-mcp-config",
         "stage-mcp-config",
         "generate-agents",

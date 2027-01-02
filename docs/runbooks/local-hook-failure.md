@@ -50,11 +50,17 @@ printf '%s\n' '<ref lines>' | python3 scripts/validation/lefthook_runner.py run 
 
 Copy the exact line from your output instead of typing it.
 
-Run the full local gate before you push again:
+CI runs the full gates after the push. To run them on demand first:
 
 ```bash
 uv run python scripts/validation/pre_pr.py
 ```
+
+**A commit stops with `conflict while merging unstaged changes`.** You staged only
+part of a file, and a fixer changed lines next to the part you did not stage. Stage the
+whole file with `git add <file>` and commit again. To keep the parts apart, run the
+fixer on the file first (`uv run --frozen --extra dev ruff format <file>`), then stage
+the part you want.
 
 **The hooks are missing or stale.** Reinstall them:
 

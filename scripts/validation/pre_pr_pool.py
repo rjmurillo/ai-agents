@@ -130,7 +130,7 @@ class GatePool:
             return
         began = time.monotonic()
         try:
-            self._deadline.read(done, "worker shutdown", grow=not settled)
+            self._deadline.read(done, "worker shutdown")
         except PoolTimeoutError:
             remove_directory(self._directory)
             if not settled:

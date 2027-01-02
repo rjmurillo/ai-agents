@@ -22,7 +22,7 @@ pre-merge-commit:
 
     # Issue #5836: merge commits need the same complete output check.
     - name: context-output-check
-      timeout: 5s
+      timeout: 30s
       env:
         PYTHONDONTWRITEBYTECODE: "1"
       run: >-
@@ -86,7 +86,7 @@ pre-commit:
         piped: true
         jobs:
           - name: markdown-autofix
-            timeout: 5m
+            timeout: 4m  # Pays for the 30s of context-output-check. Measured 1.1s.
             run: uv run --frozen python scripts/validation/pre_pr.py --markdown-lint-only -- {staged_files}
             glob: "**/*.md"
             stage_fixed: true
@@ -100,12 +100,56 @@ pre-commit:
             env:
               SKIP_AUTOFIX: "1"
             glob: "**/*.md"
+            # markdown-autofix already fails on a finding it cannot fix, so a second
+            # lint runs only when that job was skipped.
             skip:
               - merge
+              - run: test "$SKIP_AUTOFIX" != "1"
+
+    # The fixers run one after the other and before the readers, so every reader
+    # sees the fixed files. `stage_fixed` adds a fixed file to the commit again.
+    - group:
+        piped: true
+        jobs:
+          - name: python-autofix
+            timeout: 5m
+            run: uv run --frozen python scripts/ci/report_advisory_result.py run --propagate-errors --validator python-autofix --scope 'staged Python files' --timeout 240 --findings-exit 1 -- uv run --frozen --extra dev ruff check --fix -- {staged_files}
+            glob: "**/*.py"
+            stage_fixed: true
+            skip:
+              - merge
+              - run: test "$SKIP_AUTOFIX" = "1"
+
+          - name: python-format-fix
+            timeout: 1m
+            run: uv run --frozen --extra dev ruff format --force-exclude -- {staged_files}
+            glob:
+              - "**/*.py"
+              - "**/*.md"
+            stage_fixed: true
+            skip:
+              - merge
+              - run: test "$SKIP_AUTOFIX" = "1"
 
     - group:
         parallel: true
         jobs:
+          # CI scans every pushed commit again (pytest.yml hook-replay), because
+          # a contributor can skip this hook. A machine without gitleaks gets a
+          # notice: scripts/bootstrap-vm.sh installs the pinned version.
+          - name: secret-scan
+            timeout: 30s
+            run: uv run --frozen python scripts/validation/secret_scan.py --staged
+
+          # markdown-check makes this link check itself when autofix is off.
+          - name: markdown-links
+            timeout: 1m
+            run: uv run --frozen python scripts/validation/check_md_links.py -- {staged_files}
+            glob: "**/*.md"
+            skip:
+              - merge
+              - run: test "$SKIP_AUTOFIX" = "1"
+
           - name: root-hygiene-policy
             timeout: 2m
             run: uv run --frozen python scripts/validation/git_hook_policy.py root-hygiene {staged_files}
@@ -152,15 +196,6 @@ pre-commit:
             run: uv run --frozen python scripts/validation/git_hook_policy.py staged-conflict-markers {staged_files}
             exclude:
               - "tests/hooks/fixtures/**"
-
-          - name: python-autofix
-            timeout: 5m
-            run: uv run --frozen python scripts/ci/report_advisory_result.py run --propagate-errors --validator python-autofix --scope 'staged Python files' --timeout 240 --findings-exit 1 -- uv run --frozen --extra dev ruff check --fix -- {staged_files}
-            glob: "**/*.py"
-            stage_fixed: true
-            skip:
-              - merge
-              - run: test "$SKIP_AUTOFIX" = "1"
 
           - name: python-check
             timeout: 5m
@@ -229,15 +264,6 @@ pre-commit:
             run: uv run --frozen python scripts/validation/check_colocated_skill_tests.py --staged-only
             glob: "{.claude/skills,src/copilot-cli/skills,src/claude/skills}/**/tests/**test*.py"
 
-          # Issue #5420: .agents/ now holds only read-only canonical inputs;
-          # writes moved to .project-toolkit/<sub>. Scans the full tracked
-          # index (see the module docstring), not just the staged diff, so
-          # the glob below only gates whether this job runs this commit.
-          - name: agents-write-targets
-            timeout: 2m
-            run: uv run --frozen python scripts/validation/check_agents_write_targets.py
-            glob: "**/*.{md,py,sh,yml,yaml,json,toml,txt}"
-
           - name: infrastructure-advisory
             timeout: 60s
             run: >-
@@ -273,13 +299,6 @@ pre-commit:
               - "**/*.yaml"
               - "**/*.yml"
               - "**/*.ipynb"
-
-          - name: subprocess-encoding
-            timeout: 2m
-            run: uv run --frozen python scripts/validation/check_subprocess_encoding.py
-            glob: "**/*.py"
-            skip:
-              - merge
 
           # PR 7311: "these two PRs" sat beside a three-item pull_requests list.
           # Staged files only, so the 27 existing hits (measured 2026-11-19 over
@@ -328,7 +347,7 @@ pre-commit:
               - run: test "$SKIP_AUTOFIX" = "1"
 
           - name: generate-agent-catalog
-            timeout: 10m
+            timeout: 4m
             run: uv run --frozen python build/generate_agent_catalog.py
             glob:
               - "templates/agents/*.shared.md"
@@ -440,7 +459,7 @@ pre-commit:
           # This has no glob because unrelated commits must not hide drift.
           # The pre-merge hook carries the same check for merge commits.
           - name: context-output-check
-            timeout: 5s
+            timeout: 30s
             env:
               PYTHONDONTWRITEBYTECODE: "1"
             run: >-
@@ -455,25 +474,16 @@ pre-commit:
       run: uv run --frozen python scripts/validation/git_hook_policy.py github-bash {staged_files}
       glob: ".github/scripts/**"
 
-# Issue #5066: pre-push is staged so cheap gates fail before the expensive
-# ones start. The hook is `piped: true`, so a failing job or group skips
-# everything after it (verified empirically on lefthook 2.1.10: a failing job
-# inside a `parallel: true` group makes later top-level jobs report
-# "(skip) broken pipe"). Stage order:
-#   1. Singleton guards (repo-health, repair-packed-refs, mutation-safety,
-#      push-ref-staleness).
-#   2. Fast stage, stdin half: the piped group of cheap ref-payload policies.
-#   3. Fast stage, parallel half: policy gates that each finish
-#      in seconds (measured 0.1s-17s standalone on 2026-08-15).
-#   4. security-scan (semgrep): expensive stdin consumer. Kept serial as a
-#      top-level job because the ai-agents-validation-and-qa skill's rule-ci-scripts.md
-#      MUST-21 forbids `use_stdin: true` inside a `parallel: true` group; the top level of a
-#      piped hook delivers the same serialized stdin a piped group does.
-#   5. Expensive stage: mypy, workflow-local-run, the e2e smokes,
-#      pre-pr-validation, and the advisory reporters beside them. CI owns
-#      python-tests and zero-collection-tests (ADR-104, 2026-11-26) and
-#      plugin-scanner and count-ratchets (2026-11-27); all four left the hook.
-# Job bodies match the pre-#5066 config, less the jobs removed above.
+# CI is the gate. Git hooks are fast feedback, and a contributor can skip them,
+# so no check may live only here when CI can run it. Pre-push keeps four kinds
+# of job (Richard, 2027-01-01; ADR-104 amendment):
+#   1. Guards on the repository and the pushed refs. They need this machine or
+#      the ref payload, so CI cannot ask the same question.
+#   2. mypy on the pushed files. CI runs the same check on the changed lines.
+#   3. Advisories about this clone or this branch. They never block.
+#   4. `act` for a pushed workflow that no pull request runs.
+# Test suites, whole-tree scans, Semgrep, and end-to-end tests run in CI only.
+# The hook is `piped: true`, so a failed guard skips every later job.
 pre-push:
   piped: true
   jobs:
@@ -513,9 +523,8 @@ pre-push:
     # commit-message-policy job above uses the same `"{1}"` form. If a token
     # ever reaches the script unexpanded again, it exits 2 rather than guessing
     # a remote, so the misconfiguration fails the push instead of passing it.
-    # Keep this job ahead of the long-running groups: aborting here is the
-    # whole point, since the jobs below run semgrep and pre-pr-validation before
-    # git would report the rejection.
+    # Keep this job ahead of the group below: it stops a stale push before mypy
+    # runs and before git reports the rejection.
     # The 1m timeout is the deleted copy's, which is the safer of the two: the
     # script allows `git ls-remote` 10s per pushed ref, so a push of several
     # refs on a slow link could exceed the 30s this copy carried.
@@ -524,8 +533,8 @@ pre-push:
       timeout: 60s
       run: uv run --frozen python scripts/validation/push_ref_staleness.py "{1}"
       use_stdin: true
-    # Fast stage, stdin half (issue #5066). Cheap policies that read the
-    # ref-update payload stay in one piped group per ci-scripts.md MUST-21.
+    # Policies that read the ref payload stay in one piped group: `use_stdin`
+    # does not work inside a parallel group (rule-ci-scripts.md MUST-21).
     - group:
         piped: true
         jobs:
@@ -553,159 +562,12 @@ pre-push:
             timeout: 2m
             run: uv run --frozen python scripts/validation/git_hook_policy.py placeholder-identity
             use_stdin: true
-    # Fast stage, parallel half (issue #5066). Blocking gates that finish in
-    # seconds. A failure here skips semgrep and the expensive stage below, so
-    # a ratchet or policy miss costs seconds, not semgrep and pre-pr-validation.
     - group:
         parallel: true
         jobs:
-          - name: python-unreachable-statements
-            timeout: 90s
-            run: uv run --frozen python scripts/validation/check_unreachable_code.py .
-
-          # Whole tree, not {push_files}: a baseline entry goes stale in a
-          # file the push never touched when another change fixes it. Catches
-          # unused function, method, and lambda arguments (ruff ARG001 to
-          # ARG005) in tracked files under the roots in check_unused_arguments.py.
-          # It does not catch unused imports, functions, classes, variables, or
-          # unreachable code. No --base-ref: the script picks origin/HEAD,
-          # origin/main, or main, and exits 2 when none resolves. Its one
-          # "growth not checked" line (the merge base does not carry the script
-          # yet) is hidden on a passing push by this file's output: [failure];
-          # the CI step logs it. The script's own 75s deadline starts when
-          # validate() is entered, so it fires before this 90s cap unless `uv run`
-          # setup, interpreter startup, and imports together take over 15s. Measured standalone on
-          # 2026-11-05 (48 cores, load average 14): 0.75s to 0.77s over five
-          # runs of `uv run`. Not timed inside a real push, and not timed with the group's
-          # other jobs running. The 90s cap matches the group's siblings.
-          - name: python-unused-arguments
-            timeout: 90s
-            run: uv run --frozen --extra dev python scripts/validation/check_unused_arguments.py
-
-          - name: path-normalization
-            timeout: 90s
-            run: >-
-              uv run --frozen python
-              build/scripts/validate_path_normalization.py
-              --path . --fail-on-violation
-
           - name: branch-context-policy
             timeout: 2m
             run: uv run --frozen python scripts/validation/git_hook_policy.py branch-context
-
-          # The import-linter contracts in pyproject.toml [tool.importlinter].
-          # No glob: a pyproject.toml or uv.lock change can break a contract in
-          # a push that carries no Python file. Measured standalone on
-          # 2026-11-03 at af9a4d392: about 0.5s. Measured again on 2026-11-04
-          # with the six sibling commands of this group started at the same
-          # time (a replica of the parallel stage, not a lefthook summary,
-          # which prints no per-job time on success), on a 48-core host at load
-          # average 7.8 to 13.6: 0.40 to 0.46s over five runs, while the
-          # slowest sibling took 19.6s. ci-scripts.md MUST 16 asks for a
-          # measurement during a real push. This replica is not one: no push
-          # ran, so the figure is not a lefthook per-job time. The margin
-          # between 0.46s and the cap is about 200x. 90s matches the siblings,
-          # and the group's declared worst case stays at branch-context-policy's
-          # 2m.
-          - name: import-boundaries
-            timeout: 90s
-            # Defensive: keep output off the terminal code page.
-            env:
-              PYTHONIOENCODING: utf-8
-            run: uv run --frozen --extra dev lint-imports --no-cache
-
-          # Issue #5086: the branch-wide dash scan used to run only inside
-          # pre-pr-validation, in the expensive stage, so a one-character
-          # violation of universal.md MUST NOT 4 was reported after every
-          # fast gate and most of the expensive ones had already run. Same
-          # implementation as before (checks_dash.validate_dash_prohibition,
-          # reached through git_hook_policy so this process bounds itself in a
-          # container); pre_pr.py defers its Em/en-dash gate to this job.
-          # No glob, on purpose: issue #5317 established that a deferral
-          # target must run on every push, because a glob-skipped lefthook job
-          # is indistinguishable from a passed one.
-          # Measured on this checkout: 1.1s on a branch with no changed
-          # markdown, and 4.94s for the widest scan available here (0.45s to
-          # list plus 4.49s to read 1187 markdown files across a 400-commit
-          # range, an order of magnitude more than a branch carries). Both are
-          # standalone numbers, not in-push ones, so the cap is not sized from
-          # them: ci-scripts.md MUST-16 wants a loaded-machine measurement and
-          # this job has none yet. 2m is the smallest cap that clears the
-          # per-child headroom rule in tests/test_lefthook_integration.py,
-          # which credits every git_hook_policy subcommand with
-          # DEFAULT_SUBPROCESS_TIMEOUT_SECONDS (90s) and wants 30s of outer
-          # margin over it. Funding: none needed. This group is parallel, so
-          # its declared worst case is the group maximum, which
-          # branch-context-policy already holds at 2m; the pre-push declared
-          # total is unchanged before and after (3330s live, 3450s ceiling).
-          - name: dash-prohibition
-            timeout: 2m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py branch-dashes
-
-    # Expensive stdin consumer (issue #5066). Serial on purpose: MUST-21
-    # forbids `use_stdin: true` under `parallel: true`, and the piped top
-    # level delivers the same full payload here as a piped group would
-    # (verified on lefthook 2.1.10). Runs only after the fast stage passes.
-    # Issues #6609, #7843: inside its own 840s budget the scan waits at most 600s
-    # for one host-wide heavy-stage slot and 20s for load to drop. It never skips;
-    # see scripts/validation/host_headroom.py for the AI_AGENTS_HEAVY_STAGE_* knobs.
-    # Off when CI is set.
-    - name: security-scan
-      timeout: 15m
-      run: uv run --frozen --extra dev python scripts/validation/git_hook_policy.py semgrep-push
-      use_stdin: true
-
-    # Expensive stage (issue #5066). Nothing here starts until every gate
-    # above has passed. The two e2e jobs keep their pre-#5066
-    # `use_stdin: true`-inside-a-parallel-group shape; see
-    # tests/ci/test_lefthook_prepush_fast_fail.py for the documented
-    # exception.
-    - group:
-        parallel: true
-        jobs:
-          # Issue #7845: the prior 300s headroom wait left at most 240s for
-          # validation under sustained pressure. On the 48-CPU shared host,
-          # two pushes hit that deadline before a gate reported a finding.
-          # Wait at most 60s for load and 720s for a slot (issue #7843). The 20m
-          # deadline still reserves 480s for launch overhead and validation.
-          # The budget test binds the Python settings to this timeout. The waits
-          # apply in this hook via the marker below. Direct runs, CI, and
-          # containers skip them. The gate reports the budget left after a wait.
-          # With an available slot it validates even under sustained load.
-          # With every slot occupied it exits 3 and names the holders.
-          # See scripts/validation/host_headroom.py for pressure detection
-          # and the AI_AGENTS_HEAVY_STAGE_* settings. This job remains in the
-          # parallel group with the 20-minute e2e smokes, which determine the
-          # group's declared budget.
-          - name: pre-pr-validation
-            timeout: 20m
-            run: uv run --frozen python scripts/validation/pre_pr.py --compact --jobs 8
-            env:
-              SKIP_AUTOFIX: "1"
-              # The deferral targets are unconditional jobs in the fast stage, so
-              # this job starts only after they pass. The hook is piped, so any of
-              # them failing blocks the push. The two heavy whole-tree gates CI
-              # owns (Count Ratchets, Generated Artifact Staleness) are skipped
-              # here with policy.ci_owned; see ci_owned_by in pre_pr_sequence.py.
-              # A direct pre_pr.py run leaves this unset and runs all gates.
-              AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"
-              # Separate clamp for the generated-staleness gate, which this
-              # hook defers to CI. If that gate runs in a hook invocation,
-              # its clock starts after the headroom wait. The termination test
-              # verifies its cleanup grace fits the clamp and the clamp fits
-              # the full validation reserve.
-              PRE_PR_OUTER_CAP_SECONDS: "240"
-              # `--jobs 8` in the run line (W8, 2026-12-15): the gates run in up to
-              # 8 worker processes, never more than the CPUs, and are reported in
-              # sequence order. A lost result runs again in the main process.
-              # A pool timeout fails validation (scripts/validation/pre_pr_pool_deadline.py).
-              # It needs the SKIP_AUTOFIX=1 above. The heavy-stage slots of
-              # host_headroom.py (DEFAULT_SLOTS) bound how many of these hooks run
-              # at once on one host; a gate can still start processes of its own.
-
-          - name: worktree-gc-report
-            timeout: 2m
-            run: uv run --frozen python scripts/ci/report_advisory_result.py run --validator worktree-gc-report --scope "registered worktrees" --timeout 100 --findings-exit 1 -- uv run --frozen python scripts/maintenance/gc_worktrees.py
 
           # Issue 5360: report-only. Stale branch sections in the shared
           # .git/config grow without bound, so every push counts them. The
@@ -714,33 +576,6 @@ pre-push:
           - name: branch-config-prune-report
             timeout: 2m
             run: uv run --frozen python scripts/ci/report_advisory_result.py run --validator branch-config-prune-report --scope "branch sections in .git/config" --timeout 100 --findings-exit 1 -- uv run --frozen python scripts/maintenance/prune_branch_config.py --fail-on-stale
-
-          # ADR-104 (2026-11-26 amendment): `python-tests` and
-          # `zero-collection-tests` were removed from local pre-push.
-          # CI `.github/workflows/pytest.yml` runs every pytest leg
-          # and `zero-collection-guard` unconditionally on every push
-          # to main, pull request, and merge-queue event. On-demand
-          # local runs remain available via `uv run pytest`,
-          # `uv run python scripts/validation/git_hook_policy.py pytest`,
-          # and `uv run python scripts/validation/check_zero_collection_tests.py`.
-          #
-          # Owner ruling 2026-11-27: CI is the test authority, so the heavy
-          # `plugin-scanner` and `count-ratchets` jobs were removed too.
-          # `count-ratchets` is owned by CI: all checks_ratchet.RATCHETS
-          # scripts run unconditionally in required jobs (`pytest.yml`
-          # `count-ratchet-guard` and `test`, `pr-validation.yml` `validate-pr`).
-          # `plugin-scanner` is owned by `.github/workflows/plugin-scanner.yml`
-          # job `scan`, on every PR and push to main (no merge_group), but NOT a
-          # required context, so a low score does not block a merge. Measured
-          # 2026-11-27 (ADR-104): count-ratchets 30.3s wall; scanner 56.5s wall.
-          # On-demand local runs:
-          # `uv run python scripts/validation/git_hook_policy.py count-ratchets`
-          # and `uv run python scripts/validation/check_plugin_scanner_score.py`.
-
-          - name: python-lint-advisory
-            timeout: 2m
-            run: uv run --frozen python scripts/ci/report_advisory_result.py run --propagate-errors --validator python-lint-advisory --scope "pushed Python files" --timeout 100 --findings-exit 1 -- uv run --frozen --extra dev ruff check -- {push_files}
-            glob: "**/*.py"
 
           # 4m, not main's 2m. git_hook_policy.py splits a push into one mypy
           # child per batch class and caps each child at MYPY_TIMEOUT_SECONDS
@@ -776,74 +611,11 @@ pre-push:
             timeout: 2m
             run: uv run --frozen python scripts/validation/git_hook_policy.py bot-cascade
 
-          # Kept at main's 30m. Cut to 10m earlier on this branch and put
-          # back in review (PR #5319): rule 7 sizes a cap from a measured
-          # worst case and this job has no such measurement. A push carrying
-          # a workflow change does fire it, but in a container it reports
-          # DEGRADED in 0.42s because actionlint is not installed there, so
-          # the firing path a container can measure is not the path the cap
-          # protects. On a workstation with actionlint present the job runs
-          # `act`, and a 10m cap could kill a legitimate run to buy a number
-          # in a declared-budget table. The container exposure this branch is
-          # about is closed by the subprocess clamp, not by this cap.
+          # A pull request runs its own changed workflows, which proves them better
+          # than `act` does. This job runs `act` only for the others: no
+          # `pull_request` trigger, or one with a path filter. The 30m cap has no
+          # measurement behind it (PR #5319), and most pushes skip the job.
           - name: workflow-local-run
             timeout: 30m
             run: uv run --frozen python scripts/validation/git_hook_policy.py workflow-local {push_files}
             glob: ".github/workflows/**/*.{yml,yaml}"
-
-          - name: hook-anchoring-e2e
-            timeout: 20m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py cli-hook-e2e
-            use_stdin: true
-            glob:
-              - "build/scripts/generate_hooks.py"
-              - "src/copilot-cli/hooks/**"
-              - ".claude/hooks/**"
-              - ".claude/settings.json"
-              - "scripts/validation/validate_hook_anchoring.py"
-              - "tests/e2e/test_cli_hook_e2e.py"
-              - "scripts/claude_profile.py"
-              - "scripts/eval/_cli_credential_sources.py"
-              - "tests/e2e/claude_probe.py"
-              - "tests/e2e/copilot_hook_probe.py"
-              - "tests/e2e/smoke_skip_policy.py"
-
-          - name: plugin-load-e2e
-            timeout: 20m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py cli-plugin-e2e
-            use_stdin: true
-            glob:
-              - ".claude-plugin/marketplace.json"
-              - ".github/plugin/marketplace.json"
-              - "package.json"
-              - ".agents/plugins/marketplace.json"
-              - "src/claude/**"
-              - "templates/hooks/**"
-              - "src/copilot-cli/**"
-              - "src/codex/**"
-              - ".claude/skills/**"
-              - "build/scripts/generate_skills.py"
-              - "build/scripts/agent_toml.py"
-              - "build/scripts/agent_tools.py"
-              - "build/scripts/agent_tree_copy.py"
-              - "src/codex/install_agents.py"
-              - "templates/platforms/copilot-cli.yaml"
-              - "templates/platforms/codex.yaml"
-              - "tests/e2e/test_plugin_load_smoke.py"
-              - "tests/e2e/test_pi_package_smoke.py"
-              - "tests/e2e/test_claude_hook_discovery_smoke.py"
-              - "scripts/claude_profile.py"
-              - "scripts/eval/_cli_credential_sources.py"
-              - "tests/e2e/claude_probe.py"
-              - "tests/e2e/copilot_hook_probe.py"
-              - "tests/e2e/smoke_skip_policy.py"
-              - ".github/workflows/plugin-cli-smoke.yml"
-              - ".github/cli-smoke/**"
-              - "scripts/validation/cli_smoke_paths.py"
-              - "scripts/validation/assert_smoke_ran.py"
-              - "scripts/validation/smoke_quota_report.py"
-              - "scripts/validation/assert_trusted_smoke_context.py"
-              - "scripts/validation/smoke_result.py"
-              - "tests/integration/test_e2e_install.py"
-              - "pyproject.toml"
-              - "uv.lock"

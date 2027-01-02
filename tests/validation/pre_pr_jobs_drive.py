@@ -95,7 +95,6 @@ def recording_pool(monkeypatch: pytest.MonkeyPatch) -> RecordingPool:
         yield pool if jobs > 1 else None
 
     monkeypatch.setattr(pre_pr_jobs, "open_gate_pool", fake_open)
-    monkeypatch.delenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, raising=False)
     # The worker count is held to the CPUs; a small runner must not change a test.
     monkeypatch.setattr(os, "process_cpu_count", lambda: 8)
     return pool
@@ -103,14 +102,14 @@ def recording_pool(monkeypatch: pytest.MonkeyPatch) -> RecordingPool:
 
 @pytest.fixture
 def no_rewriters(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Outside the hook a gate that rewrites the tree runs, which keeps a run serial."""
+    """A direct run includes a gate that rewrites the tree, which keeps the run serial."""
     monkeypatch.setattr(pre_pr_jobs, "REWRITES_THE_TREE", frozenset())
 
 
 _Seen = list[tuple[str, Callable[[], GateResult | tuple[str, int]], bool]]
 
 
-def drive(**flags: int | bool) -> _Seen:
+def drive(**flags: int | bool | str) -> _Seen:
     """Run the real sequence, joined to the pool as ``pre_pr.main`` joins it.
 
     The runner records each callback the loop hands it.

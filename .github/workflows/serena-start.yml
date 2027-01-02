@@ -1,0 +1,55 @@
+# Serena Start
+#
+# Installs the pinned Serena and starts it in a fresh clone. The run fails when
+# the start leaves the git tree dirty. It needs GitHub and the package index, so
+# it runs only for changes that can alter the result, and not in the main pytest
+# suite, where an outage would fail unrelated pull requests.
+#
+# Run it locally:
+#   RUN_SERENA_START=1 uv run pytest tests/integration/test_serena_start_clean_tree.py
+
+name: Serena Start
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.mcp.json'
+      - '.factory/mcp.json'
+      - '.vscode/mcp.json'
+      - '.serena/*.yml'
+      - '.serena/.gitignore'
+      - 'tests/integration/test_serena_start_clean_tree.py'
+      - 'tests/lib/python_process.py'
+      - 'tests/require_support.py'
+      - '.github/workflows/serena-start.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: serena-start-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  serena-start:
+    name: Serena start leaves the tree clean
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Start Serena in a fresh clone
+        env:
+          UV_PYTHON: '3.14'
+          RUN_SERENA_START: '1'
+        run: uv run --frozen pytest tests/integration/test_serena_start_clean_tree.py --durations=3

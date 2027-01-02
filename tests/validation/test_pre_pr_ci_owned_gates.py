@@ -1,9 +1,9 @@
-"""Pre-PR gates the pre-push hook defers to CI (ADR-104, amendment 2026-11-27).
+"""Pre-PR gates that a CI job owns (ADR-135, amended 2027-01-01).
 
-``_Gate.ci_owned_by`` names the CI jobs that own a gate. When the hook sets
-``AI_AGENTS_PRE_PR_FAST_STAGE_RAN=1`` the gate records a ``policy.ci_owned``
-skip instead of running. ADR-104 rule 6 says a deferral is tested on what it
-relies on, so this module checks the CI side of the claim:
+``_Gate.ci_owned_by`` names the CI jobs that run a gate. No git hook runs the
+gates, so a gate with no owner runs only when someone starts ``pre_pr.py``. ADR-104
+rule 6 says a deferral is tested on what it relies on, so this module checks the
+CI side of the claim:
 
 - positive: each named job exists, has no job-level ``if:``, feeds a
   required context, and sits in a workflow whose triggers carry no ``paths``
@@ -11,12 +11,9 @@ relies on, so this module checks the CI side of the claim:
   Count Ratchets owners are exactly the required jobs that run every
   ``checks_ratchet.RATCHETS`` script.
 - negative: ``_owner_problems`` reports each failure mode on a fixture
-  workflow, and a gate that sets both deferral fields is named.
+  workflow.
 - edge: a step-level ``if:`` or ``continue-on-error`` (an expression counts)
   does not count as an unconditional run.
-
-The hook-side behavior (which gates skip, and that the skip prints) lives in
-``test_pre_pr_sequence_registry.py``.
 """
 
 from __future__ import annotations
@@ -35,39 +32,36 @@ if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 import pre_pr_sequence
 
-from tests.validation.test_pre_pr_sequence_registry import CI_OWNED_GATES
+from tests.lib.expectations import expect, expect_equal, expect_in
+
+GATES = pre_pr_sequence._SEQUENCE
+
+# The gates that no CI job runs, each with the reason. Every other gate needs an owner.
+LOCAL_GATES = {
+    "Temp-filesystem Worktrees (advisory)": "lists the worktrees of this machine",
+    "In-root Worktrees (advisory)": "lists the worktrees of this machine",
+    "Serena Memory Worktree Scope (advisory)": "compares this clone with its linked worktrees",
+    "Git Hook Health (core.hooksPath)": "reads the hooks installed in this clone",
+    "Lefthook Installed": "reads the hooks installed in this clone",
+    "Workflow Local Run": "the pull request runs its own changed workflows; pre-push runs act",
+    "Review Marker (SHA-bound /review)": "the push-ref-policy job of the pre-push hook enforces it",
+    "Spec Contradiction Check": "advisory; reads the open pull request with a GitHub login",
+    "Active Plan Closeout Advisory": "advisory; reads issue states with a GitHub login",
+}
 
 
 class TestCiOwnedGates:
     """``ci_owned_by`` names a real, unconditional CI job for every gate that sets it."""
 
-    @staticmethod
-    def _owned() -> list[pre_pr_sequence._Gate]:
-        return [gate for gate in pre_pr_sequence._SEQUENCE if gate.ci_owned_by]
+    def test_only_the_listed_gates_have_no_ci_owner(self) -> None:
+        unowned = {gate.name for gate in GATES if not gate.ci_owned_by}
+        expect_equal(unowned, set(LOCAL_GATES))
 
-    def test_exactly_the_expected_gates_are_ci_owned(self) -> None:
-        assert {gate.name for gate in self._owned()} == CI_OWNED_GATES
-
-    @staticmethod
-    def _gates_with_both(gates: tuple[pre_pr_sequence._Gate, ...]) -> list[str]:
-        return [gate.name for gate in gates if gate.already_run_by and gate.ci_owned_by]
-
-    def test_no_gate_sets_both_deferral_fields(self) -> None:
-        assert self._gates_with_both(pre_pr_sequence._SEQUENCE) == []
-
-    def test_the_both_fields_check_detects_a_violation(self) -> None:
-        """Negative control: the same scan must name a gate that sets both fields."""
-        bad = pre_pr_sequence._Gate(
-            "Bad", lambda _r, _a: True, already_run_by="x", ci_owned_by="y.yml z"
-        )
-        good = pre_pr_sequence._Gate("Good", lambda _r, _a: True, ci_owned_by="y.yml z")
-        assert self._gates_with_both((good, bad)) == ["Bad"]
-
-    @pytest.mark.parametrize("gate_name", sorted(CI_OWNED_GATES))
+    @pytest.mark.parametrize("gate_name", sorted(g.name for g in GATES if g.ci_owned_by))
     def test_every_ci_owned_by_entry_names_a_required_unconditional_job(
         self, gate_name: str
     ) -> None:
-        gate = next(g for g in pre_pr_sequence._SEQUENCE if g.name == gate_name)
+        gate = next(g for g in GATES if g.name == gate_name)
         entries = _ci_owned_entries(gate)
         assert entries
         for entry in entries:
@@ -83,9 +77,7 @@ class TestCiOwnedGates:
 
         gate_scripts = {"/".join(parts) for _label, parts in check_generated_staleness._CHECKS}
         assert gate_scripts == {"build/scripts/build_all.py"}
-        gate = next(
-            g for g in pre_pr_sequence._SEQUENCE if g.name == "Generated Artifact Staleness"
-        )
+        gate = next(g for g in GATES if g.name == "Generated Artifact Staleness")
         for entry in _ci_owned_entries(gate):
             assert _owner_problems(entry, needle="build/scripts/build_all.py --check") == []
 
@@ -101,7 +93,7 @@ class TestCiOwnedGates:
             found = ci_owners_of(ratchet.script)
             assert found, f"{ratchet.script} has no required, unconditional CI job"
             owners.update(found)
-        gate = next(g for g in pre_pr_sequence._SEQUENCE if g.name == "Count Ratchets")
+        gate = next(g for g in GATES if g.name == "Count Ratchets")
         assert set(_ci_owned_entries(gate)) == owners
 
 
@@ -165,6 +157,34 @@ def _owner_problems(entry: str, needle: str | None, workflows_dir: Path | None =
     ):
         problems.append(f"{entry!r}: no unconditional step runs {needle!r}")
     return problems
+
+
+def test_the_pre_pr_gates_job_runs_the_rows_that_name_it() -> None:
+    """The job that the rows name runs the rows (ADR-135)."""
+    owner = pre_pr_sequence.CI_GATES_JOB
+    needle = f'scripts/validation/pre_pr.py --ci-owner "{owner}"'
+    expect_equal(_owner_problems(owner, needle=needle), [])
+
+
+def test_the_pre_pr_gates_job_keeps_its_workers() -> None:
+    """``--jobs`` counts only with SKIP_AUTOFIX=1, and the setup action sets that
+    variable for every later step, over the ``env`` of the job."""
+    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/pytest.yml").read_text("utf-8"))
+    job = workflow["jobs"]["pre-pr-gates"]
+    expect("needs" not in job, "pre-pr-gates must not wait for another job")
+    setup = next(step for step in job["steps"] if "setup-code-env" in step.get("uses", ""))
+    expect_equal(setup["with"]["skip-autofix"], "1")
+    expect_in("--jobs 4", "\n".join(step.get("run", "") for step in job["steps"]))
+
+
+def test_line_endings_owner_runs_the_script_the_gate_wraps() -> None:
+    gates = GATES
+    gate = next(gate for gate in gates if gate.name == "Index Line Endings")
+    entries = _ci_owned_entries(gate)
+    expect(entries, "Index Line Endings names no CI job")
+    for entry in entries:
+        needle = "scripts/validation/check_index_line_endings.py"
+        expect_equal(_owner_problems(entry, needle=needle), [])
 
 
 class TestOwnerProblemsNegativeControls:

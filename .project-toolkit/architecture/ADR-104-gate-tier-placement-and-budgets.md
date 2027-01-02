@@ -2,7 +2,7 @@
 # taste-lint: ignore file-size, ten numbered rules cited by number from the debate log and from tests; splitting renumbers them and the linter's suggested split into helpers, types, and constants has no meaning for a decision record.
 id: ADR-104
 status: accepted
-date: 2026-12-24
+date: 2027-01-01
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -39,6 +39,10 @@ intact, and `scripts/validation/checks_ci_parity.py`
 `pre_pr.py` never mutates a worktree `.venv` with the `eval` extra (`openai`).
 See `## Amendment 2026-11-26` and `## Amendment 2026-11-27` below.
 
+Amended 2027-01-01 (owner direction): local hooks are fast feedback, and CI is the
+gate. ADR-135, Amendment 2027-01-01, holds the rule and names the CI owner of each job
+that left pre-push. Three of the five exceptions to rule 3 end, and one gets narrower.
+
 Amended 2026-12-24 (issue #7833): the hosted `testmon-seed` job is retired and
 on-demand `git_hook_policy.py pytest` stays. See `## Amendment 2026-12-24`.
 
@@ -65,7 +69,7 @@ on-demand `git_hook_policy.py pytest` context):**
 
 ## Date
 
-2026-08-25 (amended 2026-10-08, 2026-10-09, 2026-10-13, 2026-11-26)
+2026-08-25 (amended 2026-10-08, 2026-10-09, 2026-10-13, 2026-11-26, 2027-01-01)
 
 ## Context
 
@@ -148,17 +152,13 @@ by which tier can technically host it.
 
 | Tier | Question it answers | Reads | Target |
 |---|---|---|---|
-| pre-commit | Is this edit well formed? | the staged files | 60s per commit |
+| pre-commit | Is this edit well formed? | the staged files | 5s per commit (amended 2027-01-01) |
 | pre-push | Would this branch waste a CI run or a reviewer? | the branch delta against `origin/main` | 300s per push |
 | CI | Is this change correct, in isolation, at full scale? | the merge result | its own job timeouts |
 
 **Neither target is enforced at runtime.** A hook that failed because the host
-was busy would replace a slow push with a refused one. The 60s pre-commit
-figure in particular has no measurement behind it: this record audited pre-push
-only, and pre-commit's 47 jobs were not timed. Treat it as a placeholder until
-someone measures it. Issue #5318 asked for that measurement and was closed
-2026-10-02; this record holds none, so the figure is still unmeasured and has
-no open owner.
+was busy would replace a slow push with a refused one. The pre-commit target was
+60s until 2027-01-01, unmeasured (#5318, closed 2026-10-02). ADR-135 holds times for 5s.
 
 What is enforced is the **declared** worst case, which is what a container
 actually has to survive. `tests/ci/test_lefthook_declared_budget.py` sums each
@@ -278,8 +278,8 @@ applied, the target is redundant with it.
 3. **CI takes everything expensive, isolated, matrixed, or credentialed.**
    Whole-suite execution, end-to-end smokes, static analysis at full scope,
    workflow runs, anything needing a service or a secret. See Known
-   non-conformances: five pre-push jobs match this rule today and stay, for
-   reasons this record does not overturn.
+   non-conformances: five pre-push jobs matched this rule and stayed until
+   2027-01-01. Now `python-type-check` and part of `workflow-local-run` do.
 
 4. **A local check MUST NOT be a more expensive copy of a required CI check.**
    Duplicating a remote gate locally is only justified when the local copy is
@@ -453,7 +453,7 @@ manual check that the tree matched HEAD. Recorded for issue #5318, closed
 ## Known non-conformances
 
 Rule 3 assigns end-to-end smokes, workflow runs, and full-scope static analysis
-to CI. Five pre-push jobs match and stay:
+to CI. Five pre-push jobs matched and stayed until 2027-01-01 (ADR-135 amendment):
 
 | Job | Declared cap | Why it stays |
 |---|---|---|
@@ -681,7 +681,7 @@ CI backstop scope and pre-existing ADR-101 limits (stated plainly):
   `zero-collection-guard`, `line-endings-guard`, `context-output-guard`,
   `count-ratchet-guard`, `mutation-harness-guard`) succeed.
 - `security` (`Python Security Checks`: `pip-audit` + ruff security rules,
-  `pytest.yml:1060-1064`) and `test-windows-pwsh` remain path-filtered via
+  `pytest.yml:1075-1079`) and `test-windows-pwsh` remain path-filtered via
   `check-paths` (`scripts/ci/path_policy.yml`) and sit outside `test-result`
   and `REQUIRED_CONTEXTS`.
 - Per ADR-101 (`:155,196-198`), local pre-push is P0 (actor-controlled, never a
@@ -844,15 +844,15 @@ arguments. `TestOwnerProblemsNegativeControls` proves each failure is reported.
 
 ### Kept, With The CI Gap Named
 
-These match Known non-conformances, less `python-type-check` (2.73s,
+Until 2027-01-01 these matched Known non-conformances, less `python-type-check` (2.73s,
 changed files only, so not heavy), plus `pre-pr-validation`:
 
-| Job | CI gap |
+| Job | CI gap (closed 2027-01-01 for all but the first, ADR-135) |
 |---|---|
 | `workflow-local-run` | Runs each changed workflow under `act`, including schedule-only and dispatch-only ones such as `agent-metrics.yml`. No PR-triggered workflow executes those; `pr-validation.yml` validates schema only. |
 | `security-scan` | No workflow under `.github/workflows/` runs Semgrep; one file cites a rule id in a comment. |
 | `hook-anchoring-e2e`, `plugin-load-e2e` | No workflow runs `test_cli_hook_e2e.py`, and `test_plugin_load_smoke.py` runs in CI only as `-m "smoke and codex"`: #7654 (`f8398e1b2d`, 2026-11-27) deleted the dispatch-only `smoke` job that ran both against the real Claude and Copilot CLIs. `plugin-cli-smoke.yml` legs cover Claude hook discovery, Codex, and Pi. |
-| `pre-pr-validation` | No workflow runs `pre_pr.py`; its other gates are not mapped to CI one by one. |
+| `pre-pr-validation` | Until 2027-01-01 no workflow ran `pre_pr.py`. ADR-135 (amended 2027-01-01) removed the job. `pre-pr-gates` in `pytest.yml` runs its gates, and ADR-135 lists the few that stay local. |
 
 ### Measured Effect
 

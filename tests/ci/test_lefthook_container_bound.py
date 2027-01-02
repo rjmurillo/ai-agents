@@ -29,7 +29,6 @@ from __future__ import annotations
 import importlib
 import sys
 from types import ModuleType
-from typing import Any
 
 import pytest
 
@@ -53,9 +52,8 @@ from scripts.ci.lefthook_budget_model import (
 #
 # A hang is one child. So the property asserted here is that no single child
 # process can run longer than this inside a container, whatever its job's
-# declared cap says. The largest is `pre-pr-validation` at 240s, which does not
-# route through `_run_command` and so carries its own cap; every job whose work
-# is a subprocess is bounded by the clamp instead. Before this work the largest
+# declared cap says. Every job whose work is a subprocess is bounded by the
+# clamp. Before this work the largest
 # was 1800s.
 #
 # Stated as "no single job" until review on PR #5319, which is the same
@@ -101,20 +99,6 @@ class TestNoSingleChildOutlivesAContainer:
     These assertions are about the second case only.
     """
 
-    @staticmethod
-    def _container_cost(job: dict[str, Any], clamp: float) -> float:
-        """A job's worst case inside a container.
-
-        pre-pr-validation (issue #6725) adds a host-headroom wait to its
-        lefthook timeout, but `pre_pr_headroom.wait_seconds` is zero in a
-        container, so its container worst case is the run budget it declares in
-        PRE_PR_OUTER_CAP_SECONDS, not the timeout.
-        """
-        budget = (job.get("env") or {}).get("PRE_PR_OUTER_CAP_SECONDS")
-        if budget is not None:
-            return min(job_cost(job, clamp), float(budget))
-        return job_cost(job, clamp)
-
     def _per_job_container_bounds(self) -> list[tuple[float, str]]:
         import sys
 
@@ -123,7 +107,7 @@ class TestNoSingleChildOutlivesAContainer:
 
         clamp = git_hook_policy.CONTAINER_SUBPROCESS_CEILING_SECONDS
         bounds = [
-            (self._container_cost(job, clamp), str(job.get("name", "<unnamed>")))
+            (job_cost(job, clamp), str(job.get("name", "<unnamed>")))
             for entry in load_config()["pre-push"]["jobs"]
             if isinstance(entry, dict)
             for job in flatten(entry)

@@ -70,13 +70,14 @@ This is the plugin-LOAD smoke. The plugin-HOOK anchoring smoke lives in
 ``tests/e2e/test_cli_hook_e2e.py``. Until 2026-11-25 both ran in the same PR
 workflow (``.github/workflows/plugin-cli-smoke.yml``) under ``RUN_CLI_E2E=1``. Of
 the two files, that workflow now runs only this file's Codex cases and the two
-no-prompt tests named at the end of this docstring. The pre-push jobs
-``plugin-load-e2e`` and ``hook-anchoring-e2e`` run the non-Copilot cases of both
-files; no workflow or hook runs the Copilot cases that send a prompt.
+no-prompt tests named at the end of this docstring. The ``cli-e2e`` job in
+``pytest.yml`` runs the non-Copilot cases of both files; until 2027-01-01 two
+pre-push jobs ran them. No workflow or hook runs the Copilot cases that send a
+prompt.
 
 Why opt-in: these spawn real CLIs that need authentication and spend model
 credits, which bare CI does not have. They run wherever the CLIs are installed
-and ``RUN_CLI_E2E=1`` is set (local dev, the pre-push jobs, and the CLI smoke jobs
+and ``RUN_CLI_E2E=1`` is set (local dev, the ``cli-e2e`` job, and the CLI smoke jobs
 for the Codex cases and the two no-prompt tests, which read no secret); elsewhere
 they SKIP with a loud reason so a skipped run never reads as a passed run. The
 fast, always-on guards are the unit checks at the bottom of this file: they pin
@@ -1455,8 +1456,8 @@ def test_claude_analyst_makes_a_live_github_mcp_read() -> None:
     It issues a `mcp__github__get_file_contents` read through the analyst and asserts
     a non-error result with content. It skips, naming the prerequisite, when no
     connected server called `github` exists: see "GitHub MCP prerequisite" in
-    docs/installation.md. It is not a `smoke` test because the CI runners
-    provision no such server.
+    docs/installation.md. It is not a `smoke` test, because the smoke runners have no
+    such server. With CLAUDE_E2E_LOCAL_API=1, a local server answers the read.
     """
     try:
         with TemporaryDirectory(prefix="github-smoke-") as home:

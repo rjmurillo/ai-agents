@@ -1,7 +1,7 @@
 ---
 id: ADR-049
 status: accepted
-date: 2026-12-18
+date: 2027-01-01
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -33,9 +33,21 @@ Current governance relies on advisory limits documented in PROJECT-CONSTRAINTS.m
 3. **CI gates run after PR creation.** By that point, the damage (notification noise, reviewer burden) is done.
 4. **Urgent fixes need an escape hatch.** A hard block with no bypass would impede incident response.
 
+## Amendment 2027-01-01: CI runs the gate, and a local run is optional
+
+The owner directed on 2027-01-01 that local checks are fast feedback and that CI is the
+gate (ADR-135, Amendment 2027-01-01). The Decision below required a local gate before
+each pull request. It no longer does. The CI job `pre-pr-gates` runs the gates of
+`scripts/validation/pre_pr.py`, and a failure there blocks the merge. A developer can run
+the same program on demand.
+
+The bypass rules below are history too. An optional run needs no bypass, and no flag
+bypasses the CI job. The cost is the one the Context names: a late finding arrives after
+the pull request exists.
+
 ## Decision
 
-All PRs MUST pass a local validation gate before creation. The gate checks:
+All PRs MUST pass the validation gate, which CI runs since 2027-01-01. The gate checks:
 
 | Check | Threshold | Source |
 |-------|-----------|--------|
@@ -93,8 +105,8 @@ A documented bypass flag (e.g., `--force` with a justification argument) allows 
 ## Implementation Notes
 
 1. Create the pre-PR validator, shipped as `scripts/validation/pre_pr.py` (ADR-042: Python for new scripts). ADR-099 removed the commit-count block and ADR-100 retired the blocking size ceilings, so those two checks no longer gate.
-2. Update SESSION-PROTOCOL.md to add a MUST gate: "Run pre-PR validation before creating PR."
-3. Use `ship` to publish a reviewed branch. The original plan named `push-pr`. On 2026-12-17 Richard Murillo chose D20 Option B to retire it after PR #8151 settles (#7587 and #7588). The repository pre-push hook runs `scripts/validation/pre_pr.py`. The driver runs its own preflight and requires a clean tree. D23 Option A revised the `ship` and `github` descriptions. Round 3 of the [RoutingEval](../../evals/reports/push-pr-retire-routing-2026-12-17.md) sent all 24 publication requests to `ship`. [ADR-131](ADR-131-skill-catalog-listing-budgets-and-dispositions.md) records the tighter description and listing ceilings. For Copilot CLI they were 7,701 and 14,436 characters on 2026-12-17, and 7,833 and 14,669 after the merge of main on 2026-12-18.
+2. Update SESSION-PROTOCOL.md to add a MUST gate: "Run pre-PR validation before creating PR." The owner direction of 2027-01-01 ends this local requirement.
+3. Use `ship` to publish a reviewed branch. The original plan named `push-pr`. On 2026-12-17 Richard Murillo chose D20 Option B to retire it after PR #8151 settles (#7587 and #7588). Until 2027-01-01 the pre-push hook ran `scripts/validation/pre_pr.py`. Now the CI job `pre-pr-gates` runs it, and a local run is optional (ADR-135, Amendment 2027-01-01). The driver runs its own preflight and requires a clean tree. D23 Option A revised the `ship` and `github` descriptions. Round 3 of the [RoutingEval](../../evals/reports/push-pr-retire-routing-2026-12-17.md) sent all 24 publication requests to `ship`. [ADR-131](ADR-131-skill-catalog-listing-budgets-and-dispositions.md) records the tighter description and listing ceilings. For Copilot CLI they were 7,701 and 14,436 characters on 2026-12-17, and 7,833 and 14,669 after the merge of main on 2026-12-18.
 4. Document the bypass process in PROJECT-CONSTRAINTS.md.
 
 ## Related Decisions

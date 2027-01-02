@@ -170,9 +170,9 @@ def test_a_job_missing_from_the_table_is_reported(real_jobs, real_rows):
     trimmed = [
         row
         for row in real_rows
-        if not (row["Hook"] == "pre-push" and row["Job"] == "`security-scan`")
+        if not (row["Hook"] == "pre-push" and row["Job"] == "`python-type-check`")
     ]
-    assert _compare(real_jobs, trimmed) == ["pre-push/security-scan: config has 1, table has 0"]
+    assert _compare(real_jobs, trimmed) == ["pre-push/python-type-check: config has 1, table has 0"]
 
 
 def test_a_row_for_a_job_that_does_not_exist_is_reported(real_jobs, real_rows):
