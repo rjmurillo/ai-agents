@@ -80,7 +80,7 @@ For contracts that code depends on, the skill persists one `external-contract` r
 | Cursor | Yes |
 | Muse | Yes |
 
-The Hermes delivery pack carries the skill with the main limits for measured effects, but without the full reference, because the pack is at its file budget.
+Hermes ships the skill, with the same reference, in the `project-toolkit-delivery` pack.
 
 ## Related
 
