@@ -32,7 +32,8 @@ def _run_gate(tmp_path: Path, status: str, body: str = "") -> int:
     review = tmp_path / _REVIEW
     review.parent.mkdir(parents=True)
     review.write_text(
-        f"---\nstatus: {status}\nblocking: false\nhistorical: true\n---\n\n# Review\n{body}",
+        f"---\nstatus: {status}\npriority: P1\nblocking: false\nhistorical: true\n"
+        f"---\n\n# Review\n{body}",
         encoding="utf-8",
     )
     return runpy.run_path(str(_GATE))["main"](["--base-dir", str(tmp_path)])
