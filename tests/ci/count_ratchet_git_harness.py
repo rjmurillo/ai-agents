@@ -11,9 +11,8 @@ import argparse
 import subprocess
 from pathlib import Path
 
-import pytest
-
 from scripts.ci import count_ratchet
+from tests.lib.expectations import expect
 
 
 def init_repo(repo: Path) -> None:
@@ -55,8 +54,7 @@ def git_checked(repo: Path, *args: str) -> None:
 def git_stdout(repo: Path, *args: str) -> str:
     """Stripped stdout of a git command, failing the test if git refuses."""
     result = git(repo, *args)
-    if result.returncode != 0:
-        pytest.fail(f"git {' '.join(args)}: {result.stderr.strip()}")
+    expect(result.returncode == 0, f"git {' '.join(args)}: {result.stderr.strip()}")
     return result.stdout.strip()
 
 

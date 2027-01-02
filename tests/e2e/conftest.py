@@ -28,20 +28,19 @@ import local_smoke_guard
 def _isolate_mock_claude_login(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Only live Claude tests may look up a stored login before process launch."""
+    """Only live Claude tests may look up a stored login before process launch.
+
+    With ``CLAUDE_E2E_LOCAL_API=1`` they use the local services and no login.
+    """
     if request.node.get_closest_marker("claude") is None:
         monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "mock-claude"))
+    elif os.environ.get("CLAUDE_E2E_LOCAL_API") == "1":
+        request.getfixturevalue("local_claude_services")
 
 
-@pytest.fixture(autouse=True)
-def _local_claude_services(
-    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> Generator[None]:
-    """Give Claude tests a local API and GitHub server when the caller asks for them."""
-    wanted = os.environ.get("CLAUDE_E2E_LOCAL_API") == "1"
-    if not wanted or request.node.get_closest_marker("claude") is None:
-        yield
-        return
+@pytest.fixture
+def local_claude_services(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Generator[None]:
+    """Give a Claude test a local API and GitHub server."""
     from tests.e2e import claude_api_stub
 
     for name in claude_api_stub.LOGIN_VARIABLES:
