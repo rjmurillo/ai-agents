@@ -4,8 +4,9 @@
 Parses DESIGN-REVIEW-*.md files in .project-toolkit/architecture/ for blocking
 verdicts. Supports both YAML frontmatter and markdown header formats.
 ADR-051 limits the block to NEEDS_CHANGES or BLOCKED at priority P0 or P1. Every
-other review is advisory: the gate reports it and lets the merge go on. A priority
-that the gate cannot read blocks, because it can be P0 or P1.
+other review is advisory: the gate reports it and lets the merge go on. A field that
+the gate cannot read counts as a blocking value, because it can be one: an unreadable
+priority as P0, and an unreadable status as BLOCKED if the body asks for changes.
 
 Exit codes (ADR-035):
     0 - All reviews pass (no blocking verdicts)
@@ -78,6 +79,7 @@ class ReviewResult:
     verdict: str
     priority: str | None
     is_blocking: bool
+    unreadable: tuple[str, ...] = ()
 
     @property
     def is_advisory(self) -> bool:
@@ -124,16 +126,16 @@ def parse_yaml_frontmatter(content: str) -> dict[str, str]:
     return result
 
 
-def read_priority(content: str) -> str | None:
-    """Read the frontmatter priority, or tell that it needs a real YAML parser.
+def read_field(content: str, name: str) -> str | None:
+    """Read one frontmatter field, or tell that it needs a real YAML parser.
 
-    The gate has no YAML parser, so it accepts only ``priority: <one word>`` on one
-    line, with optional quotes or a comment. Tags, anchors, escapes, a value on the
-    next line, a repeated key, a quoted key and an indented block are valid YAML that
-    it cannot read.
+    The gate has no YAML parser, so it accepts only ``<name>: <one word>`` on one line,
+    with optional quotes or a comment. Tags, anchors, escapes, a value on the next
+    line, a repeated key, a quoted key and an indented block are valid YAML that it
+    cannot read.
 
     Returns:
-        The priority in upper case, ``""`` when none is set, or ``None`` when the
+        The value in upper case, ``""`` when none is set, or ``None`` when the
         gate cannot read it.
     """
     block = split_frontmatter(content)
@@ -153,7 +155,7 @@ def read_priority(content: str) -> str | None:
         key = _PLAIN_KEY_RE.match(line)
         if key is None:
             return None
-        if key.group(1) == "priority":
+        if key.group(1) == name:
             found.append(index)
     if not found:
         return ""
@@ -189,21 +191,26 @@ def check_review_file(file_path: str) -> ReviewResult:
 
     Only the frontmatter holds a priority, so a review without one is advisory. The
     verdict can come from the body when the frontmatter has a priority but no status.
+    An advisory verdict needs a status that the gate can read: a body that says
+    REJECTED must not hide a frontmatter that says NEEDS_CHANGES.
     """
     with open(file_path, encoding="utf-8") as f:
         content = f.read()
 
     verdict = extract_verdict(content)
-    priority = read_priority(content)
-    is_blocking = verdict in BLOCKING_VERDICTS and (
-        priority is None or priority in BLOCKING_PRIORITIES
-    )
+    fields = {name: read_field(content, name) for name in ("status", "priority")}
+    priority = fields["priority"]
+    can_block = BLOCKING_VERDICTS
+    if fields["status"] is None:
+        can_block |= ADVISORY_VERDICTS
+    is_blocking = verdict in can_block and (priority is None or priority in BLOCKING_PRIORITIES)
 
     return ReviewResult(
         file_path=file_path,
         verdict=verdict,
         priority=priority,
         is_blocking=is_blocking,
+        unreadable=tuple(name for name, value in fields.items() if value is None),
     )
 
 
@@ -240,14 +247,16 @@ def run_gate(
         output.write(f"  [{status}] {relative}: {r.verdict or 'NO_VERDICT'}\n")
         if r.verdict == "NEEDS_ADR":
             output.write(f"    {NEEDS_ADR_NEXT_STEP}\n")
-        if r.is_blocking and r.priority is None:
+        if r.is_blocking and r.unreadable:
             output.write(
-                "    The gate cannot read the priority, so it blocks. Write one plain line: "
-                "priority: P0, P1 or P2. Start each key at column 1, without quotes.\n"
+                f"    The gate cannot read the {' or the '.join(r.unreadable)}. Write each on "
+                "one plain line, such as priority: P1. Start each key at column 1, without "
+                "quotes.\n"
             )
         if r.is_advisory:
+            shown = "cannot be read" if r.priority is None else r.priority or "not set"
             output.write(
-                f"    Does not block (priority: {r.priority or 'not set'}). ADR-051 blocks "
+                f"    Does not block (priority: {shown}). ADR-051 blocks "
                 "only NEEDS_CHANGES or BLOCKED at P0 or P1.\n"
             )
 

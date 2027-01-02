@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import re
 import sys
 from pathlib import Path
 
@@ -350,8 +351,17 @@ _UNREADABLE = {
     "repeated-key": "priority: P2\npriority: P1",
 }
 
+_HIDDEN_STATUS = {
+    "indented-block": "  status: BLOCKED\n  priority: P0",
+    "quoted-key": '"status": BLOCKED\npriority: P0',
+    "next-line": "status:\n  BLOCKED\npriority: P0",
+    "flow-mapping": "{status: BLOCKED, priority: P0}",
+    "explicit-key": "? status\n: BLOCKED\npriority: P0",
+    "quoted-key-after-a-plain-one": 'status: REJECTED\n"status": BLOCKED\npriority: P0',
+}
 
-class TestPriorityTheGateCannotRead:
+
+class TestFieldsTheGateCannotRead:
     """Valid YAML that the flat reader misreads must not let a P1 review pass."""
 
     @pytest.mark.parametrize("lines", _UNREADABLE.values(), ids=_UNREADABLE)
@@ -365,7 +375,9 @@ class TestPriorityTheGateCannotRead:
         (arch_dir / "DESIGN-REVIEW-a.md").write_text(f"---\n{text}---\n# Review\n")
         output = io.StringIO()
         assert run_gate(str(tmp_path), output=output) == 1
-        assert "The gate cannot read the priority, so it blocks." in output.getvalue()
+        text = output.getvalue()
+        assert re.search(r"The gate cannot read the (status or the )?priority\.", text)
+        assert "Write each on one plain line, such as priority: P1." in text
 
     @pytest.mark.parametrize("lines", _UNREADABLE.values(), ids=_UNREADABLE)
     def test_it_does_not_block_an_approved_review(self, lines, tmp_path):
@@ -373,6 +385,26 @@ class TestPriorityTheGateCannotRead:
         review.write_text(f"---\nstatus: APPROVED\n{lines}\n---\n# Review\n")
         result = check_review_file(str(review))
         assert (result.is_blocking, result.is_advisory) == (False, False)
+
+    @pytest.mark.parametrize("lines", _HIDDEN_STATUS.values(), ids=_HIDDEN_STATUS)
+    @pytest.mark.parametrize("body", sorted(BLOCKING_VERDICTS | ADVISORY_VERDICTS))
+    def test_a_body_verdict_does_not_hide_a_blocking_frontmatter(self, body, lines, tmp_path):
+        loaded = yaml.safe_load(lines)
+        assert (loaded["status"], loaded["priority"]) == ("BLOCKED", "P0")
+        review = tmp_path / "review.md"
+        review.write_text(f"---\n{lines}\n---\n# Review\n\n**Verdict**: {body}\n")
+        result = check_review_file(str(review))
+        assert result.is_blocking is True
+        assert "status" in result.unreadable
+
+    def test_an_unreadable_priority_of_an_advisory_verdict_is_not_called_unset(self, tmp_path):
+        arch_dir = tmp_path / ".project-toolkit" / "architecture"
+        arch_dir.mkdir(parents=True)
+        text = "---\nstatus: REJECTED\npriority: !!str P0\n---\n"
+        (arch_dir / "DESIGN-REVIEW-a.md").write_text(text)
+        output = io.StringIO()
+        assert run_gate(str(tmp_path), output=output) == 0
+        assert "Does not block (priority: cannot be read)." in output.getvalue()
 
     @pytest.mark.parametrize("before", ["", "\n", "# note\n"])
     @pytest.mark.parametrize("indent", ["  ", " "])
