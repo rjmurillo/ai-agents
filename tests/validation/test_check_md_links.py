@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 import scripts.validation.check_md_links as check_md_links
+from scripts.validation.check_adr_links import _run_git as real_run_git
 from scripts.validation.md_anchors import anchors_in, heading_text, slugify
 from tests.lib.expectations import expect_equal
 
@@ -274,7 +275,7 @@ def _track_links(repo: Path, count: int) -> dict[str, str]:
     (repo / "links").mkdir()
     for name, target in links.items():
         try:
-            os.symlink(target, repo / name)
+            (repo / name).symlink_to(target)
         except OSError:
             pytest.skip("symlinks unavailable")
     _git(repo, "add", "-A")
@@ -289,13 +290,12 @@ def test_inventory_reads_every_symlink_in_one_git_process(
     links = _track_links(repo, 5)
     _git(repo, "commit", "-q", "-m", "test: track links")
     calls: list[str] = []
-    real = check_md_links._run_git
 
     def recorded(
         root: Path, args: list[str], *, stdin: str | None = None
     ) -> subprocess.CompletedProcess[str]:
         calls.append(args[0])
-        return real(root, args, stdin=stdin)
+        return real_run_git(root, args, stdin=stdin)
 
     monkeypatch.setattr(check_md_links, "_run_git", recorded)
 

@@ -907,7 +907,9 @@ def test_one_markdown_lint_and_one_link_check_run_in_each_mode(skip_autofix: str
     jobs = _job_map(config, "pre-commit")
     ran = set()
     for name in ("markdown-autofix", "markdown-check", "markdown-links"):
-        conditions = [item["run"] for item in jobs[name]["skip"] if isinstance(item, dict)]
+        skip = jobs[name]["skip"]
+        assert isinstance(skip, list)
+        conditions = [item["run"] for item in skip if isinstance(item, dict)]
         expect_equal(len(conditions), 1)
         skipped = subprocess.run(
             ["sh", "-c", conditions[0]],

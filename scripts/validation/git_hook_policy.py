@@ -8732,7 +8732,7 @@ def _runs_on_every_pull_request(workflow: Path) -> bool:
             isinstance(triggers, list) and "pull_request" in triggers
         )
     # An absent trigger is not a mapping. A trigger with no body has the defaults.
-    config = triggers.get("pull_request", "absent") or {}
+    config = (triggers["pull_request"] or {}) if "pull_request" in triggers else "absent"
     if not isinstance(config, dict) or PULL_REQUEST_FILTERS & config.keys():
         return False
     branches, types = config.get("branches") or "main", config.get("types", "synchronize")
