@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 import yaml
@@ -36,7 +36,7 @@ def _jobs(entries: list[dict], *, parallel: bool) -> Iterator[tuple[str, bool]]:
             yield entry["name"], parallel
 
 
-def _shape(entry: dict) -> Any:
+def _shape(entry: dict) -> str | tuple[str, list]:
     """Describe one entry.
 
     Returns:
