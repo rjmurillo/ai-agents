@@ -79,3 +79,21 @@ def assert_linear_growth(
             f" ({span}); linear stays under {GROWTH_CAP:.0f}x"
         )
         raise AssertionError(message)
+
+
+def assert_linear_growth_rechecked(
+    prepare: Callable[[int], Callable[[], None]], *, label: str = ""
+) -> None:
+    """Check growth in one round, and repeat the full check only when that round fails.
+
+    One disturbed reading fails a single round, and the full check on every case of a
+    long table triples its run time. A linear case pays for one round here. A case that
+    fails gets a fresh `assert_linear_growth`, so a real blowup still fails.
+
+    Raises:
+        AssertionError: The first round and the full check both failed.
+    """
+    try:
+        assert_linear_growth(prepare, repeats=1, label=label)
+    except AssertionError:
+        assert_linear_growth(prepare, label=label)

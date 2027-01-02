@@ -119,3 +119,34 @@ def test_a_clock_with_linear_growth_passes() -> None:
         return run
 
     helpers.assert_linear_growth(prepare, repeats=1, clock=lambda run: costs[scale_of[id(run)]])
+
+
+def _scripted_clock(monkeypatch: pytest.MonkeyPatch, *readings: float) -> list[float]:
+    """Return the readings that the code under test did not take yet."""
+    left = list(readings)
+    monkeypatch.setattr("tests.linear_scaling_helpers._seconds", lambda _workload: left.pop(0))
+    return left
+
+
+def test_the_recheck_passes_a_linear_case_after_one_round(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    left = _scripted_clock(monkeypatch, 0.02, 0.08, 9.0)
+    helpers.assert_linear_growth_rechecked(_linear)
+    assert left == [9.0]
+
+
+def test_the_recheck_forgives_one_disturbed_reading(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The first two readings are the ones that failed on main in run 53260794411.
+    left = _scripted_clock(monkeypatch, 0.0222, 0.4423, *[0.0222, 0.09] * 3)
+    helpers.assert_linear_growth_rechecked(_linear)
+    assert left == []
+
+
+def test_the_recheck_still_fails_a_case_that_grows_too_fast_every_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    left = _scripted_clock(monkeypatch, *[0.02, 0.32] * 4)
+    with pytest.raises(AssertionError, match=r"spinner grew 16\.0x for 4x the input"):
+        helpers.assert_linear_growth_rechecked(_linear, label="spinner")
+    assert left == []
