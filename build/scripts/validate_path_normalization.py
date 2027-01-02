@@ -31,7 +31,8 @@ from pathlib import Path
 GIT_LIST_TIMEOUT_SECONDS = 30
 
 # A hook exports these. With GIT_DIR set, git takes the scan root as the work
-# tree, so a subdirectory root would list paths that do not exist below it.
+# tree, so a subdirectory root would list paths that do not exist below it. The
+# other three can hide a staged file or replace the ignore rules.
 _GIT_LOCATION_ENV_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")
 
 
@@ -129,7 +130,7 @@ def _git_listing(root: Path) -> list[str] | None:
     message = result.stderr.decode("utf-8", "replace").strip()
     if result.returncode != 0:
         # Git uses the same words for a repository with a damaged .git entry. Only
-        # root is checked, because the hook, pre-PR, and CI scan the repository root.
+        # root is checked, because the pre-PR run and CI scan the repository root.
         entry = root / ".git"
         damaged = entry.is_file() or (entry / "HEAD").exists() or (entry / "objects").exists()
         if "not a git repository" in message and not damaged:
