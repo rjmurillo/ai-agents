@@ -107,6 +107,18 @@ def test_staging_gives_git_only_the_files_that_differ(
     expect_equal((left.returncode, left.stdout), (0, ""))
 
 
+def test_staging_finds_outputs_that_a_file_name_prefix_names(tmp_path: Path) -> None:
+    git(tmp_path, "init", "-q")
+    episode = tmp_path / ".project-toolkit/memory/episodes/episode-1.json"
+    episode.parent.mkdir(parents=True)
+    episode.write_text("{}\n", encoding="utf-8")
+
+    expect_equal(policy.stage_generated("episodes", tmp_path), 0)
+
+    staged = run_process(["git", "ls-files"], cwd=tmp_path)
+    expect_equal(staged.stdout.split(), [episode.relative_to(tmp_path).as_posix()])
+
+
 def test_staging_adds_nothing_when_no_file_differs(
     memory_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

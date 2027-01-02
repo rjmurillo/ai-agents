@@ -1232,21 +1232,10 @@ def _safe_output_path(repo_root: Path, relative_path: str) -> Path | None:
     return candidate
 
 
-def _generated_roots(kind: str) -> list[str]:
-    """List the files and directories that hold every output of ``kind``.
-
-    Returns:
-        Repository-relative paths, without a glob.
-    """
-    globs = GENERATED_GLOBS.get(kind, ())
-    return [
-        *GENERATED_PATHS.get(kind, ()),
-        *(pattern.split("*", 1)[0].rstrip("/") for pattern in globs),
-    ]
-
-
 def check_generated_paths(kind: str, repo_root: Path) -> int:
-    for relative_path in _generated_roots(kind):
+    paths = list(GENERATED_PATHS.get(kind, ()))
+    paths.extend(pattern.split("*", 1)[0].rstrip("/") for pattern in GENERATED_GLOBS.get(kind, ()))
+    for relative_path in paths:
         if _safe_output_path(repo_root, relative_path) is None:
             print(f"ERROR: unsafe generated output path: {relative_path}", file=sys.stderr)
             return 2
@@ -3169,7 +3158,7 @@ def _chunk_paths(
         yield chunk
 
 
-def _differs_from_index(kind: str, repo_root: Path, paths: Sequence[str]) -> list[str]:
+def _differs_from_index(repo_root: Path, paths: Sequence[str]) -> list[str]:
     """Keep the ``paths`` that ``git add`` would act on.
 
     The memory corpus has over a thousand files and a commit changes a few.
@@ -3179,9 +3168,11 @@ def _differs_from_index(kind: str, repo_root: Path, paths: Sequence[str]) -> lis
     Returns:
         The changed, deleted, and untracked paths, in the order given.
     """
-    result = _run_git_bytes(
-        repo_root, ["ls-files", "-z", "--modified", "--others", "--", *_generated_roots(kind)]
-    )
+    if not paths:
+        return []
+    directories = sorted({PurePosixPath(path).parent.as_posix() for path in paths})
+    listing = ["--literal-pathspecs", "ls-files", "-z", "--modified", "--others", "--"]
+    result = _run_git_bytes(repo_root, [*listing, *directories])
     if result.returncode != 0:
         return list(paths)
     changed = {os.fsdecode(path) for path in result.stdout.split(b"\0") if path}
@@ -3210,7 +3201,7 @@ def stage_generated(kind: str, repo_root: Path) -> int:
             print(f"ERROR: refusing to stage unsafe path: {relative_path}", file=sys.stderr)
             return 2
         relative_paths.append(relative_path)
-    relative_paths = _differs_from_index(kind, repo_root, relative_paths)
+    relative_paths = _differs_from_index(repo_root, relative_paths)
     if not relative_paths:
         return 0
     snapshot = _index_snapshot(repo_root)

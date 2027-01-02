@@ -30,6 +30,9 @@ pre-merge-commit:
         .claude/skills/context-optimizer/scripts/extract_and_index.py
         --check --staged --manifest .project-toolkit/context-output-manifest.json
 
+# `python -m` starts git_hook_policy from its cached bytecode. By path, Python
+# compiles all of that script again for each job. Jobs that start together all
+# pay that cost, so a new policy job here uses `-m`.
 pre-commit:
   piped: true
   jobs:
@@ -70,7 +73,7 @@ pre-commit:
 
           - name: branch-context-policy
             timeout: 2m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py branch-context
+            run: uv run --frozen python -m scripts.validation.git_hook_policy branch-context
 
           # Issue #5123: a commit landing while a push for this branch name is
           # still running its pre-push checks, in this worktree or
@@ -162,7 +165,7 @@ pre-commit:
 
           - name: session-policy
             timeout: 2m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py session {staged_files}
+            run: uv run --frozen python -m scripts.validation.git_hook_policy session {staged_files}
             glob: "{.agents,.project-toolkit}/**"
             skip:
               - merge
@@ -181,7 +184,7 @@ pre-commit:
 
           - name: action-pin-policy
             timeout: 2m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py staged-action-pins {staged_files}
+            run: uv run --frozen python -m scripts.validation.git_hook_policy staged-action-pins {staged_files}
             glob:
               - ".github/workflows/*.{yml,yaml}"
               - ".github/actions/**/*.{yml,yaml}"
@@ -197,7 +200,7 @@ pre-commit:
           # Issue #3671: nothing stopped a conflict marker reaching a commit.
           - name: conflict-marker-policy
             timeout: 2m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py staged-conflict-markers {staged_files}
+            run: uv run --frozen python -m scripts.validation.git_hook_policy staged-conflict-markers {staged_files}
             exclude:
               - "tests/hooks/fixtures/**"
 
@@ -248,12 +251,12 @@ pre-commit:
 
           - name: yaml-advisory
             timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py yamllint {staged_files}
+            run: uv run --frozen python -m scripts.validation.git_hook_policy yamllint {staged_files}
             glob: "**/*.{yml,yaml}"
 
           - name: skillforge
             timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py skillforge {staged_files}
+            run: uv run --frozen python -m scripts.validation.git_hook_policy skillforge {staged_files}
             glob: "**/SKILL.md"
             exclude:
               - "evals/**"
@@ -284,14 +287,14 @@ pre-commit:
 
           - name: taste-advisory
             timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py taste {staged_files}
+            run: uv run --frozen python -m scripts.validation.git_hook_policy taste {staged_files}
             glob: "**/*.{py,sh,bash,yml,yaml,md,json}"
             skip:
               - merge
 
           - name: security-suppressions-staged
             timeout: 2m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py security-suppressions-staged
+            run: uv run --frozen python -m scripts.validation.git_hook_policy security-suppressions-staged
             glob:
               - "**/*.py"
               - "**/*.pyi"
@@ -309,7 +312,7 @@ pre-commit:
           # 3097 tracked JSON/YAML files) stay untouched until someone edits them.
           - name: structured-cardinality-policy
             timeout: 2m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py staged-structured-cardinality {staged_files}
+            run: uv run --frozen python -m scripts.validation.git_hook_policy staged-structured-cardinality {staged_files}
             glob: "**/*.{json,yaml,yml}"
             exclude:
               - "node_modules/**"
@@ -323,7 +326,7 @@ pre-commit:
         jobs:
           - name: generate-mcp-config
             timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py generate-mcp
+            run: uv run --frozen python -m scripts.validation.git_hook_policy generate-mcp
             glob: ".mcp.json"
             skip:
               - merge
@@ -331,7 +334,7 @@ pre-commit:
 
           - name: stage-mcp-config
             timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py stage-generated mcp
+            run: uv run --frozen python -m scripts.validation.git_hook_policy stage-generated mcp
             glob: ".mcp.json"
             skip:
               - merge
@@ -342,7 +345,7 @@ pre-commit:
         jobs:
           - name: generate-agents
             timeout: 10m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py generate-agents
+            run: uv run --frozen python -m scripts.validation.git_hook_policy generate-agents
             glob:
               - "templates/agents/*.shared.md"
               - "templates/platforms/**"
@@ -362,7 +365,7 @@ pre-commit:
 
           - name: stage-generated-agents
             timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py stage-generated agents
+            run: uv run --frozen python -m scripts.validation.git_hook_policy stage-generated agents
             glob:
               - "templates/agents/*.shared.md"
               - "templates/platforms/**"
@@ -375,7 +378,7 @@ pre-commit:
         jobs:
           - name: memory-token-update
             timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py memory-token-update
+            run: uv run --frozen python -m scripts.validation.git_hook_policy memory-token-update
             glob: ".serena/memories/**/*.md"
             skip:
               - merge
@@ -383,7 +386,7 @@ pre-commit:
 
           - name: stage-memory-index
             timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py stage-generated memory-index
+            run: uv run --frozen python -m scripts.validation.git_hook_policy stage-generated memory-index
             glob: ".serena/memories/**/*.md"
             skip:
               - merge
@@ -394,7 +397,7 @@ pre-commit:
         jobs:
           - name: memory-size
             timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py memory-size
+            run: uv run --frozen python -m scripts.validation.git_hook_policy memory-size
             glob: ".serena/memories/**/*.md"
             skip:
               - merge
@@ -419,7 +422,7 @@ pre-commit:
         jobs:
           - name: memory-cross-reference
             timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py memory-cross-reference {staged_files}
+            run: uv run --frozen python -m scripts.validation.git_hook_policy memory-cross-reference {staged_files}
             glob: ".serena/memories/**/*.md"
             skip:
               - merge
@@ -427,7 +430,7 @@ pre-commit:
 
           - name: stage-memory-cross-references
             timeout: 4m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py stage-generated memory
+            run: uv run --frozen python -m scripts.validation.git_hook_policy stage-generated memory
             glob: ".serena/memories/**/*.md"
             skip:
               - merge
@@ -435,7 +438,7 @@ pre-commit:
 
     - name: extract-session-episodes
       timeout: 10m
-      run: uv run --frozen python scripts/validation/git_hook_policy.py extract-episodes {staged_files}
+      run: uv run --frozen python -m scripts.validation.git_hook_policy extract-episodes {staged_files}
       glob: ".project-toolkit/sessions/*.json"
       skip:
         - merge
@@ -475,7 +478,7 @@ pre-commit:
 
     - name: github-bash-policy
       timeout: 2m
-      run: uv run --frozen python scripts/validation/git_hook_policy.py github-bash {staged_files}
+      run: uv run --frozen python -m scripts.validation.git_hook_policy github-bash {staged_files}
       glob: ".github/scripts/**"
 
 # CI is the gate. Git hooks are fast feedback, and a contributor can skip them,
