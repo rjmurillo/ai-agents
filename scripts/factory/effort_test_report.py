@@ -209,7 +209,7 @@ def render(found: Sorted, test: EffortTest, usage: dict[str, tuple[float, float]
     reasons = ", ".join(f"{name} {count}" for name, count in sorted(found.excluded.items()))
     left_out = (
         f"Left out: {reasons or 'none excluded'}; {found.unmarked} other agent threads without "
-        "a test line, reviewers too; "
+        f"a test line (the test started at {test.started_at}), reviewers too; "
         f"{found.invalid} with a line that does not match its key; "
         f"{found.misplaced} with a line that is not the whole last line of the brief; "
         f"{found.failed} where the assignment failed. The spend leaves out each takeover, so an "

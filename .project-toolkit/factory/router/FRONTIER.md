@@ -212,7 +212,8 @@ So `worker_harder` never qualifies. The report names a route. It does not change
 
 The factory spec is still a proposal. [Its section 9.5](../../specs/software-factory/spec.md) asks for
 more before a route changes: no loss at all, and a canary with assigned tasks. June ruled on
-2027-01-02 that the rule above decides alone.
+2027-01-02 that the rule above decides alone. June's reason: section 9.5 conflicts with the 2-point
+allowance, and it would rarely pass at 30 runs per arm.
 
 This page reads the rule as follows. June confirmed the meaning of a run on 2027-01-02. For the
 other points, June has not confirmed the reading yet.

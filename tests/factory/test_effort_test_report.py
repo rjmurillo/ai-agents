@@ -185,6 +185,7 @@ def test_a_launch_without_a_line_counts_from_the_start_of_the_test() -> None:
     expect_equal(found.unmarked, 2)
     text = render(found, test, {})
     expect_in("; 2 other agent threads without a test line", text)
+    expect_in("a test line (the test started at 2027-01-01T20:44:11.000Z)", text)
     expect_in("A lane that never opens a PR is in neither the accepted rate nor the saving.", text)
 
 

@@ -99,13 +99,13 @@ def _route(row: dict[str, str]) -> Route:
     return Route(row["provider_instance_id"], row["model"], row["effort"])
 
 
-def _started_at(value: object) -> str:
+def _started_at(value: datetime | str | None) -> str:
     if not isinstance(value, datetime) or value.tzinfo is None:
         message = (
             f"{CONFIG} needs a started_at with a time and a zone, such as 2027-01-01T20:44:11Z"
         )
         raise ValueError(message)
-    return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    return value.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def read_test(folder: Path) -> EffortTest:
