@@ -1,13 +1,13 @@
-"""Parse and classify a git remote URL for the ship scripts (ADR-127 decision 3 item 4).
+"""Parse a git remote URL, and pick the cause line of a failed call (ADR-127 decision 3 item 4).
 
 Stdlib only, Python 3.10 floor. ``_ship_common`` loads this file by path and re-exports
-``remote_host``, ``classify_host``, and ``CHILD_ENV_DROP``; ``clean`` calls ``strip_userinfo``.
+``remote_host``, ``classify_host``, ``cause_line``, and ``CHILD_ENV_DROP``; ``clean`` calls
+``strip_userinfo``. Also holds the credential patterns for the log of a failed push.
 """
 
 from __future__ import annotations
 
 import re
-import string
 
 # ADR-127 decision 3 item 4: a remote URL must match an allowed scheme list.
 # git also accepts transports such as ext::, file://, and git://; none of
@@ -90,10 +90,27 @@ def classify_host(host: str) -> str:
 
 # A token ends only at ASCII whitespace. Unicode spaces and control
 # characters stay inside it, so a password holding one is still cut.
-_ASCII_SPACE = frozenset(string.whitespace)
+_SPACE_RE = re.compile(r"(?a)\s")
+
+SECRET_NAME_RE = re.compile(  # variables whose values must not reach a saved log
+    r"(?i)token|secret|passw|passphrase|key|auth|cookie|credential|connection|dsn|(^|_)pat$|pass$|_pwd$"
+)
+PRIVATE_KEY_RE = re.compile(  # a whole block, to its end or to the end of the text
+    r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?"
+    r"(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\Z)"
+)
+_SPACE_OR_CLOSING_QUOTE_RE = re.compile(r"(?a)\s|[\"'](?=[\s,;:}\])]|\Z)")
+MIN_SECRET_CHARS = 8  # as in the redactor: a shorter value, such as ``1``, is ordinary text
+# A value that the redactor must see first: it can be a name in the log, such as ``GITHUB_TOKEN`` or
+# ``Authorization: Bearer``, and the redactor masks what follows a name. A run of 40 or more
+# characters is a token, not a name.
+LATE_SECRET_RE = re.compile(
+    r"(?ai)[\w-]{1,39}|[\"']?[\w./:-]{0,39} ?(?:key|secret|token|passw(?:or)?d|authorization)"
+    r"[\"'\s:=]*(?:(?:bearer|basic)[\"'\s:=]*)?"
+)
 
 
-def strip_userinfo(text: str) -> str:
+def strip_userinfo(text: str, *, for_log: bool = False) -> str:
     """Drop everything between ``://`` and the last ``@`` of the same token.
 
     A token is the run of non-space characters after ``://``. Cutting to the
@@ -101,20 +118,39 @@ def strip_userinfo(text: str) -> str:
     length. A path segment holding ``@`` is over-redacted; that is the safe
     side. One pass over the text, so a long value stays linear.
 
+    The cut can take a credential's name and keep the end of its value, as in compact JSON. So
+    with ``for_log`` a token also ends at a closing quote, and one whose cut part is not a plain
+    ``user:password`` becomes ``***``.
+
     Returns:
         ``text`` with the userinfo of every URL removed.
     """
     out: list[str] = []
     start = 0
+    end_re = _SPACE_OR_CLOSING_QUOTE_RE if for_log else _SPACE_RE
     while True:
         marker = text.find("://", start)
         if marker < 0:
             out.append(text[start:])
             return "".join(out)
         token_start = marker + 3
-        token_end = token_start
-        while token_end < len(text) and text[token_end] not in _ASCII_SPACE:
-            token_end += 1
+        end = end_re.search(text, token_start)
+        token_end = end.start() if end else len(text)
         token = text[token_start:token_end]
-        out.extend([text[start:token_start], token[token.rfind("@") + 1 :]])
+        userinfo, _, kept = token.rpartition("@")
+        plain = not for_log or re.fullmatch(r"[\w.~%:+-]*", userinfo)
+        out.extend([text[start:token_start], kept if plain else "***"])
         start = token_end
+
+
+# Lines a helper prints after the real cause: they name the failure, not why.
+_FOOTER_RE = re.compile(
+    r"^(PR creation failed \(exit code|error: failed to push some refs|hint:|To \S)"
+)
+
+
+def cause_line(stderr: str, fallback: str) -> str:
+    """The last stderr line that states a cause, skipping helper footer lines."""
+    lines = [line.strip() for line in stderr.splitlines() if line.strip()]
+    causes = [line for line in lines if not _FOOTER_RE.match(line)]
+    return (causes or lines or [fallback])[-1]
