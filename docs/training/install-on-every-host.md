@@ -337,7 +337,7 @@ pi remove git:github.com/rjmurillo/ai-agents
 
 ### Install on Hermes
 
-Hermes caps a plugin at 400 files. The toolkit does not fit in one plugin, so it ships as five packs ([ADR-115](../../.project-toolkit/architecture/ADR-115-native-plugin-support-per-host.md) Decision 6):
+This repository caps a Hermes pack at 400 files. The toolkit does not fit in one pack, so it ships as five packs ([ADR-115](../../.project-toolkit/architecture/ADR-115-native-plugin-support-per-host.md) Decision 6):
 
 | Pack | Skills | Holds |
 |------|--------|-------|
