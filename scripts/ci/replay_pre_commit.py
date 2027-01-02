@@ -68,10 +68,6 @@ HOOK_ARGUMENTS = (
 )
 
 
-class ReplayError(Exception):
-    """The replay cannot start from this repository state."""
-
-
 def _git(root: Path, *arguments: str) -> str:
     """Run one git command.
 
@@ -79,8 +75,9 @@ def _git(root: Path, *arguments: str) -> str:
         Its standard output.
 
     Raises:
-        OSError: Git did not start, or it passed its deadline.
-        ReplayError: Git refused the command.
+        OSError: Git did not start.
+        TimeoutError: Git passed its deadline.
+        ValueError: Git refused the command.
     """
     result = run_git(root, *arguments)
     command = f"git {' '.join(arguments)}"
@@ -91,7 +88,7 @@ def _git(root: Path, *arguments: str) -> str:
         message = f"{command}: {result.stderr.decode(errors='replace').strip()}"
         if result.returncode == GIT_TIMEOUT_RETURN_CODE:
             raise TimeoutError(message)
-        raise ReplayError(message)
+        raise ValueError(message)
     return result.stdout.decode("utf-8", errors="replace")
 
 
@@ -155,12 +152,12 @@ def replay(root: Path, base: str) -> int:
         An ADR-035 exit code.
 
     Raises:
-        ReplayError: The checkout holds uncommitted work.
+        ValueError: The checkout holds uncommitted work.
     """
     dirty = _status(root)
     if dirty:
         message = f"commit or remove this work first: {', '.join(dirty[:5])}"
-        raise ReplayError(message)
+        raise ValueError(message)
     head = _git(root, "rev-parse", "--verify", "HEAD^{commit}").strip()
     merge_base = _git(root, "merge-base", base, head).strip()
     if not _git(root, "diff", "--name-only", merge_base, head).strip():
@@ -196,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_EXTERNAL
     try:
         return replay(args.repo_root.resolve(), args.base)
-    except ReplayError as error:
+    except ValueError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return EXIT_USAGE
     except (OSError, subprocess.TimeoutExpired) as error:

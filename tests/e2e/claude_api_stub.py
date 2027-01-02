@@ -113,7 +113,7 @@ class _Handler(BaseHTTPRequestHandler):
         """Keep the request log out of the test output."""
 
     def do_POST(self) -> None:
-        body = self.rfile.read(int(self.headers.get("content-length", 0)))
+        body = self.rfile.read(int(self.headers["content-length"]))
         if self.path.split("?")[0] != "/v1/messages":
             self.send_error(404)
             return

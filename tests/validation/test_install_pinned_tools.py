@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import platform
 import re
 import tarfile
 from pathlib import Path
@@ -51,7 +52,7 @@ def _use(monkeypatch, archive: bytes, *, digest: str | None = None) -> list[str]
         return archive
 
     monkeypatch.setattr(installer, "PINS", {"hooktool": pin})
-    monkeypatch.setattr(installer.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(platform, "machine", lambda: "x86_64")
     monkeypatch.setattr(installer, "fetch", serve)
     monkeypatch.delenv("GITHUB_PATH", raising=False)
     return fetched
@@ -132,7 +133,7 @@ def test_an_unpinned_machine_and_an_unknown_tool_are_config_errors(
     tmp_path, monkeypatch, capsys
 ) -> None:
     fetched = _use(monkeypatch, _archive({"hooktool": BODY}))
-    monkeypatch.setattr(installer.platform, "machine", lambda: "riscv64")
+    monkeypatch.setattr(platform, "machine", lambda: "riscv64")
 
     expect_equal(installer.main(["--bin-dir", str(tmp_path)]), 2)
     expect_in("riscv64", capsys.readouterr().err)

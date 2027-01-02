@@ -59,7 +59,7 @@ def stub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     binary.write_text(
         "#!/usr/bin/env python3\n"
         "import json, os, sys\n"
-        f"json.dump(sys.argv[1:], open({str(log)!r}, 'w'))\n"
+        f"json.dump(sys.argv[1:], open({log.as_posix()!r}, 'w'))\n"
         "sys.exit(int(os.environ.get('STUB_STATUS', '0')))\n",
         encoding="utf-8",
     )
@@ -174,7 +174,7 @@ def test_an_absent_gitleaks_passes_on_a_workstation_and_fails_in_ci(
     repo, monkeypatch, capsys, ci, outcome
 ) -> None:
     expected, label = outcome
-    monkeypatch.setattr(secret_scan.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
     monkeypatch.setenv("CI", ci)
 
     expect_equal(_scan(repo, "--staged"), expected)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sys
 from http.client import HTTPConnection
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from tests.e2e import claude_api_stub
 from tests.lib.expectations import expect_equal, expect_in
@@ -21,7 +21,7 @@ _ORDER = (
 )
 
 
-def _post(base: str, path: str, body: dict[str, object]) -> tuple[int, str]:
+def _post(base: str, path: str, body: dict[str, Any]) -> tuple[int, str]:
     connection = HTTPConnection(base.removeprefix("http://"), timeout=5)
     try:
         connection.request("POST", path, body=json.dumps(body))
@@ -52,7 +52,7 @@ def test_a_named_tool_is_called_once_with_the_arguments_of_its_sentence() -> Non
     expect_in('"stop_reason": "end_turn"', _stream([first, result]))
 
 
-def _stream(messages: list[dict[str, object]]) -> str:
+def _stream(messages: list[dict[str, Any]]) -> str:
     return claude_api_stub.event_stream({"messages": messages, "tools": [_TOOL]}).decode()
 
 
@@ -63,7 +63,9 @@ def test_a_tool_that_the_cli_does_not_offer_is_not_called() -> None:
 
 def test_the_github_server_answers_over_stdio(tmp_path: Path) -> None:
     profile = claude_api_stub.github_registration(tmp_path)
-    server = profile["projects"][str(tmp_path.resolve())]["mcpServers"]["github"]
+    expect_equal(list(profile["projects"]), [str(tmp_path.resolve())])
+    (project,) = profile["projects"].values()
+    server = project["mcpServers"]["github"]
     arguments = {"owner": "o", "repo": "r", "path": "README.md"}
     requests = [
         {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
@@ -79,8 +81,11 @@ def test_the_github_server_answers_over_stdio(tmp_path: Path) -> None:
         timeout=20,
     )
     expect_equal(run.returncode, 0)
-    replies = {reply["id"]: reply for reply in map(json.loads, run.stdout.splitlines())}
-    expect_equal(sorted(replies), [1, 2, 3, 4])
-    expect_equal(replies[2]["result"]["tools"][0]["name"], "get_file_contents")
-    expect_equal(replies[3]["result"]["content"][0]["text"], "README.md of o/r")
-    expect_equal(replies[4]["error"]["code"], -32601)
+    replies = [json.loads(line) for line in run.stdout.splitlines()]
+    expect_equal([reply["id"] for reply in replies], [1, 2, 3, 4])
+    _, listed, called, refused = replies
+    (tool,) = listed["result"]["tools"]
+    (block,) = called["result"]["content"]
+    expect_equal(tool["name"], "get_file_contents")
+    expect_equal(block["text"], "README.md of o/r")
+    expect_equal(refused["error"]["code"], -32601)

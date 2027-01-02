@@ -92,11 +92,11 @@ def _scan(root: Path, binary: str, scope: list[str], remedy: str) -> int:
     ).returncode
     if status == 0:
         return EXIT_SUCCESS
-    if status == LEAK_STATUS:
-        print(f"ERROR: gitleaks found a secret.\n{remedy}", file=sys.stderr)
-        return EXIT_FOUND
-    print(f"ERROR: gitleaks failed with exit {status}. The scan is incomplete.", file=sys.stderr)
-    return EXIT_EXTERNAL
+    found = status == LEAK_STATUS
+    incomplete = f"failed with exit {status}. The scan is incomplete."
+    detail = f"found a secret.\n{remedy}" if found else incomplete
+    print(f"ERROR: gitleaks {detail}", file=sys.stderr)
+    return EXIT_FOUND if found else EXIT_EXTERNAL
 
 
 def scan(root: Path, base: str | None, head: str) -> int:

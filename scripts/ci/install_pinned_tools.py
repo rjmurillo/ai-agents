@@ -31,8 +31,8 @@ import tarfile
 import tempfile
 import time
 import urllib.request
-from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 EXIT_SUCCESS = 0
 EXIT_CONFIG = 2
@@ -44,12 +44,7 @@ RETRY_DELAY_SECONDS = 2
 MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 
 
-class PinError(Exception):
-    """The pin table and the machine or the downloaded archive do not agree."""
-
-
-@dataclass(frozen=True)
-class Pin:
+class Pin(NamedTuple):
     """One released binary: where it is, and the digest each archive must have."""
 
     version: str
@@ -156,7 +151,7 @@ def download(url: str) -> bytes:
         The whole body.
 
     Raises:
-        PinError: The body is larger than ``MAX_ARCHIVE_BYTES``.
+        ValueError: The body is larger than ``MAX_ARCHIVE_BYTES``.
     """
     for attempt in range(1, DOWNLOAD_ATTEMPTS):
         try:
@@ -168,7 +163,7 @@ def download(url: str) -> bytes:
         body = fetch(url)
     if len(body) > MAX_ARCHIVE_BYTES:
         message = f"{url} is larger than {MAX_ARCHIVE_BYTES} bytes"
-        raise PinError(message)
+        raise ValueError(message)
     return body
 
 
@@ -179,30 +174,30 @@ def read_binary(archive: bytes, tool: str, digest: str) -> bytes:
         The content of that member.
 
     Raises:
-        PinError: The digest differs, or the archive holds no such file.
+        ValueError: The digest differs, or the archive holds no such file.
     """
     actual = hashlib.sha256(archive).hexdigest()
     if actual != digest:
         message = f"{tool}: the archive has SHA-256 {actual}, and the pin is {digest}"
-        raise PinError(message)
+        raise ValueError(message)
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as bundle:
         for member in bundle:
             source = bundle.extractfile(member) if member.name == tool else None
             if source is not None:
                 return source.read()
     message = f"{tool}: the archive holds no file named {tool}"
-    raise PinError(message)
+    raise ValueError(message)
 
 
 def install(tool: str, pin: Pin, machine: str, bin_dir: Path) -> None:
     """Download, check, and place one binary. The final rename is atomic.
 
     Raises:
-        PinError: No archive is pinned for ``machine``, or the archive is wrong.
+        ValueError: No archive is pinned for ``machine``, or the archive is wrong.
     """
     if machine not in pin.archives:
         message = f"{tool}: no pinned archive for machine {machine!r}"
-        raise PinError(message)
+        raise ValueError(message)
     arch, digest = pin.archives[machine]
     content = read_binary(download(pin.url.format(version=pin.version, arch=arch)), tool, digest)
     bin_dir.mkdir(parents=True, exist_ok=True)
@@ -235,7 +230,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         try:
             install(tool, pin, platform.machine(), args.bin_dir)
-        except (PinError, tarfile.TarError) as error:
+        except (ValueError, tarfile.TarError) as error:
             print(f"ERROR: {error}", file=sys.stderr)
             return EXIT_CONFIG
         except OSError as error:
