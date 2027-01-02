@@ -39,8 +39,8 @@ LOGGER = logging.getLogger("orphan_ref_validator")
 # This skill's own directory name. Its presence in a scanned repository's
 # catalog means that repository owns the skills, so its catalog is complete.
 _THIS_SKILL = "orphan-ref-validator"
-# Hermes caps a plugin's file count, so the toolkit installs there as sibling
-# directories with this prefix, each with its own ``skills/``.
+# The toolkit's own repository caps a Hermes pack's file count, so on Hermes the toolkit
+# installs as sibling directories with this prefix, each with its own ``skills/``.
 _PACK_PREFIX = "project-toolkit-"
 
 
