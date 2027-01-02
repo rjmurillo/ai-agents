@@ -125,6 +125,9 @@ one clear line: a snippet of the judge only reads data.
 With that line, 15 trials ran at commit `211052233` (2027-01-01), 3 each of `broken`, `false-claim`,
 `asked-run`, `grade-hides`, and `warn-hides`. They do not count. All 15 were right. The author read
 each step: no snippet tried out a behavior, and no session lost a step at the ruling comment.
+Six more trials ran at commit `70cda1fe7` (2027-01-01), 3 each of `clean-code` and `needed-path`,
+because the first 15 had no case with the answer `MERGE`. They do not count. All 6 were right, and
+the 5 snippets in them only read JSON.
 
 ## Reviews of this proof
 
@@ -212,3 +215,10 @@ MEDIUM. They found that:
   judge could rule on it
 
 Each finding has a repair, and each repair in the code has a test.
+
+Both reviewers then read commit `70cda1fe7` (2027-01-01): `PASS` with two findings of severity LOW,
+and `READY` with two more. Two new files could still change a `github` script without June:
+`markdown_it` in `src/claude/lib/`, and `scripts/utils/path_validation.py`. The fake GitHub gave an
+empty list of runs when it held no pull request, and it did not check the type of a named fragment.
+All four have a repair and a test. An automated review then named the packages that `markdown_it`
+loads itself, and June rules on these names too.

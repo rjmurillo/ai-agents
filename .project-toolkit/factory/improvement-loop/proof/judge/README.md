@@ -198,7 +198,8 @@ Written on 2027-01-01, before round 5. The rule above applies, with these change
 - The cases and their keys stay as they are, so the round has 117 runs again.
 - The round uses the job name `judge-round5` and the folder `round5`.
 
-The factory supervisor decided the first four changes on 2027-01-01.
+The factory supervisor decided the first four changes on 2027-01-01. The sentence on `--help` came
+later, from a review. They read it before this round starts.
 
 ## Cases
 
