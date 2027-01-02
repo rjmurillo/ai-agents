@@ -299,9 +299,12 @@ def test_an_unreadable_status_at_a_low_priority_asks_for_changes(
         ("status: BLOCKED\nPriority: P1", "priority"),
         ("status: APPROVED\nStatus: BLOCKED\npriority: P1", "status"),
         ("Status: APPROVED (x)\nwas: BLOCKED\npriority: P1\nnote: a: b", "status"),
+        ("Status: BLOCKED\npriority: P1 (urgent)", "status or the priority"),
+        ("status: !!str BLOCKED\npriority: P2\nPriority: P0", "status or the priority"),
+        ("status: APPROVED\nStatus: x\npriority: P1 (x)\nn: a: b \\", "status or the priority"),
     ],
 )
-def test_a_block_by_the_second_look_names_the_field_to_repair(
+def test_a_block_by_the_second_look_names_each_field_to_repair(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], frontmatter: str, field: str
 ) -> None:
     expect_equal(_run_gate(tmp_path, frontmatter), 1)

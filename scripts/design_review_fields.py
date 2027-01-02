@@ -198,7 +198,7 @@ def _read_unloadable(content: str, raw: str, name: str) -> FieldText | None:
     """Read a field of a block that does not load as a YAML mapping.
 
     Nobody can tell there which word belongs to which field. So one plain word is
-    trusted, and otherwise each word of the block counts.
+    trusted. Otherwise each word of the block counts, if the block names the field at all.
 
     Returns:
         What the field says, or ``None`` when an escape can hide a word.

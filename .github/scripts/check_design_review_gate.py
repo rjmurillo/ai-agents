@@ -137,9 +137,9 @@ def can_block_at(priority: str | None) -> bool:
 def take_second_look(content: str) -> tuple[str, str | None, bool]:
     """Judge a review in any YAML spelling.
 
-    A review without a status takes the verdict of its body, unless its frontmatter does
-    not load as a YAML mapping and holds a blocking verdict. A status that nobody can read
-    counts as BLOCKED. A priority counts as P0 unless it is absent or one plain word.
+    A review without a status takes the verdict of its body, unless ``find_field`` takes
+    an advisory or a blocking verdict from elsewhere in the frontmatter. A status that nobody
+    can read counts as BLOCKED. A priority counts as P0 unless it is absent or one plain word.
 
     Returns:
         The verdict, the priority when it is readable, and whether the review blocks.
@@ -188,16 +188,15 @@ def check_review_file(file_path: str) -> ReviewResult:
     is_blocking = verdict in can_block and can_block_at(priority)
     unreadable = {name for name, value in fields.items() if value is None}
     if not is_blocking:
-        missed = "priority" if verdict in can_block else "status"
+        flat_verdict, flat_priority = verdict, priority
         verdict, priority, is_blocking = take_second_look(content)
         if not is_blocking:
             unreadable.clear()
-        if verdict == UNREADABLE:
+        # A field that the two readers see differently is a cause of the block
+        if is_blocking and verdict != flat_verdict:
             unreadable.add("status")
-        if priority is None:
+        if priority is None or (is_blocking and priority != flat_priority):
             unreadable.add("priority")
-        if is_blocking and not unreadable:
-            unreadable.add(missed)
 
     return ReviewResult(
         file_path=file_path,
