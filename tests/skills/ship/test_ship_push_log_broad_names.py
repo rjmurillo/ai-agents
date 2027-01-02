@@ -23,6 +23,7 @@ LINES = [
     "  credentials:\npassword:\n  " + VALUE * 2,
     "token:\n  AWS_CREDS:\n    " + VALUE * 2,
     "credentials:\n  webhook-url: " + VALUE * 2,
+    "  credentials:\nAWS_CREDS:\n  " + VALUE * 2,
     "AWS_CREDS=\nDB2_CREDS: " + VALUE * 2,
     'creds: "a\npassword:"\n  ' + VALUE * 2,
     'password: "ab\ncd":' + VALUE * 2,

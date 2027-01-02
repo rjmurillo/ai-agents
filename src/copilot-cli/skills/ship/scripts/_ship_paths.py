@@ -52,10 +52,14 @@ def _value_lines(name: str, line: str, *, prefix: str) -> str:
 
 _CHUNK_RE = re.compile(
     _value_lines(_NAME_RE, "", prefix="a")
-    # These names are also headings. Their lines end before a name of the first kind, so that one
-    # keeps its own value.
+    # These names are also headings. Their lines end before a name of the first kind, or before one
+    # of these names with no value on its line, so that one keeps its own value.
     + "|"
-    + _value_lines(_BROAD_NAME_RE, rf"(?![^\n]*{_NAME_RE}{_NAME_END_RE})", prefix="b")
+    + _value_lines(
+        _BROAD_NAME_RE,
+        rf"(?![^\n]*(?:{_NAME_RE}{_NAME_END_RE}|{_BROAD_NAME_RE}{_NAME_END_RE}[ \t]*\n))",
+        prefix="b",
+    )
     + r"|[^\n]*\n?"  # any other line
 )
 

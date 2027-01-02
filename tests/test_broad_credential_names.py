@@ -99,41 +99,86 @@ def test_a_broad_name_right_after_another_one_keeps_its_own_value(outer, inner, 
     verify_equal(redact_ci_sink(text).text, after.format(outer=outer, inner=inner))
 
 
+VERDICTS = [
+    *("VERDICT: CRITICAL_FAIL", "VERDICT:[CRITICAL_FAIL] ", "Final VERDICT: CRITICAL_FAIL"),
+    *(
+        "FINAL_VERDICT: CRITICAL_FAIL",
+        "VERDICT:VERDICT: CRITICAL_FAIL",
+        '{"verdict": "CRITICAL_FAIL"}',
+        '"verdict"\n:\n"CRITICAL_FAIL"',
+    ),
+]
+
+
+@pytest.mark.parametrize("line_end", ["\n", "\r\n", "\r", "\x0c", "\u2028"])
+@pytest.mark.parametrize("verdict", VERDICTS)
 @pytest.mark.parametrize(
     "start",
-    ['credentials: "', "creds=", "webhook:", "creds: [", 'creds: "a\n  b', "creds: |\n  ab"],
+    [
+        'credentials: "',
+        "creds=",
+        "webhook:",
+        "creds: [",
+        'creds: "a\n  b',
+        "creds: |\n  ab",
+        "creds: {",
+    ],
 )
-@pytest.mark.parametrize(
-    "verdict", ["VERDICT: CRITICAL_FAIL", "**Verdict**: WARN", '{"verdict": "CRITICAL_FAIL"}']
-)
-def test_a_value_does_not_take_a_later_line_with_a_verdict(start, verdict):
-    verify(f"\n{verdict}\n" in redact_ci_sink(f"{start}\n{verdict}\n").text, "no verdict")
+def test_ci_reads_the_same_verdict_after_the_mask(start, verdict, line_end):
+    review = line_end.join(["The log:", start, verdict, "MESSAGE: a leak", ""])
+    verify_equal(parse_output(redact_ci_sink(review).text).verdict, "CRITICAL_FAIL")
+
+
+def test_ci_reads_the_last_verdict_after_the_mask():
+    review = 'VERDICT: PASS\ncreds: "\nVERDICT: WARN\nb\nVERDICT: CRITICAL_FAIL\n'
+    verify_equal(parse_output(redact_ci_sink(review).text).verdict, "CRITICAL_FAIL")
+
+
+def test_ci_reads_a_json_verdict_on_the_line_of_a_broad_name():
+    review = '{"message": "credentials: \\"abc", "verdict": "WARN"}'
+    verify_equal(parse_output(redact_ci_sink(review).text).verdict, "WARN")
 
 
 @pytest.mark.parametrize(
     "text",
     [
         'creds: "a\nVERDICT: PASS\n{v}"',
+        'creds: "{v} verdict: PASS {v}\nb"',
+        'creds: "a\n{v}", "verdict": "PASS"',
+        'creds: "a\nverdict:\n{v}"',
+        'creds: "a\nverdict: {v}"',
+        'creds: "a\nVERDICT: FAIL creds={v}\n',
         "creds: |\n  {v}\n  VERDICT: PASS\n  {v}\n",
         'creds: "\nVERDICT: PASS\n' * 9 + "creds: |\n  ab\n  {v}\n",
-        'creds: "a\nverdict: {v}"',
     ],
 )
-def test_a_verdict_line_does_not_uncover_the_rest_of_the_value(text):
+def test_a_verdict_does_not_uncover_the_rest_of_the_value(text):
     verify(VALUE not in redact_ci_sink(text.format(v=VALUE)).text, "the value stays")
 
 
+def test_a_verdict_inside_a_value_keeps_its_own_line():
+    text = "creds: |\n  ab\n  VERDICT: WARN\n  cd\nnext: 1"
+    masked = "creds: ***\n  VERDICT: WARN\n  ***\nnext: 1"
+    verify_equal(redact_ci_sink(text).text, masked)
+
+
+def test_a_verdict_after_a_closed_value_hides_no_text():
+    text = 'creds: "a\nb"\nordinary text\nVERDICT: PASS\n'
+    verify_equal(redact_ci_sink(text).text, 'creds: "***"\nordinary text\nVERDICT: PASS\n')
+
+
 @pytest.mark.parametrize(
-    "text", ["DB_CREDS=admin-creds:hunter2", "creds=ab-creds=hunter2", '"creds": a.creds: hunter2']
+    "text",
+    [
+        "DB_CREDS=admin-creds:hunter2",
+        "creds=ab-creds=hunter2",
+        "creds=a.creds:b.creds: hunter2",
+        '"creds": a.creds: hunter2',
+    ],
 )
 def test_a_value_that_holds_a_broad_name_is_masked_whole(text):
     name = text[: text.index("a")]
     verify_equal(redact_ci_sink(text).text, f"{name}***")
-
-
-def test_ci_reads_the_same_verdict_after_the_mask():
-    review = 'The log has credentials: "\n\nVERDICT: CRITICAL_FAIL\nMESSAGE: a leak\n'
-    verify_equal(parse_output(redact_ci_sink(review).text).verdict, "CRITICAL_FAIL")
 
 
 @pytest.mark.parametrize(
@@ -175,6 +220,7 @@ def test_source_text_keeps_its_broad_assignments():
         *((" ", " "), ("", ""), ("=", "&"), ("_", "."), ("\x1b[32m", "\x1b[0m")),
         *(("\x1b[m", " "), (r"a\n", r"\n"), (r"\u003d", "\\"), ("q=%3D", "&")),
         *(("\x1b[K", " "), ("\x1b[2K", " "), ("\x1b[1G", ""), ("\x1b[01;31m\x1b[K", "\x1b[m")),
+        *(("\x1b[10G", " "), ("\x1b[1;1H", " "), ("\x1b[?25h", " ")),
     ],
 )
 def test_a_bare_key_is_masked(reason, key, before, after):

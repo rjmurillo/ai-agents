@@ -88,7 +88,7 @@ _EMBEDDED_RULES: list[tuple[str, re.Pattern[str]]] = [
 # prose, such as `task-ant-`.
 _KEY_START = (
     r"(?:(?<![A-Za-z0-9])|(?<=\\[nrtbf])|(?<=\\u[0-9a-fA-F]{4})|(?<=%[0-9a-fA-F]{2})"
-    r"|(?<=[\[;\d]\dm)|(?<=\[[A-Zm])|(?<=\[\d[A-Z]))"
+    r"|(?<=[\[;\d]\d[A-Zhlm])|(?<=\[[A-Zm]))"
 )
 # These run after the names too: a key can touch a name, and a mask on both would hide the name.
 _API_KEY_RULES: list[tuple[str, re.Pattern[str]]] = [
@@ -282,8 +282,12 @@ _BROAD_NAME_BODY = (
 _BROAD_NAME = re.compile(rf"(?i){_BROAD_NAME_BODY}")
 # The same name as the start of a value, such as `webhook-url:` on the line after `credentials:`.
 _INNER_BROAD_NAME = re.compile(rf"(?i)[\w.-]*{_BROAD_NAME_BODY}(?=[^\s,;}}\]])")
-# CI reads the verdict of a review from the masked text, so a value must not take that line.
-_VERDICT = re.compile(r"(?i:\bverdict)[\\\"'*]*\s*:[\s\\\"'*\[]*[A-Z_]{2}")
+# CI reads the verdict of a review from the masked text, so a mask must not take a form that
+# `scripts/ci/parse_ai_review_output.py` reads.
+_VERDICT = re.compile(
+    r"(?:(?i:verdict)\**:\**[ \t]*\[?[A-Z_]+(?![A-Za-z0-9:])\]?|\"verdict\"\s*:\s*\"[A-Z_]+\")"
+)
+_VERDICT_TAIL = 64
 # This has no run of backslashes at its start: a search for one in a long run takes quadratic time.
 _WORD_STOP = re.compile(rf"(?i)[\s,;}}\]]|{_ESCAPED_BREAK}")
 _PLAIN_LITERAL = re.compile(r"(?i)true|false|null|none")
@@ -740,24 +744,20 @@ def _merge_spans(
     return merged
 
 
-def _parts_between_verdicts(
-    text: str, name_start: int, start: int, end: int
-) -> Iterator[tuple[int, int]]:
-    """Cut each verdict line after the line of ``name_start`` out of the value ``start`` to ``end``.
+def _parts_around_verdicts(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
+    """Cut each verdict out of the value ``start`` to ``end``.
 
     Yields:
-        The start and end of each part that stays, in text order.
+        The start and end of each part to mask, in text order. The space before a verdict is in no
+        part, so the verdict keeps its own line.
     """
-    line_end = text.find("\n", name_start, end)
-    if line_end >= 0:
-        # The value can end inside the verdict line, so the search reads that line to its end.
-        last = _next_match(_LINE_END, text, end, -1)
-        at = line_end
-        while verdict := _VERDICT.search(text, at, last):
-            line_start = text.rfind("\n", name_start, verdict.start()) + 1
-            if line_start > start:
-                yield start, line_start
-            start = at = _next_match(_LINE_END, text, verdict.end(), -1) + 1
+    # The value can end inside a verdict, so the search reads a little more.
+    while verdict := _VERDICT.search(text, start, end + _VERDICT_TAIL):
+        if verdict.start() >= end:
+            break
+        if part := text[start : verdict.start()].rstrip():
+            yield start, start + len(part)
+        start = verdict.end()
     if start < end:
         yield start, end
 
@@ -768,7 +768,7 @@ def _broad_name_values(text: str, value_end: Callable[[int], int]) -> Iterator[t
     In ``name: word`` with no quotes, a short word or one that is the next name is ordinary text.
     In an assignment, or after a name in quotes, only a literal such as ``false`` is. An inner name
     with a value of its own is not a value. After an assignment on the same line it is a part of
-    that value. A later line with a verdict stays.
+    that value. A verdict inside a value is not masked.
     ``value_end`` gives the end of the value in ``text`` at its argument.
 
     Yields:
@@ -793,7 +793,7 @@ def _broad_name_values(text: str, value_end: Callable[[int], int]) -> Iterator[t
         if is_plain and (len(word) < _MIN_PLAIN_VALUE or _NEXT_NAME.fullmatch(word)):
             continue
         cursor = value_end(last_part)
-        yield from _parts_between_verdicts(text, name.start(), start, cursor)
+        yield from _parts_around_verdicts(text, start, cursor)
 
 
 def _mask_url_credentials(text: str, *, keep_names: bool) -> RedactionResult:
