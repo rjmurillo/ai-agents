@@ -11,10 +11,10 @@ This module only turns the YAML stanza into typed values and rejects a
 malformed stanza. Whether the table matches the skills on disk is checked in
 ``hermes_pack_checks``; rendering lives in ``hermes_packs``.
 
-This repository's pack caps, which the build enforces: 400 files, 10 MB in
+This repository's pack caps, which the build enforces: 400 files, 10 MiB in
 total, 1 MiB per file. The numbers come from ``tools/plugin_guard.py`` lines
-106-108 at hermes-agent commit 63d0b94120027d487c9a5235b9ec64b696af1b26, where a
-larger plugin only gets a ``medium`` finding and can still install.
+106-108 at hermes-agent commit 63d0b94120027d487c9a5235b9ec64b696af1b26. There,
+each size check only adds a ``medium`` finding, which alone does not block an install.
 ``packMaxFiles`` is the file budget under the 400-file cap, so it may not exceed it.
 """
 

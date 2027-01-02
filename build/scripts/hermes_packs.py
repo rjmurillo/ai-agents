@@ -1,6 +1,6 @@
 """Render the Hermes plugin packs under ``src/hermes/`` (ADR-115 Decision 6).
 
-This repository caps a pack at 400 files and 10 MB, and the shipped skills hold
+This repository caps a pack at 400 files and 10 MiB, and the shipped skills hold
 more than that, so the tree is a set of packs. Each pack is a portable Agent
 Plugins v1 package::
 
