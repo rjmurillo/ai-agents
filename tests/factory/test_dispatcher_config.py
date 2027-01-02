@@ -27,7 +27,6 @@ from tests.factory.dispatcher_state_helpers import (
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from pathlib import Path
 
     from scripts.factory.loop_core import Json
@@ -125,10 +124,9 @@ def test_each_config_path_exists_and_covers_the_linked_rules() -> None:
     expect_equal(programs - set(ds.CONFIG_PATHS), set())
 
 
-@pytest.mark.parametrize("rule", [Switch, spend, unknown])
-def test_each_part_of_the_switch_rule_is_in_the_config_version(rule: Callable[..., object]) -> None:
-    source = inspect.getsourcefile(rule) or ""
-    expect(any(source == str(ROOT / path) for path in ds.CONFIG_PATHS), source)
+def test_each_part_of_the_switch_rule_is_in_the_config_version() -> None:
+    sources = {inspect.getsourcefile(rule) for rule in (Switch, spend, unknown)}
+    expect_equal(sources - {str(ROOT / path) for path in ds.CONFIG_PATHS}, set())
 
 
 # --- pin --------------------------------------------------------------------
