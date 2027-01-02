@@ -11,10 +11,11 @@ This module only turns the YAML stanza into typed values and rejects a
 malformed stanza. Whether the table matches the skills on disk is checked in
 ``hermes_pack_checks``; rendering lives in ``hermes_packs``.
 
-Hermes install limits (``tools/plugin_guard.py`` lines 106-108 at hermes-agent
-commit 63d0b94120027d487c9a5235b9ec64b696af1b26): 400 files, 10 MB in total,
-1 MB per file. ``packMaxFiles`` is the toolkit's own budget under the 400-file
-cap, so it may not exceed it.
+This repository's pack caps, which the build enforces: 400 files, 10 MB in
+total, 1 MiB per file. The numbers come from ``tools/plugin_guard.py`` lines
+106-108 at hermes-agent commit 63d0b94120027d487c9a5235b9ec64b696af1b26, where a
+larger plugin only gets a ``medium`` finding and can still install.
+``packMaxFiles`` is the file budget under the 400-file cap, so it may not exceed it.
 """
 
 from __future__ import annotations
@@ -92,7 +93,7 @@ def _parse_max_files(stanza: dict[str, object], problems: list[str]) -> int:
     if not 1 <= value <= HERMES_MAX_PACK_FILES:
         problems.append(
             f"`artifacts.skills.packMaxFiles` is {value}; it must be between 1 and "
-            f"{HERMES_MAX_PACK_FILES}, the Hermes install cap"
+            f"{HERMES_MAX_PACK_FILES}, this repository's file cap"
         )
     return value
 

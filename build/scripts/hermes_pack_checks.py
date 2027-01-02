@@ -202,17 +202,17 @@ def check_pack_limits(pack_dir: str, files: dict[str, PackFile], config: HermesC
     if len(files) > config.pack_max_files:
         problems.append(
             f"pack {pack_dir} has {len(files)} files; packMaxFiles is {config.pack_max_files} "
-            f"(Hermes refuses more than {HERMES_MAX_PACK_FILES})"
+            f"(this repository's cap is {HERMES_MAX_PACK_FILES})"
         )
     total = sum(len(f.data) for f in files.values())
     if total > HERMES_MAX_PACK_BYTES:
         problems.append(
-            f"pack {pack_dir} is {total} bytes; Hermes refuses more than {HERMES_MAX_PACK_BYTES}"
+            f"pack {pack_dir} is {total} bytes; this repository's cap is {HERMES_MAX_PACK_BYTES}"
         )
     for rel, packed in sorted(files.items()):
         if len(packed.data) > HERMES_MAX_FILE_BYTES:
             problems.append(
                 f"{pack_dir}/{rel} is {len(packed.data)} bytes; "
-                f"Hermes refuses a file over {HERMES_MAX_FILE_BYTES}"
+                f"this repository's cap per file is {HERMES_MAX_FILE_BYTES}"
             )
     return problems
