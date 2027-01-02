@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 import pytest
 
 from scripts.factory import factory_ruling
-from tests.factory.factory_helpers import check_flag
+from tests.factory.factory_helpers import check_equal, check_flag, check_in
+
+SCRIPTS = "src/claude/skills/github/scripts/"
 
 
 @pytest.mark.parametrize(
@@ -18,8 +23,19 @@ from tests.factory.factory_helpers import check_flag
         # An entry here lets a red check pass in the judge's first step.
         ".project-toolkit/pr-checks/dispositions.json",
         ".project-toolkit/pr-checks/new.json",
-        # The judge may run each script that reads, so the whole folder is June's.
-        "src/claude/skills/github/scripts/pr/close_pr.py",
+        # The judge reads a case with these scripts, so the whole folder is June's.
+        f"{SCRIPTS}actions/get_workflow_runs.py",
+        f"{SCRIPTS}issue/get_issue_context.py",
+        f"{SCRIPTS}milestone/get_latest_semantic_milestone.py",
+        f"{SCRIPTS}notifications/get_actionable_items.py",
+        f"{SCRIPTS}pr/close_pr.py",
+        f"{SCRIPTS}pr/get_pr_context.py",
+        f"{SCRIPTS}reactions/review_thread_lookup.py",
+        f"{SCRIPTS}repo/get_branch_protection.py",
+        f"{SCRIPTS}url/url_validation.py",
+        f"{SCRIPTS}utils/extract_github_context.py",
+        # It would load in place of the module of these scripts.
+        "src/claude/lib/pr_context_helpers.py",
     ],
 )
 def test_the_judge_does_not_rule_on_its_own_exam(path: str) -> None:
@@ -30,6 +46,7 @@ def test_the_judge_does_not_rule_on_its_own_exam(path: str) -> None:
     "path",
     [
         "src/claude/skills/github/SKILL.md",
+        "tests/test_get_issue_context.py",
         "src/claude/lib/paths.py",
         "scripts/factory/loop_core.py",
         "tests/factory/test_prejudge.py",
@@ -40,3 +57,17 @@ def test_the_judge_does_not_rule_on_its_own_exam(path: str) -> None:
 )
 def test_the_judge_rules_on_other_paths(path: str) -> None:
     check_flag(factory_ruling.judges_itself(path), path, expected=False)
+
+
+def test_no_new_file_can_stand_in_for_a_module_of_the_github_scripts() -> None:
+    """These scripts look in ``lib`` first, and then in their own folder."""
+    paths = list((Path(__file__).parents[2] / SCRIPTS).rglob("*.py"))
+    used: set[str | None] = set()
+    for node in (node for path in paths for node in ast.walk(ast.parse(path.read_bytes()))):
+        if isinstance(node, ast.Import):
+            used |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            used.add(node.module)
+    own = {path.stem for path in paths} & used
+    check_in("pr_context_helpers", own)
+    check_equal(own - factory_ruling.LOADED, set())

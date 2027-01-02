@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ast
 import json
-import posixpath
 import re
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
@@ -465,8 +464,8 @@ def test_only_june_rules_on_each_program_of_the_charter_and_what_it_imports() ->
         ".claude/lib/github_core",
         "src/claude/skills/github/scripts/pr/json.py",
         "src/claude/lib/argparse/__init__.py",
-        "src/claude/skills/github/scripts/pr/github_core.py",
         "src/claude/skills/review/scripts/json.py",
+        "src/claude/skills/github/scripts/pr/github_core.py",
         "json.py",
         "scripts/recheck/tools/__init__.py",
         "scripts/ci.py",
@@ -481,26 +480,3 @@ def test_only_june_rules_on_a_link_or_a_module_in_place_of_another(
     github.files = [[path, None]]
     check_equal(run()[0], 1)
     check_equal(run(f"June ruling: MERGE {HEAD}")[0], 0)
-
-
-@pytest.mark.parametrize(
-    ("path", "june"),
-    [
-        ("actions/get_workflow_runs.py", True),
-        ("issue/get_issue_context.py", True),
-        ("milestone/get_latest_semantic_milestone.py", True),
-        ("notifications/get_actionable_items.py", True),
-        ("pr/get_pr_context.py", True),
-        ("reactions/review_thread_lookup.py", True),
-        ("repo/get_branch_protection.py", True),
-        ("url/url_validation.py", True),
-        ("utils/extract_github_context.py", True),
-        ("../SKILL.md", False),
-        ("../../../../../tests/test_get_issue_context.py", False),
-    ],
-)
-def test_june_rules_on_each_script_that_shows_the_judge_a_case(path: str, *, june: bool) -> None:
-    """The judge reads a case with these scripts, so it must not approve a change to them."""
-    name = posixpath.normpath(f"src/claude/skills/github/scripts/{path}")
-    check_in(name, TRACKED)
-    check_equal(factory_ruling.judges_itself(name), june)
