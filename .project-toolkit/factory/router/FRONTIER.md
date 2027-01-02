@@ -227,8 +227,12 @@ This page reads the rule as follows. June has not confirmed the reading yet.
 - **The cost** is the spend of those runs per merged PR, as in the first table. The saving compares
   the high price at medium with the low price at high.
 
-The rule cannot show two things:
+The rule cannot show three things:
 
+- **A loss of 2 points.** 30 runs per level are too few to measure it. Take a true accepted rate of
+  90% at high, and independent runs. When medium is equally good, part 2 still fails 41 times in 100.
+  When medium is 10 points worse, part 2 still holds 18 times in 100. Both figures are for one look,
+  and more looks give chance more tries.
 - **Easier tasks at medium.** Nobody assigned this work at random, so they can cause a pass. The
   class `worker` also includes the harder tasks, and those run at high.
 - **Harder tasks in `worker_fallback`.** It takes them too when the Anthropic provider fails. If the

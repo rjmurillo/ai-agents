@@ -80,10 +80,12 @@ folder, and `router.yaml`, [`QUOTA.md`](../router/QUOTA.md) and
 [dispatch guard](dispatch-guard.md). The
 [worker effort test](../router/WORKER-EFFORT-TEST.md) adds its page,
 `worker-effort-test.yaml`, the `scripts/factory/effort_test*.py` files, and the
-two programs that they take rules from: `model_frontier_pairs.py` and
-`router_capture.py`. The config version is the last commit on the first-parent
-line of `main` that changed one of them. A `*.schema.json` file is not a rule. A
-change on `main` takes effect at the next cycle, never inside a running one.
+five programs that they take rules from: `model_frontier_pairs.py`,
+`model_frontier_report.py`, `model_frontier_rows.py`, `model_frontier_switch.py`
+and `router_capture.py`. The config version is the last commit on the
+first-parent line of `main` that changed one of them. A `*.schema.json` file is
+not a rule. A change on `main` takes effect at the next cycle, never inside a
+running one.
 
 Pin the version in the working copy of the state, before the write that claims
 the cycle, so one write stores both. Run it from a checkout that holds no other
