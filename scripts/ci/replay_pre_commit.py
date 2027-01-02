@@ -55,10 +55,11 @@ EXIT_FAILED = 1
 EXIT_USAGE = 2
 EXIT_EXTERNAL = 3
 
-HOOK_TIMEOUT_SECONDS = 480
+HOOK_TIMEOUT_SECONDS = 360
 RUNNER = "scripts/validation/lefthook_runner.py"
 REPRODUCE = (
-    "Reproduce: uv run python scripts/ci/replay_pre_commit.py --base origin/main. "
+    "Reproduce: uv run python scripts/ci/replay_pre_commit.py --base origin/main "
+    "--require-tool actionlint --require-tool shellcheck --require-tool gitleaks. "
     "A rerun line above works only while the files are staged."
 )
 HOOK_ARGUMENTS = (

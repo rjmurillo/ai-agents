@@ -1386,8 +1386,8 @@ jobs:
     # list of pre-commit checks. It fails when a fixer still had a file to fix.
     # `test-result` needs this job, so "Run Python Tests" fails with it.
     runs-on: ubuntu-26.04-arm
-    # The secret scan can take 300 s and the hook 480 s, and the setup comes first.
-    timeout-minutes: 15
+    # The secret scan can take 120 s and the hook 360 s, and the setup comes first.
+    timeout-minutes: 10
     permissions:
       contents: read
     env:
@@ -1413,13 +1413,13 @@ jobs:
       - name: Install actionlint and gitleaks (pinned)
         run: python3 scripts/ci/install_pinned_tools.py
 
+      - name: Scan every commit for secrets
+        run: uv run --frozen python scripts/validation/secret_scan.py --base "$CHANGE_BASE"
+
       # Only this job installs gitleaks, so these tests skip in the `test` job. The
       # replay step below fails when gitleaks is not on PATH.
       - name: Run the secret scan tests against the real scanner
         run: uv run --frozen --extra dev pytest tests/validation/test_secret_scan.py
-
-      - name: Scan every commit for secrets
-        run: uv run --frozen python scripts/validation/secret_scan.py --base "$CHANGE_BASE"
 
       - name: Replay the pre-commit hook
         if: ${{ !cancelled() }}

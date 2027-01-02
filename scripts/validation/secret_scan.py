@@ -39,7 +39,7 @@ EXIT_EXTERNAL = 3
 # gitleaks exits 1 both for a finding and for its own failure. A separate code for
 # a finding keeps a broken scan from being reported as a leak.
 LEAK_STATUS = 9
-SCAN_TIMEOUT_SECONDS = 300
+SCAN_TIMEOUT_SECONDS = 120
 INSTALL_COMMAND = "python3 scripts/ci/install_pinned_tools.py gitleaks"
 
 STAGED_REMEDY = (

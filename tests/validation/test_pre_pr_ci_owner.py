@@ -2,7 +2,7 @@
 
 - positive: the owner run executes each gate that names the job, and no other.
 - negative: a skipped gate, a failed gate, and an unknown owner fail the run.
-- edge: a gate with several owners; the same rows skip in the hook.
+- edge: a gate with several owners.
 """
 
 from __future__ import annotations

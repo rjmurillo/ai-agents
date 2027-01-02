@@ -109,6 +109,8 @@ The branch review at `ae540a823c` (2027-01-02) found text that the code did not 
 - ADR-135: Decision 5 names the seven gates that run only on demand. The revert path names the files that the CI jobs need. Two old triggers about a push are marked as replaced.
 - ADR-071: one Copilot case runs in CI, in `smoke-copilot`. The text said that none does.
 
+Round 2 of the same review ran at `31d322ba3a` (2027-01-02) and changed one sentence of ADR-135. The path that restores only the hooks leaves out the `pre-pr-validation` job, because the code that let it skip the gates of CI is gone. The `hook-replay` job went back to 10 minutes, so ADR-104 needs no exemption. Two rows of the claims ledger now hold the counts 126, nine, and 87.
+
 ## Recorded dissent
 
 - The critic wants the owner to see in the pull request that `workflow-local-run` departs from the direction.

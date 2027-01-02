@@ -402,5 +402,6 @@ ADR-101 stands: the full test suite runs on every pull request and every push to
 Revert the pull request that adds this amendment. Each removed job returns to
 `lefthook.yml` with its cap, and the new CI jobs leave with the same revert. To get the
 hooks back and keep the CI jobs, restore only `lefthook.yml` and the tests that pin its
-job list. Keep `pytest.yml`, `scripts/ci/`, and the `semgrep-range` command, because the
-CI jobs need them.
+job list, but leave out its `pre-pr-validation` job. The code that let that job skip the
+gates of CI is gone, so each push would run all of them. Keep `pytest.yml`, `scripts/ci/`,
+and the `semgrep-range` command, because the CI jobs need them.

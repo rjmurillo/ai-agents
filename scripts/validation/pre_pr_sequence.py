@@ -262,8 +262,8 @@ class _Gate:
     ``ci_owned_by`` names the CI workflow job(s) that own this check.
     ``--ci-owner JOB`` runs only the gates that name ``JOB``, which is how the
     ``pre-pr-gates`` job runs them. A direct run ignores the field and runs every
-    gate. A gate with no owner asks about this machine or this clone, or proves a
-    review marker that the pre-push hook checks.
+    gate. A gate with no owner asks about this machine or this clone, needs a GitHub
+    login, or proves a review marker that the pre-push hook checks.
     """
 
     name: str
