@@ -50,7 +50,7 @@ def test_parse_stanza_allows_a_missing_excluded_table() -> None:
 @pytest.mark.parametrize(
     ("override", "needle"),
     [
-        ({"packMaxFiles": 401}, "between 1 and 400"),
+        ({"packMaxFiles": 401}, "between 1 and 400, this repository's file cap"),
         ({"packMaxFiles": 0}, "between 1 and 400"),
         ({"packMaxFiles": True}, "must be an integer"),
         ({"packMaxFiles": "380"}, "must be an integer"),
@@ -308,7 +308,7 @@ def test_limits_reject_one_file_over_the_budget() -> None:
 
     assert len(problems) == 1
     assert "381 files" in problems[0]
-    assert "packMaxFiles is 380" in problems[0]
+    assert "packMaxFiles is 380 (this repository's cap is 400)" in problems[0]
 
 
 def test_limits_honor_a_smaller_configured_budget() -> None:
@@ -322,7 +322,7 @@ def test_limits_reject_a_pack_over_ten_megabytes() -> None:
 
     problems = checks.check_pack_limits("p", files, make_config())
 
-    assert any("bytes; Hermes refuses more than 10485760" in p for p in problems)
+    assert any("bytes; this repository's cap is 10485760" in p for p in problems)
 
 
 def test_limits_accept_a_file_at_one_megabyte() -> None:
@@ -338,7 +338,7 @@ def test_limits_reject_a_file_over_one_megabyte() -> None:
 
     assert problems == [
         f"p/big.txt is {cfg.HERMES_MAX_FILE_BYTES + 1} bytes; "
-        f"Hermes refuses a file over {cfg.HERMES_MAX_FILE_BYTES}"
+        f"this repository's cap per file is {cfg.HERMES_MAX_FILE_BYTES}"
     ]
 
 
