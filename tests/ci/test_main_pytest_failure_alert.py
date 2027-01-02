@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from scripts.ci import main_pytest_failure_alert as alert
+from tests.lib.expectations import expect_equal, expect_in
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -84,24 +85,24 @@ def test_issue_search_asks_for_get(monkeypatch):
 
     monkeypatch.setattr(alert, "_run_gh", fake_gh)
 
-    rc = alert.run(_env({"test": {"result": "failure"}}))
-
-    assert rc == 0
-    assert [args[1] for args in calls] == ["search/issues", "repos/o/r/issues"]
+    expect_equal(alert.run(_env({"test": {"result": "failure"}})), 0)
+    expect_equal([args[1] for args in calls], ["search/issues", "repos/o/r/issues"])
 
 
 def test_issue_search_takes_only_issues_the_workflow_filed(monkeypatch):
     """A stranger's open issue with the alert title must not receive the alert."""
     calls = []
-    monkeypatch.setattr(
-        alert, "_run_gh", lambda args: calls.append(args) or _completed('{"items": []}')
-    )
 
-    assert alert._find_existing_issue("o/r") is None
+    def fake_gh(args):
+        calls.append(args)
+        return _completed(stdout=json.dumps({"items": []}))
 
+    monkeypatch.setattr(alert, "_run_gh", fake_gh)
+
+    expect_equal(alert.run(_env({"test": {"result": "failure"}})), 0)
     query = next(arg for arg in calls[0] if arg.startswith("q="))
-    assert "author:app/github-actions" in query.split()
-    assert '"Python Tests failed on main"' in query
+    expect_in(" author:app/github-actions ", query)
+    expect_in('"Python Tests failed on main"', query)
 
 
 def test_existing_issue_gets_comment(monkeypatch):

@@ -35,14 +35,42 @@ GROWTH_CAP = (LARGE_SCALE / SMALL_SCALE) ** 1.5
 NOISE_FLOOR_SECONDS = 0.01
 
 
-class GrowthError(AssertionError):
-    """The large input cost more than `GROWTH_CAP` times the small one."""
-
-
 def _seconds(workload: Callable[[], None]) -> float:
     started = time.process_time()
     workload()
     return time.process_time() - started
+
+
+def _excess_growth(
+    prepare: Callable[[int], Callable[[], None]],
+    *,
+    repeats: int,
+    label: str,
+    clock: Callable[[Callable[[], None]], float] | None = None,
+) -> str:
+    """Measure the growth from the small input to the large one.
+
+    Returns:
+        The failure message, or an empty string when the growth stays under `GROWTH_CAP`.
+    """
+    measure = clock or _seconds
+    small_workload = prepare(SMALL_SCALE)
+    large_workload = prepare(LARGE_SCALE)
+    small = large = float("inf")
+    for _ in range(repeats):
+        small = min(small, measure(small_workload))
+        large = min(large, measure(large_workload))
+    allowed = max(small, NOISE_FLOOR_SECONDS) * GROWTH_CAP
+    if large <= allowed:
+        return ""
+    growth = large / max(small, 1e-9)
+    span = f"{small:.0f} to {large:.0f}"
+    if clock is None:
+        span = f"{small:.4f}s to {large:.4f}s"
+    return (
+        f"{label or 'workload'} grew {growth:.1f}x for {LARGE_SCALE // SMALL_SCALE}x the input"
+        f" ({span}); linear stays under {GROWTH_CAP:.0f}x"
+    )
 
 
 def assert_linear_growth(
@@ -63,26 +91,11 @@ def assert_linear_growth(
     floor never applies to it.
 
     Raises:
-        GrowthError: The large input took more than `GROWTH_CAP` times the small one.
+        AssertionError: The large input took more than `GROWTH_CAP` times the small one.
     """
-    measure = clock or _seconds
-    small_workload = prepare(SMALL_SCALE)
-    large_workload = prepare(LARGE_SCALE)
-    small = large = float("inf")
-    for _ in range(repeats):
-        small = min(small, measure(small_workload))
-        large = min(large, measure(large_workload))
-    allowed = max(small, NOISE_FLOOR_SECONDS) * GROWTH_CAP
-    if large > allowed:
-        growth = large / max(small, 1e-9)
-        span = f"{small:.0f} to {large:.0f}"
-        if clock is None:
-            span = f"{small:.4f}s to {large:.4f}s"
-        message = (
-            f"{label or 'workload'} grew {growth:.1f}x for {LARGE_SCALE // SMALL_SCALE}x the input"
-            f" ({span}); linear stays under {GROWTH_CAP:.0f}x"
-        )
-        raise GrowthError(message)
+    message = _excess_growth(prepare, repeats=repeats, label=label, clock=clock)
+    if message:
+        raise AssertionError(message)
 
 
 def assert_linear_growth_rechecked(
@@ -94,11 +107,6 @@ def assert_linear_growth_rechecked(
     long table triples its run time. A linear case pays for one round here. A case that
     fails gets a fresh `assert_linear_growth`, so a real blowup still fails. An assertion
     from the workload itself is not a timing result, so it fails at once.
-
-    Raises:
-        GrowthError: The first round and the full check both failed.
     """
-    try:
-        assert_linear_growth(prepare, repeats=1, label=label)
-    except GrowthError:
+    if _excess_growth(prepare, repeats=1, label=label):
         assert_linear_growth(prepare, label=label)
