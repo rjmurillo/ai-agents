@@ -9,7 +9,9 @@ other review is advisory: the gate reports it and lets the merge go on.
 A flat reader reads each field that is one plain word on one line. A priority that it
 cannot read counts as P0. If it cannot read the status, a FAIL or REJECTED that it finds
 counts as BLOCKED. If that does not block, PyYAML reads both fields, so a tag, an anchor
-or a flow mapping cannot hide a verdict. An unknown word, such as a misspelling, passes.
+or a flow mapping cannot hide a verdict. A status that PyYAML cannot read either counts
+as BLOCKED, unless its line starts with a verdict that does not block. In YAML that
+loads, an unknown word, such as a misspelling, passes.
 
 Exit codes (ADR-035):
     0 - All reviews pass (no blocking verdicts)
@@ -35,7 +37,7 @@ workspace = os.environ.get(
 sys.path.insert(0, workspace)
 
 from scripts.ai_review_common import write_output  # noqa: E402
-from scripts.hook_utilities.frontmatter_block import load_frontmatter, split_frontmatter  # noqa: E402
+from scripts.hook_utilities.frontmatter_block import parse_frontmatter, split_frontmatter  # noqa: E402
 
 # ADR-051, "CI Gate Logic": a verdict blocks merge only at one of these priorities
 BLOCKING_VERDICTS = frozenset({"NEEDS_CHANGES", "BLOCKED"})
@@ -64,6 +66,9 @@ NEEDS_ADR_NEXT_STEP = (
 
 # An unindented frontmatter line that the flat reader understands
 _PLAIN_KEY_RE = re.compile(r"([\w .-]+?)\s*:")
+
+# What can stand before the first word of a status: a YAML tag, an anchor, punctuation
+_BEFORE_FIRST_WORD_RE = re.compile(r"^(?:[!&]\S*\s+)*\W*")
 
 # Patterns for markdown header fields
 _VERDICT_RE = re.compile(
@@ -194,15 +199,16 @@ def read_field(content: str, name: str) -> str | None:
     return value.upper() if re.fullmatch(r"\w+", value) else None
 
 
-def read_yaml_field(content: str, name: str) -> str:
+def read_yaml_field(content: str, name: str) -> str | None:
     """Read one frontmatter field with PyYAML.
 
     Returns:
-        The text in upper case, or ``""`` when the block does not load or the field
-        is absent or is not a scalar.
+        The text in upper case, ``""`` when the field is absent, or ``None`` when the
+        block does not load or the field is not a scalar.
     """
-    value = (load_frontmatter(content, yaml, loader=_TextLoader) or {}).get(name)
-    return value.strip().upper() if isinstance(value, str) else ""
+    block = parse_frontmatter(content, yaml, loader=_TextLoader)
+    value = (block.metadata or {}).get(name, "") if block.ok else None
+    return value.strip().upper() if isinstance(value, str) else None
 
 
 def extract_verdict(content: str) -> str:
@@ -223,6 +229,34 @@ def extract_verdict(content: str) -> str:
     return ""
 
 
+def judge_with_yaml(content: str, flat_priority: str | None) -> tuple[str, bool]:
+    """Judge a review whose status the flat reader cannot read.
+
+    When PyYAML cannot read the status either, the review blocks unless the status
+    line starts with a verdict that does not block. ``flat_priority`` counts only when
+    PyYAML cannot read the priority, and a priority that neither can read counts as P0.
+
+    Returns:
+        The verdict, or ``""`` when none is found, and whether it blocks merge.
+    """
+    status = read_yaml_field(content, "status")
+    priority = read_yaml_field(content, "priority")
+    if priority is None:
+        priority = flat_priority
+    text = parse_yaml_frontmatter(content).get("status", "") if status is None else status
+    text = text.upper()
+    word = re.split(r"\W", _BEFORE_FIRST_WORD_RE.sub("", text), maxsplit=1)[0]
+    names_block = word in BLOCKING_VERDICTS or (
+        status is None and word not in PASSING_VERDICTS | ADVISORY_VERDICTS
+    )
+    blocks_at_priority = (
+        priority is None
+        or priority in BLOCKING_PRIORITIES
+        or re.fullmatch(r"\w*", priority) is None
+    )
+    return word if word in BLOCKING_VERDICTS else text, names_block and blocks_at_priority
+
+
 def check_review_file(file_path: str) -> ReviewResult:
     """Parse a single design review file and determine if it blocks merge.
 
@@ -231,8 +265,8 @@ def check_review_file(file_path: str) -> ReviewResult:
     An advisory verdict needs a status that the gate can read: a body that says
     REJECTED must not hide a frontmatter that says NEEDS_CHANGES.
 
-    PyYAML has the last word on a status that the flat reader cannot read. It can
-    only add a block, and only one that ADR-051 names.
+    PyYAML has the last word on a status that the flat reader cannot read, and it can
+    only add a block.
     """
     with open(file_path, encoding="utf-8") as f:
         content = f.read()
@@ -245,11 +279,8 @@ def check_review_file(file_path: str) -> ReviewResult:
         can_block |= ADVISORY_VERDICTS
     is_blocking = verdict in can_block and (priority is None or priority in BLOCKING_PRIORITIES)
     if fields["status"] is None and not is_blocking:
-        verdict = read_yaml_field(content, "status") or verdict
-        is_blocking = (
-            verdict in BLOCKING_VERDICTS
-            and read_yaml_field(content, "priority") in BLOCKING_PRIORITIES
-        )
+        yaml_verdict, is_blocking = judge_with_yaml(content, priority)
+        verdict = yaml_verdict or verdict
 
     return ReviewResult(
         file_path=file_path,

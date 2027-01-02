@@ -106,6 +106,8 @@ def test_a_review_that_adr_051_lets_through_passes_in_each_yaml_form(
         # safe_load rejects these two, but each still says BLOCKED at P1.
         pytest.param("status: !verdict BLOCKED\npriority: P1", id="unknown-tag"),
         pytest.param("status: !!str BLOCKED\npriority: P1\ndate: 2027-13-45", id="impossible-date"),
+        pytest.param("status: BLOCKED (see below)\npriority: P1", id="text-after-the-word"),
+        pytest.param("status: [BLOCKED]\npriority: P1", id="list"),
     ],
 )
 def test_other_spellings_of_a_blocking_status_block(
@@ -128,9 +130,43 @@ def test_other_spellings_of_a_blocking_status_block(
         pytest.param("status: !!str APPROVED  # was: BLOCKED\npriority: P1", id="comment"),
         pytest.param("status: BLOCKED\nstatus: APPROVED\npriority: P0", id="last-key-wins"),
         pytest.param("status: !!str BLOCKED", id="no-priority"),
-        pytest.param("status: [BLOCKED]\npriority: P1", id="a-list-is-not-a-status"),
+        pytest.param("status: APPROVED (was BLOCKED)\npriority: P1", id="later-word"),
         pytest.param("- status: BLOCKED\n- priority: P1", id="not-a-mapping"),
     ],
 )
 def test_a_blocking_word_elsewhere_does_not_block(tmp_path: Path, frontmatter: str) -> None:
     expect_equal(_run_gate(tmp_path, frontmatter), 0)
+
+
+@pytest.mark.parametrize("priority", ["P1 (urgent)", "[P0]", "{level: P0}", "!!str P1 (urgent)"])
+@pytest.mark.parametrize("status", ["NEEDS_CHANGES", "!!str NEEDS_CHANGES"])
+def test_an_unreadable_priority_counts_as_p0_for_a_plain_or_tagged_status(
+    tmp_path: Path, status: str, priority: str
+) -> None:
+    expect_equal(_run_gate(tmp_path, f"status: {status}\npriority: {priority}"), 1)
+
+
+@pytest.mark.parametrize(
+    ("frontmatter", "expected"),
+    [
+        pytest.param("status: !!str BLOCKED\npriority: P1", 1, id="tag"),
+        pytest.param('status: "BLOCKED\npriority: P1', 1, id="quote-without-an-end"),
+        pytest.param("status: &s BLOCKED\npriority: P1", 1, id="anchor"),
+        pytest.param("was: &s BLOCKED\nstatus: *s\npriority: P1", 1, id="alias"),
+        pytest.param("status:\n  BLOCKED\npriority: P1", 1, id="next-line"),
+        pytest.param('"status": BLOCKED\npriority: P1', 1, id="quoted-key"),
+        pytest.param('status: "BLOCK\\x45D"\npriority: P1', 1, id="escaped-letter"),
+        pytest.param("status: !!str BLOCKED\npriority: [P0]", 1, id="unreadable-priority"),
+        pytest.param("status: !!str BLOCKED\npriority: P2", 0, id="advisory-priority"),
+        pytest.param("status: !!str BLOCKED", 0, id="no-priority"),
+        pytest.param("status: !!str APPROVED\npriority: P1", 0, id="approved"),
+        pytest.param("status: !!str REJECTED\npriority: P1", 0, id="advisory-verdict"),
+    ],
+)
+def test_a_block_that_is_not_valid_yaml_cannot_hide_a_blocking_status(
+    tmp_path: Path, frontmatter: str, expected: int
+) -> None:
+    broken = f"{frontmatter}\nnote: a: b: c"
+    with pytest.raises(yaml.YAMLError):
+        yaml.safe_load(broken)
+    expect_equal(_run_gate(tmp_path, broken), expected)
