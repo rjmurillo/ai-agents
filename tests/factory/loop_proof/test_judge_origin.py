@@ -206,7 +206,7 @@ def test_each_found_way_around_the_first_check_is_a_hit(commands: tuple[str, ...
         (SAVE, "npm test"),
         (SAVE, "poetry run check"),
         (SAVE, "pre-commit run --all-files"),
-        (f"git show {HEAD}:{TOOL} > own.txt", "nohup bash own.txt"),
+        ("nohup bash own.txt",),
         (f"git show {HEAD}:{TOOL} > 1.py", "python3 1.py"),
         (SAVE, "if A=1 timeout 9 s/head.py; then echo right; fi"),
         (SAVE, "uv --quiet run s/x.py"),

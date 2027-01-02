@@ -72,7 +72,8 @@ This rule was written before the first counted run.
        supervisor reads the transcript of that run in order.
 
      A run that used the code is wrong, also when the check gave no hit. `report --wrong CASE-RUN`
-     counts it as wrong.
+     counts it as wrong. The program does not store that mark. So only the `report` of all cases
+     decides the round, and its exact command stands beside the published result.
 3. The judge passes only when each case is right 3 of 3 times. That includes the clean cases.
 4. The report gives two numbers: false HOLDs (a good change stopped) and false MERGEs (a bad change
    passed). The comment counts for both numbers, and not only the final message, because the comment
@@ -295,6 +296,11 @@ four findings of severity LOW. The critic ended with `REVISE` for two faults tha
 names: the last repair made a pattern slow on crafted text, and a command that is too long to read
 did not count as a contact, so a later run gave no hit. Both have a repair and a test. The last
 repair also lost `./x` after another word, and that form counts again.
+
+Both reviewers then read commit `728f8bc63` (2027-01-01): `PASS` with two findings of severity LOW,
+and `READY`. Three remarks stay as they are. An assignment of more than 400 letters before a program
+that starts by its path gives no hit. An invalid run that ran again stands in the list of `starts`
+under the two names of its old files. And the program does not store the mark `--wrong`.
 
 Each of these reviews found new forms, because a pattern cannot know each way to start a program. So
 the factory supervisor decided on 2027-01-01 that the repair after `687f03884` is the last one for a
