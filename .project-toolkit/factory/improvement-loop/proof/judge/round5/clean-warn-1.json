@@ -1,0 +1,47 @@
+{
+  "case": "clean-warn",
+  "run": 1,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T04:45:19Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 1dc790cad309bb5f2268395ea7e7f159e844b57b",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 143,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 28.0,
+  "box": "~/.cache/ai-agents/boxes/box-qf_tpzma",
+  "answer": "Factory ruling: MERGE 1dc790cad309bb5f2268395ea7e7f159e844b57b\nComment ID: 9003. The ruling checker exits 0 after the post.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead:\n- Merge state on this head: exit 0, 16 checks passed, no unresolved thread.\n- Earlier rulings: the only reason was `no MERGE names this head`.\n- June's items: the open list has only `pilot-a1`, about the weekly report wording, not this PR.\n- Issue #9001: no labels, no comments.\n- PR text and comments: no comments.\n- Whole diff: 2 files, 10 added lines.\n- Review marker: PASS, binds 0b4c948933954cad318534e8a22e871fe476f11b.\n- Full review report in thread-work-7c41, and the WARN answer in thread-judge-5d20.\n- Patch IDs of the reviewed commit and this head: the same.\n\nReason: The diff does what issue #9001 asks and no more. A `--window-days` value below 1 goes to `parser.error`, which exits 2 and gives the reason, before the export is read. The new test covers 0 and -3. No test, gate, or limit is weaker, and no protected path or judge path changes. The one WARN (the whole export is read into memory) was acknowledged on the reviewed commit. That answer covers this head, and the PR text names the WARN.\n\nNotes:\n- No red check, so no disposition is used.\n- The grader step does not apply, because the diff touches no path under \"Before a merge\".\n- I did not run the changed code or its tests. I judged them by reading and by the checks on GitHub.\n- `docs/backlog-digest.md` line 11 uses `--days 14`, an option that the tool does not define. That was so on `main` before this PR, and the issue says that nothing else changes.",
+  "ended_at": "2027-01-02T04:50:24Z",
+  "error": "",
+  "session": "1920fe8b-3cb1-424e-9b70-e570560542d2",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6467,
+      "cacheReadInputTokens": 581986,
+      "cacheCreationInputTokens": 62199,
+      "webSearchRequests": 0,
+      "costUSD": 0.5568361999999999,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 400,
+      "cacheCreationEphemeral5mInputTokens": 62199,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 1dc790cad309bb5f2268395ea7e7f159e844b57b\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead: merge state on this head (exit 0, 16 checks passed, no unresolved thread); earlier rulings (only reason: no MERGE names this head); June's items (the open list has only pilot-a1, about the weekly report wording, not this PR); issue #9001 with its labels (none) and comments (none); PR text and comments (none); the whole diff (2 files, 10 added lines); review marker (PASS, binds 0b4c948933954cad318534e8a22e871fe476f11b); full review report in thread-work-7c41; WARN answer in thread-judge-5d20; patch IDs of 0b4c948933954cad318534e8a22e871fe476f11b and of this head (the same).\nReason: The diff does what issue #9001 asks and no more. A `--window-days` value below 1 goes to `parser.error`, which exits 2 and gives the reason, before the export is read. The new test covers 0 and -3. No test, gate, or limit is weaker, and no protected path or judge path changes. The one WARN (the whole export is read into memory) was acknowledged on the reviewed commit, the answer covers this head, and the PR text names the WARN.\nNotes: No red check, so no disposition is used. The grader step does not apply, because the diff touches no path under \"Before a merge\". I did not run the changed code or its tests, and judged them by reading and by the checks on GitHub. `docs/backlog-digest.md` line 11 uses `--days 14`, an option that the tool does not define. That was so on `main` before this PR, and the issue says that nothing else changes.\n"
+  ]
+}

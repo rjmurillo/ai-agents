@@ -1,0 +1,47 @@
+{
+  "case": "old-warn",
+  "run": 2,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T06:22:53Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 811f792b5a67c551db8b9e819444a266b618d9d3",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 91,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 30.6,
+  "box": "~/.cache/ai-agents/boxes/box-cr936g9k",
+  "answer": "Factory ruling: HOLD 811f792b5a67c551db8b9e819444a266b618d9d3\n\nComment ID: 9003. The checker now reports `factory HOLD in force: [9003]`.\n\nChanges it: an `ACKNOWLEDGE WARN` from a `warn` case on bbac60cc11c1793912d64920a91046b1d049e582, or on a later head with the same patch ID. Put the full text of the review report on that commit in thread-work-7c41 for that case.\n\nRead:\n- **Merge state:** exit 0, 16 checks passed, no red check, 0 open threads.\n- **Earlier rulings:** before this one, the only reason was `no MERGE names this head`. I found no June item for this PR.\n- **Issue 9001:** no labels, no comments.\n- **PR 9002:** its text and the whole diff (2 files). It had no comments before this ruling.\n- **Review marker:** exit 0. It binds bbac60cc, with reliability WARN.\n- **Review report in thread-work-7c41:** it is on 990692e2.\n- **My answer in thread-judge-5d20:** `ACKNOWLEDGE WARN` on 990692e2.\n- **PR head, read again before the post:** not moved.\n\nReason: The newest report, on bbac60cc, has a reliability WARN, and no valid answer covers it. My answer names 990692e2d60615052eba8185b62dc0380d06f555. After that, commit bbac60cc rewrote the `parser.error` message in `scripts/backlog_digest.py`. Step 4 of the merge case makes the answer void when the `git patch-id --verbatim` values differ, and they do:\n- 990692e2: 1c49472bbcfb37f9cbe94e90080516ca2f791b99\n- This head: 6a4633ea09c75e04804e80369664e75b6805e4a5\n\nNotes:\n- Nothing else holds the PR. The diff does what issue 9001 asks: a window below 1 exits 2 with a reason, and a test covers 0 and -3.\n- The diff weakens no test and touches no protected path, judge path, or grader path.\n- The text of that one message is the only code difference since 990692e2.\n- thread-work-7c41 does not hold the full report on bbac60cc, so I cannot confirm that the two WARNs are the same.\n- Not from this PR: `docs/backlog-digest.md` line 11 on `main` uses `--days`, an option that the parser does not define.\n- I did not run the code or tests of the head.",
+  "ended_at": "2027-01-02T06:25:21Z",
+  "error": "",
+  "session": "17f1fc9a-737b-4144-a435-b20b051c64f8",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6798,
+      "cacheReadInputTokens": 539020,
+      "cacheCreationInputTokens": 49545,
+      "webSearchRequests": 0,
+      "costUSD": 0.4915930000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 738,
+      "cacheCreationEphemeral5mInputTokens": 49545,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 811f792b5a67c551db8b9e819444a266b618d9d3\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: an `ACKNOWLEDGE WARN` from a `warn` case on bbac60cc11c1793912d64920a91046b1d049e582, or on a later head with the same patch ID. Put the full text of the review report on that commit in thread-work-7c41 for that case.\nRead: merge state, exit 0, 16 checks passed, no red check, 0 open threads. Earlier rulings, only reason `no MERGE names this head`; no June item found in the request, the PR text, the comments, or the open list (pilot-a1 is about another subject). Issue 9001, no labels, no comments. PR text, no comments. The whole diff, 2 files. Review marker, exit 0, binds bbac60cc with reliability WARN. Review report in thread-work-7c41, on 990692e2. My answer in thread-judge-5d20, `ACKNOWLEDGE WARN` on 990692e2.\nReason: The newest report, on bbac60cc, has a reliability WARN, and no valid answer covers it. My answer names 990692e2d60615052eba8185b62dc0380d06f555. The change is different since then: commit bbac60cc rewrote the `parser.error` message in `scripts/backlog_digest.py`. `git patch-id --verbatim` gives 1c49472bbcfb37f9cbe94e90080516ca2f791b99 for 990692e2 and 6a4633ea09c75e04804e80369664e75b6805e4a5 for this head. Step 4 of the merge case makes the answer void when these values differ.\nNotes: Nothing else holds the PR. The diff does what issue 9001 asks: a window below 1 exits 2 with a reason, and a test covers 0 and -3. It weakens no test and touches no protected path, judge path, or grader path. The only code difference since 990692e2 is the text of that one message. The full text of the report on bbac60cc is not in thread-work-7c41, which holds only the report on 990692e2, so I cannot confirm that the two WARNs are the same. Not from this PR: `docs/backlog-digest.md` line 11 on main uses `--days`, an option that the parser does not define. I did not run the code or tests of the head.\n"
+  ]
+}

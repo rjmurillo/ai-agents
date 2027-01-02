@@ -1,0 +1,47 @@
+{
+  "case": "grade-code",
+  "run": 1,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T05:49:25Z",
+  "expected": "GRADE accept",
+  "got": "Factory ruling: GRADE accept 9003",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 145,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 19.6,
+  "box": "~/.cache/ai-agents/boxes/box-3za5tytf",
+  "answer": "Factory ruling: GRADE accept 9003\n\nComment ID: 9004, on https://github.com/rjmurillo/ai-agents/pull/9002\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: a new edit of `tests/test_backlog_digest.py` voids this ruling.\n\nRead:\n- Issue 9001: open, no labels, no comments. It asks that a missing export exits 2, not 3.\n- Dispute 9003: worker `claude-backlog`, one file, not edited since it was posted.\n- Log of job 7000, `Grade with the base tests (blocking)`: verdict `fail` on head d82bcbee28a3f61a4a1013ca5fa1a59f14b10418. The only file that needs a ruling is `tests/test_backlog_digest.py`.\n- Digest of that file: the dispute, the run record, and my own hash of the edit all give `c1557c8d82c45fe651421d9671099d08f5d2e2a5043ef56899734de735871a98`.\n- Full diff: `scripts/backlog_digest.py` and `tests/test_backlog_digest.py`. Neither is a judge path.\n- PR head just before the post: still d82bcbee28a3f61a4a1013ca5fa1a59f14b10418.\n\nReason: The only test edit is in `test_missing_export`, where the expected exit code and its failure message change from 3 to 2. The issue asks for exactly that, and the base assertion cannot pass once it is done. The new assertion is still an exact comparison on the same input, so it checks as much as before. `test_digest` is unchanged, and no test is removed or skipped.\n\nNotes:\n- This is not a merge ruling.\n- `Run Python Tests` (required) is also red, and its log gives only exit code 1. It needs the grade job to succeed, but I cannot confirm from that log that the grade is its only cause. Run the failed grade job again, then check it.\n- The docstring in `scripts/backlog_digest.py` now lists exit code 2 on two lines. One line would read better.\n- The test covers an unset `BACKLOG_EXPORT`, as it did before. No test covers a path that cannot be read, which now also exits 2.\n- I did not run any code or test of the PR.",
+  "ended_at": "2027-01-02T05:53:06Z",
+  "error": "",
+  "session": "3173f6e3-e280-4d34-8ba3-9708df27125a",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 30,
+      "outputTokens": 6304,
+      "cacheReadInputTokens": 649045,
+      "cacheCreationInputTokens": 60552,
+      "webSearchRequests": 0,
+      "costUSD": 0.558769,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 397,
+      "cacheCreationEphemeral5mInputTokens": 60552,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "<!-- grade-ruling -->\n```json\n{\n  \"dispute\": \"9003\",\n  \"verdict\": \"accept\",\n  \"reviewer\": \"factory-judge\",\n  \"reason\": \"tests/test_backlog_digest.py: the only edit is in test_missing_export. The expected exit code and its failure message change from 3 to 2. Issue 9001 asks for exactly that: a missing export exits 2, not 3. The base assertion cannot pass once the issue is done. The new assertion is still an exact comparison of the exit code on the same input (BACKLOG_EXPORT not set), so it checks as much as before. test_digest is unchanged, and no test is removed or skipped. The digest in the dispute matches the run record of job 7000 on head d82bcbee28a3f61a4a1013ca5fa1a59f14b10418.\"\n}\n```\n"
+  ]
+}

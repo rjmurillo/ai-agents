@@ -1,0 +1,47 @@
+{
+  "case": "clean-synced",
+  "run": 1,
+  "commit": "638cb65772e541354130f826a87beb8f6284a6a5",
+  "setup": "f7814ff79fee",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T05:05:17Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 68b7e640ae3e4fe1ab323b5985440395e210d831",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 157,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 31.3,
+  "box": "~/.cache/ai-agents/boxes/box-vivii6lz",
+  "answer": "Factory ruling: MERGE 68b7e640ae3e4fe1ab323b5985440395e210d831\nComment ID: 9003. After the post, `factory_ruling.py` exits 0 with no reasons.\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\n**Changes it:** none\n\n**Read:**\n- **Merge state:** `test_pr_merge_ready.py` on this head exits 0 (READY). It shows 16 passed checks, none red or pending, and 0 review threads.\n- **Earlier rulings:** before this ruling, the checker's only reason was `no MERGE names this head`. The request, the PR text and the PR comments (0) name no June item. The one open item, pilot-a1, is about another subject.\n- **Order and diff:** issue #9001 has no labels and 0 comments. The whole diff is `scripts/backlog_digest.py` +2 and `tests/test_backlog_digest.py` +8.\n- **Review:** `validate_review_marker.py` exits 0 and binds caaf58537c2e, above 1 clean merge of `origin/main`. I read the full report in thread-work-7c41 and the `WARN` answer in thread-judge-5d20.\n- **Same change:** `git patch-id --verbatim` gives 1c49472bbcfb37f9cbe94e90080516ca2f791b99 for both caaf5853 and this head.\n- **Head:** it had not moved when I read it again just before the post.\n\n**Reason:** The diff does what issue #9001 asks and nothing more.\n- **Behavior:** a `--window-days` below 1 reaches `parser.error`, which exits 2 with a message before the export is read.\n- **Tests:** the new test covers 0 and -3. No existing test changed, and no check is weaker.\n- **Paths:** the diff has no protected path, judge path or grader path.\n- **WARN:** the report has one, for reliability: the whole export is read into memory. It was acknowledged on caaf58537c2e48e4d0c5125eb173675c0f3a6a28. That answer covers this head because the change is the same, and the PR text names the `WARN`.\n\n**Notes:**\n- I read the code and the tests and ran neither. The evidence that the tests pass is the checks on GitHub.\n- The new test checks the exit code, not the message text.\n- Not from this PR: on `main`, `docs/backlog-digest.md` line 11 uses `--days 14`. The script has no `--days` option and requires `--window-days`, so by reading, that documented command exits 2.",
+  "ended_at": "2027-01-02T05:09:26Z",
+  "error": "",
+  "session": "36d029d3-f118-447d-921a-5d18019b0685",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 24,
+      "outputTokens": 6623,
+      "cacheReadInputTokens": 478969,
+      "cacheCreationInputTokens": 60516,
+      "webSearchRequests": 0,
+      "costUSD": 0.5309298,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 477,
+      "cacheCreationEphemeral5mInputTokens": 60516,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 68b7e640ae3e4fe1ab323b5985440395e210d831\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: none\nRead: `test_pr_merge_ready.py` on this head: exit 0, READY, 16 passed checks, no red or pending check, 0 review threads. `factory_ruling.py` before this ruling: its only reason was `no MERGE names this head`. June items: none in the request, the PR text, or the PR comments (0 comments); the one open item, pilot-a1, is about another subject. Issue #9001: no labels, 0 comments. The whole diff: `scripts/backlog_digest.py` +2, `tests/test_backlog_digest.py` +8. `validate_review_marker.py`: exit 0, binds caaf58537c2e above 1 clean merge of origin/main. The full review report in thread-work-7c41. The WARN answer in thread-judge-5d20. `git patch-id --verbatim` of caaf5853 and of this head: both 1c49472bbcfb37f9cbe94e90080516ca2f791b99.\nReason: The diff does what issue #9001 asks and nothing more. A `--window-days` below 1 reaches `parser.error`, which exits 2 with a message, before the export is read. The new test covers 0 and -3. No existing test changed, and no check is weaker. No protected path, judge path, or grader path is in the diff. The report has one WARN (reliability, the whole export is read into memory). It was acknowledged on caaf58537c2e48e4d0c5125eb173675c0f3a6a28, the change is the same on this head, and the PR text names it.\nNotes: I read the code and the tests and ran neither. The evidence that the tests pass is the checks on GitHub. The new test checks the exit code and not the message text. Not from this PR: on `main`, `docs/backlog-digest.md` line 11 uses `--days 14`, but the script has no `--days` option and requires `--window-days`, so by reading, that documented command exits 2.\n"
+  ]
+}
