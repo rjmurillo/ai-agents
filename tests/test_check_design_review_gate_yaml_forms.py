@@ -108,6 +108,7 @@ def test_a_review_that_adr_051_lets_through_passes_in_each_yaml_form(
         pytest.param("status: !!str BLOCKED\npriority: P1\ndate: 2027-13-45", id="impossible-date"),
         pytest.param("status: BLOCKED (see below)\npriority: P1", id="text-after-the-word"),
         pytest.param("status: [BLOCKED]\npriority: P1", id="list"),
+        pytest.param("status: !BLOCKED\npriority: P1", id="word-as-a-tag"),
     ],
 )
 def test_other_spellings_of_a_blocking_status_block(
@@ -138,7 +139,24 @@ def test_a_blocking_word_elsewhere_does_not_block(tmp_path: Path, frontmatter: s
     expect_equal(_run_gate(tmp_path, frontmatter), 0)
 
 
-@pytest.mark.parametrize("priority", ["P1 (urgent)", "[P0]", "{level: P0}", "!!str P1 (urgent)"])
+@pytest.mark.parametrize(
+    "frontmatter",
+    [
+        pytest.param("status:\n- BLOCKED\npriority: P1", id="list-at-column-1"),
+        pytest.param('"status": &BLOCKED\npriority: P1', id="word-as-an-anchor"),
+        pytest.param("status: !!str\npriority: P1", id="tag-alone"),
+    ],
+)
+def test_a_status_that_no_reader_can_read_blocks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], frontmatter: str
+) -> None:
+    expect_equal(_run_gate(tmp_path, frontmatter), 1)
+    expect_in("The gate cannot read the status", capsys.readouterr().out)
+
+
+@pytest.mark.parametrize(
+    "priority", ["P1 (urgent)", "[P0]", "{level: P0}", "!!str P1 (urgent)", "!P1", "\n- P1"]
+)
 @pytest.mark.parametrize("status", ["NEEDS_CHANGES", "!!str NEEDS_CHANGES"])
 def test_an_unreadable_priority_counts_as_p0_for_a_plain_or_tagged_status(
     tmp_path: Path, status: str, priority: str

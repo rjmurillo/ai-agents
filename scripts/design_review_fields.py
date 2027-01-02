@@ -29,6 +29,14 @@ class _TextLoader(yaml.SafeLoader):  # type: ignore[misc]  # yaml is untyped her
     yaml_constructors: dict[str, Any] = {}
     yaml_multi_constructors: dict[str, Any] = {}
 
+    def construct_scalar(self, node: yaml.ScalarNode) -> str | None:
+        """Return the text, or ``None`` for a tag or an anchor alone, such as ``!BLOCKED``."""
+        has_source = node.start_mark.index != node.end_mark.index
+        if not node.value and node.style is None and has_source:
+            return None
+        text: str = super().construct_scalar(node)
+        return text
+
 
 def read_scalar(raw: str) -> str:
     """Read the text of one YAML value without its quotes or trailing comment.
@@ -115,7 +123,7 @@ def read_field(content: str, name: str) -> str | None:
         return ""
     index = keys.index(name)
     value = read_scalar(lines[index].partition(":")[2])
-    if not value and not "".join(lines[index + 1 : index + 2]).startswith((" ", "\t")):
+    if not value and not "".join(lines[index + 1 : index + 2]).startswith((" ", "\t", "-")):
         return ""
     return value.upper() if re.fullmatch(r"\w+", value) else None
 
@@ -125,7 +133,7 @@ def read_yaml_field(content: str, name: str) -> str | None:
 
     Returns:
         The text in upper case, ``""`` when the field is absent, or ``None`` when the
-        block does not load or the field is not a scalar.
+        block does not load or the field is not a scalar with a value.
     """
     block = parse_frontmatter(content, yaml, loader=_TextLoader)
     value = (block.metadata or {}).get(name, "") if block.ok else None
