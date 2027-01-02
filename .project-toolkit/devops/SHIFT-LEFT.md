@@ -548,7 +548,7 @@ another clone or worktree, so neither hook can rely on the other having run.
 the commit and the push.
 
 No hook runs `pre_pr.py`. Its `_SEQUENCE` holds 139 gates (`pre_pr_sequence.py`, 2027-01-01):
-126 name the CI job `pre-pr-gates`, 4 name another CI job, and 9 have no CI owner: 7 read local state, and 2 advisories need a GitHub login. `Colocated Skill Tests` wraps the script behind the pre-commit job
+126 name the CI job `pre-pr-gates`, 4 name another CI job, and 9 have no CI owner: 5 read the state of one clone, 2 advisories need a GitHub login, and pre-push covers 2 (`Workflow Local Run`, `Review Marker`). `Colocated Skill Tests` wraps the script behind the pre-commit job
 `colocated-skill-tests`. That repeat is not removed by this change.
 
 A required CI check repeats a local job, or a count form of it, when the CI

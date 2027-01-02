@@ -21,7 +21,7 @@ A developer can skip any local hook, so CI enforces, and most hook jobs only sav
 Rules for a change to a hook or a CI check:
 
 1. Pre-commit reads staged files and aims at 5 seconds or less. A safe fixer fixes and stages again. It does not fail the commit.
-2. Pre-push holds ref guards and checks of the changed files. It runs no test suite, no build, and no security scan.
+2. Pre-push holds ref guards and checks of the changed files. It runs no test suite, no build, and no security scan. One exception: `workflow-local-run` runs `act` on a changed workflow that no pull request can run.
 3. CI assumes that no hook ran. The `hook-replay` job in `pytest.yml` runs the real pre-commit hook over the change, so a new pre-commit job needs no second list.
 4. Remove a check from a hook only when a named CI job runs it. If none does, add it to CI in the same change, or keep the check local and say why in the pull request.
 5. Make slow CI faster in CI: parallel jobs, split tests, shallow clones, caches. Do not move the work to a developer machine.
