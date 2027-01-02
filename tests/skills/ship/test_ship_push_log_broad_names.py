@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from tests.require_support import require as verify
 from tests.skills.ship.test_ship_push_log import install_redactor
 
 VALUE = "abc123"
+CPU_SECONDS = 3
 # Key shapes are joined from parts, so that no scanner reads this file as a leak.
 LINES = [
     "AWS_CREDS=" + VALUE * 2,
@@ -19,6 +22,10 @@ LINES = [
     "credentials:\n  password: " + VALUE * 2,
     "  credentials:\npassword:\n  " + VALUE * 2,
     "token:\n  AWS_CREDS:\n    " + VALUE * 2,
+    "credentials:\n  webhook-url: " + VALUE * 2,
+    "AWS_CREDS=\nDB2_CREDS: " + VALUE * 2,
+    'creds: "a\npassword:"\n  ' + VALUE * 2,
+    'password: "ab\ncd":' + VALUE * 2,
 ]
 
 
@@ -35,3 +42,13 @@ def test_a_broad_name_or_bare_key_is_removed(scripts, tmp_path, line):
     log = (tmp_path / path).read_text(encoding="utf-8")
     verify(VALUE not in log, log)
     verify("FAILED tests/test_x.py::test_token\n" in log, log)
+
+
+def test_a_long_indent_before_a_second_name_is_read_in_linear_time(scripts, tmp_path):
+    # Clock kept: the cost sits inside one regex search, so no count sees it. Shipped CPU is under
+    # 1 s. A pattern that reads the indent before the name check ran past 12 s (2027-01-02).
+    size = 2000
+    text = "creds:\n  x\n" + " " * size * 4 + "password: " + "a" * size * 4 + "\n"
+    started = time.process_time()
+    scripts[3].create_mod.write_push_log(tmp_path, "push", ["exit 1", text, ""])
+    verify(time.process_time() - started < CPU_SECONDS, "too slow")

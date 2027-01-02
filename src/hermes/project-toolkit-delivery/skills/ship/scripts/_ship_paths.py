@@ -32,7 +32,8 @@ def _value_lines(name: str, line: str, *, prefix: str) -> str:
 
     That is an open quote that closes after lines with no space in them, or a value that starts on
     the next line with deeper lines, which can hold a second name and its value. ``line`` is a
-    check at the start of each later line, and ``prefix`` keeps the group names apart.
+    check at the start of each later line, and a line that fails it ends the value. ``prefix``
+    keeps the group names apart.
 
     Returns:
         The pattern. No two runs of spaces may touch in it: a long run would then take cubic time.
@@ -41,11 +42,11 @@ def _value_lines(name: str, line: str, *, prefix: str) -> str:
         rf"(?=[^\n]*\n)(?=(?P<{prefix}indent>[ \t]*))[^\n]*{name}"
         rf"{_NAME_END_RE}[ \t]*(?:(?P<{prefix}quote>[\"'])[^\"'\n]*\n"
         rf"(?:{line}[ \t]*[^\s\"']*\n){{0,99}}{line}[ \t]*[^\s\"']*(?P={prefix}quote)"
-        r"(?:(?<!\\[\"'])(?=[\s,;:}\])]|\Z)|[^\n]*\n?)"  # a quote inside the value takes the line
+        r"(?:(?<!\\[\"'])(?=[\s,;}\])]|\Z)|[^\n]*\n?)"  # a quote inside the value takes the line
         r"|(?:[|>][-+\d]*[ \t]*(?:#[^\n]*)?"
         r"|(?:[\"'(\[{\\]+[ \t]*)?(?:(?i:bearer|basic|token)[ \t]*)?)\n"
         rf"(?:(?:[ \t]*\n)*{line}[^\n]+(?:\n|\Z)"
-        rf"(?:(?P={prefix}indent)[ \t]+{line}[^\n]+(?:\n|\Z)|[ \t]*\n)*)?)"
+        rf"(?:{line}(?P={prefix}indent)[ \t]+[^\n]+(?:\n|\Z)|[ \t]*\n)*)?)"
     )
 
 
@@ -135,7 +136,8 @@ def mask_lines(text: str, redact: Callable[..., str]) -> str:
 
     One mask of the whole text would take every line after an unclosed quote or bracket. A named
     value that starts on the next line goes with its name, and so do the deeper lines after it.
-    Each such group counts as one line. A second pass over all lines covers a token that is split
+    After a name such as ``credentials``, they stop before a line that names a ``password``. Each
+    such group counts as one line. A second pass over all lines covers a token that is split
     over two lines. The caller removes private keys first.
 
     Returns:

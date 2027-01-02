@@ -49,7 +49,7 @@ ONE_GROUP = [
     *('token: "a\nb"x\n', 'token: "a\nb"x', "token: 'a\nb\\' c'\n"),
     'token: "a\n' + "b\n" * 99 + 'c"',
     *("AWS_CREDS:\n  x\n", "webhook-url: |\n  x\n  y\n", 'credentials: "a\nb"'),
-    "creds:\n  a-token-x\n",
+    *("creds:\n  a-token-x\n", 'token: "a\nb":c\n'),
 ]
 # Lines that must stay apart, so that one masked value does not take the next line.
 TWO_GROUPS = [

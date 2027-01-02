@@ -6,6 +6,7 @@ import time
 
 import pytest
 
+from scripts.ci.parse_ai_review_output import parse_output
 from scripts.redact_secrets import redact, redact_ci_sink
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -41,6 +42,13 @@ OLD_NAMES = ["password", "API_KEY", "token", "authorization", "client_secret"]
         (r"a\n{}:\n  " + VALUE, r"a\n{}:\n  ***"),
         ("sh: {}=" + VALUE + ": command not found", "sh: {}=*** command not found"),
         ("{}=abc", "{}=***"),
+        ("{} => " + VALUE, "{} => ***"),
+        ("{} == '" + VALUE + "'", "{} == '***'"),
+        ("{}=Basic " + VALUE, "{}=Basic ***"),
+        ("{}: token " + VALUE, "{}: token ***"),
+        ('{}: "my long pass phrase"', '{}: "***"'),
+        ('"{}": hunter2', '"{}": ***'),
+        ("{}: " + VALUE[:8], "{}: ***"),
     ],
 )
 def test_the_value_of_a_broad_name_is_masked(name, before, after):
@@ -74,10 +82,47 @@ def test_a_broad_name_and_another_name_hide_no_value_from_each_other(old, new, t
     )
 
 
+@pytest.mark.parametrize("outer", [*NAMES, "DB2_CREDS"])
+@pytest.mark.parametrize("inner", [*NAMES, "DB2_CREDS"])
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("{outer}:\n  {inner}: {v}", "{outer}:\n  {inner}: ***"),
+        ("{outer}:\n  {inner} = {v}", "{outer}:\n  {inner} = ***"),
+        ("{outer}=\n{inner}: {v}", "{outer}=\n{inner}: ***"),
+        ("{outer}: {inner}: {v}", "{outer}: {inner}: ***"),
+        ('{outer}: "a {inner}: {v}"', '{outer}: "***"'),
+    ],
+)
+def test_a_broad_name_right_after_another_one_keeps_its_own_value(outer, inner, before, after):
+    text = before.format(outer=outer, inner=inner, v=VALUE)
+    verify_equal(redact_ci_sink(text).text, after.format(outer=outer, inner=inner))
+
+
+@pytest.mark.parametrize(
+    "start",
+    ['credentials: "', "creds=", "webhook:", "creds: [", 'creds: "a\n  b', "creds: |\n  ab"],
+)
+@pytest.mark.parametrize(
+    "verdict", ["VERDICT: CRITICAL_FAIL", "**Verdict**: WARN", '{"verdict": "CRITICAL_FAIL"}']
+)
+def test_a_value_does_not_take_a_later_line_with_a_verdict(start, verdict):
+    verify(f"\n{verdict}\n" in redact_ci_sink(f"{start}\n{verdict}\n").text, "no verdict")
+
+
+def test_ci_reads_the_same_verdict_after_the_mask():
+    review = 'The log has credentials: "\n\nVERDICT: CRITICAL_FAIL\nMESSAGE: a leak\n'
+    verify_equal(parse_output(redact_ci_sink(review).text).verdict, "CRITICAL_FAIL")
+
+
 @pytest.mark.parametrize(
     "text",
     [
         "persist-credentials: false",
+        "persist-credentials: true",
+        "credentials: none",
+        "credentials: " + VALUE[:7],
+        r'"persist-credentials: false\" z',
         r"persist-credentials: false\nname: build-and-test",
         r"persist-credentials: false\\nname: build-and-test",
         "persist_credentials=False",
@@ -108,6 +153,7 @@ def test_source_text_keeps_its_broad_assignments():
     [
         *((" ", " "), ("", ""), ("=", "&"), ("_", "."), ("\x1b[32m", "\x1b[0m")),
         *(("\x1b[m", " "), (r"a\n", r"\n"), (r"\u003d", "\\"), ("q=%3D", "&")),
+        *(("\x1b[K", " "), ("\x1b[2K", " "), ("\x1b[1G", ""), ("\x1b[01;31m\x1b[K", "\x1b[m")),
     ],
 )
 def test_a_bare_key_is_masked(reason, key, before, after):
@@ -115,6 +161,13 @@ def test_a_bare_key_is_masked(reason, key, before, after):
     for result in (redact_ci_sink(before + key + after), redact(before + key + after)):
         verify_equal(result.text, masked)
         verify_equal(result.reasons, (reason,))
+
+
+@pytest.mark.parametrize(
+    ("count", "text"), [(20, "x [redacted: google-api-key] y"), (19, f"x AIza{'b' * 19} y")]
+)
+def test_a_key_needs_20_characters_after_its_prefix(count, text):
+    verify_equal(redact(f"x AIza{'b' * count} y").text, text)
 
 
 @pytest.mark.parametrize("key", KEYS.values())
@@ -144,7 +197,9 @@ def test_text_that_only_looks_like_a_key_stays(text):
 # Clock kept: the cost sits inside one regex search, so no count sees it. Shipped CPU is under 1 s
 # for each input. A stop pattern that starts with a run of backslashes ran past 6 s on the first
 # one (2027-01-01).
-@pytest.mark.parametrize("run", ["\\", " ", "\n", "creds=", "creds: ", "creds:\\n", "creds=("])
+@pytest.mark.parametrize(
+    "run", ["\\", " ", "\n", "creds=", "creds: ", "creds:\\n", "creds=(", 'creds: "\nverdict:\n']
+)
 def test_a_long_run_after_a_broad_name_is_read_in_linear_time(run):
     started = time.process_time()
     redact_ci_sink("creds=" + run * (64 * 1024 // len(run)))

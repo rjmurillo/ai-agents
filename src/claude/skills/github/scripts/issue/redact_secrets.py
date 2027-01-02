@@ -83,11 +83,12 @@ _EMBEDDED_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("github-pat", re.compile(r"github_pat_[A-Za-z0-9_]{22,}")),
 ]
 
-# The start of a key. A color code or an escaped character can come right before it, and its last
-# character reads as a letter or a digit. Any other letter there is prose, such as `task-ant-`.
+# The start of a key. A terminal code, such as the `ESC[K` of grep, or an escaped character can come
+# right before it, and its last character reads as a letter or a digit. Any other letter there is
+# prose, such as `task-ant-`.
 _KEY_START = (
     r"(?:(?<![A-Za-z0-9])|(?<=\\[nrtbf])|(?<=\\u[0-9a-fA-F]{4})|(?<=%[0-9a-fA-F]{2})"
-    r"|(?<=[\[;\d]\dm)|(?<=\[m))"
+    r"|(?<=[\[;\d]\dm)|(?<=\[[A-Zm])|(?<=\[\d[A-Z]))"
 )
 # These run after the names too: a key can touch a name, and a mask on both would hide the name.
 _API_KEY_RULES: list[tuple[str, re.Pattern[str]]] = [
@@ -273,11 +274,16 @@ _MAX_QUOTE_LENGTH = 128
 # Names that are also ordinary words, such as `Invalid credentials: token x`. They have a scan of
 # their own. In the scan for the names above, `credentials:` would take the `password:` on its next
 # line as the value, and the password would stay.
-_BROAD_NAME = re.compile(
-    r"(?i)(?:creds|credentials?|webhook(?:[ _-]?ur[il])?)(?P<quote>\\*[\"'])?[ \t]*"
+_BROAD_NAME_BODY = (
+    r"(?:creds|credentials?|webhook(?:[ _-]?ur[il])?)(?P<quote>\\*[\"'])?[ \t]*"
     rf"(?P<separator>:=|={{1,3}}>?|:(?!:)){_ESCAPED_LINE_GAP}"
     rf"(?:(?:bearer|token|basic){_ESCAPED_SPACE}+)?"
 )
+_BROAD_NAME = re.compile(rf"(?i){_BROAD_NAME_BODY}")
+# The same name as the start of a value, such as `webhook-url:` on the line after `credentials:`.
+_INNER_BROAD_NAME = re.compile(rf"(?i)[\w.-]*{_BROAD_NAME_BODY}(?=[^\s,;}}\]])")
+# CI reads the verdict of a review from the masked text, so a value must not take that line.
+_VERDICT = re.compile(r"(?i)\bverdict[\"'*]*[ \t]*:")
 # This has no run of backslashes at its start: a search for one in a long run takes quadratic time.
 _WORD_STOP = re.compile(rf"(?i)[\s,;}}\]]|{_ESCAPED_BREAK}")
 _PLAIN_LITERAL = re.compile(r"(?i)true|false|null|none")
@@ -324,9 +330,9 @@ def redact(text: str, *, include_hex: bool = True) -> RedactionResult:
     contract is a git SHA or other legitimate long-hex value.
     """
     # A key can hold a run of hex, so the rules for keys come before the one for hex.
-    shapes = _shape_rules(include_hex=False)
-    hex_rules = [rule for rule in _shape_rules(include_hex=include_hex) if rule not in shapes]
-    return _apply_rules(text, [*shapes, *_API_KEY_RULES, *hex_rules, *_EMBEDDED_RULES])
+    shapes = [*_shape_rules(include_hex=False), *_API_KEY_RULES]
+    hex_rules = [rule for rule in _RULES if include_hex and rule[0] == "hex-secret"]
+    return _apply_rules(text, [*shapes, *hex_rules, *_EMBEDDED_RULES])
 
 
 class _QuotePositions(NamedTuple):
@@ -734,19 +740,33 @@ def _merge_spans(
     return merged
 
 
+def _verdict_line(text: str, name_start: int, end: int) -> int | None:
+    """Find the first line with a verdict after the line of ``name_start`` and before ``end``.
+
+    Returns:
+        The start of that line, or None.
+    """
+    line_end = text.find("\n", name_start, end)
+    verdict = _VERDICT.search(text, line_end, end) if line_end >= 0 else None
+    return text.rfind("\n", name_start, verdict.start()) + 1 if verdict else None
+
+
 def _broad_name_values(text: str, value_end: Callable[[int], int]) -> Iterator[tuple[int, int]]:
     """Find the value of each name of ``_BROAD_NAME``.
 
     In ``name: word`` with no quotes, a short word or one that is the next name is ordinary text.
-    In an assignment, or after a name in quotes, only a literal such as ``false`` is.
+    In an assignment, or after a name in quotes, only a literal such as ``false`` is. An inner name
+    with a value of its own is not a value, and no value takes a later line with a verdict.
     ``value_end`` gives the end of the value in ``text`` at its argument.
 
     Yields:
         The start and end of each value, in text order, with no overlap.
     """
-    cursor = 0
+    cursor = verdicts = 0
     while name := _BROAD_NAME.search(text, cursor):
         start = cursor = name.end()
+        if _INNER_BROAD_NAME.match(text, start):
+            continue
         stop = _WORD_STOP.search(text, start)
         word = text[start : stop.start() if stop else len(text)].rstrip("\\")
         if (stop and stop.start() == start) or word == "***" or _PLAIN_LITERAL.fullmatch(word):
@@ -755,8 +775,16 @@ def _broad_name_values(text: str, value_end: Callable[[int], int]) -> Iterator[t
         is_plain = is_plain and not _QUOTE.match(word) and not word.startswith(tuple("[{(|>"))
         if is_plain and (len(word) < _MIN_PLAIN_VALUE or _NEXT_NAME.fullmatch(word)):
             continue
-        cursor = value_end(start)
-        yield start, cursor
+        # Each cut can follow a scan of the whole text, so after a few a value ends at its line end.
+        at_line = _LINE_END.search(text, start) if verdicts >= _MAX_FAILED_SCANS else None
+        end = at_line.start() if at_line else value_end(start)
+        verdict = _verdict_line(text, name.start(), end)
+        if verdict is not None:
+            verdicts += 1
+            end = max(start, verdict)
+        cursor = end
+        if end > start:
+            yield start, end
 
 
 def _mask_url_credentials(text: str, *, keep_names: bool) -> RedactionResult:

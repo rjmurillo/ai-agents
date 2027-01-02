@@ -21,7 +21,7 @@ This rule applies when you emit free-text that originated from a user answer, an
    python3 scripts/redact_secrets.py <file>      # or pipe the text on stdin
    ```
 
-   Or, in Python, `from redact_secrets import redact; redact(text).text`. Matched token shapes (private keys, GitHub/Stripe/AWS/Slack/Anthropic/OpenAI/Google keys, JWTs, `Bearer` headers, emails, hex secrets >= 32 chars) become `[redacted: <reason>]`.
+   Or, in Python, `from redact_secrets import redact; redact(text).text`. Matched token shapes (private keys, GitHub/Stripe/AWS/Slack/Anthropic/OpenAI project/Google keys, JWTs, `Bearer` headers, emails, hex secrets >= 32 chars) become `[redacted: <reason>]`.
 
 2. **Do not redact structured hex fields.** A field whose contract is a git SHA or content hash (e.g. `startingCommit`, `endingCommit`) legitimately holds 40 or 64 hex chars. Pass `include_hex=False` for those, or do not run the redactor over them. Redacting a real SHA corrupts the record.
 
