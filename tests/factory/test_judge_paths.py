@@ -18,6 +18,8 @@ from tests.factory.factory_helpers import check_flag
         # An entry here lets a red check pass in the judge's first step.
         ".project-toolkit/pr-checks/dispositions.json",
         ".project-toolkit/pr-checks/new.json",
+        # The judge may run each script that reads, so the whole folder is June's.
+        "src/claude/skills/github/scripts/pr/close_pr.py",
     ],
 )
 def test_the_judge_does_not_rule_on_its_own_exam(path: str) -> None:
@@ -27,7 +29,7 @@ def test_the_judge_does_not_rule_on_its_own_exam(path: str) -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        "src/claude/skills/github/scripts/pr/close_pr.py",
+        "src/claude/skills/github/SKILL.md",
         "src/claude/lib/paths.py",
         "scripts/factory/loop_core.py",
         "tests/factory/test_prejudge.py",
