@@ -124,9 +124,8 @@ commit SHA (ADR-092, which supersedes ADR-079).
 | `.claude-plugin/marketplace.json` (per entry) | `version` |
 | `.github/plugin/marketplace.json` (per entry) | `version` |
 
-Enforced locally by the `pre-pr-validation` job in `lefthook.yml`, which runs
-`scripts/validation/pre_pr.py`; that runner invokes
-`build/scripts/validate_plugin_version_bump.py`. CI also enforces it through
+`scripts/validation/pre_pr.py` checks it on demand: that runner invokes
+`build/scripts/validate_plugin_version_bump.py`. No hook does. CI enforces it through
 `.github/workflows/validate-plugin-version-bump.yml`, which fires on a plugin
 source dir or a marketplace file. A content change needs no manifest edit at
 all.

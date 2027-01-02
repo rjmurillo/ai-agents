@@ -6,15 +6,11 @@ A container restart during that window killed the push. ADR-104 draws the
 boundary: pre-push blocks on checks that are cheap and would otherwise waste a
 CI run, and delegates whole-suite execution to CI.
 
-The first deferral attempt trusted piped ordering but ignored target globs.
-Issue #5317 made every deferral target unconditional, so piped ordering proves
-they ran and passed before pre-pr-validation starts.
-
 Coverage:
 
 - positive: the hook is still piped, which the fast-fail staging depends on.
-- negative: a synthetic glob on any target makes the soundness check fail.
-- edge: direct pre-PR callers leave the scheduler flag unset.
+- negative: no job in any hook runs a command that belongs to CI, and the check
+  reports one that does.
 - issue #6884: no pre-push glob matches the runner's placeholder path, and every
   job that takes a file template carries a glob, so a delete-only push runs the
   ref guards and hands no file-scoped job a fake file.
@@ -39,12 +35,19 @@ if str(_VALIDATION_DIR) not in sys.path:
 import pre_pr_sequence  # noqa: E402
 import push_file_list  # noqa: E402
 
-FAST_STAGE_FLAG = "AI_AGENTS_PRE_PR_FAST_STAGE_RAN"
-EXPECTED_DEFERRALS = {
-    "Unreachable Code Detection": "python-unreachable-statements",
-    "Path Normalization": "path-normalization",
-    "Em/en-dash Prohibition": "dash-prohibition",
-}
+# Commands that only CI runs (ADR-104, amended 2027-01-01). Each one scans the
+# whole tree, runs a test suite, or takes minutes.
+CI_ONLY_COMMANDS = (
+    "build_all.py",
+    "checks_ratchet",
+    "cli-hook-e2e",
+    "cli-plugin-e2e",
+    "git_hook_policy.py pytest",
+    "pytest ",
+    "semgrep",
+)
+# ``pre_pr.py`` is the whole gate sequence, except for this one flag.
+_STAGED_MARKDOWN = "--markdown-lint-only -- {staged_files}"
 
 
 def _config() -> dict[str, Any]:
@@ -73,28 +76,6 @@ def _all_jobs(hook: str) -> list[dict[str, Any]]:
     return out
 
 
-def _ancestors_of(hook: str, name: str) -> list[dict[str, Any]]:
-    """Group entries enclosing the named job, outermost first. Empty if top level."""
-
-    def walk(entry: dict[str, Any], trail: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
-        group = entry.get("group")
-        if not isinstance(group, dict):
-            return trail if entry.get("name") == name else None
-        for child in group.get("jobs", []):
-            if isinstance(child, dict):
-                found = walk(child, [*trail, entry])
-                if found is not None:
-                    return found
-        return None
-
-    for entry in _config()[hook]["jobs"]:
-        if isinstance(entry, dict):
-            found = walk(entry, [])
-            if found is not None:
-                return found
-    return []
-
-
 def _job_named(hook: str, name: str) -> dict[str, Any] | None:
     for job in _all_jobs(hook):
         if job.get("name") == name:
@@ -102,13 +83,15 @@ def _job_named(hook: str, name: str) -> dict[str, Any] | None:
     return None
 
 
-def _deferrals() -> dict[str, str]:
-    """Gate name to the lefthook job it claims already ran it, if any."""
-    return {
-        gate.name: getattr(gate, "already_run_by", "")
-        for gate in pre_pr_sequence._SEQUENCE
-        if getattr(gate, "already_run_by", "")
-    }
+def _ci_only_work(jobs: list[dict[str, Any]]) -> list[str]:
+    """Name each job whose command belongs to CI."""
+    found: list[str] = []
+    for job in jobs:
+        run = str(job.get("run", ""))
+        whole_sequence = "pre_pr.py" in run and _STAGED_MARKDOWN not in run
+        if whole_sequence or any(command in run for command in CI_ONLY_COMMANDS):
+            found.append(str(job.get("name")))
+    return found
 
 
 class TestPipedSchedulingStillHolds:
@@ -118,27 +101,32 @@ class TestPipedSchedulingStillHolds:
         assert _config()["pre-push"].get("piped") is True
 
 
-class TestDeferralClaimIsScoped:
-    """Only the lefthook pre-PR job may claim the fast stage passed."""
+class TestNoHookRunsWorkThatBelongsToCi:
+    """Hooks are fast feedback on changed files. CI runs the heavy checks."""
 
-    def test_only_pre_pr_validation_claims_the_fast_stage_ran(self) -> None:
-        offenders = {
-            str(job.get("name"))
-            for hook in ("pre-push", "pre-commit")
-            for job in _all_jobs(hook)
-            if isinstance(job.get("env"), dict) and FAST_STAGE_FLAG in job["env"]
-        }
-        assert offenders == {"pre-pr-validation"}
+    @pytest.mark.parametrize("hook", ["commit-msg", "pre-merge-commit", "pre-commit", "pre-push"])
+    def test_no_hook_job_runs_a_ci_only_command(self, hook: str) -> None:
+        assert _ci_only_work(_all_jobs(hook)) == []
 
-    def test_exactly_the_duplicate_gates_defer(self) -> None:
-        assert _deferrals() == EXPECTED_DEFERRALS
+    @pytest.mark.parametrize(
+        "run",
+        [
+            "uv run --frozen python scripts/validation/pre_pr.py --compact",
+            "uv run --frozen python scripts/validation/git_hook_policy.py semgrep-push",
+            "uv run --frozen pytest tests",
+        ],
+    )
+    def test_a_ci_only_command_is_reported(self, run: str) -> None:
+        assert _ci_only_work([{"name": "heavy", "run": run}]) == ["heavy"]
+
+    def test_the_staged_markdown_lint_is_not_the_whole_sequence(self) -> None:
+        run = f"uv run --frozen python scripts/validation/pre_pr.py {_STAGED_MARKDOWN}"
+        assert _ci_only_work([{"name": "markdown", "run": run}]) == []
 
 
 # The gates the reverted skip would have deferred, by their `_SEQUENCE` name.
 # Deletion is the limit case of the skip this module exists to prevent:
 # a gate that is gone is skipped on every push, by every hook, permanently.
-# The deferral tests below check that no gate *claims* another job ran it, which
-# says nothing about a gate that is simply no longer there.
 # The reverted skip named a fourth gate, Planning Artifacts. It was deleted on
 # purpose on 2026-12-25, with its hook jobs and workflow, because no agent or
 # skill writes the format it checked. Record:
@@ -154,8 +142,7 @@ class TestTheDeferredGatesStillExist:
     """A deleted gate is a permanently skipped gate.
 
     Raised by a spec-validation pass against the claim that these gates "are no
-    longer skippable": the deferral tests below reject the mechanism that was
-    reverted, and would not notice the blunter version of the same outcome.
+    longer skippable".
     """
 
     def test_every_formerly_deferred_gate_is_still_in_the_sequence(self) -> None:
@@ -198,100 +185,10 @@ class TestTheDeferredGatesStillExist:
             self.test_every_formerly_deferred_gate_is_still_in_the_sequence()
 
 
-# Job keys that can stop a lefthook job from running on a push. Source: the
-# lefthook v2.2.2 schema.json (the version pinned in pyproject.toml) and its
-# configuration docs. `glob`, `exclude`, `file_types`, and `files` filter by the
-# staged or pushed file set, `skip` and `only` gate on branch, ref, or run
-# conditions, and `tags` lets `exclude_tags` or LEFTHOOK_EXCLUDE drop the job.
-# A deferral target carrying any of them records the pre_pr gate as passed
-# with nothing run (issue #5317).
-CONDITIONAL_JOB_KEYS = ("glob", "files", "skip", "only", "exclude", "file_types", "tags")
-
-
-def _unsound_deferrals() -> list[str]:
-    unsound: list[str] = []
-    for gate_name, job_name in _deferrals().items():
-        job = _job_named("pre-push", job_name)
-        if job is None:
-            unsound.append(f"{gate_name} defers to {job_name!r}, which does not exist")
-            continue
-        # A group's conditions apply to every job nested in it, so each
-        # enclosing group counts as well as the target itself.
-        for carrier in [*_ancestors_of("pre-push", job_name), job]:
-            for key in CONDITIONAL_JOB_KEYS:
-                if carrier.get(key) is not None:
-                    unsound.append(
-                        f"{gate_name} defers to {job_name!r}, which carries "
-                        f"{key}={carrier[key]!r} (on "
-                        f"{carrier.get('name', 'an enclosing group')!r}) and so may "
-                        "not run on every push"
-                    )
-    return unsound
-
-
-class TestEveryDeferralIsSound:
-    def test_a_deferral_target_must_not_be_conditional(self) -> None:
-        assert _unsound_deferrals() == []
-
-    @pytest.mark.parametrize(
-        ("key", "value"),
-        [
-            ("glob", "**/*.py"),
-            ("files", "git diff --name-only"),
-            ("skip", ["merge", "rebase"]),
-            ("only", [{"ref": "main"}]),
-            ("exclude", ["docs/**"]),
-            ("file_types", ["text"]),
-            ("tags", ["slow"]),
-        ],
-    )
-    def test_the_rule_rejects_a_conditional_target(
-        self, monkeypatch: pytest.MonkeyPatch, key: str, value: Any
-    ) -> None:
-        real_lookup = _job_named
-
-        def lookup(hook: str, name: str) -> dict[str, Any] | None:
-            job = real_lookup(hook, name)
-            if name == "python-unreachable-statements" and job is not None:
-                return {**job, key: value}
-            return job
-
-        monkeypatch.setattr(sys.modules[__name__], "_job_named", lookup)
-        assert any(
-            "Unreachable Code Detection" in item and f"{key}=" in item
-            for item in _unsound_deferrals()
-        )
-
-
-@pytest.mark.parametrize("key", ["glob", "skip"])
-def test_the_rule_rejects_a_target_under_a_conditional_group(
-    monkeypatch: pytest.MonkeyPatch, key: str
-) -> None:
-    """Negative control: a clean target nested in a group that carries `key`."""
-    config = {
-        "pre-push": {
-            "jobs": [
-                {
-                    "name": "outer",
-                    key: "**/*.py" if key == "glob" else ["merge"],
-                    "group": {"jobs": [{"name": "python-unreachable-statements", "run": "true"}]},
-                }
-            ]
-        }
-    }
-    monkeypatch.setattr(sys.modules[__name__], "_config", lambda: config)
-    assert any(
-        "Unreachable Code Detection" in item and f"{key}=" in item and "'outer'" in item
-        for item in _unsound_deferrals()
-    )
-
-
-# ADR-104 rule 9. A job that cannot fail is not a gate, and pre-push carries six
-# of them. Five guarantee it in their own code, where a reader of the script can
-# see it: `ruff --exit-zero`, or a handler whose only top-level return is
-# `return 0`. `worktree-gc-report` is the exception and the hazard:
-# `gc_worktrees.py` returns 2 or 3 on failure and the job appends `|| echo ...`
-# here to swallow it (issue #4257). Nothing in the script says so.
+# ADR-104 rule 9. A job that cannot fail is not a gate. Most such jobs guarantee
+# it in their own code, where a reader of the script can see it. A job that
+# discards a non-zero exit in lefthook.yml is the hazard (issue #4257): nothing
+# in the script says so. `worktree-gc-report` was one until ADR-135 removed it.
 #
 # The direction that fails silently is a NEW job written this way. A gate whose
 # exit is discarded in YAML reports OK on every push, and the pipe carries on to
@@ -306,7 +203,7 @@ def test_the_rule_rejects_a_target_under_a_conditional_group(
 # still a job that cannot fail, so it stays declared here, and the helper's
 # name is a second marker of a swallow beside `||`. `--propagate-errors` marks a
 # ruff job that still fails on a crash, so it is not a swallower.
-EXIT_SWALLOWING_PREPUSH_JOBS = frozenset({"worktree-gc-report", "branch-config-prune-report"})
+EXIT_SWALLOWING_PREPUSH_JOBS = frozenset({"branch-config-prune-report"})
 _ADVISORY_REPORTER = "scripts/ci/report_advisory_result.py"
 
 
@@ -337,7 +234,7 @@ class TestNonBlockingJobsAreDeclaredNotDiscovered:
     def test_every_declared_swallower_still_swallows(self) -> None:
         """Negative control: the entry above is not stale.
 
-        If `worktree-gc-report` were made blocking, the assertion above would
+        If `branch-config-prune-report` were made blocking, the assertion above would
         still pass while the allowlist quietly documented the wrong thing.
         """
         for name in EXIT_SWALLOWING_PREPUSH_JOBS:

@@ -8,18 +8,17 @@ the skips. The same table then runs with one job, and the two runs must agree
 on every recorded outcome, on both output streams, and on the counters.
 
 The table is ``pre_pr_equivalence_gates.GATES``: a pass, a fail, a raise, an
-absent script, output on both streams, and each kind of skip.
+absent script, output on both streams, and a quick skip.
 
 Coverage:
 
-- positive: in the pre-push hook, with and without ``--compact`` and
+- positive: with and without ``--compact`` and
   ``--quick``, the pooled run and the serial run record the same outcomes in
   the same order and print the same lines.
 - negative: a failing gate, a raising gate, and a gate with no script each
   reach the runner as they do in the serial run, so none is lost in a worker.
 - edge: the pooled run really used workers (every started gate is a
-  ``PooledGate`` and no note reports a missing result); a deferred gate runs
-  in no process.
+  ``PooledGate`` and no note reports a missing result).
 
 One difference is known and is not covered here: a gate whose child process
 writes to the inherited descriptor, not to a pipe the gate reads. A worker
@@ -81,7 +80,6 @@ def run(monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> _
     """
     monkeypatch.setattr(pre_pr_sequence, "_SEQUENCE", table.GATES)
     monkeypatch.setenv("SKIP_AUTOFIX", "1")
-    monkeypatch.setenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, "1")
     monkeypatch.setattr(os, "process_cpu_count", lambda: 8)
     # The real state queries ``gh``; these gates read no base ref.
     monkeypatch.setattr(pre_pr_jobs, "base_ref_worker_state", lambda _root: (None, ()))
@@ -159,7 +157,6 @@ class TestThePooledRunReportsWhatTheSerialRunReports:
         expect_equal(by_name["Raises"], ("FAIL", pre_pr.REASON_VALIDATOR_RAISED))
         expect_equal(by_name["Has No Script"], ("SKIP", pre_pr.REASON_SCRIPT_ABSENT))
         expect_equal(by_name["Skipped When Quick"], ("SKIP", pre_pr.REASON_QUICK_MODE))
-        expect_equal({by_name[name][0] for name in table.DEFERRED}, {"SKIP"})
         expect("warning on stderr\n" in serial.errors, '"warning on stderr\\n" in serial.errors')
         expect(
             "line from a child process\n" in serial.printed,

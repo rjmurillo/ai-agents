@@ -56,7 +56,7 @@ Design review frontmatter carries `status`, `priority`, `blocking`, `reviewer`, 
 | `BLOCKED` | Rare: the action is irreversible or impossible, with proof | true |
 | `REJECTED` | The design is flawed at its base | true |
 
-Two checks enforce this. In the pre-push hook, [`scripts/validation/pre_pr.py`](../../scripts/validation/pre_pr.py) checks the required frontmatter fields and the proof in a `BLOCKED` review. In CI, the `synthesis-panel-gate.yml` workflow fails on a PR that changes a review file when a verdict is `NEEDS_CHANGES`, `FAIL`, `BLOCKED`, or `REJECTED`.
+Two CI checks enforce this. In the `pre-pr-gates` job of `pytest.yml`, [`scripts/validation/pre_pr.py`](../../scripts/validation/pre_pr.py) checks the required frontmatter fields and the proof in a `BLOCKED` review. The `synthesis-panel-gate.yml` workflow fails on a PR that changes a review file when a verdict is `NEEDS_CHANGES`, `FAIL`, `BLOCKED`, or `REJECTED`.
 
 A `BLOCKED` review needs a `## Hard Block Proof` section with two filled lines: `**Exact action**:` and `**Irreversible or impossible because**:`. Without them `pre_pr.py` fails, and the workflow still fails too.
 

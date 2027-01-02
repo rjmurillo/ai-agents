@@ -250,7 +250,7 @@ These principles bind across agent and tool boundaries in this repository, not j
 | Tracer bullets         | New agent capabilities ship as a thin end-to-end slice (one skill or one agent invoked from one workflow) before broader rollout.                              |
 | Broken windows         | Do not leave agent prompts, skills, or hooks with contradictory or stale instructions on the path you touched. Fix on contact when cost is low.                |
 | Automation             | Repeated manual checks (lint, validation, session protocol gates) belong in hooks and CI, not in prose instructions repeated across files.                     |
-| Feedback loops         | Prefer cheap early signals (pre-commit hooks, fast unit tests, local lint) over late expensive surprises in CI or production.                                  |
+| Feedback loops         | Keep local hooks to seconds on changed files. A developer can skip them, so CI reruns every check, runs the heavy ones, and is the gate.                       |
 
 When you discover an instance where this reference is being violated, prefer a small focused fix on the path you are already touching over a broad cleanup. Note the deviation in the PR description so future readers see your reasoning.
 

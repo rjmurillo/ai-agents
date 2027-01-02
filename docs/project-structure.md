@@ -36,7 +36,7 @@ Root map: what to edit, what is generated, what to skip. `AGENTS.md` owns protoc
 
 ## Constraints
 
-- No em or en dash: `git_hook_policy.py` `staged-dashes` blocks the commit, `branch-dashes` the push; `tests/hooks/fixtures/` exempt.
+- No em or en dash: `git_hook_policy.py` `staged-dashes` blocks the commit, the CI job `pre-pr-gates` the merge; `tests/hooks/fixtures/` exempt.
 - A documented bare-interpreter call on a tracked script with a non-stdlib import fails `scripts/validation/check_doc_interpreter_portability.py`; baseline empty. Exempt: `tests/`, generated mirrors, 16 `HISTORICAL_ROOTS` (not `.agents/{memory,metrics,roadmap,plans}/`). Use `uv run python <path>`.
 - `build/scripts/validate_path_normalization.py --fail-on-violation` scans Markdown for an absolute home or drive path.
 
@@ -47,7 +47,7 @@ Root map: what to edit, what is generated, what to skip. `AGENTS.md` owns protoc
 ## Dependencies
 
 - `build_all.py --check` is the drift gate: direct in `validate-generated-agents.yml`, indirect in `agent-drift-detection.yml` via `scripts/ci/check_plugin_lib_mirrors.py`, local via `pre_pr.py` Generated Artifact Staleness.
-- No workflow invokes `scripts/validation/pre_pr.py`; `lefthook.yml` runs it pre-push and pre-commit (`--markdown-lint-only`).
+- `lefthook.yml` runs `scripts/validation/pre_pr.py` only at pre-commit (`--markdown-lint-only`). The `pre-pr-gates` job in `pytest.yml` runs the gate sequence with `--ci-owner` (ADR-135).
 - Template-drift and parity gate semantics: `build/AGENTS.md`.
 
 ## Architecture

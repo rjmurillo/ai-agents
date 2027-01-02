@@ -61,13 +61,8 @@ class _FakeCompleted:
 # --- stdin provenance and the hooks change class -----------------------------
 
 
-def test_positive_change_classes_cover_every_glob_gated_job_issue_5318_names() -> None:
-    """AC-08: each of the five pre-push jobs #5318 item 1 names must be reachable.
-
-    ``security-scan`` declares no glob, so it runs on every pre-push and needs
-    no class of its own. The other four are glob-gated, and each needs a class
-    whose file list matches its glob.
-    """
+def test_positive_change_classes_keep_every_named_class() -> None:
+    """A recorded series names its class, so no class leaves the table."""
     assert set(gl.CHANGE_CLASSES) >= {"python", "skills", "workflows", "hooks"}
     assert gl.CHANGE_CLASSES["hooks"] == ("build/scripts/generate_hooks.py",)
 
@@ -93,9 +88,7 @@ def _declared_globs(hook: str, job_name: str) -> list[str]:
 @pytest.mark.parametrize(
     ("change_class", "job_name"),
     [
-        ("hooks", "hook-anchoring-e2e"),
         ("python", "python-type-check"),
-        ("skills", "plugin-load-e2e"),
         ("workflows", "workflow-local-run"),
     ],
 )
@@ -104,7 +97,7 @@ def test_positive_each_change_class_file_matches_its_job_glob(
 ) -> None:
     """AC-08 holds only while each class's file still matches its job's glob.
 
-    `gate_latency_classes.py` asserts these four mappings in prose, read off
+    `gate_latency_classes.py` asserts these two mappings in prose, read off
     `lefthook.yml` once. Prose does not fail when the config moves. Without
     this, a glob change would silently stop a class from firing the job it
     exists to measure, and the suite would stay green while the artifact kept

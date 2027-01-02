@@ -31,8 +31,7 @@ import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
-
-import pytest
+from typing import TYPE_CHECKING
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -46,6 +45,9 @@ import pre_pr
 import pre_pr_sequence
 
 from scripts.validation.pre_pr import ValidationState
+
+if TYPE_CHECKING:
+    import pytest
 
 EXPECTED_ORDER: tuple[str, ...] = (
     "Python Syntax (compile gate)",
@@ -196,21 +198,6 @@ QUICK_SKIPPED: frozenset[str] = frozenset(
         "Agent Drift Detection",
     }
 )
-# Heavy whole-tree gates a CI job owns (owner ruling 2026-11-27): skipped, with a
-# visible [SKIP], when pre_pr runs inside the pre-push hook.
-CI_OWNED_GATES = frozenset({"Count Ratchets", "Generated Artifact Staleness"})
-FAST_STAGE_DUPLICATES = frozenset(
-    {
-        "Unreachable Code Detection",
-        "Path Normalization",
-        "Em/en-dash Prohibition",
-    }
-)
-
-
-@pytest.fixture(autouse=True)
-def _clear_fast_stage_flag(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, raising=False)
 
 
 def _record(**flags: bool) -> tuple[list[tuple[str, bool]], ValidationState, str]:
@@ -298,35 +285,6 @@ class TestNoGateBypassesTheRunner:
     def test_default_run_leaves_the_totals_to_the_runner(self) -> None:
         _recorded, state, out = _record()
         assert (state.total, state.skipped, out) == (0, 0, "")
-
-
-class TestFastStageDeferral:
-    def test_flag_defers_exactly_the_duplicate_gates(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, "1")
-        recorded, state, out = _record()
-
-        emitted = {name for name, _skip in recorded}
-        assert set(EXPECTED_ORDER) - emitted == FAST_STAGE_DUPLICATES | CI_OWNED_GATES
-        assert state.total == state.skipped == len(FAST_STAGE_DUPLICATES | CI_OWNED_GATES)
-        assert "python-unreachable-statements" in out
-        for gate in CI_OWNED_GATES:
-            assert f"[SKIP] {gate}" in out
-
-    def test_other_flag_values_run_every_gate(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, "true")
-        recorded, state, _out = _record()
-
-        assert tuple(name for name, _ in recorded) == EXPECTED_ORDER
-        assert (state.total, state.skipped) == (0, 0)
-
-    def test_quick_mode_does_not_double_count_deferred_gates(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, "1")
-        recorded, state, _out = _record(quick=True)
-
-        assert set(name for name, _ in recorded).isdisjoint(FAST_STAGE_DUPLICATES | CI_OWNED_GATES)
-        assert state.total == state.skipped == len(FAST_STAGE_DUPLICATES | CI_OWNED_GATES)
 
 
 class TestPrePrReexportsEverySequenceValidator:

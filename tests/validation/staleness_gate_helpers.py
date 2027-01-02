@@ -14,8 +14,6 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import pytest
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # Import the way production imports (issue #2223): prepend
@@ -31,17 +29,8 @@ __all__ = [
     "build_all_ran",
     "check_generated_staleness",
     "fake_repo",
-    "no_ambient_outer_cap",
     "stub",
 ]
-
-
-@pytest.fixture(autouse=True)
-def no_ambient_outer_cap(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A developer shell exporting the clamp variable must not skew tests
-    that reason about the unclamped aggregate budget. Autouse in every
-    module that imports it by name."""
-    monkeypatch.delenv(check_generated_staleness._OUTER_CAP_ENV, raising=False)
 
 
 def stub(path: Path, body: str) -> None:

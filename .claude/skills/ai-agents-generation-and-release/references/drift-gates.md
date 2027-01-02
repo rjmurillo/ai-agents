@@ -16,7 +16,7 @@ Detail behind Phase 3. `generator_inventory.py gates` prints, for each gate belo
 
 The `gates` output also carries each gate's local command (field `local`). Notes the script cannot carry:
 
-- `build_all.py --check` has no lefthook job. Only a comment at `lefthook.yml` names it. CI runs it as job `build-all-staleness` in `validate-generated-agents.yml`, so a local run before push is the only early signal. Run it.
+- `build_all.py --check` has no lefthook job. Only a comment at `lefthook.yml` names it. CI runs it as job `build-all-staleness` in `validate-generated-agents.yml`, which blocks. A local run is optional early feedback.
 - `detect_agent_drift.py` runs on a weekly cron (Monday 09:00 UTC) and by manual dispatch in `drift-detection.yml`. It is not a PR gate. Similarity threshold default is 80 (`default=80`), with a recorded baseline floor so a clean checkout does not fail. A green run does not prove two agent copies agree; see the `detect_agent_drift.py` scope notes in `claude-agents.md`.
 - The version-field gate retired the version-parity half with ADR-092. Parity now checks description component counts only.
 

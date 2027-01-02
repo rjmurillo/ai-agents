@@ -79,9 +79,7 @@ LEFTHOOK_ROWS = [
     ("python-autofix", "python-autofix"),
     ("python-check", "python-check"),
     ("python-quality-advisory", "python-quality-advisory"),
-    ("worktree-gc-report", "worktree-gc-report"),
     ("branch-config-prune-report", "branch-config-prune-report"),
-    ("python-lint-advisory", "python-lint-advisory"),
 ]
 
 
@@ -273,9 +271,7 @@ def test_a_lefthook_advisory_job_reports_through_the_helper(job: str, validator:
 @pytest.mark.parametrize(
     ("name", "job_seconds"),
     [
-        ("worktree-gc-report", 120),
         ("branch-config-prune-report", 120),
-        ("python-lint-advisory", 120),
         ("python-autofix", 300),
         ("python-check", 300),
         ("python-quality-advisory", 300),
@@ -294,11 +290,8 @@ def test_the_reporter_timeout_stays_under_the_lefthook_job_timeout(
 
 
 def test_the_dev_extra_stays_on_the_blocking_python_tool_jobs() -> None:
-    """Regression: the two jobs below need mypy and semgrep from the dev extra."""
-    jobs = _lefthook_jobs()
-    for name in ("python-type-check", "security-scan"):
-        if name in jobs:
-            assert "--extra dev" in str(jobs[name]["run"]), name
+    """Regression: the job below needs mypy from the dev extra."""
+    assert "--extra dev" in str(_lefthook_jobs()["python-type-check"]["run"])
 
 
 def test_no_lefthook_job_swallows_ruff_with_exit_zero() -> None:

@@ -165,14 +165,12 @@ def test_mapped_gate_exists(gate_name: str, validator_name: str) -> None:
 def test_mapped_gate_is_never_skipped(gate_name: str, validator_name: str) -> None:
     """None of the eight may be skippable, or the coverage claim is conditional.
 
-    ``skip_when_quick`` drops a gate under ``--quick``, and ``already_run_by``
-    drops it when the named pre-push fast-stage job set the environment marker.
-    Either one would let a caller clear pre_pr without running a validator the
-    CI job runs, which is the defect this file exists to prevent.
+    ``skip_when_quick`` drops a gate under ``--quick``. That would let a caller
+    clear pre_pr without running a validator the CI job runs, which is the defect
+    this file exists to prevent.
     """
     gate = _gate(gate_name)
     assert gate.skip_when_quick is False, f"{gate_name!r} is dropped by --quick"
-    assert gate.already_run_by == "", f"{gate_name!r} defers to {gate.already_run_by!r}"
 
 
 @pytest.mark.parametrize(("gate_name", "validator_name"), sorted(_EXPECTED.values()))

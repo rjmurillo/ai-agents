@@ -24,7 +24,7 @@ class TestContextOutputGuard:
 
         assert f"--check --staged --manifest {MANIFEST}" in job["run"]
         assert "glob" not in job
-        assert job["timeout"] == "5s"
+        assert job["timeout"] == "30s"
         assert job["env"]["PYTHONDONTWRITEBYTECODE"] == "1"
 
     def test_premerge_checks_the_complete_manifest(self) -> None:
@@ -37,7 +37,7 @@ class TestContextOutputGuard:
         )
 
         assert f"--check --staged --manifest {MANIFEST}" in job["run"]
-        assert job["timeout"] == "5s"
+        assert job["timeout"] == "30s"
 
     def test_ci_guard_is_unfiltered_and_reaches_required_aggregators(self) -> None:
         """AC: CI checks the complete manifest even when path filters skip tests."""

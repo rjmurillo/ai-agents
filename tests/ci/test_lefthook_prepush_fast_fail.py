@@ -2,12 +2,10 @@
 
 The pre-push hook declares ``piped: true``, so lefthook runs its top-level
 entries in order and a failing entry (job or group) skips everything after
-it. Issue #5066 leans on that to stage the hook: cheap blocking gates run
-first, the expensive jobs (workflow-local-run, python-type-check, the e2e
-smokes, pre-pr-validation, whose Generated Artifact Staleness
-gate runs ``build_all.py --check`` internally since issue #5079 retired the
-standalone ``build-all-check`` job) run last, so a failure that is detectable
-in seconds never waits on multi-minute gates.
+it. The ref guards run first. One parallel group holds the rest: mypy on the
+pushed files, ``act`` for a workflow no pull request runs, and the advisories.
+CI runs every heavier check (ADR-104, amended 2027-01-01), so a job from
+``CI_ONLY_JOBS`` may not come back to the hook.
 
 Structural tests parse ``lefthook.yml`` and assert on the object graph
 (testing.md MUST 9: never substring a structured file). The runtime
@@ -27,10 +25,7 @@ import yaml
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _LEFTHOOK = _REPO_ROOT / "lefthook.yml"
 
-# The fast stage: every blocking gate that must fail before the expensive
-# stage starts. The stdin gates sit in the piped group; the rest sit in the
-# fast parallel group.
-# The singleton guards that run ahead of both fast-stage groups, in order.
+# The singleton guards that run ahead of both groups, in order.
 SINGLETON_GUARDS = (
     "repo-health",
     "repair-packed-refs",
@@ -43,66 +38,42 @@ FAST_STDIN_GATES = (
     "security-suppression-policy",
     "placeholder-identity",
 )
-FAST_PARALLEL_GATES = frozenset(
-    {
-        "python-unreachable-statements",
-        "python-unused-arguments",
-        "path-normalization",
-        "branch-context-policy",
-        "import-boundaries",
-        "dash-prohibition",
-    }
-)
 
-# The expensive stage: nothing here may start until every fast gate passed.
-# EXPENSIVE_JOBS are the blocking heavyweights the ordering tests quantify
-# over; EXPENSIVE_STAGE_ROSTER is the exact membership of the expensive
-# parallel group, advisories included, so adding any pre-push job anywhere
-# requires editing a roster in this module.
-#
-# No standalone `build-all-check` here: issue #5079 (PR #5088, merged into
-# main and picked up by this branch's merge) retired it. pre-pr-validation's
-# Generated Artifact Staleness gate now runs `build_all.py --check`
-# internally; a second concurrent invocation in this same parallel group
-# raced its snapshot/restore over the same owned prefixes.
-#
-# No `python-tests` or `zero-collection-tests` here: ADR-104 (2026-11-26
-# amendment) retired both from local pre-push; CI `pytest.yml` is the
-# authoritative gate for both pytest and zero-collection-guard.
-EXPENSIVE_JOBS = frozenset(
+# The last parallel group: nothing here may start until every ref guard passed.
+# BLOCKING_JOBS can fail a push. LAST_STAGE_ROSTER is the exact membership, so
+# adding any pre-push job anywhere requires editing a roster in this module.
+BLOCKING_JOBS = frozenset({"python-type-check", "workflow-local-run"})
+LAST_STAGE_ROSTER = BLOCKING_JOBS | frozenset(
     {
-        "pre-pr-validation",
-        "python-type-check",
-        "workflow-local-run",
-        "hook-anchoring-e2e",
-        "plugin-load-e2e",
-    }
-)
-EXPENSIVE_STAGE_ROSTER = EXPENSIVE_JOBS | frozenset(
-    {
-        "worktree-gc-report",
+        "branch-context-policy",
         "branch-config-prune-report",
-        "python-lint-advisory",
         "additions-advisory",
         "bot-cascade-advisory",
     }
 )
 
-# Documented exceptions: these carry `use_stdin: true` inside the expensive
-# `parallel: true` group and only use the payload to derive the changed-file
-# range. Both predate MUST-21. Do not grow this set without the same
-# range-derivation justification; a new stdin consumer belongs in the piped
-# group or at the top level.
-PARALLEL_STDIN_EXCEPTIONS = frozenset({"hook-anchoring-e2e", "plugin-load-e2e"})
+# CI owns these. Owner rulings: 2026-11-26 (pytest), 2026-11-27 (count ratchets and
+# the plugin scanner), 2027-01-01 (the rest).
+CI_ONLY_JOBS = (
+    "count-ratchets",
+    "dash-prohibition",
+    "hook-anchoring-e2e",
+    "import-boundaries",
+    "plugin-load-e2e",
+    "plugin-scanner",
+    "pre-pr-validation",
+    "python-lint-advisory",
+    "python-tests",
+    "python-unreachable-statements",
+    "python-unused-arguments",
+    "security-scan",
+    "zero-collection-tests",
+)
 
-# Ceilings for jobs scheduled ahead of the expensive stage, set to the
-# largest cap each stage half already carries. After the session-json-validation
-# gate retired, every piped stdin job and every fast parallel gate holds 5m or
-# less. Job caps are sized for a loaded machine (ci-scripts.md MUST-16), so the
-# ceiling pins "no slower job class enters the fast stage" rather than the
-# stage's 60s wall-clock target, which caps cannot express.
-_FAST_STDIN_TIMEOUT_CEILING_SECONDS = 300.0
-_FAST_PARALLEL_TIMEOUT_CEILING_SECONDS = 300.0
+# The ceiling for a job ahead of the last group. Job caps are sized for a loaded
+# machine (ci-scripts.md MUST-16), so this pins "no slower job class runs first"
+# and not a run time.
+_GUARD_TIMEOUT_CEILING_SECONDS = 120.0
 
 
 def _load_config(path: Path = _LEFTHOOK) -> dict[str, Any]:
@@ -147,7 +118,7 @@ def _duration_seconds(value: str) -> float:
 
 
 class TestStageOrdering:
-    """Every fast gate must be scheduled before every expensive job."""
+    """Every ref guard must be scheduled before every blocking heavy job."""
 
     def test_pre_push_hook_is_piped(self) -> None:
         # The staging only fails fast because the hook is piped; flipping
@@ -155,74 +126,33 @@ class TestStageOrdering:
         config = _load_config()
         assert config["pre-push"].get("piped") is True
 
-    @pytest.mark.parametrize("gate", sorted(FAST_PARALLEL_GATES) + list(FAST_STDIN_GATES))
-    def test_fast_gate_exists_and_precedes_the_expensive_stage(self, gate: str) -> None:
+    @pytest.mark.parametrize("gate", SINGLETON_GUARDS + FAST_STDIN_GATES)
+    def test_every_guard_exists_and_precedes_the_last_stage(self, gate: str) -> None:
         config = _load_config()
         gate_index = _entry_index_of(config, gate)
         assert gate_index is not None, (
-            f"Fast gate {gate!r} is missing from pre-push. If it was renamed "
+            f"Guard {gate!r} is missing from pre-push. If it was renamed "
             "or removed on purpose, update this test's stage roster."
         )
-        for expensive in sorted(EXPENSIVE_JOBS):
-            expensive_index = _entry_index_of(config, expensive)
-            assert expensive_index is not None, f"{expensive!r} missing from pre-push."
-            assert gate_index < expensive_index, (
+        for heavy in sorted(BLOCKING_JOBS):
+            heavy_index = _entry_index_of(config, heavy)
+            assert heavy_index is not None, f"{heavy!r} missing from pre-push."
+            assert gate_index < heavy_index, (
                 f"{gate!r} (entry {gate_index}) no longer precedes "
-                f"{expensive!r} (entry {expensive_index}). A cheap failure "
-                "would again surface only after the expensive jobs burned "
-                "(issue #5066)."
+                f"{heavy!r} (entry {heavy_index}), so a cheap failure would "
+                "surface only after the heavy job ran (issue #5066)."
             )
 
-    def test_security_scan_sits_between_the_stages(self) -> None:
-        config = _load_config()
-        scan_index = _entry_index_of(config, "security-scan")
-        assert scan_index is not None, "security-scan missing from pre-push."
-        for gate in FAST_PARALLEL_GATES | set(FAST_STDIN_GATES):
-            gate_index = _entry_index_of(config, gate)
-            assert gate_index is not None and gate_index < scan_index, (
-                f"{gate!r} must precede security-scan so a cheap failure skips the semgrep scan."
-            )
-        for expensive in EXPENSIVE_JOBS:
-            expensive_index = _entry_index_of(config, expensive)
-            assert expensive_index is not None and scan_index < expensive_index, (
-                f"security-scan must precede {expensive!r}; it consumes stdin "
-                "and MUST-21 keeps it out of the parallel group."
-            )
-
-    def test_expensive_jobs_share_one_parallel_group(self) -> None:
-        config = _load_config()
-        indices = {_entry_index_of(config, name) for name in EXPENSIVE_JOBS}
-        found = sorted(i for i in indices if i is not None)
-        assert len(indices) == 1, (
-            f"The expensive jobs spread across entries {found}; they are "
-            "meant to run concurrently in a single parallel group."
-        )
-        (index,) = indices
-        assert index is not None
-        entry = _top_level_entries(config)[index]
-        group = entry.get("group")
-        assert isinstance(group, dict) and group.get("parallel") is True
-
-    def test_expensive_stage_is_one_flat_parallel_group_with_the_exact_roster(self) -> None:
-        # plugin-scanner and count-ratchets left the hook on 2026-11-27 (CI owns
-        # them), so the piped compute lane that isolated the scanner is gone and
-        # every expensive job sits directly in the one parallel group.
-        config = _load_config()
-        index = _entry_index_of(config, "pre-pr-validation")
-        assert index is not None
-        stage = _top_level_entries(config)[index]
+    def test_the_last_stage_is_one_flat_parallel_group_with_the_exact_roster(self) -> None:
+        stage = _top_level_entries(_load_config())[-1]
         assert stage["group"].get("parallel") is True
         assert not stage["group"].get("piped")
-        outer_jobs = stage["group"]["jobs"]
-        assert all("group" not in job for job in outer_jobs)
-        stage_names = [job["name"] for job in outer_jobs]
-        assert set(stage_names) == EXPENSIVE_STAGE_ROSTER
-        assert len(stage_names) == len(EXPENSIVE_STAGE_ROSTER)
+        jobs = stage["group"]["jobs"]
+        assert all("group" not in job for job in jobs)
+        assert sorted(job["name"] for job in jobs) == sorted(LAST_STAGE_ROSTER)
 
-    @pytest.mark.parametrize("removed", ["plugin-scanner", "count-ratchets"])
-    def test_removed_heavy_jobs_stay_out_of_the_hook(self, removed: str) -> None:
-        # Owner ruling 2026-11-27: CI is the test authority. A reintroduced job
-        # puts 33s to 62s of wall clock back on every push.
+    @pytest.mark.parametrize("removed", CI_ONLY_JOBS)
+    def test_a_ci_only_job_stays_out_of_the_hook(self, removed: str) -> None:
         assert _entry_index_of(_load_config(), removed) is None
 
     def test_detector_flags_a_fast_gate_scheduled_after_the_expensive_stage(self) -> None:
@@ -266,7 +196,7 @@ class TestStdinPlacement:
                 continue
             for job in _jobs_in_entry(entry):
                 name = str(job.get("name"))
-                if job.get("use_stdin") is True and name not in PARALLEL_STDIN_EXCEPTIONS:
+                if job.get("use_stdin") is True:
                     offenders.append(name)
         assert offenders == [], (
             f"{offenders} declare use_stdin inside a parallel group. Parallel "
@@ -274,34 +204,6 @@ class TestStdinPlacement:
             "payload (ci-scripts.md MUST-21). Put the job in the piped group "
             "or at the top level of the piped hook."
         )
-
-    def test_the_documented_exceptions_still_carry_use_stdin(self) -> None:
-        # If either e2e job stops reading stdin, the exception list above is
-        # stale and should shrink rather than silently over-allow.
-        config = _load_config()
-        for name in sorted(PARALLEL_STDIN_EXCEPTIONS):
-            index = _entry_index_of(config, name)
-            assert index is not None, f"{name!r} missing from pre-push."
-            entry = _top_level_entries(config)[index]
-            job = next(j for j in _jobs_in_entry(entry) if j.get("name") == name)
-            assert job.get("use_stdin") is True, (
-                f"{name!r} no longer reads stdin; remove it from PARALLEL_STDIN_EXCEPTIONS."
-            )
-
-    def test_security_scan_is_a_top_level_stdin_job(self) -> None:
-        config = _load_config()
-        entries = _top_level_entries(config)
-        matches = [
-            entry
-            for entry in entries
-            if "group" not in entry and entry.get("name") == "security-scan"
-        ]
-        assert len(matches) == 1, (
-            "security-scan must be a top-level job of the piped hook: that "
-            "serializes its stdin delivery (MUST-21) while letting the fast "
-            "stage fail without waiting on semgrep."
-        )
-        assert matches[0].get("use_stdin") is True
 
     def test_detector_flags_a_stdin_job_added_to_a_parallel_group(self) -> None:
         # Negative control for the offender scan above.
@@ -323,36 +225,24 @@ class TestStdinPlacement:
             if isinstance(entry.get("group"), dict) and entry["group"].get("parallel") is True
             for job in _jobs_in_entry(entry)
             if job.get("use_stdin") is True
-            and str(job.get("name")) not in PARALLEL_STDIN_EXCEPTIONS
         ]
         assert offenders == ["new-scanner"]
 
 
-class TestFastStageStaysFast:
-    """No job ahead of the expensive stage may carry an expensive timeout."""
+class TestGuardsStayFast:
+    """No job ahead of the last stage may carry a heavy timeout."""
 
-    def test_every_pre_expensive_job_fits_the_fast_ceiling(self) -> None:
-        config = _load_config()
-        entries = _top_level_entries(config)
-        scan_index = _entry_index_of(config, "security-scan")
-        assert scan_index is not None
-        offenders = []
-        for entry in entries[:scan_index]:
-            group = entry.get("group")
-            is_parallel = isinstance(group, dict) and group.get("parallel") is True
-            ceiling = (
-                _FAST_PARALLEL_TIMEOUT_CEILING_SECONDS
-                if is_parallel
-                else _FAST_STDIN_TIMEOUT_CEILING_SECONDS
-            )
-            for job in _jobs_in_entry(entry):
-                if _duration_seconds(str(job.get("timeout"))) > ceiling:
-                    offenders.append((str(job.get("name")), str(job.get("timeout"))))
+    def test_every_guard_fits_the_ceiling(self) -> None:
+        offenders = [
+            (str(job.get("name")), str(job.get("timeout")))
+            for entry in _top_level_entries(_load_config())[:-1]
+            for job in _jobs_in_entry(entry)
+            if _duration_seconds(str(job.get("timeout"))) > _GUARD_TIMEOUT_CEILING_SECONDS
+        ]
         assert offenders == [], (
-            f"{offenders} sit ahead of security-scan with timeouts above their "
-            "stage-half ceiling (5m for the fast parallel group and the piped "
-            "stdin group). The fast stage exists so failures surface in "
-            "seconds; move slow jobs into the expensive group (issue #5066)."
+            f"{offenders} sit ahead of the last stage with a timeout above "
+            f"{_GUARD_TIMEOUT_CEILING_SECONDS:g}s. The guards exist so failures "
+            "surface in seconds (issue #5066)."
         )
 
     def test_duration_parser_handles_each_unit(self) -> None:
@@ -361,72 +251,24 @@ class TestFastStageStaysFast:
         assert _duration_seconds("1h") == 3600.0
 
 
-class TestFastStageMembershipIsExact:
+class TestStageMembershipIsExact:
     """The stage rosters are two-way pins (spec-validation gap, PR #5083).
 
-    Relative-order tests alone let a *new* cheap blocking gate land in the
-    expensive group unnoticed, silently rebuilding the serialization point.
     Exact membership forces every added, removed, or moved pre-push job
     through a conscious roster decision in this module.
     """
 
-    def test_fast_parallel_group_membership_matches_the_roster(self) -> None:
-        config = _load_config()
-        entries = _top_level_entries(config)
-        scan_index = _entry_index_of(config, "security-scan")
-        assert scan_index is not None
-        parallel_groups = [
-            entry
-            for entry in entries[:scan_index]
-            if isinstance(entry.get("group"), dict) and entry["group"].get("parallel") is True
-        ]
-        assert len(parallel_groups) == 1, (
-            "Exactly one fast parallel group is expected ahead of "
-            f"security-scan; found {len(parallel_groups)}."
-        )
-        names = {str(job.get("name")) for job in _jobs_in_entry(parallel_groups[0])}
-        assert names == set(FAST_PARALLEL_GATES), (
-            f"Fast parallel group is {sorted(names)}, roster is "
-            f"{sorted(FAST_PARALLEL_GATES)}. Update FAST_PARALLEL_GATES "
-            "deliberately when the stage composition changes (issue #5066)."
-        )
-
-    def test_fast_stdin_group_membership_matches_the_roster(self) -> None:
-        config = _load_config()
-        entries = _top_level_entries(config)
-        scan_index = _entry_index_of(config, "security-scan")
-        assert scan_index is not None
+    def test_stdin_group_membership_matches_the_roster(self) -> None:
         stdin_groups = [
             entry
-            for entry in entries[:scan_index]
+            for entry in _top_level_entries(_load_config())
             if isinstance(entry.get("group"), dict) and entry["group"].get("piped") is True
         ]
         assert len(stdin_groups) == 1
         names = [str(job.get("name")) for job in _jobs_in_entry(stdin_groups[0])]
         assert names == list(FAST_STDIN_GATES), (
-            f"Fast stdin group order is {names}, roster is "
-            f"{list(FAST_STDIN_GATES)}. Order is part of the pin: the group "
-            "is piped, so members run in sequence."
-        )
-
-    def test_expensive_group_membership_matches_the_roster(self) -> None:
-        # Without this pin, a new job dropped into the expensive group would
-        # be auto-accounted and never face a roster decision (flagged by the
-        # spec validation on PR #5083).
-        config = _load_config()
-        entries = _top_level_entries(config)
-        scan_index = _entry_index_of(config, "security-scan")
-        assert scan_index is not None
-        names = {
-            str(job.get("name"))
-            for entry in entries[scan_index + 1 :]
-            for job in _jobs_in_entry(entry)
-        }
-        assert names == set(EXPENSIVE_STAGE_ROSTER), (
-            f"Expensive stage is {sorted(names)}, roster is "
-            f"{sorted(EXPENSIVE_STAGE_ROSTER)}. Update EXPENSIVE_STAGE_ROSTER "
-            "deliberately: a cheap blocking gate placed here would again "
-            "surface only after pytest burned (issue #5066)."
+            f"Stdin group order is {names}, roster is {list(FAST_STDIN_GATES)}. "
+            "Order is part of the pin: the group is piped, so members run in sequence."
         )
 
     def test_singleton_guards_match_the_roster_in_order(self) -> None:
@@ -434,10 +276,7 @@ class TestFastStageMembershipIsExact:
         # new top-level job (flagged by Copilot review on PR #5083); the
         # roster is explicit so a new singleton is a decision too.
         config = _load_config()
-        entries = _top_level_entries(config)
-        scan_index = _entry_index_of(config, "security-scan")
-        assert scan_index is not None
-        names = [str(entry.get("name")) for entry in entries[:scan_index] if "group" not in entry]
+        names = [str(e.get("name")) for e in _top_level_entries(config) if "group" not in e]
         assert names == list(SINGLETON_GUARDS), (
             f"Top-level singleton guards are {names}, roster is "
             f"{list(SINGLETON_GUARDS)}. Update SINGLETON_GUARDS deliberately "
@@ -445,20 +284,11 @@ class TestFastStageMembershipIsExact:
         )
 
     def test_every_pre_push_job_is_accounted_for_by_exactly_one_stage(self) -> None:
-        # The complement pin: with every stage exact-pinned (SINGLETON_GUARDS,
-        # the fast rosters, security-scan, EXPENSIVE_STAGE_ROSTER), a
-        # brand-new pre-push job cannot land anywhere without a roster
-        # decision in this module.
+        # The complement pin: a new pre-push job cannot land without a roster decision.
         config = _load_config()
         entries = _top_level_entries(config)
         all_names = {str(job.get("name")) for entry in entries for job in _jobs_in_entry(entry)}
-        accounted = (
-            set(SINGLETON_GUARDS)
-            | set(FAST_STDIN_GATES)
-            | set(FAST_PARALLEL_GATES)
-            | {"security-scan"}
-            | set(EXPENSIVE_STAGE_ROSTER)
-        )
+        accounted = {*SINGLETON_GUARDS, *FAST_STDIN_GATES, *LAST_STAGE_ROSTER}
         unaccounted = all_names - accounted
         assert unaccounted == set(), (
             f"{sorted(unaccounted)} are pre-push jobs outside every pinned "

@@ -8,9 +8,10 @@ own ``lefthook.yml``. A test then runs plain ``git commit`` and ``git push``, so
 git, the shim, lefthook, and the policy scripts all run as they do for a
 contributor.
 
-Only the job list is narrowed. Heavy jobs (pytest, mypy, semgrep, markdown
-lint) would need the whole tree and the network, so the fixture keeps the
-cheap policy jobs and drops the rest. Each kept job keeps its real ``glob``,
+Only the job list is narrowed. Heavy jobs (mypy, the generators, markdown lint)
+would need the whole tree and the network, so the fixture keeps the
+cheap policy jobs and drops the rest. ``python-type-check`` keeps its real file
+selection, and prints the files it would give to mypy. Each kept job keeps its real ``glob``,
 ``stage_fixed``, ``use_stdin``, ``skip`` and ``run`` fields, apart from the
 ``uv run`` prefix, which becomes the running interpreter.
 
@@ -45,6 +46,8 @@ LEFTHOOK = resolve_lefthook()
 # backslashes. as_posix() is a no-op on POSIX (refs #3289).
 PYTHON_POSIX = Path(sys.executable).as_posix()
 
+TYPE_CHECK_MARKER = "would-type-check"
+
 PRE_COMMIT_JOBS = (
     "repo-health",
     "repair-packed-refs",
@@ -63,7 +66,7 @@ PRE_PUSH_JOBS = (
     "push-ref-staleness",
     "push-ref-policy",
     "security-suppression-policy",
-    "python-lint-advisory",
+    "python-type-check",
 )
 
 # Every file a kept job imports. A missing sibling fails here with
@@ -142,7 +145,9 @@ def _rewrite_runner(item: dict[str, Any]) -> None:
             _rewrite_runner(job)
         return
     run = item.get("run")
-    if isinstance(run, str):
+    if item["name"] == "python-type-check":
+        item["run"] = f"echo {TYPE_CHECK_MARKER} {{push_files}}"
+    elif isinstance(run, str):
         for prefix in ("uv run --frozen --extra dev", "uv run --frozen"):
             run = run.replace(f"{prefix} python", f'"{PYTHON_POSIX}"')
             run = run.replace(f"{prefix} ruff", f'"{PYTHON_POSIX}" -m ruff')

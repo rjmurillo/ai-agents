@@ -25,11 +25,9 @@ cycle as a job. A job does not stop with the command that started it.
      again, take the host exit.
 
 A check that stops only at its own time limit says nothing about the fix. Run the job
-again, once. For a `git push`, put `env PYTHON_CPU_COUNT=1` directly before `git push`: the
-hook then runs the `pre_pr.py` gates one at a time, without the time limit of their worker
-pool. That limit is 210 s. When it runs out while a gate has no result, in the hook on a host,
-it grows once with the 1-minute load per CPU, to at most 420 s. A pooled run started directly,
-in CI or in a detected container keeps 210 s. When the same check stops at its own time limit again:
+again, once. A `pre_pr.py` run without `--jobs` runs the
+gates one at a time. With `--jobs`, its worker pool stops at 210 s. A `git push` runs no
+`pre_pr.py` gate: CI does. When the same check stops at its own time limit again:
 
 - Only `Count Ratchets` in `pre_pr.py` can go on, and only when gate conditions 1 to 3 hold
   and both `job-wait` reports say `"only_ratchets_at_limit": true`. Three required checks

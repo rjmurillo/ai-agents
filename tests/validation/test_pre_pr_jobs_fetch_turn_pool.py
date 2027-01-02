@@ -47,7 +47,6 @@ import base_fetch_lock
 import checks_ci_parity
 import checks_common
 import pre_pr_jobs
-import pre_pr_sequence
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -92,7 +91,6 @@ class TestWhichProcessesFetchInTurn:
 
         monkeypatch.setattr(pre_pr_jobs, "open_gate_pool", fake_open)
         monkeypatch.setattr(pre_pr_jobs, "REWRITES_THE_TREE", frozenset())
-        monkeypatch.delenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, raising=False)
         monkeypatch.setattr(os, "process_cpu_count", lambda: 8)
         monkeypatch.setenv("SKIP_AUTOFIX", "1")
 

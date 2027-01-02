@@ -431,7 +431,7 @@ def validate_skill_description_budget(repo_root: Path) -> bool:
 
 # import-linter ships a console script and no ``__main__``, so the gate calls the
 # click command through the interpreter running pre_pr. ``--no-cache`` matches the
-# pytest.yml step and the pre-push ``import-boundaries`` job.
+# pytest.yml step.
 _LINT_IMPORTS_PROGRAM = (
     "import sys; from importlinter.cli import lint_imports_command; "
     "sys.exit(lint_imports_command())"
@@ -459,8 +459,8 @@ def _declares_import_contracts(pyproject: Path) -> bool:
 def validate_import_boundaries(repo_root: Path) -> bool:
     """Fail when a module boundary in ``pyproject.toml`` [tool.importlinter] breaks.
 
-    Runs the command the ``Check import boundaries (lint-imports)`` step of
-    ``pytest.yml`` and the pre-push ``import-boundaries`` job run. A repository
+    Runs the command of the ``Check import boundaries (lint-imports)`` step of
+    ``pytest.yml``. A repository
     with no ``[tool.importlinter]`` table has no contracts to enforce, so it
     raises :class:`MissingScriptSkip` instead of failing.
 

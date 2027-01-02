@@ -1,7 +1,6 @@
-"""Drift guards for the CLI smoke path list (REQ-047 AC10).
+"""Drift guard for the CLI smoke path list (REQ-047 AC10).
 
-lefthook.yml keeps a copy of each glob tuple, and the workflow runs repo scripts
-that must themselves match the smoke globs.
+The workflow runs repo scripts that must themselves match the smoke globs.
 """
 
 from __future__ import annotations
@@ -14,43 +13,6 @@ import yaml
 from scripts.validation import cli_smoke_paths as paths
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-def _find_named_jobs(node: object, job_name: str) -> list[dict]:
-    """Collect every mapping named ``job_name`` anywhere in the lefthook tree."""
-    found: list[dict] = []
-    if isinstance(node, dict):
-        if node.get("name") == job_name:
-            found.append(node)
-        for value in node.values():
-            found.extend(_find_named_jobs(value, job_name))
-    elif isinstance(node, list):
-        for item in node:
-            found.extend(_find_named_jobs(item, job_name))
-    return found
-
-
-def _lefthook_globs(job_name: str) -> tuple[str, ...]:
-    config = yaml.safe_load((_REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
-    jobs = _find_named_jobs(config, job_name)
-    assert len(jobs) == 1, f"expected one lefthook job named {job_name}, found {len(jobs)}"
-    return tuple(jobs[0]["glob"])
-
-
-def test_lefthook_hook_globs_equal_the_module_tuple() -> None:
-    assert _lefthook_globs("hook-anchoring-e2e") == paths.HOOK_E2E_GLOBS
-
-
-def test_lefthook_plugin_globs_equal_the_module_tuple() -> None:
-    assert _lefthook_globs("plugin-load-e2e") == paths.PLUGIN_E2E_GLOBS
-
-
-def test_drift_guard_fails_when_a_glob_is_removed() -> None:
-    drifted = paths.PLUGIN_E2E_GLOBS[:-1]
-    assert drifted != paths.PLUGIN_E2E_GLOBS
-    assert _lefthook_globs("plugin-load-e2e") != drifted
-
-
 _WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "plugin-cli-smoke.yml"
 
 

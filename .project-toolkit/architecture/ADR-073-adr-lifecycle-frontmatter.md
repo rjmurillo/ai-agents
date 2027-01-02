@@ -1,7 +1,7 @@
 ---
 id: ADR-073
 status: accepted
-date: 2026-11-26
+date: 2027-01-01
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -207,6 +207,8 @@ Two rules change, both in `check_adr_lifecycle.py`:
 - `review-by-past-due` is zero-tolerance. It is listed in `ZERO_TOLERANCE_CHECKS`. The baseline cannot hold it: `--write-baseline` records it empty and exits 1 while one is live, and a live baseline that lists it is a config error. An overdue record fails every run until one of these edits lands. Set `review-by` to today or later and state that date in the prose. Accept the record and set `review-by` to `null`. Or move the status to `rejected`, `deprecated`, or `superseded`. Holding the review alone does not clear it. A `proposed` record set to `null` fails `proposed-needs-review-by` instead. Hold the review before any of these edits, and record its outcome in the prose. The gate cannot check that a review happened, so a moved date can still skip one.
 
 The clock, not a branch, creates a past-due violation. That is why it blocks every branch instead of only the one that caused it. The cost is that a missed date stops unrelated pull requests. The fix is an edit to the overdue record. Every recovery path edits the prose, so each fix also needs a debate log entry. A reduced panel (architect and critic) is enough for it.
+
+**Amended 2027-01-01:** the gate runs in `pre_pr.py`, and the CI job `pre-pr-gates` runs it on each pull request into `main`. The pre-push hook no longer calls it (ADR-135, Amendment 2027-01-01). The next paragraph is history, but one limit stays: a pull request that was green the day before a date can still merge after it.
 
 The gate runs in the pre-push hook and in `pre_pr.py`. No hosted workflow runs it, the same as every other lifecycle check. So a branch pushed green the day before a date can still merge after it. The next push from any branch then fails until the record is fixed.
 

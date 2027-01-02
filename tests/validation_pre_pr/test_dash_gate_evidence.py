@@ -1,11 +1,11 @@
 """End-to-end evidence from the branch-wide em/en-dash gate (issue #5636).
 
-`validate_dash_prohibition` is a blocking pre-push job (`dash-prohibition` in
-`lefthook.yml`) and a `pre_pr.py` gate. Its typed contract (PR #6057, #6066):
-a scan that cannot run is `FAIL` under CI and `SKIP` locally. `test_dash_checks.py`
-pins the unit states with mocked subprocess. This file pins what that file does
-not: real git repositories, the `git_hook_policy.py branch-dashes` exit codes and
-stderr line, and `pre_pr.run_validation` accounting.
+`validate_dash_prohibition` is a blocking `pre_pr.py` gate that CI runs.
+Its typed contract (PR #6057, #6066): a scan that cannot run is `FAIL` under CI
+and `SKIP` locally. `test_dash_checks.py` pins the unit states with mocked
+subprocess. This file pins what that file does not: real git repositories, the
+`git_hook_policy.py branch-dashes` exit codes and stderr line, and
+`pre_pr.run_validation` accounting.
 
 Coverage:
 

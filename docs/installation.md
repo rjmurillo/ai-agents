@@ -430,9 +430,10 @@ Or install manually:
 pip install semgrep
 ```
 
-The Lefthook pre-push jobs in `lefthook.yml` run the named security validators
-for matching changed files. Consult that configuration for the current command
-and blocking behavior.
+The Lefthook pre-push jobs in `lefthook.yml` check refs, policy, and types
+for matching changed files. They do not run Semgrep: CI does. Run
+`uv run python scripts/validation/git_hook_policy.py semgrep-range --base origin/main`
+for the same scan on demand.
 
 ### Worktrunk Setup (Optional)
 

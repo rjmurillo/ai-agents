@@ -501,7 +501,7 @@ worked example.
 | Runtime contract | Verify by running the target tool; record version (`decision-copilot-cli-hook-plugin-root-contract`) | Pre-merge |
 | Runtime-contract test | `tests/build_scripts/test_generate_hooks_runtime_contract.py` executes the command under the real cwd/env with a negative control | CI (pytest) |
 | Committed-artifact gate | `scripts/validation/validate_hook_anchoring.py` in `pre_pr.py`; derives expected shape from the generator | Pre-PR |
-| Real-CLI smoke | Lefthook `hook-anchoring-e2e` runs `tests/e2e/test_cli_hook_e2e.py` on matching changes; skips loudly without a CLI | Pre-push (local) |
+| Real-CLI smoke | The `cli-e2e` job in `pytest.yml` runs `tests/e2e/test_cli_hook_e2e.py` in the real Claude and Codex CLIs, with a local API | CI (pytest) |
 | Exit-code contract test (hand-authored variant) | A pytest module asserts each documented exit code with `==`, never a set of accepted codes (PR #5459 added one for the Claude-Mem importer, since retired) | CI (pytest) |
 
 The principle: **a customer-facing artifact, generated or hand-authored, MUST be

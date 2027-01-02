@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -12,6 +14,9 @@ from scripts.validation.lefthook_failure_report import (
     CLAUDE_AUTH_NOTICE_FILE_ENV,
     CLAUDE_AUTH_SKIP_PREFIX,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 # Allow the smoke scripts to import sibling modules under --import-mode=importlib.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -23,9 +28,33 @@ import local_smoke_guard
 def _isolate_mock_claude_login(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Only live Claude tests may look up a stored login before process launch."""
+    """Only live Claude tests may look up a stored login before process launch.
+
+    With ``CLAUDE_E2E_LOCAL_API=1`` they use the local services and no login.
+    """
     if request.node.get_closest_marker("claude") is None:
         monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "mock-claude"))
+    elif os.environ.get("CLAUDE_E2E_LOCAL_API") == "1":
+        request.getfixturevalue("local_claude_services")
+
+
+@pytest.fixture
+def local_claude_services(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Generator[None]:
+    """Give a Claude test a local API and GitHub server."""
+    from tests.e2e import claude_api_stub
+
+    for name in claude_api_stub.LOGIN_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    profile = tmp_path / "local-claude-profile"
+    profile.mkdir()
+    checkout = Path(__file__).resolve().parents[2]
+    registration = json.dumps(claude_api_stub.github_registration(checkout))
+    (profile / ".claude.json").write_text(registration, encoding="utf-8")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(profile))
+    with claude_api_stub.local_claude_api() as variables:
+        for name, value in variables.items():
+            monkeypatch.setenv(name, value)
+        yield
 
 
 def pytest_configure(config: pytest.Config) -> None:

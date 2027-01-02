@@ -34,7 +34,7 @@ from scripts.validation.pre_pr_pool_worker import GateRun
 from scripts.validation.pre_pr_pooled_gate import PooledGate
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import pre_pr_jobs_drive
-from tests.validation.pre_pr_jobs_drive import REPO_ROOT, pre_pr_jobs, pre_pr_sequence
+from tests.validation.pre_pr_jobs_drive import REPO_ROOT, pre_pr_jobs
 from tests.validation.pre_pr_pool_helpers import INLINE_VALUE, inline
 
 if TYPE_CHECKING:
@@ -118,7 +118,6 @@ def test_a_pool_that_refuses_its_first_gate_has_no_workers_and_names_every_gate(
     monkeypatch.setattr(pre_pr_jobs, "open_gate_pool", opened)
     monkeypatch.setattr(os, "process_cpu_count", lambda: 8)
     monkeypatch.setenv("SKIP_AUTOFIX", "1")
-    monkeypatch.delenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, raising=False)
     use = pre_pr_jobs.PoolUse()
     two_jobs = pre_pr.build_parser().parse_args(["--jobs", "2"])
 

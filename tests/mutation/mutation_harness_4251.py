@@ -131,7 +131,7 @@ def _run_mutants(repo_root: Path) -> int:
         (
             "M8 reintroduce the removed count-ratchets lefthook job",
             lefthook,
-            "          - name: python-lint-advisory",
+            "          - name: python-type-check",
             "          - name: count-ratchets",
             f"{TEST}::TestAggregateLefthookDelegation::test_pre_push_hook_no_longer_runs_the_aggregate_job",
         ),
