@@ -30,8 +30,8 @@ PINNED_SOURCE = re.compile(r"git\+https://github\.com/oraios/serena@[0-9a-f]{40}
 GIT_SECONDS = 60
 # A runner without a uv cache also installs Serena in this time (79 s when measured).
 SERENA_SECONDS = 180
-# Larger than the sum of the limits above, so a slow step fails with its own command and limit.
-TEST_SECONDS = SERENA_SECONDS + 6 * GIT_SECONDS
+# One start, at most six git calls, and 30 s to spare, so a slow step fails by its own limit.
+TEST_SECONDS = SERENA_SECONDS + 6 * GIT_SECONDS + 30
 INITIALIZE = {
     "jsonrpc": "2.0",
     "id": 1,
@@ -139,7 +139,8 @@ def _start_serena(clone: Path, home: Path) -> None:
 @pytest.mark.timeout(TEST_SECONDS)
 def test_serena_start_leaves_a_fresh_clone_clean(clone: Path, tmp_path: Path) -> None:
     _start_serena(clone, tmp_path / "home")
-    require(not _git(clone, "status", "--porcelain"), _git(clone, "diff"))
+    dirty = _git(clone, "status", "--porcelain")
+    require(not dirty, dirty + _git(clone, "diff"))
 
 
 @pytest.mark.integration

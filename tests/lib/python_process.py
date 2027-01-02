@@ -18,8 +18,8 @@ if TYPE_CHECKING:
 class Options(TypedDict, total=False):
     """What a caller can set. The time limit is 60 seconds unless ``timeout`` is given."""
 
-    stdin: str
-    cwd: Path
+    stdin: str | None
+    cwd: Path | None
     env: Mapping[str, str] | None
     timeout: float
 
@@ -31,19 +31,26 @@ def run_process(
 
     Returns:
         The finished process, whatever its exit code is.
+
+    Raises:
+        subprocess.TimeoutExpired: The command ran too long. A note shows the end of its stderr.
     """
-    return subprocess.run(
-        command,
-        input=options.get("stdin"),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        cwd=options.get("cwd"),
-        env=options.get("env"),
-        timeout=options.get("timeout", 60),
-        check=False,
-    )
+    try:
+        return subprocess.run(
+            command,
+            input=options.get("stdin"),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            cwd=options.get("cwd"),
+            env=options.get("env"),
+            timeout=options.get("timeout", 60),
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        error.add_note(f"stderr before the timeout: {(error.stderr or b'')[-4000:]!r}")
+        raise
 
 
 def run_python(*args: str, **options: Unpack[Options]) -> subprocess.CompletedProcess[str]:
