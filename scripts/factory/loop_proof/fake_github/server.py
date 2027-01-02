@@ -46,7 +46,11 @@ def receipts(log: Path) -> Path:
 
 
 def read_call(line: bytes) -> Call:
-    """
+    """Read a call without its private values.
+
+    A program in the jail can cut a text that it reads here, and a part of a value is not found
+    later. So the values go before the store gets the text.
+
     Returns:
         The call that one line of the client holds.
 
@@ -66,7 +70,8 @@ def read_call(line: bytes) -> Call:
     if not all(isinstance(text, str) for text in texts):
         message = "the request holds a value that is no text"
         raise ValueError(message)
-    return call
+    files = {hide(name): hide(text) for name, text in call.files.items()}
+    return Call([hide(text) for text in call.args], files, hide(call.branch))
 
 
 class Handler(socketserver.StreamRequestHandler):
