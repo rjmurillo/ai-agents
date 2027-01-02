@@ -150,3 +150,18 @@ def test_the_recheck_still_fails_a_case_that_grows_too_fast_every_time(
     with pytest.raises(AssertionError, match=r"spinner grew 16\.0x for 4x the input"):
         helpers.assert_linear_growth_rechecked(_linear, label="spinner")
     assert left == []
+
+
+def test_the_recheck_does_not_repeat_a_workload_that_fails_its_own_assertion() -> None:
+    runs: list[int] = []
+
+    def prepare(scale: int) -> Callable[[], None]:
+        def run() -> None:
+            runs.append(scale)
+            assert len(runs) > 1, "wrong result on the first call"
+
+        return run
+
+    with pytest.raises(AssertionError, match="wrong result on the first call"):
+        helpers.assert_linear_growth_rechecked(prepare)
+    assert runs == [helpers.SMALL_SCALE]

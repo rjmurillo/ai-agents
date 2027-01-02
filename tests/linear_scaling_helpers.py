@@ -35,6 +35,10 @@ GROWTH_CAP = (LARGE_SCALE / SMALL_SCALE) ** 1.5
 NOISE_FLOOR_SECONDS = 0.01
 
 
+class GrowthError(AssertionError):
+    """The large input cost more than `GROWTH_CAP` times the small one."""
+
+
 def _seconds(workload: Callable[[], None]) -> float:
     started = time.process_time()
     workload()
@@ -59,7 +63,7 @@ def assert_linear_growth(
     floor never applies to it.
 
     Raises:
-        AssertionError: The large input took more than `GROWTH_CAP` times the small one.
+        GrowthError: The large input took more than `GROWTH_CAP` times the small one.
     """
     measure = clock or _seconds
     small_workload = prepare(SMALL_SCALE)
@@ -78,7 +82,7 @@ def assert_linear_growth(
             f"{label or 'workload'} grew {growth:.1f}x for {LARGE_SCALE // SMALL_SCALE}x the input"
             f" ({span}); linear stays under {GROWTH_CAP:.0f}x"
         )
-        raise AssertionError(message)
+        raise GrowthError(message)
 
 
 def assert_linear_growth_rechecked(
@@ -88,12 +92,13 @@ def assert_linear_growth_rechecked(
 
     One disturbed reading fails a single round, and the full check on every case of a
     long table triples its run time. A linear case pays for one round here. A case that
-    fails gets a fresh `assert_linear_growth`, so a real blowup still fails.
+    fails gets a fresh `assert_linear_growth`, so a real blowup still fails. An assertion
+    from the workload itself is not a timing result, so it fails at once.
 
     Raises:
-        AssertionError: The first round and the full check both failed.
+        GrowthError: The first round and the full check both failed.
     """
     try:
         assert_linear_growth(prepare, repeats=1, label=label)
-    except AssertionError:
+    except GrowthError:
         assert_linear_growth(prepare, label=label)
