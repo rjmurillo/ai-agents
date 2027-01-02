@@ -4,9 +4,15 @@
 Parses DESIGN-REVIEW-*.md files in .project-toolkit/architecture/ for blocking
 verdicts. Supports both YAML frontmatter and markdown header formats.
 ADR-051 limits the block to NEEDS_CHANGES or BLOCKED at priority P0 or P1. Every
-other review is advisory: the gate reports it and lets the merge go on. A priority
-that the gate cannot read counts as P0. If it cannot read the status, a FAIL or
-REJECTED that it finds counts as BLOCKED. A status it takes for an unknown word passes.
+other review is advisory: the gate reports it and lets the merge go on.
+
+A flat reader reads each field that is one plain word on one line. A priority that it
+cannot read counts as P0. If it cannot read the status, a FAIL or REJECTED that it finds
+counts as BLOCKED. A review that this lets through gets a second look, which reads any YAML
+spelling, such as a tag or a list, and can only add a block. There, a status that nobody can
+read counts as BLOCKED. In a frontmatter that does not load as a YAML mapping, a blocking
+verdict anywhere in it can count, unless the status and each key are plain. An unknown word,
+such as a misspelling, passes.
 
 Exit codes (ADR-035):
     0 - All reviews pass (no blocking verdicts)
@@ -30,7 +36,11 @@ workspace = os.environ.get(
 sys.path.insert(0, workspace)
 
 from scripts.ai_review_common import write_output  # noqa: E402
-from scripts.hook_utilities.frontmatter_block import split_frontmatter  # noqa: E402
+from scripts.design_review_fields import (  # noqa: E402
+    find_field,
+    parse_yaml_frontmatter,
+    read_field,
+)
 
 # ADR-051, "CI Gate Logic": a verdict blocks merge only at one of these priorities
 BLOCKING_VERDICTS = frozenset({"NEEDS_CHANGES", "BLOCKED"})
@@ -51,14 +61,14 @@ PASSING_VERDICTS = frozenset(
     }
 )
 
+# Shown when nobody can read the status. A status is in upper case, so none equals it.
+UNREADABLE = "(unreadable)"
+
 # CI cannot start a skill, so the gate names the work and lets the review pass
 NEEDS_ADR_NEXT_STEP = (
     "NEEDS_ADR does not block. Next: run adr-generator, then adr-review, "
     "update the review, and continue."
 )
-
-# An unindented frontmatter line that the flat reader understands
-_PLAIN_KEY_RE = re.compile(r"([\w .-]+?)\s*:")
 
 # Patterns for markdown header fields
 _VERDICT_RE = re.compile(
@@ -84,98 +94,9 @@ class ReviewResult:
     @property
     def is_advisory(self) -> bool:
         """Tell if the review asks for changes but does not block merge."""
-        return not self.is_blocking and self.verdict in BLOCKING_VERDICTS | ADVISORY_VERDICTS
-
-
-def read_scalar(raw: str) -> str:
-    """Read the text of one YAML value without its quotes or trailing comment.
-
-    Text after a closing quote is ignored, so it cannot hide the verdict. A quote
-    without an end stays in the value. In a plain value, a ``#`` starts a
-    comment only at the start or after a space: ``a#b`` stays whole.
-
-    Returns:
-        The value without the spaces around it or inside its quotes.
-    """
-    value = raw.strip()
-    quote = value[:1]
-    if quote in {'"', "'"}:
-        inner, closing, _ = value[1:].partition(quote)
-        if closing:
-            return inner.strip()
-    return re.split(r"(?:^|\s)#", value, maxsplit=1)[0].strip()
-
-
-def parse_yaml_frontmatter(content: str) -> dict[str, str]:
-    """Extract key-value pairs from YAML frontmatter without pyyaml dependency.
-
-    The workflow runs this with bare ``python3``, so it stays stdlib-only. The
-    block comes from ``scripts/hook_utilities/frontmatter_block.py`` and only
-    its raw text is read here, by a flat ``key: value`` parser.
-    ``read_scalar`` drops the quotes and the comment: with them,
-    ``"NEEDS_CHANGES"`` matched no blocking verdict and passed.
-    """
-    block = split_frontmatter(content)
-    if not block.found:
-        return {}
-    result: dict[str, str] = {}
-    for line in block.raw.splitlines():
-        if ":" in line and not line.startswith(" ") and not line.startswith("-"):
-            key, _, value = line.partition(":")
-            result[key.strip()] = read_scalar(value)
-    return result
-
-
-def _plain_keys(lines: list[str]) -> list[str] | None:
-    """Name the key of each line, with ``""`` for a line that continues another.
-
-    Returns:
-        One key for each line, or ``None`` when a key needs a real YAML parser.
-    """
-    if lines and lines[0][0] in " \t":
-        return None
-    keys: list[str] = []
-    for line in lines:
-        key = _PLAIN_KEY_RE.match(line)
-        if line[0] in " \t-":
-            keys.append("")
-        elif key is None:
-            return None
-        else:
-            keys.append(key.group(1))
-    return keys
-
-
-def read_field(content: str, name: str) -> str | None:
-    """Read one frontmatter field, or tell that it needs a real YAML parser.
-
-    The gate has no YAML parser, so it accepts only ``<name>: <one word>`` on one line,
-    with optional quotes or a comment. Tags, anchors, escapes, a value on the next
-    line, a repeated key, a quoted key and an indented block are valid YAML that it
-    cannot read.
-
-    Returns:
-        The value in upper case, ``""`` when none is set, or ``None`` when the
-        gate cannot read it.
-    """
-    block = split_frontmatter(content)
-    if not block.found:
-        return ""
-    lines = [
-        line
-        for line in block.raw.splitlines()
-        if line.strip() and not line.lstrip().startswith("#")
-    ]
-    keys = _plain_keys(lines)
-    if keys is None or keys.count(name) > 1:
-        return None
-    if name not in keys:
-        return ""
-    index = keys.index(name)
-    value = read_scalar(lines[index].partition(":")[2])
-    if not value and not "".join(lines[index + 1 : index + 2]).startswith((" ", "\t")):
-        return ""
-    return value.upper() if re.fullmatch(r"\w+", value) else None
+        return not self.is_blocking and self.verdict in (
+            BLOCKING_VERDICTS | ADVISORY_VERDICTS | {UNREADABLE}
+        )
 
 
 def extract_verdict(content: str) -> str:
@@ -187,13 +108,62 @@ def extract_verdict(content: str) -> str:
     frontmatter = parse_yaml_frontmatter(content)
     if frontmatter.get("status"):
         return frontmatter["status"].upper()
+    return extract_body_verdict(content)
 
+
+def extract_body_verdict(content: str) -> str:
+    """Extract the verdict from the markdown headers.
+
+    Returns:
+        The verdict in upper case, or an empty string when the headers have none.
+    """
     for pattern in (_VERDICT_RE, _STATUS_RE):
         match = pattern.search(content)
         if match:
             return match.group(1).upper()
 
     return ""
+
+
+def can_block_at(priority: str | None) -> bool:
+    """Tell if ADR-051 lets a review block at a priority.
+
+    Returns:
+        True for P0, for P1, and for ``None``, a priority that nobody can read.
+    """
+    return priority is None or priority in BLOCKING_PRIORITIES
+
+
+def take_second_look(content: str) -> tuple[str, str | None, bool]:
+    """Judge a review in any YAML spelling.
+
+    A review without a status takes the verdict of its body, unless ``find_field`` takes
+    an advisory or a blocking verdict from elsewhere in the frontmatter. A status that nobody
+    can read counts as BLOCKED. A priority that it cannot read as one word counts as P0.
+
+    Returns:
+        The verdict, the priority when it is readable, and whether the review blocks.
+    """
+    status = find_field(content, "status")
+    verdict = UNREADABLE
+    if status is not None:
+        known = [
+            word
+            for group in (BLOCKING_VERDICTS, ADVISORY_VERDICTS)
+            for word in status.words
+            if word in group
+        ]
+        verdict = known[0] if known else status.text or extract_body_verdict(content)
+
+    priority = find_field(content, "priority")
+    level = None
+    if priority is not None:
+        urgent = [word for word in priority.words if word in BLOCKING_PRIORITIES]
+        if urgent:
+            level = urgent[0]
+        elif re.fullmatch(r"\w+", priority.text) or not (priority.text or priority.words):
+            level = priority.text
+    return verdict, level, verdict in BLOCKING_VERDICTS | {UNREADABLE} and can_block_at(level)
 
 
 def check_review_file(file_path: str) -> ReviewResult:
@@ -203,6 +173,8 @@ def check_review_file(file_path: str) -> ReviewResult:
     verdict can come from the body when the frontmatter has a priority but no status.
     An advisory verdict needs a status that the gate can read: a body that says
     REJECTED must not hide a frontmatter that says NEEDS_CHANGES.
+
+    The flat reader decides first. Each review that it lets through gets a second look.
     """
     with open(file_path, encoding="utf-8") as f:
         content = f.read()
@@ -213,14 +185,26 @@ def check_review_file(file_path: str) -> ReviewResult:
     can_block = BLOCKING_VERDICTS
     if fields["status"] is None:
         can_block |= ADVISORY_VERDICTS
-    is_blocking = verdict in can_block and (priority is None or priority in BLOCKING_PRIORITIES)
+    is_blocking = verdict in can_block and can_block_at(priority)
+    unreadable = {name for name, value in fields.items() if value is None}
+    if not is_blocking:
+        flat_verdict, flat_priority = verdict, priority
+        verdict, priority, is_blocking = take_second_look(content)
+        # A verdict that the flat reader took keeps its note on a priority it cannot read
+        if not is_blocking and verdict != flat_verdict:
+            unreadable.clear()
+        # A field that the two readers see differently is a cause of the block
+        if is_blocking and verdict != flat_verdict:
+            unreadable.add("status")
+        if priority is None or (is_blocking and priority != flat_priority):
+            unreadable.add("priority")
 
     return ReviewResult(
         file_path=file_path,
         verdict=verdict,
         priority=priority,
         is_blocking=is_blocking,
-        unreadable=tuple(name for name, value in fields.items() if value is None),
+        unreadable=tuple(sorted(unreadable, reverse=True)),
     )
 
 
@@ -260,8 +244,9 @@ def run_gate(
         if r.is_blocking and r.unreadable:
             output.write(
                 f"    The gate cannot read the {' or the '.join(r.unreadable)}. Write each on "
-                "one plain line, such as priority: P1. Start each key at column 1, without "
-                "quotes.\n"
+                "one plain line, such as priority: P1. Write each key once, in lower case, at "
+                "column 1, without quotes. If the frontmatter does not load as a YAML mapping, "
+                "a blocking verdict anywhere in it can count.\n"
             )
         if r.is_advisory:
             shown = "cannot be read" if "priority" in r.unreadable else r.priority or "not set"
