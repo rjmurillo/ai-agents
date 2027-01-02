@@ -170,8 +170,8 @@ def failure_report(
     if not jobs:
         lines.append("  job: not reported by Lefthook")
     lines.append(f"  runbook: {RUNBOOK_PATH}")
-    # A job rerun skips the jobs that ran before it (pre-pr-validation assumes the
-    # fast-stage jobs passed), so the whole hook is the rerun to trust before a push.
+    # A job rerun skips the jobs that ran before it and the hook is
+    # piped, so the whole hook is the rerun to trust before a push.
     lines.append(f"  rerun hook: {_rerun_command(command, arguments, None, refs)}")
     return "\n".join(lines) + "\n"
 

@@ -13,15 +13,13 @@ is the reserved no-file class; every other class names one repo-relative
 path known to exist at the time this module was written, chosen to be
 stable (owned by this repository's own tooling, not a scratch file).
 
-Each class is chosen so that one of the five pre-push jobs issue #5318 item
-1 names actually fires, which is what AC-08 asks for. The mapping, read off
-``lefthook.yml`` this session: ``python`` fires ``python-type-check``
-(glob ``**/*.py``); ``skills`` fires ``plugin-load-e2e`` (glob
-``.claude/skills/**``); ``workflows`` fires ``workflow-local-run`` (glob
-``.github/workflows/**/*.{yml,yaml}``); ``hooks`` fires
-``hook-anchoring-e2e`` (whose glob list names
-``build/scripts/generate_hooks.py`` outright); and ``security-scan``
-declares no glob, so it runs on every pre-push regardless of class.
+AC-08 asks for a class that fires each pre-push job with a glob. Two such jobs
+stay (ADR-135): ``python`` fires ``python-type-check`` (glob ``**/*.py``), and
+``workflows`` fires ``workflow-local-run`` (glob
+``.github/workflows/**/*.{yml,yaml}``). The test
+``test_positive_each_change_class_file_matches_its_job_glob`` reads both globs.
+``skills`` and ``hooks`` stay for series that compare with older samples. Their
+pre-push jobs (``plugin-load-e2e`` and ``hook-anchoring-e2e``) run in CI now.
 """
 
 from __future__ import annotations

@@ -15,8 +15,8 @@ Scripts under `scripts/validation/`, `build/`, and `.github/workflows/` gate eve
 
 ## MUST
 
-1. **Local run before commit**. CI-critical scripts MUST be exercised locally before commit. Use `gh act` for workflows, direct `uv run python` invocation for validation scripts, and the actual test suite for helpers.
-2. **Shift-left validation**. Before pushing, MUST run `uv run python scripts/validation/pre_pr.py` and resolve any failures.
+1. **Focused run before commit**. Run a changed validation script directly with `uv run python`, and run the tests that cover it. A pull request proves its own changed workflows in CI. Pre-push runs `act` only for a workflow that a pull request into `main` can leave out.
+2. **CI is the gate**. Every enforcing check MUST run in CI, as if no local hook ran. Local hooks are fast feedback on changed files. A local `uv run python scripts/validation/pre_pr.py` is optional. The division of labor is in the `ai-agents-change-control` skill, `references/gate-ladder.md`.
 3. **Python for new scripts**. New scripts MUST be Python per ADR-042. MUST NOT create new `*.sh` bash scripts.
 4. **Exit codes**. Scripts MUST follow the exit code contract: `0`=ok, `1`=logic, `2`=config, `3`=external, `4`=auth (`AGENTS.md`).
 5. **Tests required**. New validation scripts MUST have tests under `tests/`. Do not add CI tests to shipped skill directories.
@@ -80,7 +80,7 @@ Scripts under `scripts/validation/`, `build/`, and `.github/workflows/` gate eve
 
 1. MUST NOT put branching logic inside YAML workflow steps (ADR-006).
 2. MUST NOT commit changes that silently change validator behavior without an ADR; validators are authoritative.
-3. MUST NOT skip pre-push validation when touching CI paths.
+3. MUST NOT remove a check from a hook unless a named CI job runs it. If none does, add it to CI in the same change, or keep it local and say why in the PR.
 4. MUST NOT raise a count baseline (`scripts/ci/cli_exit_contract_baseline.txt`, `scripts/ci/subprocess_encoding_count_baseline.txt`, `scripts/ci/canonical_citations_count_baseline.txt`) to clear a blocked push. The taste, ruff, type-ignore and memory-index ratchets keep no baseline file, so nothing there can be raised. These ratchets exist to refuse a new error-severity violation; raising the number defeats the gate rather than satisfying it. Fix the violation, split the file, or use the rule's documented escape (`# taste-lint: ignore <rule>` with a reason, issue #3779).
 
 ## Count ratchets

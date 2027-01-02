@@ -172,8 +172,8 @@ session log.
 - [ ] Generated artifact: add a runtime-contract test with a negative control (Phase 3, item 2).
 - [ ] All git-mutating tests isolated in `tmp_path` repos (the repo-root HEAD guard will fail you otherwise).
 - [ ] Prove collection: `uv run pytest PATH --collect-only -q` shows your tests; then run them; then run the coverage form from Phase 4 on changed files (`test_layout.py skill-tests NAME` lists what is collected).
-- [ ] Run `uv run python scripts/validation/pre_pr.py` before the PR (the local shift-left aggregate; see `ai-agents-change-control` for the full gate ladder).
-- [ ] Save the `pre_pr.py` output and its exit code to a file, then distill the file with `distill_artifact.py` (usage: context-optimizer skill, Tool Details: Distill Artifact), and use the digest to locate failures; search the raw log for any detail it omits.
+- [ ] Let CI run the full suite and the gates of `pre_pr.py`. A local `uv run python scripts/validation/pre_pr.py` is optional (`ai-agents-change-control`, `references/gate-ladder.md`).
+- [ ] If you run `pre_pr.py`, save its output and its exit code to a file, then distill the file with `distill_artifact.py` (usage: context-optimizer skill, Tool Details: Distill Artifact), and use the digest to locate failures; search the raw log for any detail it omits.
 
 ## Anti-Patterns
 

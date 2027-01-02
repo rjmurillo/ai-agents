@@ -84,11 +84,11 @@ Special case, generated trees. `src/vs-code-agents/` and `src/copilot-cli/agents
 
 There is no commit-message bypass for the agent drift gate. An intentional divergence between a generated agent file and its template goes in `drift-allowlist.json` (under the governance directory) as an entry with an exact repo-relative `path` and a non-empty `reason`. `generate_agents.py --validate` prints each allowed divergence with its reason and rejects an entry missing either field (exit 2). CODEOWNERS names the allowlist, so the entry needs the owner's approval in the PR that adds it. A global bypass reads as the session 1187 escape-hatch abuse pattern (told in `references/incident-history.md`).
 
-### Phase 3: Run the gates, local to CI
+### Phase 3: Pass the gates
 
-The gate ladder runs in feedback-cost order: pre-commit beats CI beats code review beats documentation, so catch violations at rung 1 (`uv run python scripts/validation/pre_pr.py`, `--quick` skips slow checks), not rung 4 (CI round-trip plus reviewer attention). Local hooks fire only after Lefthook is installed: `uv run --frozen lefthook install --reset-hooks-path`, then verify with `uv run --frozen lefthook check-install`. No hook measures commit or file count anymore (ADR-100 deleted the last advisory); scope markdownlint to changed files only.
+CI is the gate. Local hooks are fast feedback on changed files, and a developer can skip them (ADR-135). The ladder runs in feedback-cost order: pre-commit, then pre-push, then CI. Run the tests of the code you changed, then push. `uv run python scripts/validation/pre_pr.py` is optional: it runs the gates of the CI job `pre-pr-gates` on demand, and `--quick` skips the slow ones. Local hooks fire only after Lefthook is installed: `uv run --frozen lefthook install --reset-hooks-path`, then verify with `uv run --frozen lefthook check-install`. No hook measures commit or file count anymore (ADR-100 deleted the last advisory); scope markdownlint to changed files only.
 
-The full four-rung ladder (shift-left runner, pre-commit, pre-push, CI required checks with their exact commands and exit codes) and the scope-explosion story behind the now-deleted commit-discipline caps are in `references/gate-ladder.md`. Consult it before your first push in a session.
+The division of labor between hooks and CI, the rules for a change to either, the rungs with their commands, and the scope-explosion story behind the now-deleted commit-discipline caps are in `references/gate-ladder.md`. That file is the one home of the rule. Consult it before your first push in a session.
 
 ### Phase 4: Hold the non-negotiables
 
@@ -142,7 +142,7 @@ Six of the table's incidents compress a multi-round failure and are told in full
 Before you push, confirm:
 
 - [ ] Change classified (Phase 1) and every class obligation from Phase 2 satisfied
-- [ ] `uv run python scripts/validation/pre_pr.py` exits 0
+- [ ] The tests of the changed code pass locally, and the required CI checks are green on the head commit
 - [ ] `uv run --frozen lefthook check-install` exits 0
 - [ ] Touched `.claude/`, `src/claude/`, or `src/copilot-cli/`? The matching manifest still carries no `version` field (`instruments.py run plugin-version-absent` exits 0)
 - [ ] Touched a canonical generation source? `instruments.py run drift-build-all` and `instruments.py run drift-agents` both exit 0

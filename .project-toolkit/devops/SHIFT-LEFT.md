@@ -219,7 +219,7 @@ The gate accepts PASS and nothing else, with three declared exceptions in
 The first licenses SKIP for every gate. That is not new policy, it is this
 document's prior sentence made executable: ADR-042 expunged the PowerShell
 validators, so a downstream install legitimately lacks scripts this repository
-ships, and `--quick` plus the pre-push fast stage skip gates on purpose.
+ships, and `--quick` skips gates on purpose.
 
 The other two license BLOCKED, each for one named validator on the single
 reason code `tool.absent`: `validate_workflow_yaml` when actionlint is not on
@@ -775,6 +775,11 @@ Exclusions:
 
 The owner set these budgets on 2026-10-24 (decision D10, issue #6734). They apply to
 the p95 wall clock of the whole hook, per change class, at n of 20 or more.
+
+Since 2027-01-01 pre-commit aims at 5 s or less (ADR-135). At a load of 15 to 16 on 8 CPUs
+it missed: a median of 5.1 s for Python and 11.1 s for Markdown, n of 3. Pre-push lost its
+heavy jobs the same day, so the pre-push row below is history until a new measurement
+replaces it.
 
 | Hook | Budget (p95 per change class) | Worst after p95 | Headroom |
 |---|---|---|---|

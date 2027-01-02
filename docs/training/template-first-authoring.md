@@ -227,7 +227,7 @@ If a check fails, find the row:
 | Activation check exits 1 | A rule or skill has no scenario. | Add `tests/evals/rule-scenarios/<name>.json` for a rule, or a case under `evals/skills/<skill>/` for a skill. |
 | A real rule fails `Rule Lossless Fixtures` or an Instruction Bytes gate | A real rule adds bytes to a corpus with a fixed ceiling. | Follow MUST 6 in [templates.md](../../templates/rules/templates.md). This page's rule is not real, so you skip it. |
 
-`uv run python build/scripts/build_all.py --help` lists every exit code. For a real change, run `uv run python scripts/validation/pre_pr.py` before you push. It includes the staleness and template drift rows.
+`uv run python build/scripts/build_all.py --help` lists every exit code. CI runs the staleness and template drift gates. `uv run python scripts/validation/pre_pr.py` runs them on demand.
 
 ## Next
 

@@ -587,8 +587,6 @@ WORKFLOW_LOCAL_DEFAULT_BASE = "origin/main"
 # 150s is well above every measured in-hook cost of a job that routes through
 # here (historical max: python-tests at 38.84s before its 2026-11-26 removal)
 # and far below the roughly 679s at which a container reclamation was observed.
-# pre-pr-validation does not route through here and keeps its own cap, which is
-# why that cap is the expensive group's cost rather than this number.
 # Reuses the container detection issue #2548 introduced for workflow-local-run
 # rather than adding a second definition of "container".
 CONTAINER_SUBPROCESS_CEILING_SECONDS = 150.0
@@ -5237,7 +5235,7 @@ def _run_semgrep_tree(
 ) -> subprocess.CompletedProcess[str]:
     """Run semgrep over one materialized tree, in batches under one deadline.
 
-    `deadline` is the security-scan job's, shared with every other head in the
+    `deadline` is the caller's, shared with every other head in the
     push. None keeps the legacy per-batch budget and is the shape direct unit
     callers use; production passes the job's deadline down from
     `scan_pushed_heads`.

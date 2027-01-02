@@ -1,4 +1,4 @@
-"""Tests for how check_unused_arguments.py is wired: the real baseline, hooks, and workflow."""
+"""Tests for how check_unused_arguments.py is wired: the real baseline, registry, and workflow."""
 
 from __future__ import annotations
 
@@ -162,12 +162,6 @@ def _run_commands(node: object) -> list[str]:
     return []
 
 
-def test_pre_push_hook_runs_the_gate() -> None:
-    lefthook = yaml.safe_load((REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
-
-    assert any(SCRIPT in cmd for cmd in _run_commands(lefthook["pre-push"]))
-
-
 def test_pytest_workflow_runs_the_gate_in_the_ratchet_guard_against_the_fetched_base() -> None:
     workflow = yaml.safe_load(
         (REPO_ROOT / ".github" / "workflows" / "pytest.yml").read_text(encoding="utf-8")
@@ -203,23 +197,10 @@ def test_baseline_sits_next_to_the_script() -> None:
     )
 
 
-def test_total_deadline_is_below_the_lefthook_job_cap() -> None:
-    lefthook = yaml.safe_load((REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
-    jobs = [
-        job
-        for job in _walk_jobs(lefthook["pre-push"])
-        if job.get("name") == "python-unused-arguments"
-    ]
+def test_total_deadline_is_below_the_ci_job_cap() -> None:
+    workflow = yaml.safe_load(
+        (REPO_ROOT / ".github" / "workflows" / "pytest.yml").read_text(encoding="utf-8")
+    )
+    cap = workflow["jobs"]["count-ratchet-guard"]["timeout-minutes"] * 60
 
-    assert len(jobs) == 1
-    cap = float(str(jobs[0]["timeout"]).removesuffix("s"))
     assert check_unused_arguments.Deadline().seconds < cap
-
-
-def _walk_jobs(node: object) -> list[dict[str, object]]:
-    if isinstance(node, dict):
-        found = [node] if "name" in node and "run" in node else []
-        return found + [job for value in node.values() for job in _walk_jobs(value)]
-    if isinstance(node, list):
-        return [job for item in node for job in _walk_jobs(item)]
-    return []

@@ -6,9 +6,7 @@ past the 500-line test file-size ceiling.
 
 Coverage:
 
-- the aggregate budget is positive, and budget + grace fits inside half the
-  live ``lefthook.yml`` pre-pr-validation cap, which must also declare the
-  cap to the gate via the clamp environment variable;
+- the aggregate budget is positive;
 - an exhausted budget or a spent outer-cap share reports EXTERNAL without
   spawning a child, with a control proving an unspent cap changes nothing;
 - expiry lets the child's ``finally`` run (SIGINT), a child that ignores the
@@ -36,8 +34,8 @@ class TestBoundedGracefulTermination:
     """The gate is bounded as a whole, and expiry preserves child cleanup."""
 
     def test_the_gate_budget_is_positive_and_shared(self) -> None:
-        # An unbounded child stalls pre_pr.py indefinitely for callers not
-        # under the lefthook job cap (reliability review on PR #5088). The
+        # An unbounded child stalls pre_pr.py indefinitely (reliability review
+        # on PR #5088). The
         # budget is one aggregate so the worst case is the budget, not the
         # budget times the row count.
         assert check_generated_staleness._GATE_BUDGET_SECONDS > 0

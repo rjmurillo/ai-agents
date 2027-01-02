@@ -670,11 +670,15 @@ The pre-push hook validates files in the push range. Lefthook filters the
 changed files and runs the named validators declared in `lefthook.yml`. Consult
 that file for the current jobs instead of relying on a duplicated checklist.
 
+Both hooks are fast feedback, and CI is the gate (ADR-135). No hook runs the test
+suite, a build, a security scan, or `pre_pr.py`. CI runs them, and it also replays the
+pre-commit hook on each pull request.
+
 ## Lifecycle Hooks (Claude Code)
 
 Claude Code runs a small internal lifecycle surface from `.claude/settings.json`.
 Customer-value markdown hooks remain on the plugin surface. Deterministic commit
-and push enforcement runs through Lefthook, `pre_pr.py`, and CI under ADR-084.
+and push checks run through Lefthook, and CI enforces them (ADR-084, ADR-135).
 
 | Hook | File | Purpose | Bypass env var |
 |------|------|---------|----------------|
@@ -945,9 +949,9 @@ them: a stub body (`pass`, `...`, a docstring alone, or `raise NotImplementedErr
 
 Files under a `tests` directory are skipped, and so are generated copies named in `EXCLUDED_PATHS`:
 each copy is scanned once, at the file it is rendered from. Untracked drafts are not scanned. A tracked file is read from the working tree, so an uncommitted edit to
-a tracked file can fail a local push that CI passes.
-It runs in the pre-push hook (`python-unused-arguments`), as the `Unused Argument Detection` gate in
-`pre_pr.py`, and in the `pytest` workflow.
+a tracked file can fail a local run that CI passes.
+It runs in the `pytest` workflow, and on demand as the `Unused Argument Detection` gate in
+`pre_pr.py`.
 
 Findings that existed when the gate landed sit in `scripts/validation/unused_arguments_baseline.txt`.
 Each line is `<path>: <rule code> <argument> in <owner>`, where the owner is the function that holds the
@@ -985,7 +989,7 @@ not pass. The author of the upgrade change owns a red gate.
 ### Import Boundaries
 
 `lint-imports` ([import-linter](https://import-linter.readthedocs.io/)) checks the contracts in `pyproject.toml` under `[tool.importlinter]`.
-The pre-push `import-boundaries` job and the pytest workflow both run `uv run --frozen --extra dev lint-imports --no-cache`.
+The pytest workflow runs `uv run --frozen --extra dev lint-imports --no-cache`. Run the same command on demand.
 Each contract enforces a rule the repository already states:
 
 - The packages `build/scripts/lib_mirror.py` ships into plugin lib trees (`scripts/hook_utilities`, `scripts/github_core`, `scripts/ai_review_common`, `scripts/failure_classifier`, `scripts/receipts`) do not import each other. The mirror rewrites `from scripts.<pkg> import` to `from . import`, so a sibling import would break in the shipped copy.
@@ -1335,9 +1339,9 @@ license compatibility matrix, and compliance checklist.
 
 ## Security Scanning
 
-Lefthook's pre-push `security-scan` job runs
-[Semgrep](https://semgrep.dev/docs/) on changed code files. It catches local
-security findings before PR creation. See
+The `semgrep-changed-files` job in `pytest.yml` runs
+[Semgrep](https://semgrep.dev/docs/) on changed code files, and a finding blocks the
+merge. No local hook runs Semgrep. See
 [ADR-054](.project-toolkit/architecture/ADR-054-local-security-scanning.md) for the
 decision rationale.
 
@@ -1352,33 +1356,33 @@ uv run --frozen --extra dev semgrep --version
 ```
 
 Do not install or select a separate Semgrep version for repository hooks. The
-frozen uv environment is the supported runtime. A missing scanner blocks the
-push as an environment failure.
+frozen uv environment is the supported runtime. A missing scanner fails the scan as
+an environment failure.
 
 ### Security Scan Process
 
-The Lefthook job delegates to
-`scripts/validation/git_hook_policy.py semgrep-push`, which:
+The CI job calls
+`scripts/validation/git_hook_policy.py semgrep-range --base <ref>`. Run the same command
+on demand with `--base origin/main`. It:
 
-1. Reads every ref update from Git's pre-push standard input
-2. Resolves the exact commits and changed files being pushed
-3. Materializes pushed trees without trusting the working tree
+1. Takes the commits between the base and `HEAD`
+2. Resolves the exact changed files of that range
+3. Materializes the scanned tree without trusting the working tree
 4. Filters to supported extensions: `.py`, `.ps1`, `.psm1`, `.js`, `.ts`, `.yaml`, `.yml`
 5. Runs the pinned scanner with native suppressions and ignore files disabled
-6. Enforces a 15-minute Lefthook timeout and a 14-minute (840-second) Python
-   subprocess timeout, leaving 60 seconds for captured diagnostics and Python
-   exit-code propagation
+6. Stops itself at 480 seconds, inside the 10-minute limit of the CI job, so the log
+   names the cause
 
 **Severity thresholds:**
 
-| Semgrep severity | Local action |
-|------------------|--------------|
-| `ERROR`, `HIGH`, `CRITICAL` | A finding blocks the push |
+| Semgrep severity | Action |
+|------------------|--------|
+| `ERROR`, `HIGH`, `CRITICAL` | A finding blocks the merge |
 | `WARNING`, `MEDIUM`, `INFO`, `LOW`, `INVENTORY`, `EXPERIMENT` | Findings are advisory |
 
 The gate scans without a severity filter and reads severities from the JSON
 findings. Scanner failures, missing target coverage, and unrecognized scan
-errors block the push.
+errors fail the job.
 
 One rule has a narrower test. The gate clears a finding from
 `sqlalchemy-execute-raw-query` when the file itself proves that the SQL is
@@ -1391,9 +1395,7 @@ Pass runtime values as bound parameters (`execute("... WHERE id = ?", (value,))`
 Write table and column names as literals or module constants. A file that uses
 `vars`, `setattr`, `eval`, or another binder listed in `scripts/validation/semgrep_constant_sql.py` clears
 literals only. When the scan passes, the gate prints a `NOTE` for each finding it
-cleared. Lefthook hides output from a passing push. Set
-`LEFTHOOK_OUTPUT=execution_out,failure` to see the notes. The gate also prints a
-`NOTE` for each proof that stops on an error.
+cleared. The gate also prints a `NOTE` for each proof that stops on an error.
 
 ### Security Scan Findings
 
@@ -1404,7 +1406,7 @@ before merge.
 
 ### Resolving Security Scan Findings
 
-Fix blocking findings before pushing. Do not bypass the scanner.
+Fix blocking findings before you merge. Do not bypass the scanner.
 
 ## Questions?
 

@@ -21,12 +21,12 @@ Lefthook runs four Git hook stages. [ADR-086](../../.project-toolkit/architectur
 | `pre-merge-commit` | `git merge` that makes a merge commit | the staged files | 5s and 2m |
 | `pre-push` | `git push` | the branch against `origin/main` | 10s to 30m per job |
 
-ADR-104 states two time targets: 60 seconds per commit and 300 seconds per push. Neither target is enforced at run time. A job timeout caps one job. It does not promise speed. The ADR also notes the pre-commit target has no measurement behind it. Lefthook skips a job when no staged file matches its glob. On one workstation, an empty `git commit` that passed every gate took 1.08 seconds, a commit that staged one Markdown file took 7.9 seconds, and a push of that one-file branch took 395 seconds.
+[ADR-135](../../.project-toolkit/architecture/ADR-135-whole-tree-gates-run-in-ci.md) sets the division of labor: hooks are fast feedback, and CI is the gate. The records state two time targets: 5 seconds per commit and 300 seconds per push. Neither target is enforced at run time. A job timeout caps one job. It does not promise speed. The commit target is not met on a busy host: on 2027-01-01 the median was 5.1 seconds for Python and 11.1 seconds for Markdown, at a load of 15 to 16. Lefthook skips a job when no staged file matches its glob. On one workstation, an empty `git commit` that passed every gate took 1.08 seconds, and a commit that staged one Markdown file took 7.9 seconds. Before 2027-01-01, a push of that one-file branch took 395 seconds, because the push still ran `pre_pr.py`.
 
-Two rules of thumb from ADR-104:
+Two rules of thumb:
 
 - Pre-commit holds checks you fix in the same edit, such as formatting and prohibited characters.
-- Pre-push holds checks that are cheap and would otherwise cost a CI round trip, such as ratchets, push-ref policy, and the tests that `pytest-testmon` picks. CI runs everything expensive.
+- Pre-push holds checks of the pushed refs and the changed files, such as push-ref policy and type checks. CI runs every check again, and everything expensive runs only there.
 
 ## Steps
 
@@ -134,7 +134,7 @@ You are done when all of these hold:
 
 If a step fails, start with [the local hook failure runbook](../runbooks/local-hook-failure.md). It covers a failed job, missing or stale hooks, `core.bare`, `packed-refs`, and the pre-push review marker. This page does not repeat it. Three cases come up most:
 
-- **A job names your file.** Fix the file, rerun the printed `rerun:` command, then run `uv run python scripts/validation/pre_pr.py` before you push.
+- **A job names your file.** Fix the file, rerun the printed `rerun:` command, then push. CI runs the full gates. `uv run python scripts/validation/pre_pr.py` runs them on demand.
 - **A pre-push job fails.** The `rerun:` line pipes the pushed ref lines into the runner. Copy it from your output. Do not retype it.
 - **A hook blocks for a reason unrelated to your diff.** Check whether the gate also fails on a clean `main` checkout. If it does, hand off the branch with the measured reason: the stage, the job, the rerun output, and the commit it failed on. The runbook's Escalate section says where to file it.
 

@@ -583,7 +583,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
     _CI_Gate("Skill Description Budget", _root_only(validate_skill_description_budget)),
     _CI_Gate("Agent Description Budget", _root_only(validate_agent_description_budget)),
     # Module boundaries in pyproject.toml [tool.importlinter]. The pytest.yml
-    # step and the pre-push import-boundaries job run the same command.
+    # step runs the same command.
     _CI_Gate(
         "Import Boundaries",
         _root_only(validate_import_boundaries),

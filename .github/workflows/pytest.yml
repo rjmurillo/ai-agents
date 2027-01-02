@@ -447,7 +447,7 @@ jobs:
         run: uv run --frozen --extra dev ruff format --check .
 
       # Module boundaries declared in pyproject.toml [tool.importlinter].
-      # Blocking. The pre-push import-boundaries job runs the same command.
+      # Blocking. No hook runs it.
       - name: Check import boundaries (lint-imports)
         if: matrix.primary
         env:

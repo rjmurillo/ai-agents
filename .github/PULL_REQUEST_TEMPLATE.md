@@ -155,8 +155,7 @@ Run these locally before requesting review so reviewers spend their time on
 substance, not on catching what tooling already catches.
 -->
 
-- [ ] Builds locally (or N/A)
-- [ ] Pre-PR validation passed (`uv run python scripts/validation/pre_pr.py`; `--quick` drops three slow gates, measured at under 2 percent of the run, so prefer the full sequence)
+- [ ] Tests of the changed code pass locally (or N/A). CI is the gate: it runs the full suite, the builds, the scans, and the `pre_pr.py` gates
 - [ ] Lint and formatting clean (scoped to changed files)
 - [ ] Code follows project style guidelines ([.gemini/styleguide.md](https://github.com/rjmurillo/ai-agents/blob/main/.gemini/styleguide.md)) and code quality standards ([.agents/governance/code-quality.md](https://github.com/rjmurillo/ai-agents/blob/main/.agents/governance/code-quality.md))
 - [ ] Self-review completed (read the diff as if you did not write it)
