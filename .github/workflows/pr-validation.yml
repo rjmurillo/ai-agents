@@ -234,9 +234,9 @@ jobs:
         run: uv run --frozen python3 scripts/validation/check_rule_scope_keys.py
 
       # Issue #5397: the NL structural debt ratchet (duplicate normative blocks
-      # and stale derived counts in authored rules, skills, and agents). Hosted
-      # here because pre_pr.py is not invoked by any workflow, so the pre-push
-      # job alone would leave a push from the web editor or the API unchecked.
+      # and stale derived counts in authored rules, skills, and agents). CI is
+      # the gate (ADR-135): a push from the web editor or the API runs no hook,
+      # so this step checks it.
       #
       # Issue #6506: --base-ref makes the baseline at the fork point the ceiling,
       # so a PR cannot raise its own allowance in the commit that adds the debt.

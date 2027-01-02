@@ -83,6 +83,20 @@ Declined:
 
 These edits came after the round 2 votes. They correct statements and change no gate, so no new round ran and no seat voted on the new text.
 
+## Moved citations (2027-01-02)
+
+The edits below change line numbers only. No decision, status, or sentence changes.
+
+| Record | Old citation | New citation |
+|---|---|---|
+| ADR-101 | line 237 of `pr-validation.yml` | 234 |
+| ADR-102, three places | lines 2546 to 2547 of `git_hook_policy.py` | 2548 to 2549 |
+| ADR-104 | lines 1066 to 1070 of `pytest.yml` | 1075 to 1079 |
+| ADR-106 | lines 115 to 117 of `lefthook.yml` | 159 to 161 |
+| ADR-116, two places | line 122 of `lefthook.yml` | 166 |
+
+A script compared each old file at `bdf0a8c548` (2027-01-01) with the new file and found the same text at the new lines. `citation_reverse_pass.py` checks the result. No seat voted on these edits.
+
 ## Recorded dissent
 
 - The critic wants the owner to see in the pull request that `workflow-local-run` departs from the direction.

@@ -209,7 +209,7 @@ unknown. The headroom wait is not the cause: in the
 diagnostic run only semgrep waited for host headroom, 15.0s at load 4.8.
 
 **Pre-commit is one job.** `agents-write-targets` runs on any staged file
-matching its broad glob and then scans the whole index (`lefthook.yml:236`).
+matching its broad glob and then scans the whole index (`lefthook.yml`, until 2027-01-01).
 It costs 27.8s of the 30s to 34s pre-commit wall clock in every class, and
 `pre_pr.py` runs the same scan again at push time. It entered `lefthook.yml` on
 2026-09-22 (#5887), after the v0.7.0 capture. That plausibly accounts for most
