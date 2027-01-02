@@ -59,11 +59,12 @@ _CHUNK_RE = re.compile(
     + _value_lines(
         _BROAD_NAME_RE,
         rf"(?![^\n]*{_NAME_RE}{_NAME_END_RE})",
-        # A name in a URL is a part of the value: after `://`, or after a `/`, `?`, or `&` if its
-        # own value is empty or has no quote or bracket at its start.
+        # A name in a URL is a part of the value: after `://`, or after a `/`, `?`, or `&` if a `=`
+        # follows it. A `=` with no value counts only after a `?` or `&`: after a path, the value is
+        # on the next line.
         rf"(?!(?:[^\n]*[ \t])?(?:[^\s/?&]*?{_BROAD_NAME_RE}{_NAME_END_RE}"
-        rf"|(?:(?!://)\S)*?{_BROAD_NAME_RE}(?!=(?:[^\s\"'(\[{{\\|>]|[ \t]*(?:\n|\Z)))"
-        rf"{_NAME_END_RE}))",
+        rf"|(?:(?!://)[^\s?&])*?{_BROAD_NAME_RE}=[ \t]*\n"
+        rf"|(?:(?!://)\S)*?{_BROAD_NAME_RE}(?!=){_NAME_END_RE}))",
         prefix="b",
     )
     + r"|[^\n]*\n?"  # any other line

@@ -10,6 +10,7 @@ from tests.require_support import require as verify
 from tests.skills.ship.test_ship_push_log import install_redactor
 
 VALUE = "abc123"
+OTHER = "hn4tB8sQx6YrE"
 CPU_SECONDS = 3
 # Key shapes are joined from parts, so that no scanner reads this file as a leak.
 LINES = [
@@ -47,6 +48,10 @@ LINES = [
     f"credentials:\na/b.env:webhook=({VALUE * 2} {VALUE * 2})",
     f"SLACK_WEBHOOK_URL:\n{VALUE * 2}?webhook=1",
     f"SLACK_WEBHOOK_URL:\n{VALUE * 2}&webhook=1",
+    f"credentials:\na/b.env:webhook=\n{VALUE * 2}",
+    f'credentials:\na/b.env:webhook=\\"a b {VALUE * 2}\\"',
+    f"credentials:\na/b.env:webhook=|\n  {VALUE * 2}",
+    f"credentials:\nh/{VALUE * 2}/x?webhook=  ",
     f"('AWS_CREDS=', '{VALUE * 2}')",
     f"mock('AWS_CREDS:', '{VALUE * 2}')",
     'creds: "a\npassword:"\n  ' + VALUE * 2,
@@ -67,6 +72,12 @@ def test_a_broad_name_or_bare_key_is_removed(scripts, tmp_path, line):
     log = (tmp_path / path).read_text(encoding="utf-8")
     verify(VALUE not in log, log)
     verify("FAILED tests/test_x.py::test_token\n" in log, log)
+
+
+def test_an_empty_name_in_a_url_at_the_end_of_the_text_is_a_part_of_the_value(scripts, tmp_path):
+    text = f"credentials:\nh/{VALUE}/x?webhook="
+    path, _ = scripts[3].create_mod.write_push_log(tmp_path, "push", ["exit 1", text, ""])
+    verify(VALUE not in (tmp_path / path).read_text(encoding="utf-8"), path)
 
 
 @pytest.mark.parametrize("end", ["credential", "webhook", "token"])
@@ -98,8 +109,39 @@ def test_a_variable_value_that_ends_in_a_broad_name_is_masked_whole(
     text = f"denied: acme/prod/{VALUE}-{end}\nacme/prod/{VALUE}-{end}: {VALUE * 2}\n"
     path, _ = scripts[3].create_mod.write_push_log(tmp_path, "push", ["exit 1", text, ""])
     log = (tmp_path / path).read_text(encoding="utf-8")
-    verify("denied: ***\n" in log, log)
-    verify(VALUE * 2 not in log, log)
+    verify(f"denied: ***{end}\n" in log, log)
+    verify(VALUE not in log, log)
+
+
+@pytest.mark.parametrize(
+    "value", ["a1@b2/{}-creds", "a1 b2/{}-creds", "a1;{}-credentials", "x/{}webhook_url"]
+)
+@pytest.mark.parametrize("after", [": {}", "={}", " : {}", "': '{}'", '\\": \\"{}\\"'])
+def test_a_variable_value_before_a_separator_leaves_no_secret(
+    scripts, tmp_path, monkeypatch, value, after
+):
+    value = value.format(VALUE)
+    monkeypatch.setenv("DB_PASSWORD", value)
+    text = f"password: {value}{after.format(OTHER)}\nfailed for {value}{after.format(OTHER)}\n"
+    path, _ = scripts[3].create_mod.write_push_log(tmp_path, "push", ["exit 1", text, ""])
+    log = (tmp_path / path).read_text(encoding="utf-8")
+    verify(VALUE not in log, log)
+    verify(OTHER not in log, log)
+
+
+def test_only_a_name_at_the_end_of_a_variable_value_stays(scripts, tmp_path, monkeypatch):
+    monkeypatch.setenv("DB_PASSWORD", f"a1creds@b2/{VALUE}")
+    text = f"login failed for a1creds@b2/{VALUE}: bad password"
+    path, _ = scripts[3].create_mod.write_push_log(tmp_path, "push", ["exit 1", text, ""])
+    log = (tmp_path / path).read_text(encoding="utf-8")
+    verify("login failed for ***: bad password" in log, log)
+
+
+def test_a_mail_login_that_holds_a_variable_value_is_masked_whole(scripts, tmp_path, monkeypatch):
+    monkeypatch.setenv("GIT_AUTHOR_NAME", VALUE * 2)
+    text = f"Author: Jane <jane.{VALUE * 2}+x@corp.example>"
+    path, _ = scripts[3].create_mod.write_push_log(tmp_path, "push", ["exit 1", text, ""])
+    verify("Author: Jane <***@corp.example>" in (tmp_path / path).read_text(encoding="utf-8"), path)
 
 
 def test_a_long_indent_before_a_second_name_is_read_in_linear_time(scripts, tmp_path):

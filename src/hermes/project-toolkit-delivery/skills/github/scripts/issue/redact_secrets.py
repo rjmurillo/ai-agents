@@ -778,9 +778,8 @@ def _closes_string_of(name: re.Match[str]) -> bool:
     """
     text = name.string
     quote = _QUOTE.match(text, name.end())
-    if name["quote"] or name["separator"] != ":" or not quote:
-        return False
-    if not _AFTER_STRING.match(text, quote.end()):
+    is_heading = name["separator"] == ":" and not name["quote"]
+    if not (quote and is_heading and _AFTER_STRING.match(text, quote.end())):
         return False
     line = text[text.rfind("\n", 0, name.start()) + 1 : name.start()]
     if len(line) > _MAX_STRING_START or not _WORD_BEFORE_NAME.search(line, line.rfind(quote[0])):
@@ -794,16 +793,18 @@ def _broad_name_values(text: str, value_end: Callable[[int], int]) -> Iterator[t
     In ``name: word`` with no quotes, a short word or one that is the next name is ordinary text.
     In an assignment, or after a name in quotes, only a literal such as ``false`` is. An inner name
     with a value of its own is not a value. After an assignment on the same line it is a part of
-    that value. A quote that closes the string of the name is not the start of a value. A verdict
-    inside a value is not masked.
+    that value. In escaped text a value can hold the next name, whose own value starts later, so
+    the scan goes on from the last name inside a value. A quote that closes the string of the name
+    is not the start of a value. A verdict inside a value is not masked.
     ``value_end`` gives the end of the value in ``text`` at its argument.
 
     Yields:
-        The start and end of each value, in text order, with no overlap.
+        The start and end of each value, in text order. Two values can overlap.
     """
-    cursor = 0
-    while name := _BROAD_NAME.search(text, cursor):
-        start = cursor = name.end()
+    following = _BROAD_NAME.search(text)
+    while name := following:
+        start = name.end()
+        following = _BROAD_NAME.search(text, start)
         is_plain = name["separator"] == ":" and not name["quote"]
         inner = _INNER_BROAD_NAME.match(text, start)
         if inner and (is_plain or "\n" in name[0]):
@@ -821,8 +822,13 @@ def _broad_name_values(text: str, value_end: Callable[[int], int]) -> Iterator[t
         is_plain = is_plain and not _QUOTE.match(word) and not word.startswith(tuple("[{(|>"))
         if is_plain and (len(word) < _MIN_PLAIN_VALUE or _NEXT_NAME.fullmatch(word)):
             continue
-        cursor = value_end(last_part)
-        yield from _parts_around_verdicts(text, start, cursor)
+        end = value_end(last_part)
+        yield from _parts_around_verdicts(text, start, end)
+        last = None
+        while following and following.start() < end:
+            last = following
+            following = _BROAD_NAME.search(text, last.end())
+        following = last or following
 
 
 def _mask_url_credentials(text: str, *, keep_names: bool) -> RedactionResult:

@@ -86,7 +86,6 @@ NAME_FORMS = [
     *("a", "-", "x" * 39, "GITHUB_TOKEN", ".key", ":secret", "/token", " passwd", " authorization"),
     *("'key", '"key', "a.b key", ".PASSWORD: ", "authorization ", "a.key = ", ".key\t"),
     *("'a.token': '", "x-y.token", "a.passwd", 'a.token":Bearer', "a.token':Bearer"),
-    *("a.credential: ", "a.credentials=", "a.webhook_url="),
     *("a.token=Bearer", 'a.token: Basic "', "a.token: Basic '", "a.token: Basic:"),
     *("a.token: Basic=", "a.token: Basic  ", "a." + "b" * 37 + "token"),
 ]

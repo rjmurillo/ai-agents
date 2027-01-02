@@ -224,6 +224,39 @@ def test_the_string_after_a_string_with_only_a_name_is_a_value(name):
         verify(VALUE not in redact_ci_sink(text).text, text)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        f'{{"aws creds": "]{VALUE}", "x": 1}}',
+        f"b'x' the creds:']{VALUE}']",
+        f"['- AWS_CREDS:', '{VALUE}']",
+    ],
+)
+def test_a_quote_after_a_label_starts_a_value(text):
+    verify(VALUE not in redact_ci_sink(text).text, text)
+
+
+@pytest.mark.parametrize("line_break", [r"\n", r"\r\n", r"\nX=1\n"])
+@pytest.mark.parametrize(
+    "first", ["AWS_CREDS: first1secret2", "AWS_CREDS=first1secret2", "a.yml:1:credentials:"]
+)
+@pytest.mark.parametrize("second", ["SLACK_WEBHOOK_URL: ", "b.yml:2:DB_CREDS: ", "DB_CREDS = "])
+def test_a_second_name_in_escaped_text_keeps_its_own_value_masked(first, line_break, second):
+    for text in (
+        f"stdout='{first}{line_break}{second}{VALUE}\\n', stderr=''",
+        f"stdout='{first}{line_break}{second}{VALUE}{line_break}{second}{VALUE}\\n'",
+    ):
+        verify(VALUE not in redact_ci_sink(text).text, text)
+
+
+def test_many_names_in_one_value_are_read_in_linear_time():
+    # Clock kept: the cost sits inside regex searches, so no count sees it.
+    started = time.process_time()
+    redact_ci_sink(r"creds=x\n" * 8000)
+    redact_ci_sink(r"creds: x\n" * 8000)
+    verify(time.process_time() - started < CPU_SECONDS, "too slow")
+
+
 @pytest.mark.parametrize("line_break", ["", "\n", r"\n"])
 @pytest.mark.parametrize("before", ["", " ", ",", "}", "]"])
 def test_a_quote_on_the_line_after_a_name_starts_a_value(before, line_break):

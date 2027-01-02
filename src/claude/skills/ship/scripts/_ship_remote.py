@@ -105,23 +105,22 @@ MIN_SECRET_CHARS = 8  # as in the redactor: a shorter value, such as ``1``, is o
 # A value that the redactor must see first: it can be a name in the log, such as ``GITHUB_TOKEN`` or
 # ``Authorization: Bearer``, and the redactor masks what follows a name. A run of 40 or more
 # characters is a token, not a name.
-# ``name_guard`` handles a value such as ``x/y-creds``, which ends in a newer name.
 LATE_SECRET_RE = re.compile(
-    r"(?ai)[\w-]{1,39}|[\"']?[\w./:-]{0,39} ?(?:key|secret|token|passw(?:or)?d|authorization"
-    r"|(?:creds|credentials?|webhook(?:[ _-]?ur[il])?)(?=[\"'\s]*[:=]))"
+    r"(?ai)[\w-]{1,39}|[\"']?[\w./:-]{0,39} ?(?:key|secret|token|passw(?:or)?d|authorization)"
     r"[\"'\s:=]*(?:(?:bearer|basic)[\"'\s:=]*)?"
 )
-BROAD_NAME_END_RE = re.compile(r"(?i)(?:creds|credentials?|webhook(?:[ _-]?ur[il])?)$")
+BROAD_NAME_END_RE = re.compile(r"(?i)(?:creds|credentials?|webhook(?:[ _-]?ur[il])?)[\"'\s:=]*\Z")
 
 
-def name_guard(value: str) -> str:
-    """Give the check that follows ``value`` in the early cut of a saved log.
+def mask_value(match: re.Match[str]) -> str:
+    """Mask the value of a variable, for the early cut of a saved log.
 
     Returns:
-        For a value that ends in a name such as ``creds``, a pattern that fails if a value comes
-        after it: the redactor must see that name first. An empty pattern for any other value.
+        ``***``, with the name at the end of the value if it ends in one such as ``creds``. The
+        redactor then still masks what comes after that name.
     """
-    return r"(?!\\*[\"']?[ \t]*[:=])" if BROAD_NAME_END_RE.search(value) else ""
+    name = BROAD_NAME_END_RE.search(match[0])
+    return f"***{name[0]}" if name else "***"
 
 
 def strip_userinfo(text: str, *, for_log: bool = False) -> str:
