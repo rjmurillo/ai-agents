@@ -126,6 +126,26 @@ def parse_yaml_frontmatter(content: str) -> dict[str, str]:
     return result
 
 
+def _plain_keys(lines: list[str]) -> list[str] | None:
+    """Name the key of each line, with ``""`` for a line that continues another.
+
+    Returns:
+        One key for each line, or ``None`` when a key needs a real YAML parser.
+    """
+    if lines and lines[0][0] in " \t":
+        return None
+    keys: list[str] = []
+    for line in lines:
+        key = _PLAIN_KEY_RE.match(line)
+        if line[0] in " \t-":
+            keys.append("")
+        elif key is None:
+            return None
+        else:
+            keys.append(key.group(1))
+    return keys
+
+
 def read_field(content: str, name: str) -> str | None:
     """Read one frontmatter field, or tell that it needs a real YAML parser.
 
@@ -146,24 +166,14 @@ def read_field(content: str, name: str) -> str | None:
         for line in block.raw.splitlines()
         if line.strip() and not line.lstrip().startswith("#")
     ]
-    if lines and lines[0][0] in " \t":
+    keys = _plain_keys(lines)
+    if keys is None or keys.count(name) > 1:
         return None
-    found: list[int] = []
-    for index, line in enumerate(lines):
-        if line[0] in " \t-":
-            continue
-        key = _PLAIN_KEY_RE.match(line)
-        if key is None:
-            return None
-        if key.group(1) == name:
-            found.append(index)
-    if not found:
+    if name not in keys:
         return ""
-    if len(found) > 1:
-        return None
-    value = read_scalar(lines[found[0]].partition(":")[2])
-    following = lines[found[0] + 1 : found[0] + 2]
-    if not value and not (following and following[0][0] in " \t"):
+    index = keys.index(name)
+    value = read_scalar(lines[index].partition(":")[2])
+    if not value and not "".join(lines[index + 1 : index + 2]).startswith((" ", "\t")):
         return ""
     return value.upper() if re.fullmatch(r"\w+", value) else None
 
