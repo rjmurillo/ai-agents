@@ -60,27 +60,31 @@ pre-commit:
       timeout: 20s
       run: uv run --frozen python scripts/maintenance/repair_packed_refs.py
 
-    - name: branch-policy
-      timeout: 2m
-      run: uv run --frozen python scripts/validation/git_hook_policy.py branch
+    # Three read-only checks, so they run side by side.
+    - group:
+        parallel: true
+        jobs:
+          - name: branch-policy
+            timeout: 2m
+            run: uv run --frozen python scripts/validation/git_hook_policy.py branch
 
-    - name: branch-context-policy
-      timeout: 2m
-      run: uv run --frozen python scripts/validation/git_hook_policy.py branch-context
+          - name: branch-context-policy
+            timeout: 2m
+            run: uv run --frozen python scripts/validation/git_hook_policy.py branch-context
 
-    # Issue #5123: a commit landing while a push for this branch name is
-    # still running its pre-push checks, in this worktree or
-    # any other checkout of the same branch on this machine, can corrupt any
-    # gate whose check reads live git state. Reuses the existing per-branch
-    # push-lock file (push-lock.md) rather than a second scheme; blocks only
-    # when that lock is currently held. Bypass: SKIP_PUSH_LOCK_COMMIT_GUARD=1.
-    # 30s -> 20s pays for repo-health's 10s above, so the pre-commit declared
-    # worst case is unchanged. This job's own bound is one subprocess under a
-    # `timeout=10` plus a non-blocking flock probe, and it measured 0.087s here,
-    # so 20s is still twice its internal ceiling.
-    - name: push-lock-commit-guard
-      timeout: 20s
-      run: uv run --frozen python scripts/validation/check_push_lock_before_commit.py
+          # Issue #5123: a commit landing while a push for this branch name is
+          # still running its pre-push checks, in this worktree or
+          # any other checkout of the same branch on this machine, can corrupt any
+          # gate whose check reads live git state. Reuses the existing per-branch
+          # push-lock file (push-lock.md) rather than a second scheme; blocks only
+          # when that lock is currently held. Bypass: SKIP_PUSH_LOCK_COMMIT_GUARD=1.
+          # 30s -> 20s pays for repo-health's 10s above, so the pre-commit declared
+          # worst case is unchanged. This job's own bound is one subprocess under a
+          # `timeout=10` plus a non-blocking flock probe, and it measured 0.087s here,
+          # so 20s is still twice its internal ceiling.
+          - name: push-lock-commit-guard
+            timeout: 20s
+            run: uv run --frozen python scripts/validation/check_push_lock_before_commit.py
 
     - group:
         piped: true
@@ -429,18 +433,6 @@ pre-commit:
               - merge
               - run: test "$SKIP_AUTOFIX" = "1"
 
-          - name: memory-placement
-            timeout: 1m
-            run: uv run --frozen python scripts/validation/check_memory_placement.py --ci --base HEAD --staged {staged_files}
-            glob: ".serena/memories/**/*.md"
-            skip:
-              - merge
-
-    - name: memory-skill-format
-      timeout: 5m
-      run: uv run --frozen python scripts/validate_skill_format.py --staged-only --ci
-      glob: ".serena/memories/**/*.md"
-
     - name: extract-session-episodes
       timeout: 10m
       run: uv run --frozen python scripts/validation/git_hook_policy.py extract-episodes {staged_files}
@@ -455,6 +447,18 @@ pre-commit:
     - group:
         parallel: true
         jobs:
+          - name: memory-placement
+            timeout: 1m
+            run: uv run --frozen python scripts/validation/check_memory_placement.py --ci --base HEAD --staged {staged_files}
+            glob: ".serena/memories/**/*.md"
+            skip:
+              - merge
+
+          - name: memory-skill-format
+            timeout: 5m
+            run: uv run --frozen python scripts/validate_skill_format.py --staged-only --ci
+            glob: ".serena/memories/**/*.md"
+
           # Issue #5836: validate every owned context output on every commit.
           # This has no glob because unrelated commits must not hide drift.
           # The pre-merge hook carries the same check for merge commits.

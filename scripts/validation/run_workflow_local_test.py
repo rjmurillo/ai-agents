@@ -91,6 +91,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import importlib
 import json
 import os
 import re
@@ -109,8 +110,6 @@ from typing import NamedTuple
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
-
-from scripts.redact_secrets import redact_ci_sink  # noqa: E402
 
 _BYPASS_ENV = "SKIP_WORKFLOW_LOCAL_TEST"
 
@@ -1098,7 +1097,10 @@ def _redact_capture(capture: tuple[str, str], repo_root: Path, files: Sequence[s
 
 
 def _redact_diagnostic(text: str, names: set[str], values: set[str]) -> str:
-    redacted = redact_ci_sink(text, secret_values=values).text
+    # Imported here because every hook job imports this module to ask whether it runs
+    # in a container, and the patterns of the redactor take 40 ms to compile.
+    redactor = importlib.import_module("scripts.redact_secrets")
+    redacted: str = redactor.redact_ci_sink(text, secret_values=values).text
     # The shared sink ignores short literals. Match these as tokens so a short
     # fixture or credential does not destroy unrelated words in the diagnostic.
     for value in sorted(values, key=len, reverse=True):
