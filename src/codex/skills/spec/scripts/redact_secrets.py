@@ -282,8 +282,8 @@ _BROAD_NAME_BODY = (
 _BROAD_NAME = re.compile(rf"(?i){_BROAD_NAME_BODY}")
 # The same name as the start of a value, such as `webhook-url:` on the line after `credentials:`.
 _INNER_BROAD_NAME = re.compile(rf"(?i)[\w.-]*{_BROAD_NAME_BODY}(?=[^\s,;}}\]])")
-# After a name, such a quote can close the string that holds the name.
-_CLOSING_QUOTE = re.compile(r"\\*[\"'](?=[\s,;:}\])]|\Z)")
+# The check for the string that holds a name reads at most this much text before the name.
+_MAX_STRING_START = 4096
 # CI reads the verdict of a review from the masked text, so a mask must not take a form that
 # `scripts/ci/parse_ai_review_output.py` reads.
 _VERDICT = re.compile(
@@ -769,13 +769,18 @@ def _closes_string_of(name: re.Match[str]) -> bool:
     """Tell if the quote after ``name`` closes a string that starts before the name.
 
     Returns:
-        True if an odd number of these quotes comes before the name on its line. False for a name
-        that has a quote at its end, because its string ends there.
+        True if the text after the quote is what comes after a string, and an odd number of these
+        quotes comes before the name on its line. The quote of `it's` does not count. False for a
+        name that has a quote at its end, because its string ends there, and for a long line.
     """
     text = name.string
-    quote = None if name["quote"] else _CLOSING_QUOTE.match(text, name.end())
-    line_start = text.rfind("\n", 0, name.start()) + 1
-    return quote is not None and text.count(quote[0], line_start, name.start()) % 2 == 1
+    quote = _QUOTE.match(text, name.end())
+    if name["quote"] or not quote or not _AFTER_STRING.match(text, quote.end()):
+        return False
+    line = text[text.rfind("\n", 0, name.start()) + 1 : name.start()]
+    if len(line) > _MAX_STRING_START:
+        return False
+    return _QUOTE_IN_WORD.sub("", line).count(quote[0]) % 2 == 1
 
 
 def _broad_name_values(text: str, value_end: Callable[[int], int]) -> Iterator[tuple[int, int]]:

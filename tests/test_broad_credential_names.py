@@ -223,9 +223,11 @@ def test_a_quote_that_closes_the_string_of_a_name_starts_no_value(name, line_bre
 def test_a_quote_on_the_line_after_a_name_starts_a_value(before, line_break):
     for text in (
         f"{{'a': 'b'}} creds:{line_break}'{before}{VALUE}', 'x'",
-        f"it's\ncreds:{line_break}'{before}{VALUE}', 'x'",
+        f"'a\ncreds:{line_break}'{before}{VALUE}', 'x'",
         f"'creds':{line_break}'{before}{VALUE}', 'x'",
-        f"it's creds:{line_break}'{VALUE}', 'x'",
+        f"it's creds:{line_break}'{before}{VALUE}', 'x'",
+        f"'a creds:{line_break}'{before}{VALUE}', 'x'" if before in {"", " ", ","} else "",
+        f"'{'a' * 5000} creds:{line_break}']{VALUE}'",
     ):
         verify(VALUE not in redact_ci_sink(text).text, text)
 
