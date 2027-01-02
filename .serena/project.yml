@@ -79,20 +79,18 @@ ignored_paths: []
 # Added on 2025-04-18
 read_only: false
 
-# list of tool names (and tool markers) to exclude.
+# list of tool names to exclude.
 # This extends the existing exclusions (e.g. from the global configuration)
 # Find the list of tools here: https://oraios.github.io/serena/01-about/035_tools.html
 excluded_tools: []
 
-# list of tools (and tool markers) to include that would otherwise be disabled (particularly optional tools
-# that are disabled by default).
+# list of tools to include that would otherwise be disabled (particularly optional tools that are disabled by default).
 # This extends the existing inclusions (e.g. from the global configuration).
 # Find the list of tools here: https://oraios.github.io/serena/01-about/035_tools.html
 included_optional_tools: []
 
 # fixed set of tools to use as the base tool set (if non-empty), replacing Serena's default set of tools.
 # This cannot be combined with non-empty excluded_tools or included_optional_tools.
-# Always include essential tools like "initial_instructions" and (unless using auto-activation) "activate_project".
 # Find the list of tools here: https://oraios.github.io/serena/01-about/035_tools.html
 fixed_tools: []
 
@@ -111,14 +109,8 @@ default_modes:
 # See https://oraios.github.io/serena/02-usage/050_configuration.html#modes
 added_modes:
 
-# initial prompt for the project, which will be provided to the LLM as part of the initial instructions
-# or upon activating the project.
-# The prompt can embed project memories using the `{{ embed_memory("memory_name") }}` syntax.
-# Example:
-#   initial_prompt: |
-#     You are working on GitHub project myorg/myrepo.
-#     {{ embed_memory("project_overview") }}
-#     {{ embed_memory("project_guidelines") }}
+# initial prompt for the project. It will always be given to the LLM upon activating the project
+# (contrary to the memories, which are loaded on demand).
 initial_prompt: ""
 
 # time budget (seconds) per tool call for the retrieval of additional symbol information
@@ -193,7 +185,6 @@ language_servers:
 included_apis: []
 
 # list of APIs (facades or facade methods, e.g. "lsp" or "lsp.find_symbol") to exclude from the REPL.
-# Add "marker:editing" to exclude all editing functions.
 # This extends the existing exclusions (e.g. from the global configuration).
 excluded_apis: []
 

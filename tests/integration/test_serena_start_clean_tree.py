@@ -51,7 +51,8 @@ def _serena(config: Path, root_key: str = "mcpServers") -> dict:
 def test_serena_source_is_pinned_to_a_commit() -> None:
     args = _serena(REPO_ROOT / ".mcp.json")["args"]
     source = args[args.index("--from") + 1]
-    require(PINNED_SOURCE.fullmatch(source), source)
+    if not PINNED_SOURCE.fullmatch(source):
+        pytest.fail(f"Serena is not pinned to a commit: {source}")
 
 
 @pytest.mark.parametrize(
@@ -65,7 +66,9 @@ def test_generated_configs_carry_the_same_serena_launch(
     target: str, root_key: str, transform
 ) -> None:
     source = json.loads((REPO_ROOT / ".mcp.json").read_text(encoding="utf-8"))
-    require_equal(_serena(REPO_ROOT / target, root_key), transform(source)[root_key]["serena"])
+    expected = transform(source)[root_key]["serena"]
+    if _serena(REPO_ROOT / target, root_key) != expected:
+        pytest.fail(f"{target} does not carry the .mcp.json launch: {expected}")
 
 
 def _require_uvx() -> None:
@@ -140,7 +143,8 @@ def _start_serena(clone: Path, home: Path) -> None:
 def test_serena_start_leaves_a_fresh_clone_clean(clone: Path, tmp_path: Path) -> None:
     _start_serena(clone, tmp_path / "home")
     dirty = _git(clone, "status", "--porcelain")
-    require(not dirty, dirty + _git(clone, "diff"))
+    if dirty:
+        pytest.fail(f"the start left the tree dirty:\n{dirty}{_git(clone, 'diff')}")
 
 
 @pytest.mark.integration
@@ -156,4 +160,6 @@ def test_check_detects_a_project_file_that_lacks_a_key(clone: Path, tmp_path: Pa
     _git(clone, "add", PROJECT_FILE)
     require(not _git(clone, "diff", "--name-only"), "the clone is dirty before the start")
     _start_serena(clone, tmp_path / "home")
-    require_equal(_git(clone, "diff", "--name-only").strip(), PROJECT_FILE)
+    rewritten = _git(clone, "diff", "--name-only").strip()
+    if rewritten != PROJECT_FILE:
+        pytest.fail(f"Serena did not add the key back, so the check is blind: {rewritten!r}")
