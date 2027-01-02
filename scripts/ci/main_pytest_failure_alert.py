@@ -43,7 +43,11 @@ def _run_gh(args: list[str]) -> subprocess.CompletedProcess[str]:
 
 def _find_existing_issue(repository: str) -> int | None:
     query = f"repo:{repository} is:issue is:open in:title Python Tests failed on main"
-    result = _run_gh(["api", "search/issues", "-f", f"q={query}", "-f", "per_page=1"])
+    # `gh api` sends a POST when it gets a `-f` field and no method, and GitHub answers a
+    # POST to `search/issues` with 404.
+    result = _run_gh(
+        ["api", "search/issues", "--method", "GET", "-f", f"q={query}", "-f", "per_page=1"]
+    )
     if result.returncode != 0:
         raise RuntimeError(result.stderr or result.stdout or "issue search failed")
     payload = json.loads(result.stdout)
