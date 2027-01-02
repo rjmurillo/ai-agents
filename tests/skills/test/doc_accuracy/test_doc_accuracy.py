@@ -22,7 +22,12 @@ if TESTS_SKILLS_DIR not in sys.path:
 
 from claude_skills_import import import_skill_script
 
-from tests.linear_scaling_helpers import LARGE_SCALE, SMALL_SCALE, assert_linear_growth
+from tests.linear_scaling_helpers import (
+    LARGE_SCALE,
+    SMALL_SCALE,
+    assert_linear_growth,
+    assert_linear_growth_rechecked,
+)
 from tests.step_meter import steps_in
 
 if TYPE_CHECKING:
@@ -840,7 +845,7 @@ class TestCsharpLiteralAndAttributeArguments:
                 code = by_scale[scale][index]
                 return lambda: _assert_finds_widget(code)
 
-            assert_linear_growth(prepare, repeats=1, label=case[:20])
+            assert_linear_growth_rechecked(prepare, label=case[:20])
 
     def test_unclosed_bracket_does_not_reach_later_statements(self) -> None:
         code = "[Broken(\nvar a = 1;\nvar w = Build(Size: 3);"
