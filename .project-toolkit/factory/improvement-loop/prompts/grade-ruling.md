@@ -57,8 +57,10 @@ possible, so the PR waits for the ruling. A log with no run record stays `undisp
    `.project-toolkit/factory/protocol.md` describes. Send one request for each dispute. When the
    judge's thread already holds a request for this dispute, and it is less than one hour old,
    take step 4. A request for another PR or dispute does not count. When the send
-   fails, or an hour passes with no ruling, ask June through Beads, as the same section
-   describes. Use the title `Grade ruling needed: <repo> PR <number>`. Give the PR URL, the head
+   fails, the judge answers `No ruling: June rules`, or an hour passes with no ruling, send the
+   judge no second request. Ask June through Beads, as the same section describes. That section
+   also says what to do after `No ruling: cannot check <source>`. Use the title
+   `Grade ruling needed: <repo> PR <number>`. Give the PR URL, the head
    SHA, the link of the dispute, and the disputed files. Ask June to post the ruling comment
    that the job printed on the PR: the job reads no other answer. State facts, and propose no
    verdict. Create one item for each dispute.
@@ -74,8 +76,10 @@ that ends the wait counts once. A claim whose ruling came before the expiry stil
 
 A comment on the PR wakes this thread: run `grade-state` again. When it is still `waiting`,
 `other_red` is empty, and the digests match, end the turn. One exception: when the judge
-answered `No ruling`, or the request for this dispute is more than one hour old, and no Beads item
-exists for this dispute, ask June first, as step 3 of "Ask for the ruling" describes. In every other case follow the three `claim_active`
+answered `No ruling: June rules`, or the request for this dispute is more than one hour old, and no Beads item
+exists for this dispute, ask June first, as step 3 of "Ask for the ruling" describes. When the
+judge rules while June's item is open, close that item at once: the job reads only the last ruling.
+In every other case follow the three `claim_active`
 bullets of `intake.md` step 2 before you change the PR. The claim can be over by then, and
 without one this run can record nothing. A run that finds no context finds the PR in the same
 step.

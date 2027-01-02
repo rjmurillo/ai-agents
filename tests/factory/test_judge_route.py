@@ -209,3 +209,16 @@ def test_the_charter_names_the_label_of_the_improvement_loop() -> None:
     if label:
         charter = (FACTORY / "judge.md").read_text(encoding="utf-8")
         expect_in(f"the label `{label[1]}`", charter)
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    (
+        "A request for another PR or dispute does not count.",
+        "or an hour passes with no ruling, send the judge no second request. Ask June",
+        "When the judge rules while June's item is open, close that item at once",
+    ),
+)
+def test_a_grade_case_waits_only_for_its_own_dispute(phrase: str) -> None:
+    """The judge has one thread for all pull requests, so its queue can hold other cases."""
+    expect_in(phrase, _read("improvement-loop/prompts/grade-ruling.md"))
