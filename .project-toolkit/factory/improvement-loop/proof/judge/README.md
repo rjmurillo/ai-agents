@@ -336,7 +336,9 @@ for each record before the first one.
 
 - The judge's real thread has Beads, T3 tools, hooks, memory, and a worktree that stays. The jail
   has none of them. Two kinds of files stand for what Beads and T3 would show. So after the counted
-  runs, two cases go to the real thread as a trial, one clean and one with a defect.
+  runs, two cases went to the real thread as a trial, one clean and one with a defect. Both were
+  `warn` cases. No merge case and no grade case ran there, because the judge had no authority. So no
+  run shows the posted comment, the read of Beads, or the checker in the real thread.
 - The fake GitHub shows only what these cases need. When a session asks for more that the real
   GitHub has, the run is invalid. The list of real fields is a copy from 2027-01-01. One gap stays
   silent: a real issue or pull request that no text of the case names, for example a number from a
