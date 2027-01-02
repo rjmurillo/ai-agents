@@ -51,7 +51,7 @@ Design review frontmatter carries `status`, `priority`, `blocking`, `reviewer`, 
 | Status | Meaning | `blocking` |
 | --- | --- | --- |
 | `APPROVED` | Design meets all criteria | false |
-| `NEEDS_CHANGES` | Minor issues, proceed with fixes | false |
+| `NEEDS_CHANGES` | Fixable issues: fix before merge | true |
 | `NEEDS_ADR` | An ADR is required: run `adr-generator`, then `adr-review`, update the review, and continue | false |
 | `BLOCKED` | Rare: the action is irreversible or impossible, with proof | true |
 | `REJECTED` | The design is flawed at its base | true |
