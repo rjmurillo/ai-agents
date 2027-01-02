@@ -28,7 +28,7 @@ No bot bumps the pin. Bump it when the repo needs an upstream fix or feature:
 2. Change the commit in `.mcp.json`, then run `uv run python scripts/sync_mcp_config.py --sync-all`.
 3. Start Serena once, so it can add new keys to `.serena/project.yml`. Check the new keys for tool, prompt, or command settings.
 4. Commit the three MCP configs and `.serena/project.yml`. The test clones `HEAD`, so it does not see uncommitted changes.
-5. Run `uv run pytest tests/integration/test_serena_start_clean_tree.py`. It starts the pinned Serena in a fresh clone and fails if the tree is dirty. A failure to install or start Serena (for example, no network) also fails the test, but says nothing about the tree.
+5. Run `RUN_SERENA_START=1 uv run pytest tests/integration/test_serena_start_clean_tree.py`. It starts the pinned Serena in a fresh clone and fails if the tree is dirty. A failure to install or start Serena (for example, no network) also fails the test, but says nothing about the tree. Without the variable, the two start tests skip. The `Serena Start` workflow sets it on pull requests that change the MCP configs, `.serena/*.yml`, or the test.
 
 ## Planned MCP Expansion
 

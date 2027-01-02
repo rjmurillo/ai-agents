@@ -8,6 +8,9 @@ here until the same change commits the completed file.
 
 The check covers one start, the initialize reply, and the shutdown. It does not
 cover writes that a later tool call makes.
+
+The two start tests install Serena over the network, so they run only with
+RUN_SERENA_START=1. `.github/workflows/serena-start.yml` sets it.
 """
 
 from __future__ import annotations
@@ -16,9 +19,11 @@ import json
 import os
 import re
 import shutil
+from fnmatch import fnmatch
 from pathlib import Path
 
 import pytest
+import yaml
 
 from scripts.sync_mcp_config import transform_for_factory, transform_for_vscode
 from tests.lib.python_process import output, run_process
@@ -26,6 +31,8 @@ from tests.require_support import require, require_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROJECT_FILE = ".serena/project.yml"
+WORKFLOW = REPO_ROOT / ".github/workflows/serena-start.yml"
+OPT_IN = "RUN_SERENA_START"
 PINNED_SOURCE = re.compile(r"git\+https://github\.com/oraios/serena@[0-9a-f]{40}")
 GIT_SECONDS = 60
 # A runner without a uv cache also installs Serena in this time (79 s when measured).
@@ -71,29 +78,41 @@ def test_generated_configs_carry_the_same_serena_launch(
         pytest.fail(f"{target} does not carry the .mcp.json launch: {expected}")
 
 
-def _require_uvx() -> None:
-    """Skip without uvx on a workstation, but fail on CI, where a skip would hide the check.
-
-    Reads GITHUB_ACTIONS because `tests/conftest.py` clears CI from every test.
-    """
-    if shutil.which("uvx") is not None:
-        return
-    if os.environ.get("GITHUB_ACTIONS"):
-        pytest.fail("uvx is missing on CI, so the Serena start check cannot run")
-    pytest.skip("uvx is not installed")
+def _require_start_enabled() -> None:
+    """Skip unless the caller opted in. After the opt-in, a missing uvx is a failure."""
+    if os.environ.get(OPT_IN) != "1":
+        pytest.skip(f"set {OPT_IN}=1 to install and start Serena")
+    if shutil.which("uvx") is None:
+        pytest.fail("uvx is missing, so the Serena start check cannot run")
 
 
 @pytest.mark.parametrize(
-    ("github_actions", "outcome"),
-    [("true", pytest.fail.Exception), ("", pytest.skip.Exception)],
+    ("opt_in", "outcome"),
+    [("1", pytest.fail.Exception), ("", pytest.skip.Exception)],
 )
-def test_missing_uvx_fails_on_ci_and_skips_elsewhere(
-    monkeypatch: pytest.MonkeyPatch, github_actions: str, outcome: type[BaseException]
+def test_missing_uvx_fails_only_after_the_opt_in(
+    monkeypatch: pytest.MonkeyPatch, opt_in: str, outcome: type[BaseException]
 ) -> None:
-    monkeypatch.setenv("GITHUB_ACTIONS", github_actions)
+    monkeypatch.setenv(OPT_IN, opt_in)
     monkeypatch.setattr(shutil, "which", lambda _name: None)
     with pytest.raises(outcome):
-        _require_uvx()
+        _require_start_enabled()
+
+
+def test_workflow_opts_in_and_covers_the_start_inputs() -> None:
+    """Without the opt-in the start tests skip, and the workflow would pass on nothing."""
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    # YAML 1.1 reads the bare key `on` as True.
+    paths = workflow[True]["pull_request"]["paths"]
+    missing = [
+        name
+        for name in (".mcp.json", PROJECT_FILE, Path(__file__).relative_to(REPO_ROOT).as_posix())
+        if not any(fnmatch(name, pattern) for pattern in paths)
+    ]
+    steps = workflow["jobs"]["serena-start"]["steps"]
+    opted_in = [step for step in steps if step.get("env", {}).get(OPT_IN) == "1"]
+    if missing or len(opted_in) != 1:
+        pytest.fail(f"uncovered inputs: {missing}; steps that set {OPT_IN}: {len(opted_in)}")
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -109,7 +128,7 @@ def clone(tmp_path: Path) -> Path:
     Returns:
         The root of the clone.
     """
-    _require_uvx()
+    _require_start_enabled()
     target = tmp_path / "clone"
     _git(tmp_path, "clone", "--quiet", "--no-checkout", str(REPO_ROOT), str(target))
     _git(target, "sparse-checkout", "set", "--cone", ".serena")
