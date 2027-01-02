@@ -12,6 +12,7 @@ Detects forbidden patterns:
 EXIT CODES:
   0  - Success: No violations found, or violations found without --fail-on-violation
   1  - Error: Violations found with --fail-on-violation
+  3  - External: git could not list the files, so no file was checked
 
 See: ADR-035 Exit Code Standardization
 """
@@ -21,12 +22,18 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shlex
 import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-GIT_CHECK_IGNORE_TIMEOUT_SECONDS = 30
+GIT_LIST_TIMEOUT_SECONDS = 30
+
+# A hook exports these. With GIT_DIR set, git takes the scan root as the work
+# tree, so a subdirectory root would list paths that do not exist below it. The
+# other three can hide a staged file or replace the ignore rules.
+_GIT_LOCATION_ENV_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")
 
 
 @dataclass(frozen=True)
@@ -88,46 +95,53 @@ CODE_FENCE_PATTERN = re.compile(r"^\s*(`{3,}|~{3,})")
 INLINE_CODE_PATTERN = re.compile(r"`[^`]+`")
 
 
-def _filter_git_ignored(root: Path, files: list[Path]) -> list[Path]:
-    """Drop files ignored by git, failing open when git is unavailable.
+def _git_listing(root: Path) -> list[str] | None:
+    """Return the paths below root that git does not ignore.
 
-    Scanning ignored trees made the gate fail on transient artifacts, for
-    example a `.pytest_cache/basetemp/` fixture holding a deliberate
-    `/home/runner` string. Naming each cache directory in the exclude list is
-    a blocklist that loses to the next tool; git already knows the answer.
+    Tracked files are always listed, also below an ignored directory.
 
-    The timeout is not decorative: this runs inside a pre-push hook, and a git
-    that blocks on an index lock would otherwise hang the push with no output.
+    Returns:
+        The paths, or None when there is no repository or no git, so the caller
+        can walk the tree.
+
+    Raises:
+        subprocess.SubprocessError: Git failed in any other way. A walk would
+            then scan ignored files too, and a slow git blocked a push on an
+            ignored build report that way (PR #8727).
     """
-    if not files:
-        return files
-
-    relatives = [path.relative_to(root).as_posix() for path in files]
-    payload = "\0".join(relatives).encode("utf-8") + b"\0"
-
+    env = {key: value for key, value in os.environ.items() if key not in _GIT_LOCATION_ENV_VARS}
+    env["LC_ALL"] = "C"  # The "not a git repository" text below is matched in English.
+    command = ["git", "-C", str(root), "ls-files", "-z"]
+    command += ["--cached", "--others", "--exclude-standard"]
     try:
         result = subprocess.run(
-            ["git", "-C", str(root), "check-ignore", "--stdin", "-z"],
-            input=payload,
+            command,
             capture_output=True,
-            timeout=GIT_CHECK_IGNORE_TIMEOUT_SECONDS,
+            timeout=GIT_LIST_TIMEOUT_SECONDS,
             check=False,
+            env=env,
         )
-    except (OSError, subprocess.SubprocessError):
-        return files
+    except FileNotFoundError as exc:
+        print(f"WARNING: git is not installed ({exc}). Scanning ignored files too.")
+        return None
+    except OSError as exc:
+        raise subprocess.SubprocessError(str(exc)) from exc
 
-    # 0 means some paths are ignored, 1 means none are. Anything else (128 for
-    # "not a git repository") means the answer is unusable, so scan everything.
-    if result.returncode not in (0, 1):
-        return files
+    message = result.stderr.decode("utf-8", "replace").strip()
+    if result.returncode != 0:
+        # Git uses the same words for a repository with a damaged .git entry. Only
+        # root is checked, because the pre-PR run and CI scan the repository root.
+        entry = root / ".git"
+        damaged = entry.is_file() or (entry / "HEAD").exists() or (entry / "objects").exists()
+        if "not a git repository" in message and not damaged:
+            print(f"WARNING: {root} is not a git repository. Scanning every file.")
+            return None
+        reason = f"git ls-files exited {result.returncode}: {message}"
+        raise subprocess.SubprocessError(reason)
+    if message:
+        print(f"WARNING: git listed the files, but reported: {message}")
 
-    ignored = {item.decode("utf-8") for item in result.stdout.split(b"\0") if item}
-    if not ignored:
-        return files
-
-    return [
-        path for path, relative in zip(files, relatives, strict=True) if relative not in ignored
-    ]
+    return [os.fsdecode(item) for item in result.stdout.split(b"\0") if item]
 
 
 def _should_use_color() -> bool:
@@ -169,23 +183,28 @@ def collect_files(
     extensions: list[str],
     exclude_paths: list[str],
 ) -> list[Path]:
-    """Collect matching files, excluding configured and git-ignored paths."""
+    """Collect matching files, excluding configured and git-ignored paths.
+
+    A git failure inside a repository raises subprocess.SubprocessError.
+    """
+    listing = _git_listing(root)
+    if listing is None:
+        candidates = set(root.rglob("*"))
+    else:
+        candidates = {root / name for name in listing}
+
+    normalized_excludes = [excl.replace("\\", "/") for excl in exclude_paths]
     files: list[Path] = []
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
+    for path in sorted(candidates):
         if path.suffix not in extensions:
             continue
         relative = path.relative_to(root).as_posix()
-        excluded = False
-        for excl in exclude_paths:
-            normalized_excl = excl.replace("\\", "/")
-            if normalized_excl in relative:
-                excluded = True
-                break
-        if not excluded:
+        if any(excl in relative for excl in normalized_excludes):
+            continue
+        # Git still lists a tracked file that was deleted from disk.
+        if path.is_file():
             files.append(path)
-    return _filter_git_ignored(root, files)
+    return files
 
 
 def scan_file(
@@ -235,7 +254,10 @@ def scan_directory(
     exclude_paths: list[str],
     patterns: list[ForbiddenPattern],
 ) -> ScanResult:
-    """Scan all matching files under root for absolute path violations."""
+    """Scan all matching files under root for absolute path violations.
+
+    A git failure inside a repository raises subprocess.SubprocessError.
+    """
     files = collect_files(root, extensions, exclude_paths)
     result = ScanResult(files_scanned=len(files))
 
@@ -325,8 +347,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     """Entry point for path normalization validation."""
-    parser = build_parser()
-    args = parser.parse_args(argv)
+    arguments = sys.argv[1:]
+    if argv is not None:
+        arguments = argv
+    args = build_parser().parse_args(arguments)
 
     root = Path(args.path).resolve()
     extensions = [ext if ext.startswith(".") else f".{ext}" for ext in args.extensions.split(",")]
@@ -340,7 +364,14 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Excluded paths: {', '.join(exclude_paths)}")
     print()
 
-    result = scan_directory(root, extensions, exclude_paths, FORBIDDEN_PATTERNS)
+    try:
+        result = scan_directory(root, extensions, exclude_paths, FORBIDDEN_PATTERNS)
+    except subprocess.SubprocessError as exc:
+        print(_red(f"ERROR: git could not list the files to scan: {exc}", use_color))
+        print("No file was checked. This is not an absolute path violation.")
+        print("Fix the git error, or wait until the host is less busy, and run this again:")
+        print(f"  python3 build/scripts/validate_path_normalization.py {shlex.join(arguments)}")
+        return 3
 
     if result.files_scanned == 0:
         print(_yellow("No files found to scan.", use_color))
