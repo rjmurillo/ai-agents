@@ -204,6 +204,7 @@ _VALUE_STOP = re.compile(rf"(?i)[\s,;}}\]]|\Z|(?P<slashes>\\*){_ESCAPED_BREAK}")
 _QUOTE_TOKEN = re.compile(r"(?<!\\)\\*[\"']")
 # What comes after a string in JSON or in a Python dict.
 _AFTER_STRING = re.compile(r"[ \t]*(?:[}\]]|,\s*[\"'])")
+_WORD_BEFORE_NAME = re.compile(r"\w[ \t]")
 _QUOTE_IN_WORD = re.compile(r"(?<=\w)\\*[\"'](?=\w)")
 # A URL with no login, such as `https://host`, can come before a field that holds an `@`. The URL
 # then ends where its string ends: at a quote, a `,` or `:`, and the same quote again. Brackets and
@@ -771,15 +772,18 @@ def _closes_string_of(name: re.Match[str]) -> bool:
     Returns:
         True if the text after the quote is what comes after a string, and an odd number of these
         quotes comes before the name on its line, with and without the ones in a word, such as
-        `it's` or `b'x'`. False for a name that has a quote at its end, because its string ends
-        there, and for a long line.
+        `it's` or `b'x'`. The string must also be a heading: a word before the name, and a `:`
+        after it. In `['AWS_CREDS:', 'x']` the next string is the value. False for a name that
+        has a quote at its end, because its string ends there, and for a long line.
     """
     text = name.string
     quote = _QUOTE.match(text, name.end())
-    if name["quote"] or not quote or not _AFTER_STRING.match(text, quote.end()):
+    if name["quote"] or name["separator"] != ":" or not quote:
+        return False
+    if not _AFTER_STRING.match(text, quote.end()):
         return False
     line = text[text.rfind("\n", 0, name.start()) + 1 : name.start()]
-    if len(line) > _MAX_STRING_START:
+    if len(line) > _MAX_STRING_START or not _WORD_BEFORE_NAME.search(line, line.rfind(quote[0])):
         return False
     return all(part.count(quote[0]) % 2 for part in (line, _QUOTE_IN_WORD.sub("", line)))
 

@@ -39,6 +39,16 @@ LINES = [
     f"a/b.yml:1:credentials:\na/b.yml:2:webhook: {VALUE * 2}",
     f"a.yml:1:credentials:\na.yml:2:webhook: {VALUE * 2}",
     f"AWS_CREDS:\nhttps://h/{VALUE * 2}?credential=abcdefgh",
+    f"SLACK_WEBHOOK_URL:\nhttps://h/{VALUE * 2}/webhook=1",
+    f"SLACK_WEBHOOK_URL:\nhttps://h/{VALUE * 2}/webhook:1",
+    f"SLACK_WEBHOOK_URL:\nh.example/{VALUE * 2}/x?webhook=",
+    f"SLACK_WEBHOOK_URL:\nh.example/{VALUE * 2}/x?next=/webhook=1",
+    f"SLACK_WEBHOOK_URL:\nh.example/{VALUE * 2}/x?my+webhook=1",
+    f"credentials:\na/b.env:webhook=({VALUE * 2} {VALUE * 2})",
+    f"SLACK_WEBHOOK_URL:\n{VALUE * 2}?webhook=1",
+    f"SLACK_WEBHOOK_URL:\n{VALUE * 2}&webhook=1",
+    f"('AWS_CREDS=', '{VALUE * 2}')",
+    f"mock('AWS_CREDS:', '{VALUE * 2}')",
     'creds: "a\npassword:"\n  ' + VALUE * 2,
     'password: "ab\ncd":' + VALUE * 2,
 ]
@@ -60,12 +70,36 @@ def test_a_broad_name_or_bare_key_is_removed(scripts, tmp_path, line):
 
 
 @pytest.mark.parametrize("end", ["credential", "webhook", "token"])
-def test_a_variable_value_before_an_at_sign_is_masked_whole(scripts, tmp_path, monkeypatch, end):
+@pytest.mark.parametrize("tail", ["", ".x", "+ci"])
+def test_a_variable_value_before_an_at_sign_is_masked_whole(
+    scripts, tmp_path, monkeypatch, end, tail
+):
     monkeypatch.setenv("MY_TOKEN", f"{VALUE}/b9{end}")
-    text = f"login {VALUE}/b9{end}@db.example failed"
+    text = f"login {VALUE}/b9{end}{tail}@db.example failed"
     path, _ = scripts[3].create_mod.write_push_log(tmp_path, "push", ["exit 1", text, ""])
     log = (tmp_path / path).read_text(encoding="utf-8")
     verify(VALUE not in log, log)
+
+
+def test_a_variable_value_in_a_url_login_keeps_the_host(scripts, tmp_path, monkeypatch):
+    monkeypatch.setenv("SHORT_TOKEN", VALUE * 2)
+    text = f"fatal: unable to access 'https://user:{VALUE * 2}@git.example.com/org/repo.git/': 403"
+    path, _ = scripts[3].create_mod.write_push_log(tmp_path, "push", ["exit 1", text, ""])
+    log = (tmp_path / path).read_text(encoding="utf-8")
+    verify("'https://git.example.com/org/repo.git/': 403" in log, log)
+
+
+@pytest.mark.parametrize("end", ["creds", "credential", "webhook_url"])
+def test_a_variable_value_that_ends_in_a_broad_name_is_masked_whole(
+    scripts, tmp_path, monkeypatch, end
+):
+    monkeypatch.setenv("A_TOKEN", f"acme/prod/{VALUE}-{end}")
+    monkeypatch.setenv("B_TOKEN", "acme/prod")
+    text = f"denied: acme/prod/{VALUE}-{end}\nacme/prod/{VALUE}-{end}: {VALUE * 2}\n"
+    path, _ = scripts[3].create_mod.write_push_log(tmp_path, "push", ["exit 1", text, ""])
+    log = (tmp_path / path).read_text(encoding="utf-8")
+    verify("denied: ***\n" in log, log)
+    verify(VALUE * 2 not in log, log)
 
 
 def test_a_long_indent_before_a_second_name_is_read_in_linear_time(scripts, tmp_path):

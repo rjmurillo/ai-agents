@@ -105,10 +105,23 @@ MIN_SECRET_CHARS = 8  # as in the redactor: a shorter value, such as ``1``, is o
 # A value that the redactor must see first: it can be a name in the log, such as ``GITHUB_TOKEN`` or
 # ``Authorization: Bearer``, and the redactor masks what follows a name. A run of 40 or more
 # characters is a token, not a name.
+# ``name_guard`` handles a value such as ``x/y-creds``, which ends in a newer name.
 LATE_SECRET_RE = re.compile(
     r"(?ai)[\w-]{1,39}|[\"']?[\w./:-]{0,39} ?(?:key|secret|token|passw(?:or)?d|authorization"
-    r"|creds|credentials?|webhook(?:[ _-]?ur[il])?)[\"'\s:=]*(?:(?:bearer|basic)[\"'\s:=]*)?"
+    r"|(?:creds|credentials?|webhook(?:[ _-]?ur[il])?)(?=[\"'\s]*[:=]))"
+    r"[\"'\s:=]*(?:(?:bearer|basic)[\"'\s:=]*)?"
 )
+BROAD_NAME_END_RE = re.compile(r"(?i)(?:creds|credentials?|webhook(?:[ _-]?ur[il])?)$")
+
+
+def name_guard(value: str) -> str:
+    """Give the check that follows ``value`` in the early cut of a saved log.
+
+    Returns:
+        For a value that ends in a name such as ``creds``, a pattern that fails if a value comes
+        after it: the redactor must see that name first. An empty pattern for any other value.
+    """
+    return r"(?!\\*[\"']?[ \t]*[:=])" if BROAD_NAME_END_RE.search(value) else ""
 
 
 def strip_userinfo(text: str, *, for_log: bool = False) -> str:

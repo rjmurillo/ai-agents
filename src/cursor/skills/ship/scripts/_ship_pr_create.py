@@ -175,11 +175,11 @@ def write_push_log(root: Path, title: str, printed: list[str]) -> tuple[str, str
     log = f"{title}: {printed[0]}"
     named = (v for k, v in common.child_env().items() if remote_mod.SECRET_NAME_RE.search(k))
     secrets = sorted((v for v in named if len(v) >= remote_mod.MIN_SECRET_CHARS), key=len)[::-1]
-    # A value that can be a name is cut late, but not before an `@`: the mail rule takes its end.
-    ends = {
-        v: r"(?=[\w.%+-]{0,64}@)" if remote_mod.LATE_SECRET_RE.fullmatch(v) else "" for v in secrets
-    }
-    early = "|".join(re.escape(v) + end for v, end in ends.items())
+    early = "|".join(
+        re.escape(v) + remote_mod.name_guard(v)
+        for v in secrets
+        if not remote_mod.LATE_SECRET_RE.fullmatch(v)
+    )
     late = "|".join(map(re.escape, secrets)) or r"(?!)"
     script = common.skill_script("github", "issue", "redact_secrets.py")
     with contextlib.suppress(Exception):  # any redactor fault: write no raw text, keep the STOP
@@ -188,6 +188,8 @@ def write_push_log(root: Path, title: str, printed: list[str]) -> tuple[str, str
             text = re.sub(early or r"(?!)", "***", raw)  # the URL cut can split a value
             text = remote_mod.PRIVATE_KEY_RE.sub("[redacted: private-key]", text)
             text = remote_mod.strip_userinfo(text, for_log=True)
+            # The mail rule takes the end of a value before an `@`.
+            text = re.sub(rf"(?:{late})(?=[\w.%+-]{{0,64}}@)", "***", text)
             text = common.mask_lines(text, lambda part, **options: sink(part, **options).text)
             log += f"\n== {name} ==\n" + re.sub(late, "***", text)
         path = common.write_private(root, "push-log", ".txt", f"{log}\n")

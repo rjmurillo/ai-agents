@@ -218,6 +218,12 @@ def test_a_quote_that_closes_the_string_of_a_name_starts_no_value(name, line_bre
         verify_equal(redact_ci_sink(text).text, text)
 
 
+@pytest.mark.parametrize("name", ["AWS_CREDS:", "AWS_CREDS=", "--webhook-url=", "Loading creds="])
+def test_the_string_after_a_string_with_only_a_name_is_a_value(name):
+    for text in (f"['a run', '{name}', '{VALUE}']", f'{{"msg":"{name}","x":"{VALUE}"}}'):
+        verify(VALUE not in redact_ci_sink(text).text, text)
+
+
 @pytest.mark.parametrize("line_break", ["", "\n", r"\n"])
 @pytest.mark.parametrize("before", ["", " ", ",", "}", "]"])
 def test_a_quote_on_the_line_after_a_name_starts_a_value(before, line_break):
