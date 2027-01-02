@@ -85,11 +85,11 @@ These edits came after the round 2 votes. They correct statements and change no 
 
 ## Moved citations (2027-01-02)
 
-The edits below change line numbers only. No decision, status, or sentence changes.
+The edits below change line numbers, and ADR-101 gets one ignore marker. No decision, status, or sentence changes.
 
 | Record | Old citation | New citation |
 |---|---|---|
-| ADR-101 | line 237 of `pr-validation.yml` | 234 |
+| ADR-101 | round 11 account with seven line numbers | unchanged, with an ignore marker: the account is dated |
 | ADR-102, three places | lines 2546 to 2547 of `git_hook_policy.py` | 2548 to 2549 |
 | ADR-104 | lines 1066 to 1070 of `pytest.yml` | 1075 to 1079 |
 | ADR-106 | lines 115 to 117 of `lefthook.yml` | 159 to 161 |
