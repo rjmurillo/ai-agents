@@ -107,7 +107,7 @@ Check this table before any push. The incident column is the answer to "why"; do
 | "Matches/mirrors" claims must quote the canonical source verbatim | `.claude/rules/canonical-source-mirror.md`; heuristic citation check in `pre_pr.py` | FM-9 confident-incorrectness; the round-cap PR in the incident history |
 | No silent defaults | FM-10 detection table (the `## 10. Silent Defaults and Guard-Clause Suppression` section of `.agents/governance/FAILURE-MODES.md`); `taste-lints` and pre-push scans | the verdict-parser PR; incident history |
 | Opted-in session-file merge immutability | Retro rule; validate-if-present session validation | Session 1187 (incident history): preserve both historical files and rename the local record |
-| No secrets, no force-push, no `--no-verify`, no direct commits to main | `.claude/rules/universal.md` MUST 1, MUST 5, MUST NOT 1, MUST NOT 2 | Hooks are the enforcement surface; skipping them is self-disarming |
+| No secrets, no force-push, no `--no-verify`, no direct commits to main | `.claude/rules/universal.md` MUST 1, MUST 5, MUST NOT 1, MUST NOT 2 | CI enforces most checks, but a few hook checks have no CI twin, so a skipped hook drops them with no trace |
 
 Escape hatches (env vars, commit markers, skip semantics) exist for several gates. They are deliberately narrow after session 1187, and each is cataloged with its abuse story in `ai-agents-config-catalog`. Do not invent a new one inline; a new flag is itself a governance change.
 
@@ -142,13 +142,15 @@ Six of the table's incidents compress a multi-round failure and are told in full
 Before you push, confirm:
 
 - [ ] Change classified (Phase 1) and every class obligation from Phase 2 satisfied
-- [ ] The tests of the changed code pass locally, and the required CI checks are green on the head commit
+- [ ] The tests of the changed code pass locally
 - [ ] `uv run --frozen lefthook check-install` exits 0
 - [ ] Touched `.claude/`, `src/claude/`, or `src/copilot-cli/`? The matching manifest still carries no `version` field (`instruments.py run plugin-version-absent` exits 0)
 - [ ] Touched a canonical generation source? `instruments.py run drift-build-all` and `instruments.py run drift-agents` both exit 0
 - [ ] Created or edited an ADR? `adr-review` gate acknowledged
 - [ ] No em or en dashes in changed files: `instruments.py run dash-check` exits 0 (scans changed `.md` and `.py` only; check other suffixes by hand)
 - [ ] Cited `path:line` references still hold: `instruments.py run citation-freshness` exits 0 (added lines only)
+
+After you push, and before you report done or merge, confirm that the required CI checks are green on the head commit.
 
 ## Provenance and Maintenance
 

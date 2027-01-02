@@ -336,7 +336,7 @@ jobs:
         env: {GH_TOKEN: "", BASE_REF: "${{ github.base_ref || github.event.repository.default_branch }}"}
         run: git fetch origin "$BASE_REF" && uv run --frozen python3 scripts/validation/check_correction_cases.py --base-ref FETCH_HEAD
       # Issue #4313: 425 atomic memories are unreachable through the retrieval
-      # path AGENTS.md points at. The pre-push ratchet stops the count rising,
+      # path AGENTS.md points at. A local run of the ratchet stops the count rising,
       # but every route that skips local hooks reaches the remote unchecked:
       # `--no-verify`, a clone where `lefthook install` was never run, a bot
       # push, a cloud agent. The gate needs a server-side leg for the same

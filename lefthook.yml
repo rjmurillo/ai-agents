@@ -479,7 +479,7 @@ pre-commit:
 # of job (Richard, 2027-01-01; ADR-104 amendment):
 #   1. Guards on the repository and the pushed refs. They need this machine or
 #      the ref payload, so CI cannot ask the same question.
-#   2. mypy on the pushed files. CI checks the whole repository.
+#   2. mypy on the pushed files. CI runs the same check on the changed lines.
 #   3. Advisories about this clone or this branch. They never block.
 #   4. `act` for a pushed workflow that no pull request runs.
 # Test suites, whole-tree scans, Semgrep, and end-to-end tests run in CI only.

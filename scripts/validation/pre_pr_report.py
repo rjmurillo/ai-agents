@@ -149,6 +149,8 @@ def print_blocking_guidance(summary: AggregateOutcome) -> None:
     print("  BLOCKED: install or authenticate the dependency named in the reason;")
     print("           for reason=timeout, re-run when the remote or the host is less busy")
     print("  UNKNOWN: the evidence was unreadable; re-run and read the gate's output")
+    print("  SKIP: nothing was checked. A skip blocks only with --ci-owner, because that")
+    print("        job is the only sure run. Supply what the reason names, or fix the owner")
     print("  See .project-toolkit/devops/SHIFT-LEFT.md for workflow documentation")
     print()
 

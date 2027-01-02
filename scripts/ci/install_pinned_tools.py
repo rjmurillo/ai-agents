@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import io
 import os
 import platform
@@ -138,9 +139,21 @@ def fetch(url: str) -> bytes:
 
     Returns:
         The body, cut at ``MAX_ARCHIVE_BYTES + 1``.
+
+    Raises:
+        OSError: The read failed, or the body ended before its stated length.
     """
-    with _https_opener().open(url, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response:
-        body: bytes = response.read(MAX_ARCHIVE_BYTES + 1)
+    limit = MAX_ARCHIVE_BYTES + 1
+    try:
+        with _https_opener().open(url, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response:
+            stated = int(response.headers.get("Content-Length") or 0)
+            body: bytes = response.read(limit)
+    except http.client.HTTPException as error:
+        message = f"{url}: {error!r}"
+        raise OSError(message) from error
+    if len(body) < min(stated, limit):
+        message = f"{url}: the body ended after {len(body)} of {stated} bytes"
+        raise OSError(message)
     return body
 
 

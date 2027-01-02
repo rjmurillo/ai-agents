@@ -297,9 +297,9 @@ Result: 24 same-script duplicates (21 gates and 3 ratchets), 1 same-tool pair.
 The totals in this section date from 2026-09-29 and still count Planning Artifacts.
 
 The 79 rows are the gates that existed on 2026-09-29. The registry holds 139 on
-2027-01-01. No hook runs the sequence. The `pre-pr-gates` job in `pytest.yml` runs 128 of
-the 139, 4 more name another CI job (`ci_owned_by`), and 7 have no CI job because they read
-the state of one clone (ADR-135, counts as of 2027-01-01). This table does not list those
+2027-01-01. No hook runs the sequence. The `pre-pr-gates` job in `pytest.yml` runs 126 of
+the 139, 4 more name another CI job (`ci_owned_by`), and 9 have no CI job: 7 read the state
+of one clone, and 2 advisories need a GitHub login (ADR-135, counts as of 2027-01-01). This table does not list those
 gates one by one.
 
 The other 54 gates had no workflow step of their own on 2026-09-29 (79 gates,

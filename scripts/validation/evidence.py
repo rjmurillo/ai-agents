@@ -858,7 +858,7 @@ def default_pre_pr_policy() -> GatePolicy:
                     "A gate that does not apply to this checkout does not block the "
                     "push. ADR-042 expunged the PowerShell validators, so a downstream "
                     "install legitimately lacks scripts this repository ships, and "
-                    "--quick plus the pre-push fast stage skip rows on purpose. Every "
+                    "--quick skips rows on purpose. Every "
                     "SKIP names a reason code, so a reader can tell which."
                 ),
                 reference=".project-toolkit/devops/SHIFT-LEFT.md",

@@ -408,7 +408,7 @@ each of them, and it is a required check, so a failure blocks the merge:
 
 | Job | What it runs |
 |---|---|
-| `pre-pr-gates` | The 128 gates of `pre_pr.py` that name this job in `ci_owned_by` (2027-01-01) |
+| `pre-pr-gates` | The 126 gates of `pre_pr.py` that name this job in `ci_owned_by` (2027-01-01) |
 | `hook-replay` | The real pre-commit hook over every file in the change, then a secret scan of each commit |
 | `semgrep-changed-files` | Semgrep on the changed files |
 | `cli-e2e` | The hook-anchoring and plugin-load tests against the pinned CLIs |
@@ -548,7 +548,7 @@ another clone or worktree, so neither hook can rely on the other having run.
 the commit and the push.
 
 No hook runs `pre_pr.py`. Its `_SEQUENCE` holds 139 gates (`pre_pr_sequence.py`, 2027-01-01):
-128 name the CI job `pre-pr-gates`, 4 name another CI job, and 7 read local state and have no CI owner. `Colocated Skill Tests` wraps the script behind the pre-commit job
+126 name the CI job `pre-pr-gates`, 4 name another CI job, and 9 have no CI owner: 7 read local state, and 2 advisories need a GitHub login. `Colocated Skill Tests` wraps the script behind the pre-commit job
 `colocated-skill-tests`. That repeat is not removed by this change.
 
 A required CI check repeats a local job, or a count form of it, when the CI

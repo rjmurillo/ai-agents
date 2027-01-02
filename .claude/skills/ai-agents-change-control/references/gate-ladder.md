@@ -6,7 +6,7 @@ Consult this before your first push in a session. SKILL.md Phase 3 names the rul
 
 ## Local hooks are fast feedback, and CI is the gate
 
-A developer can skip any local hook. So a hook only saves time, and CI enforces. The owner set this rule on 2027-01-01. ADR-135 records it, with the CI owner of each check that left a hook.
+A developer can skip any local hook, so CI enforces, and most hook jobs only save time. An agent never skips a hook: `--no-verify` stays banned. A few blocking checks have no CI twin, such as the review marker check at pre-push. For those, the hook is the only gate. The owner set this rule on 2027-01-01. ADR-135 records it, with the CI owner of each check that left a hook.
 
 | Work | Local hook | CI |
 |---|---|---|
@@ -26,11 +26,11 @@ Rules for a change to a hook or a CI check:
 4. Remove a check from a hook only when a named CI job runs it. If none does, add it to CI in the same change, or keep the check local and say why in the pull request.
 5. Make slow CI faster in CI: parallel jobs, split tests, shallow clones, caches. Do not move the work to a developer machine.
 
-ADR-135 lists the few jobs that stay local with no CI twin.
+ADR-135, Decision 6 of its amendment, lists the few jobs that stay local with no CI twin.
 
 ## The gate ladder
 
-The rungs run in order of feedback cost. An early rung saves a CI round trip. Only rung 3 enforces.
+The rungs run in order of feedback cost. An early rung saves a CI round trip. Rung 3 enforces. Rungs 1 and 2 are the only gate for the local-only checks in ADR-135.
 
 | Rung | Gate | Command or trigger | What runs |
 |------|------|--------------------|-----------|

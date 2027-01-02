@@ -26,7 +26,7 @@ Lefthook runs four Git hook stages. [ADR-086](../../.project-toolkit/architectur
 Two rules of thumb:
 
 - Pre-commit holds checks you fix in the same edit, such as formatting and prohibited characters.
-- Pre-push holds checks of the pushed refs and the changed files, such as push-ref policy and type checks. CI runs every check again, and everything expensive runs only there.
+- Pre-push holds checks of the pushed refs and the changed files, such as push-ref policy and type checks. CI runs these checks again, except the few local-only jobs that ADR-135 lists. Everything expensive runs only in CI.
 
 ## Steps
 

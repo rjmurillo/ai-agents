@@ -80,7 +80,7 @@ Scripts under `scripts/validation/`, `build/`, and `.github/workflows/` gate eve
 
 1. MUST NOT put branching logic inside YAML workflow steps (ADR-006).
 2. MUST NOT commit changes that silently change validator behavior without an ADR; validators are authoritative.
-3. MUST NOT remove a check from a hook against rule 4 of the division of labor in the `ai-agents-change-control` skill (`references/gate-ladder.md`).
+3. MUST NOT skip the pre-push hook when a change touches CI paths: the review marker check and `workflow-local-run` have no CI twin. MUST NOT remove a check from a hook against rule 4 of the division of labor in the `ai-agents-change-control` skill (`references/gate-ladder.md`).
 4. MUST NOT raise a count baseline (`scripts/ci/cli_exit_contract_baseline.txt`, `scripts/ci/subprocess_encoding_count_baseline.txt`, `scripts/ci/canonical_citations_count_baseline.txt`) to clear a blocked push. The taste, ruff, type-ignore and memory-index ratchets keep no baseline file, so nothing there can be raised. These ratchets exist to refuse a new error-severity violation; raising the number defeats the gate rather than satisfying it. Fix the violation, split the file, or use the rule's documented escape (`# taste-lint: ignore <rule>` with a reason, issue #3779).
 
 ## Count ratchets

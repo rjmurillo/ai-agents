@@ -967,9 +967,9 @@ the doctrine mentions bytes, `instruction_budget`, or 8KB. Changing a rule's
 unrelated rule turns the guard red.
 
 The trap is where it fires. Nothing in the pre-commit set catches it, and the
-edit looks unrelated to the doctrine. Pre-push catches it: the pre-PR
-`Always-on Corpus Claims` gate runs this test file on every push, even though
-pre-push no longer runs the full pytest suite (ADR-104 amendment, 2026-11-26).
+edit looks unrelated to the doctrine. CI catches it after the push: the
+`Always-on Corpus Claims` gate of the `pre-pr-gates` job runs this test file,
+and no hook does (ADR-135, 2027-01-01).
 
 Check it in under a second before pushing:
 

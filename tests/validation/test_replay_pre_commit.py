@@ -8,17 +8,17 @@ real git steps and the real subprocess call.
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
+import yaml
 
 from scripts.ci import replay_pre_commit
+from scripts.validation import secret_scan
 from tests.ci.count_ratchet_git_harness import git_stdout as _git
 from tests.lib.expectations import expect, expect_equal, expect_in, expect_not_in
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
+REPO_ROOT = Path(__file__).resolve().parents[2]
 STUB = """\
 import json, os, subprocess, sys
 staged = subprocess.run(
@@ -114,7 +114,9 @@ def test_a_failed_hook_fails_and_head_is_restored(change, monkeypatch, capsys) -
 
     expect_equal(_replay(repo, base), 1)
 
-    expect_in("failed with exit 7", capsys.readouterr().out)
+    output = capsys.readouterr().out
+    expect_in("failed with exit 7", output)
+    expect_equal(output.splitlines()[-1], replay_pre_commit.REPRODUCE)
     expect_equal(_git(repo, "rev-parse", "HEAD"), head)
     expect_equal(_git(repo, "symbolic-ref", "HEAD"), "refs/heads/work")
 
@@ -192,3 +194,16 @@ def test_an_absent_required_tool_fails_before_the_hook(change, capsys) -> None:
     expect(status == 3, f"exit {status}")
     expect_in("not on PATH: no-such-tool", capsys.readouterr().err)
     expect(not log.exists(), "the hook ran")
+
+
+def test_the_job_outlasts_the_time_limits_of_its_steps() -> None:
+    """A job limit below the step limits would cancel the job with no exit code or message."""
+    workflow = REPO_ROOT / ".github" / "workflows" / "pytest.yml"
+    job = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]["hook-replay"]
+    setup_seconds = 120
+    limits = replay_pre_commit.HOOK_TIMEOUT_SECONDS + secret_scan.SCAN_TIMEOUT_SECONDS
+
+    expect(
+        setup_seconds + limits <= job["timeout-minutes"] * 60,
+        f"{limits} s of step limits do not fit in {job['timeout-minutes']} minutes",
+    )

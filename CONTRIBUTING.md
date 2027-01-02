@@ -82,7 +82,7 @@ this. The always-on `.claude/rules/` files load in every mode.
 
 **Open in dev container:** `.devcontainer/devcontainer.json` covers steps 3 and 7 and the root Python environment in step 4; the remaining setup stays manual. It installs Python 3.14, uv, Node 26, PowerShell 7.5, and the GitHub CLI, then runs the `uv sync` and Lefthook commands above. Run the isolated Python sync in step 4 and both Node install commands in step 5 after opening the container. It does not run the `tests/test_workspace_limits.py` check from the one command, so run that once to prove the environment. Use VS Code "Reopen in Container" or `devcontainer up --workspace-folder .`. Open a normal clone, not a git worktree: a worktree's `.git` file points outside the container mount, so the Lefthook install exits 128. Each feature reference carries a sha256 digest, so integrity is verified on every client without an extra flag. Add `--frozen-lockfile` to also check the committed `devcontainer-lock.json` against the config. If you change a feature, run `devcontainer upgrade --workspace-folder .` and commit both files.
 
-**After setup, quality gates are automated.** Pre-commit hooks run ruff (Python) and markdownlint on staged files. Pre-push hooks run fast policy, drift, type, security, and pre-PR validation checks before each push. CI (`pytest.yml`, required `Run Python Tests`) runs the full pytest suite and whole-tree zero-collection check unconditionally on every push to `main`, pull request, and merge-queue event; run targeted `uv run --frozen pytest <paths>` locally when changing code or tests.
+**After setup, quality gates are automated.** Pre-commit hooks run ruff (Python) and markdownlint on staged files. The pre-push hook runs ref guards and type checks on the changed files. The CI job `pre-pr-gates` runs the pre-PR gates. CI (`pytest.yml`, required `Run Python Tests`) runs the full pytest suite and whole-tree zero-collection check unconditionally on every push to `main`, pull request, and merge-queue event; run targeted `uv run --frozen pytest <paths>` locally when changing code or tests.
 
 ### Duplication and dependency checks
 
@@ -909,7 +909,7 @@ The repository enforces quality automatically at multiple stages:
 | Stage | What Runs | Trigger |
 |-------|-----------|---------|
 | **Pre-commit hook** | Python linting (ruff), Markdown linting | Every commit |
-| **Pre-push hook** | Fast policy, drift, type, security, and pre-PR validation checks | Every push |
+| **Pre-push hook** | Ref guards, and type checks on the changed files | Every push |
 | **CI pytest.yml** | Full pytest suite, zero-collection guard, pip-audit, ruff security rules | Every PR/push to `main`/merge queue |
 
 Run targeted `uv run --frozen pytest <paths>` locally when changing code or tests; CI (`Run Python Tests`) runs the full suite before merge.

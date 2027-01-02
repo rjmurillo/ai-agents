@@ -3,7 +3,7 @@
 Memory|recall `memory-search`|change/retain `memory` (gate)|scoped tools or `.serena/memories/`|verify facts|no secrets
 Serena|init once if available|`.mcp.json --project`|`using-serena-symbols` first, else local
 Knowledge|C7/DW/Web|gov constraints/generators|arch ADRs|.claude skills/rules
-Gates|CI is the gate (ADR-135)|S init/handoff/resume/memory/git|P tests/no BLOCKING/security/style|E handoff/memory/lint/commit/check
+Gates|CI decides|S init/handoff/resume/memory/git|P tests/no BLOCKING/security/style|E handoff/memory/lint/commit/check
 **Always**: Python ADR-042|branch/skills/PR/lint|SHA Actions|workflows|No manifest version (ADR-092)|skill/agent->page or Docs-Reviewed
 **Ask First**: architecture/ADR/breaking/security
 **Autonomy Guardrail**: ADR-112 tiers|ambiguity->minimal+flag|`blocked:human` only for a Richard-only step (his credential/payment/physical act) or irreversible decision|never a check disposition, design/review call, agent/June judgment|applier names the step on the issue, same action; unnamed->remove on sight|June tells Richard promptly, never silent

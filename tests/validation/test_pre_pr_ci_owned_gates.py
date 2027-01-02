@@ -45,6 +45,8 @@ LOCAL_GATES = {
     "Lefthook Installed": "reads the hooks installed in this clone",
     "Workflow Local Run": "the pull request runs its own changed workflows; pre-push runs act",
     "Review Marker (SHA-bound /review)": "the push-ref-policy job of the pre-push hook enforces it",
+    "Spec Contradiction Check": "advisory; reads the open pull request with a GitHub login",
+    "Active Plan Closeout Advisory": "advisory; reads issue states with a GitHub login",
 }
 
 

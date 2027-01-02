@@ -18,7 +18,7 @@ Accepted. The `adr-review` panel of six seats reached consensus in round 2 on
 2027-01-01, and the review set this status. No person is named as decision
 maker, and the owner can reopen the record with a new review. The panel set one
 condition, and the amendment of 2027-01-01 widened it. The pull request merges only after
-a CI run on its head shows all 128 gates of `pre-pr-gates`, no SKIP, and a time inside the
+a CI run on its head shows all 126 gates of `pre-pr-gates`, no SKIP, and a time inside the
 210 second limit of the worker pool. The same run must pass `hook-replay`,
 `semgrep-changed-files`, and `cli-e2e`. Before the amendment the count was 39 gates.
 
@@ -306,7 +306,11 @@ mandate heavy local checks.
    `gitleaks:allow` comment. This record adds no control for either. The diff shows such a
    change, and a reviewer must read it, but no rule in this record enforces that.
 5. **A check leaves a hook only when a named CI job runs it.** If no job does, the same
-   change adds it to CI, or the check stays local and the pull request says why.
+   change adds it to CI, or the check stays local and the pull request says why. Seven
+   gates of `pre_pr.py` left the hook with no CI job, and a person runs them on demand.
+   Five read the state of one clone. `Spec Contradiction Check` and `Active Plan
+   Closeout Advisory` need a GitHub login to read the open pull request and issue
+   states. Neither can block, so a required job does not get a token for them.
 6. **Five kinds of job stay local with no CI twin.**
    - Jobs that read the state of one clone: its config, its refs, its worktrees, its
      installed hooks, and its session.
@@ -325,7 +329,7 @@ mandate heavy local checks.
 
 | Job that left pre-push on 2027-01-01 | CI owner in `pytest.yml` |
 |---|---|
-| `pre-pr-validation` | `pre-pr-gates` runs 128 of its 139 gates. Four name another job. Seven read local state: `push-ref-policy` and `workflow-local-run` still cover two at pre-push, and five run only when a person runs `pre_pr.py` |
+| `pre-pr-validation` | `pre-pr-gates` runs 126 of its 139 gates. Four name another job. Nine have no CI job: `push-ref-policy` and `workflow-local-run` still cover two at pre-push, and seven run only when a person runs `pre_pr.py` (Decision 5) |
 | `security-scan` | `semgrep-changed-files`, with the same rules and flags |
 | `hook-anchoring-e2e`, `plugin-load-e2e` | `cli-e2e`, with the same marker filter. A local API and a local GitHub server answer the real Claude CLI, so the job needs no login |
 | `python-unreachable-statements`, `dash-prohibition` | `pre-pr-gates` |
@@ -350,6 +354,8 @@ the staged files. They left that hook, and `pre-pr-gates` runs both checks.
   end-to-end tests.
 - The local gate that ADR-049 required before each pull request, and the pre-push runs
   that ADR-066 and ADR-073 name.
+- The earlier re-evaluation triggers about a push that times out and about moving the gate
+  that fails most back into the hook. No push runs a gate, so neither can fire.
 
 ADR-104 says that its next amendment first moves two older ones to a successor record.
 This amendment does not do that move. It is the home of the new rule, and the edits in
@@ -370,7 +376,7 @@ ADR-101 stands: the full test suite runs on every pull request and every push to
 - Pre-commit misses its target on a busy host. Three commits for each class at a load of
   15 to 16 on 8 CPUs had a median of 5.1 seconds for Python and 11.1 seconds for Markdown
   (2027-01-01). No run on an idle host exists.
-- CI does more work on each pull request: three more jobs and 89 more gates.
+- CI does more work on each pull request: three more jobs and 87 more gates.
 - `cli-e2e` does not test a model answer or the real GitHub server. The hook did, on a
   host with a login. Those runs are now on demand.
 - `cli-e2e` needs the pinned Claude and Codex packages from npm, and it runs their code on
@@ -394,4 +400,7 @@ ADR-101 stands: the full test suite runs on every pull request and every push to
 ### Revert Path
 
 Revert the pull request that adds this amendment. Each removed job returns to
-`lefthook.yml` with its cap. The CI jobs can stay, because they do not depend on the hook.
+`lefthook.yml` with its cap, and the new CI jobs leave with the same revert. To get the
+hooks back and keep the CI jobs, restore only `lefthook.yml` and the tests that pin its
+job list. Keep `pytest.yml`, `scripts/ci/`, and the `semgrep-range` command, because the
+CI jobs need them.

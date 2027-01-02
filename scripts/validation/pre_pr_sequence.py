@@ -697,7 +697,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # Advisory (issue #1920). Catches the PR #1897 round-7 loop (linked issue
     # claims one model tier, committed agent frontmatter ships another) locally
     # instead of after each push.
-    _CI_Gate("Spec Contradiction Check", _root_only(validate_spec_contradiction)),
+    _Gate("Spec Contradiction Check", _root_only(validate_spec_contradiction)),
     # ADR-080, warn mode (issue #3073). Advisory gate wrapping
     # check_model_pins.py --mode warn. Surfaces unpinned or mismatched model
     # references locally; warn mode never blocks (enforcement stays in CI), but a
@@ -710,7 +710,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # Advisory warning when every tracking issue on an active execution plan is
     # closed, so stale plans do not silently refill .project-toolkit/plans/active/.
     # Issue #3426.
-    _CI_Gate("Active Plan Closeout Advisory", _root_only(validate_active_plan_closeout)),
+    _Gate("Active Plan Closeout Advisory", _root_only(validate_active_plan_closeout)),
     _CI_Gate("YAML Style Validation", _root_only(validate_yaml_style), skip_when_quick=True),
     _CI_Gate("Path Normalization", _root_only(validate_path_normalization), skip_when_quick=True),
     _CI_Gate("Agent Drift Detection", _root_only(validate_agent_drift), skip_when_quick=True),

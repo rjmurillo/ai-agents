@@ -4684,8 +4684,8 @@ def scan_pushed_heads(stream: TextIO, repo_root: Path) -> int:
     on PR #5319 and this is the sibling fix.
 
     The budget is `SEMGREP_TIMEOUT_SECONDS`, which is what a single scan already
-    had, so a one-ref push is unchanged on a workstation. It stays under
-    ADR-054's enforced 900s security-scan budget, which this does not overturn.
+    had, so a one-ref push is unchanged on a workstation. ADR-054 sets the same
+    840s for this on-demand scan, and a shorter limit for the one in CI.
     In a managed container `_container_clamped` takes it to 150s for the job
     rather than for each child.
     """
@@ -4778,13 +4778,13 @@ def _scan_updates(
         scan_paths = list(
             dict.fromkeys([path for path in scan_paths if path not in links] + targets)
         )
-        if not scan_paths:
-            continue
-        root_moves = _pushed_root_moves(update, repo_root)
+        root_moves = _pushed_root_moves(update, repo_root) if scan_paths else set()
         if root_moves is None:
             return 2
         scan_paths = [path for path in scan_paths if path not in root_moves]
         if not scan_paths:
+            # Say so: a silent exit 0 looks like a scan that found nothing.
+            print(f"semgrep: no scannable file changed up to {update.head}; no scan ran")
             continue
         if not holding:
             wait = _semgrep_headroom_wait_seconds(budget)
@@ -8731,15 +8731,15 @@ def _runs_on_every_pull_request(workflow: Path) -> bool:
         return triggers == "pull_request" or (
             isinstance(triggers, list) and "pull_request" in triggers
         )
-    if "pull_request" not in triggers:
-        return False
-    config = triggers["pull_request"] or {}
+    # An absent trigger is not a mapping. A trigger with no body has the defaults.
+    config = triggers.get("pull_request", "absent") or {}
     if not isinstance(config, dict) or PULL_REQUEST_FILTERS & config.keys():
         return False
-    branches = config.get("branches") or ["main"]
-    if "main" not in ([branches] if isinstance(branches, str) else branches):
-        return False
-    return "types" not in config or "synchronize" in config["types"]
+    branches, types = config.get("branches") or "main", config.get("types", "synchronize")
+    return all(
+        value == name or (isinstance(value, list) and name in value)
+        for name, value in (("main", branches), ("synchronize", types))
+    )
 
 
 def run_workflow_local(paths: Sequence[str], repo_root: Path) -> int:
@@ -9228,12 +9228,12 @@ def _handle_staged_cardinality(args: argparse.Namespace) -> int:
 
 
 def _handle_branch_dashes(args: argparse.Namespace) -> int:
-    """Branch-wide em/en-dash scan as a standalone pre-push job (issue #5086).
+    """Branch-wide em/en-dash scan as an on-demand command (issue #5086).
 
     Delegates to the one authoritative implementation,
     ``checks_dash.validate_dash_prohibition``, which owns the detection regex
     and the vendored/fixture carve-out. This handler adds only the exit-code
-    translation, so the fast-stage job and ``pre_pr.py`` cannot disagree about
+    translation, so this command and ``pre_pr.py`` cannot disagree about
     what a violation is.
 
     Imported inside the handler rather than at module scope: every other
@@ -9260,7 +9260,7 @@ def _handle_branch_dashes(args: argparse.Namespace) -> int:
 
 
 def _handle_count_ratchets(args: argparse.Namespace) -> int:
-    """Run the count-ratchet registry as a pre-push job (issue #7070).
+    """Run the count-ratchet registry as an on-demand command (issue #7070).
 
     Routed through this module so a managed container bounds it twice: the
     registry deadline is clamped to the container ceiling, and ``main`` arms

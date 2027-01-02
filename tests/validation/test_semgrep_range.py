@@ -78,12 +78,13 @@ def test_the_scan_reads_the_commit_and_not_the_working_tree(repo) -> None:
     expect_equal(_scan(repo, "--base", "HEAD^"), 1)
 
 
-def test_a_change_with_no_source_file_starts_no_scan(repo, scanned) -> None:
+def test_a_change_with_no_source_file_starts_no_scan(repo, scanned, capsys) -> None:
     _commit(repo, "notes.md", "dangerous\n")
 
     expect_equal(_scan(repo, "--base", "HEAD^"), 0)
 
     expect_equal(scanned, [])
+    expect_in("no scan ran", capsys.readouterr().out)
 
 
 @pytest.mark.parametrize(

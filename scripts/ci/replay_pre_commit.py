@@ -55,8 +55,12 @@ EXIT_FAILED = 1
 EXIT_USAGE = 2
 EXIT_EXTERNAL = 3
 
-HOOK_TIMEOUT_SECONDS = 900
+HOOK_TIMEOUT_SECONDS = 480
 RUNNER = "scripts/validation/lefthook_runner.py"
+REPRODUCE = (
+    "Reproduce: uv run python scripts/ci/replay_pre_commit.py --base origin/main. "
+    "A rerun line above works only while the files are staged."
+)
 HOOK_ARGUMENTS = (
     "run",
     "pre-commit",
@@ -173,7 +177,11 @@ def replay(root: Path, base: str) -> int:
             print(f"  {path}")
     if status != 0:
         print(f"::error::The pre-commit hook failed with exit {status}.")
-    return EXIT_FAILED if changed or status != 0 else EXIT_SUCCESS
+    if changed or status != 0:
+        print(REPRODUCE)
+        return EXIT_FAILED
+    print(f"The pre-commit hook passed on the change {merge_base[:10]}..{head[:10]}.")
+    return EXIT_SUCCESS
 
 
 def main(argv: list[str] | None = None) -> int:

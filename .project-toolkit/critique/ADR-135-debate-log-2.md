@@ -101,6 +101,14 @@ A script compared each old file at `bdf0a8c548` (2027-01-01) with the new file a
 
 The row `pre-pr-validation` of the gap table in ADR-104 said that some gates have no CI job. ADR-135 already says that `pre-pr-gates` runs them. The row now agrees with ADR-135. The branch review found it. No decision changed and no seat voted on the text.
 
+## Corrections from the branch review (2027-01-02)
+
+The branch review at `ae540a823c` (2027-01-02) found text that the code did not support. No seat voted on these edits, and the direction did not change.
+
+- ADR-135: `pre-pr-gates` runs 126 gates, not 128. `Spec Contradiction Check` and `Active Plan Closeout Advisory` need a GitHub login, which the job does not have. The first skips without one, and a skip fails that job. The second looked at nothing and stayed green. Both are advisory, and both are now on demand.
+- ADR-135: Decision 5 names the seven gates that run only on demand. The revert path names the files that the CI jobs need. Two old triggers about a push are marked as replaced.
+- ADR-071: one Copilot case runs in CI, in `smoke-copilot`. The text said that none does.
+
 ## Recorded dissent
 
 - The critic wants the owner to see in the pull request that `workflow-local-run` departs from the direction.

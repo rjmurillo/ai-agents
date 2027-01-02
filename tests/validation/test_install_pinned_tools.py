@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import io
 import platform
 import re
 import tarfile
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -142,6 +144,14 @@ def test_an_unpinned_machine_and_an_unknown_tool_are_config_errors(
     expect_equal(fetched, [])
 
 
+def _serve(monkeypatch, body: io.BytesIO, *, stated: str | None) -> None:
+    """Answer each request with ``body`` and its stated length."""
+    headers = {} if stated is None else {"Content-Length": stated}
+    response = SimpleNamespace(headers=headers, read=body.read)
+    opener = SimpleNamespace(open=lambda _url, **_options: nullcontext(response))
+    monkeypatch.setattr(installer, "_https_opener", lambda: opener)
+
+
 @pytest.mark.parametrize(("failures", "status"), [(2, 0), (3, 3)])
 def test_a_failed_download_is_retried_a_fixed_number_of_times(
     tmp_path, monkeypatch, failures, status
@@ -174,10 +184,31 @@ def test_the_reader_stops_one_byte_past_the_limit_and_refuses_other_schemes(
         with pytest.raises(OSError, match="unknown url type"):
             installer.fetch(url)
 
-    opener = SimpleNamespace(open=lambda _url, **_options: source.open("rb"))
-    monkeypatch.setattr(installer, "_https_opener", lambda: opener)
+    _serve(monkeypatch, io.BytesIO(source.read_bytes()), stated="10")
     monkeypatch.setattr(installer, "MAX_ARCHIVE_BYTES", 4)
     expect_equal(installer.fetch("https://example.test/archive"), b"01234")
+
+
+class _CutChunk(io.BytesIO):
+    """A chunked body whose connection closes inside a chunk."""
+
+    def read(self, _size: int | None = -1, /) -> bytes:
+        raise http.client.IncompleteRead(b"01")
+
+
+@pytest.mark.parametrize(
+    ("body", "stated", "message"),
+    [
+        pytest.param(io.BytesIO(b"0123"), "10", "after 4 of 10 bytes", id="short-body"),
+        pytest.param(_CutChunk(), None, "IncompleteRead", id="cut-chunk"),
+    ],
+)
+def test_a_body_that_ends_early_is_a_failed_download(monkeypatch, body, stated, message) -> None:
+    """A cut download must be retried, and must not reach the digest check."""
+    _serve(monkeypatch, body, stated=stated)
+
+    with pytest.raises(OSError, match=message):
+        installer.fetch("https://example.test/archive")
 
 
 def test_every_real_pin_names_both_runner_machines_over_https() -> None:
