@@ -13,7 +13,8 @@ change again. With ``CI`` set, a missing gitleaks is an error.
 EXIT CODES (ADR-035):
   0  - Success: no secret found, or gitleaks is absent on a workstation
   1  - Error: a secret was found
-  2  - Error: usage/configuration (a revision does not resolve)
+  2  - Error: usage/configuration (a revision does not resolve, or a
+       merge in the range has more than two parents)
   3  - Error: gitleaks is absent in CI, failed, or timed out
 """
 
@@ -49,10 +50,10 @@ RANGE_REMEDY = (
 )
 
 
-def _resolve(root: Path, revision: str) -> str | None:
-    """Return the commit SHA of ``revision``, or None when it does not resolve."""
+def _git_output(root: Path, *argv: str) -> str | None:
+    """Return what git prints for ``argv``, or None when git fails."""
     result = subprocess.run(
-        ["git", "rev-parse", "--verify", "--quiet", "--end-of-options", f"{revision}^{{commit}}"],
+        ["git", *argv],
         cwd=root,
         capture_output=True,
         encoding="utf-8",
@@ -61,6 +62,13 @@ def _resolve(root: Path, revision: str) -> str | None:
         check=False,
     )
     return result.stdout.strip() if result.returncode == 0 else None
+
+
+def _resolve(root: Path, revision: str) -> str | None:
+    """Return the commit SHA of ``revision``, or None when it does not resolve."""
+    return _git_output(
+        root, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{revision}^{{commit}}"
+    )
 
 
 def _scan(root: Path, binary: str, scope: list[str], remedy: str) -> int:
@@ -102,7 +110,23 @@ def scan(root: Path, base: str | None, head: str) -> int:
         return EXIT_CONFIG
     # git prints no patch for a merge commit by default, so a secret typed into a conflict
     # resolution would pass. `remerge` prints what the merge commit itself changed.
-    log_options = f"--diff-merges=remerge {commits[0]}..{commits[1]}"
+    # It prints nothing for a merge of three or more parents, so the scan refuses those.
+    octopus = _git_output(root, "rev-list", "--min-parents=3", f"{commits[0]}..{commits[1]}")
+    if octopus is None:
+        print(f"ERROR: cannot list the merges in {base}..{head}", file=sys.stderr)
+        return EXIT_EXTERNAL
+    if octopus:
+        print(
+            "ERROR: these merge commits have more than two parents, and the scan cannot read "
+            f"them. Merge one branch at a time.\n{octopus}",
+            file=sys.stderr,
+        )
+        return EXIT_CONFIG
+    # The other options stop a change from hiding its own text: a `-diff` or `diff=<driver>`
+    # line in .gitattributes makes git print no patch, or the output of a program.
+    log_options = (
+        f"--text --no-textconv --no-ext-diff --diff-merges=remerge {commits[0]}..{commits[1]}"
+    )
     return _scan(root, binary, ["--log-opts", log_options], RANGE_REMEDY)
 
 

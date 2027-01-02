@@ -90,7 +90,8 @@ def test_the_range_scan_passes_commit_ids_and_not_the_given_names(repo, stub) ->
     expect_equal(_scan(repo, "--base", "HEAD^", "--head", "work"), 0)
 
     argv = json.loads(stub.read_text(encoding="utf-8"))
-    expect_equal(argv[1:3], ["--log-opts", f"--diff-merges=remerge {base}..{head}"])
+    expect_equal(argv[1], "--log-opts")
+    expect_equal(argv[2].split()[-1], f"{base}..{head}")
 
 
 @pytest.mark.parametrize(
@@ -116,6 +117,51 @@ def test_a_base_that_is_not_a_commit_is_refused(repo, stub, capsys, revision) ->
     expect_equal(_scan(repo, f"--base={revision}"), 2)
 
     expect_in("cannot resolve the range", capsys.readouterr().err)
+    expect_equal(stub.exists(), False)
+
+
+def _merge_side_branches(repo: Path, count: int) -> str:
+    """Merge ``count`` side branches into the current one in one commit. Returns the base."""
+    base = _git(repo, "rev-parse", "HEAD")
+    sides = [f"side-{number}" for number in range(count)]
+    for side in sides:
+        _git(repo, "checkout", "-q", "-b", side, base)
+        (repo / side).write_text("side\n", encoding="utf-8")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-q", "-m", side)
+    _git(repo, "checkout", "-q", "work")
+    _commit(repo, "work = 1\n")
+    _git(repo, "merge", "-q", "--no-edit", *sides)
+    return base
+
+
+def test_a_merge_of_more_than_two_parents_is_refused(repo, stub, capsys) -> None:
+    base = _merge_side_branches(repo, 2)
+
+    expect_equal(_scan(repo, "--base", base), secret_scan.EXIT_CONFIG)
+
+    expect_in(_git(repo, "rev-parse", "HEAD"), capsys.readouterr().err)
+    expect_equal(stub.exists(), False)
+
+
+def test_a_merge_of_two_parents_is_scanned(repo, stub) -> None:
+    base = _merge_side_branches(repo, 1)
+
+    expect_equal(_scan(repo, "--base", base), secret_scan.EXIT_SUCCESS)
+
+    expect_equal(stub.exists(), True)
+
+
+def test_a_failed_merge_listing_is_external(repo, stub, monkeypatch, capsys) -> None:
+    monkeypatch.setattr(
+        secret_scan,
+        "_git_output",
+        lambda _root, command, *_argv: None if command == "rev-list" else "a" * 40,
+    )
+
+    expect_equal(_scan(repo, "--base", "HEAD"), secret_scan.EXIT_EXTERNAL)
+
+    expect_in("cannot list the merges", capsys.readouterr().err)
     expect_equal(stub.exists(), False)
 
 
@@ -187,6 +233,16 @@ def test_real_gitleaks_finds_a_secret_that_only_the_merge_commit_adds(
     expect_equal(_scan(repo, "--base", base), secret_scan.EXIT_FOUND)
 
     expect_not_in(_secret(), capfd.readouterr().out)
+
+
+@needs_gitleaks
+@pytest.mark.parametrize("attribute", ["-diff", "binary"])
+def test_real_gitleaks_reads_a_file_whose_attribute_hides_its_patch(repo, attribute) -> None:
+    base = _git(repo, "rev-parse", "HEAD")
+    (repo / ".gitattributes").write_text(f"config.py {attribute}\n", encoding="utf-8")
+    _commit(repo, f'TOKEN = "{_secret()}"\n')
+
+    expect_equal(_scan(repo, "--base", base), secret_scan.EXIT_FOUND)
 
 
 @needs_gitleaks
