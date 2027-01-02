@@ -770,8 +770,9 @@ def _closes_string_of(name: re.Match[str]) -> bool:
 
     Returns:
         True if the text after the quote is what comes after a string, and an odd number of these
-        quotes comes before the name on its line. The quote of `it's` does not count. False for a
-        name that has a quote at its end, because its string ends there, and for a long line.
+        quotes comes before the name on its line, with and without the ones in a word, such as
+        `it's` or `b'x'`. False for a name that has a quote at its end, because its string ends
+        there, and for a long line.
     """
     text = name.string
     quote = _QUOTE.match(text, name.end())
@@ -780,7 +781,7 @@ def _closes_string_of(name: re.Match[str]) -> bool:
     line = text[text.rfind("\n", 0, name.start()) + 1 : name.start()]
     if len(line) > _MAX_STRING_START:
         return False
-    return _QUOTE_IN_WORD.sub("", line).count(quote[0]) % 2 == 1
+    return all(part.count(quote[0]) % 2 for part in (line, _QUOTE_IN_WORD.sub("", line)))
 
 
 def _broad_name_values(text: str, value_end: Callable[[int], int]) -> Iterator[tuple[int, int]]:

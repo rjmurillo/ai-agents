@@ -227,6 +227,7 @@ def test_a_quote_on_the_line_after_a_name_starts_a_value(before, line_break):
         f"'creds':{line_break}'{before}{VALUE}', 'x'",
         f"it's creds:{line_break}'{before}{VALUE}', 'x'",
         f"'a creds:{line_break}'{before}{VALUE}', 'x'" if before in {"", " ", ","} else "",
+        f"b'x' creds:{line_break}']{VALUE}'",
         f"'{'a' * 5000} creds:{line_break}']{VALUE}'",
     ):
         verify(VALUE not in redact_ci_sink(text).text, text)
