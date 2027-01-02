@@ -24,8 +24,13 @@ _BEFORE_VALUE_RE = re.compile(r"(?:\s|#.*|[!&]\S*|[|>][-+\d]*(?=\s))*")
 _TAG_OR_ANCHOR_RE = re.compile(r"(?:^|(?<=\s))[!&]\S*")
 _WORD_RE = re.compile(r"[^\W_]\w*")
 
-# A value that plain text cannot show: an alias, or an escape in double quotes
-_HIDDEN_RE = re.compile(r"\*[\w-]+\s*(?:#|$)|\"[^\"]*\\")
+# What plain text cannot show: an alias, or an escape in double quotes
+_HIDDEN_RE = re.compile(r"(?:^|[\s\[{,:])(?:\*[\w-]+\s*(?:[,\]}#]|$)|\"[^\"\n]*\\)", re.M)
+
+# What can stand before a key: a bracket, "?", "-", tags and anchors
+_BEFORE_KEY = r"(?:^|[{,])[ \t]*(?:(?:[?-]|[!&]\S*)[ \t]+)*"
+_HIDDEN_KEY_RE = re.compile(_BEFORE_KEY + r"(?:\*[\w-]+\s|\"[^\"\n]*\\[^\"\n]*\"\s*):", re.M)
+_NEXT_KEY_RE = re.compile(r"^[\"']?\w[\w .-]*[\"']?\s*:", re.M)
 
 
 @dataclass(frozen=True)
@@ -183,23 +188,33 @@ def _read_node(raw: str, node: yaml.Node) -> FieldText:
 def _read_raw(raw: str, name: str) -> FieldText | None:
     """Read each ``<name>:`` in text that is not valid YAML, at any depth.
 
+    A list or a mapping gives each of its words, up to the next key at column 1.
+
     Returns:
-        The words, or ``None`` when an alias or an escape hides a value.
+        The words, or ``None`` when an alias or an escape hides a key or a value.
     """
-    key = re.compile(rf"(?:^|[{{,])[ \t]*(?:[?-][ \t]+)*[\"']?{name}[\"']?\s*:", re.I | re.M)
+    if _HIDDEN_KEY_RE.search(raw):
+        return None
     words: list[str] = []
     text = ""
-    for match in key.finditer(raw):
+    for match in re.finditer(rf"{_BEFORE_KEY}[\"']?{name}[\"']?\s*:", raw, re.I | re.M):
         source = raw[match.end() :]
         words += _names(source)
         before = _BEFORE_VALUE_RE.match(source)
         gap = before[0] if before else ""
-        line = source[len(gap) :].partition("\n")[0]
-        if "\n" in gap and _PLAIN_KEY_RE.match(line):
+        value = source[len(gap) :]
+        line = value.partition("\n")[0]
+        if "\n" in gap and _NEXT_KEY_RE.match(line):
             line = ""  # the next key, so this one has no value
-        if _HIDDEN_RE.match(line):
+        if line.startswith(("[", "{", "- ")):
+            value = _NEXT_KEY_RE.split(value, maxsplit=1)[0]
+            if _HIDDEN_RE.search(value):
+                return None
+            words += _WORD_RE.findall(value.upper())
+        elif _HIDDEN_RE.match(line):
             return None
-        words += _WORD_RE.findall(line.upper()) if line[:1] in {"[", "{"} else _first_word(line)
+        else:
+            words += _first_word(line)
         text = read_scalar(line).upper()
     return FieldText(tuple(words), text)
 
@@ -207,16 +222,22 @@ def _read_raw(raw: str, name: str) -> FieldText | None:
 def find_field(content: str, name: str) -> FieldText | None:
     """Find a frontmatter field in any spelling, with its key in any letter case.
 
+    The last of two equal keys wins, as in YAML. Keys that differ in letter case, such
+    as ``status`` and ``Status``, all count.
+
     Returns:
         What the field says, or ``None`` when its value cannot be read.
     """
     raw = split_frontmatter(content).raw
     root = _compose(raw)
     if root is None:
-        plain = read_field(content, name)
-        return FieldText((plain,), plain) if plain else _read_raw(raw, name)
-    found = FieldText()
-    for key, value in root.value:
-        if isinstance(key, yaml.ScalarNode) and key.value.strip().lower() == name:
-            found = _read_node(raw, value)
-    return found
+        spellings = set(re.findall(rf"^{name}(?=\s*:)", raw, re.I | re.M))
+        plain = read_field(content, spellings.pop()) if len(spellings) == 1 else None
+        return FieldText(tuple(_first_word(plain)), plain) if plain else _read_raw(raw, name)
+    found = {
+        key.value: _read_node(raw, value)
+        for key, value in root.value
+        if isinstance(key, yaml.ScalarNode) and key.value.strip().lower() == name
+    }
+    words = tuple(word for field in found.values() for word in field.words)
+    return FieldText(words, " ".join(field.text for field in found.values()).strip())
