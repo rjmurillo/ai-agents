@@ -45,23 +45,49 @@ except ImportError:
     pass
 
 
+TokenCache = dict[str, Any]
+# The newest parsed cache, by path, modification time, and size.
+_PARSED_CACHES: dict[tuple[Path, int, int], TokenCache] = {}
+
+
 def get_file_hash(file_path: Path) -> str:
     """Compute SHA-256 hash of file for cache invalidation."""
     return hashlib.sha256(file_path.read_bytes()).hexdigest()
 
 
-def load_cache(cache_path: Path) -> dict[str, Any]:
+def load_cache(cache_path: Path) -> TokenCache:
     """Load token count cache from JSON."""
     if not cache_path.exists():
         return {}
     try:
-        cache_data: dict[str, Any] = json.loads(cache_path.read_text())
+        cache_data: TokenCache = json.loads(cache_path.read_text())
         return cache_data
     except (json.JSONDecodeError, OSError):
         return {}
 
 
-def save_cache(cache_path: Path, cache: dict[str, Any]) -> None:
+def _current_cache(cache_path: Path) -> TokenCache:
+    """Load the cache, and parse it again only after the file changed.
+
+    An index check asks for the count of hundreds of files, and each answer
+    read and parsed the whole cache again. A count is used only when its file
+    hash matches, so a shared dictionary cannot return a wrong count.
+
+    Returns:
+        The cache entries, or an empty dictionary when there is no cache file.
+    """
+    try:
+        status = cache_path.stat()
+    except OSError:
+        return {}
+    version = (cache_path, status.st_mtime_ns, status.st_size)
+    if version not in _PARSED_CACHES:
+        _PARSED_CACHES.clear()
+        _PARSED_CACHES[version] = load_cache(cache_path)
+    return _PARSED_CACHES[version]
+
+
+def save_cache(cache_path: Path, cache: TokenCache) -> None:
     """Save token count cache to JSON."""
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     cache_path.write_text(json.dumps(cache, indent=2))
@@ -98,7 +124,7 @@ def get_memory_token_count(
         cache_path = memory_path.parent.parent / ".token-cache.json"
 
     # Load cache
-    cache = load_cache(cache_path)
+    cache = _current_cache(cache_path)
 
     # Check cache
     file_key = str(memory_path)
