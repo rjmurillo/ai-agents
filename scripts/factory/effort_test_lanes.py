@@ -28,6 +28,8 @@ REASON = f"(?:{HARDER}|{QUOTA}|{STOPPED})"
 #: Each test line in a brief starts with this. ``NO_RECORD`` stands for a failed assignment.
 PREFIX = "Worker effort test:"
 NO_RECORD = f"{PREFIX} none"
+#: The last line of the brief of a standing thread that launches workers for others.
+HANDOFF = f"{PREFIX} handoff"
 MARK = re.compile(
     rf"{PREFIX} id=(?P<id>\S+) "
     rf"(?:arm=(?P<arm>\S+)|excluded=(?P<excluded>{REASON}(?:,{REASON})*)) key=(?P<key>\S+)"
@@ -35,6 +37,8 @@ MARK = re.compile(
 
 THREADS = """
 SELECT t.thread_id, t.created_at,
+       json_extract(t.payload_json, '$.title') AS title,
+       json_extract(t.payload_json, '$.linkOrigin.label') AS connection,
        json_extract(t.payload_json, '$.pullRequests') AS links,
        json_extract(t.payload_json, '$.createdBy') = 'agent'
          AND json_extract(t.payload_json, '$.creationSource') = 'mcp' AS launched,
@@ -85,6 +89,10 @@ class Lane(NamedTuple):
     prs: frozenset[int]
     failed: bool = False
     misplaced: bool = False
+    handoff: bool = False
+    thread: str = ""
+    title: str | None = None
+    connection: str | None = None
 
 
 def _last_line(brief: str | None) -> str:
@@ -204,8 +212,12 @@ def read_lanes(database: Path, project: str) -> list[Lane]:
             sessions.get(row["thread_id"], ()),
             tuple(states.get(row["thread_id"], ())),
             frozenset(claims[row["thread_id"]]),
-            _last_line(row["brief"]) == NO_RECORD,
-            marks[row["thread_id"]] is None and f"{PREFIX} id=" in (row["brief"] or ""),
+            failed=_last_line(row["brief"]) == NO_RECORD,
+            misplaced=marks[row["thread_id"]] is None and f"{PREFIX} id=" in (row["brief"] or ""),
+            handoff=_last_line(row["brief"]) == HANDOFF,
+            thread=row["thread_id"],
+            title=row["title"],
+            connection=row["connection"],
         )
         for row in threads
         if row["launched"]
