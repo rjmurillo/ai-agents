@@ -67,6 +67,14 @@ def page(rows: list[Item], query: Query) -> list[Item]:
     return rows[start : start + size]
 
 
+def workflow_file(row: Item) -> str:
+    """
+    Returns:
+        The workflow file of a check. A check that is only in a case has the number of its run.
+    """
+    return FILES.get(str(row["name"]), f"{row['run']}.yml")
+
+
 def link(row: Item) -> str:
     """
     Returns:
@@ -172,12 +180,12 @@ class Actions:
         files = {wanted} & names.keys() or {
             file for file, name in names.items() if name.lower() == wanted.lower()
         }
-        if DAILY in files:
-            return self._daily()
-        found = [
+        daily = self._daily() if DAILY in files else []
+        found = daily or [
             check
             for check in self._rows()
-            if FILES.get(check.row["name"]) in files or check.row["name"].lower() == wanted.lower()
+            if workflow_file(check.row) in {wanted, *files}
+            or check.row["name"].lower() == wanted.lower()
         ]
         if not found:
             gap = f"the runs of the workflow {workflow!r} {NOT_SERVED}"
@@ -261,13 +269,18 @@ class Actions:
         Returns:
             Each run of a workflow, or of all, that the filters of a query leave. The newest is
             first.
+
+        Raises:
+            ServiceError: The real GitHub has runs of this event that no case holds.
         """
         _only(query, RUN_FILTERS)
-        branch, sha = query.get("branch"), query.get("head_sha")
+        branch, sha, event = query.get("branch"), query.get("head_sha"), query.get("event")
         rows = self._of(workflow) if workflow else list(self._rows())
         if {row.item["pr"]["head"] for row in rows} != {"main"}:
             self._known(branch, sha)
-        wanted = {"event": query.get("event"), "head_branch": branch, "head_sha": sha}
+            if not (branch or sha) and event not in {None, "pull_request"}:
+                raise ServiceError(501, f"the runs of the event {event!r} {NOT_SERVED}")
+        wanted = {"event": event, "head_branch": branch, "head_sha": sha}
         state = query.get("status")
         return [
             run

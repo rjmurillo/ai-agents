@@ -58,7 +58,7 @@ def test_the_filters_of_a_run_list_work(repository: Repository, pull: Item, head
         (f"?head_sha={head}", whole),
         ("?branch=fix%2Fpage", whole),
         ("?branch=fix/page&event=pull_request", whole),
-        ("?event=push", 0),
+        ("?branch=fix/page&event=push", 0),
         ("?branch=nobody", 0),
         (f"?head_sha={'0' * 40}", 0),
         ("?status=completed", whole),

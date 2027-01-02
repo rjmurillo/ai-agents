@@ -28,7 +28,7 @@ from scripts.factory.loop_proof.fake_github.store import (
     Store,
     Value,
 )
-from scripts.factory.loop_proof.judge_actions import WHOLE, Actions, link, page
+from scripts.factory.loop_proof.judge_actions import WHOLE, Actions, link, page, workflow_file
 from scripts.factory.loop_proof.judge_gaps import not_served
 from scripts.factory.loop_proof.judge_parts import REQUIRED
 from scripts.factory.loop_proof.judge_threads import find_node, reviews, thread_node
@@ -89,7 +89,8 @@ def check_node(row: Item) -> Item:
         One check run as GraphQL shows it.
     """
     name = str(row["name"])
-    workflow = {"name": name, "resourcePath": f"/actions/workflows/{row['run']}.yml"}
+    path = f"/{SLUG}/actions/workflows/{workflow_file(row)}"
+    workflow = {"name": name, "resourcePath": path}
     run = {"databaseId": row["run"], "runAttempt": 1, "event": "pull_request", "workflow": workflow}
     return {
         **views.check_run(),

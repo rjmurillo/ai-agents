@@ -36,6 +36,9 @@ _TOKEN = re.compile(
     r'\s+|,|#[^\n]*|(\.\.\.|[A-Za-z_]\w*|\$\w+|"(?:[^"\\]|\\.)*"|-?\d+|[{}():!\[\]=@])'
 )
 _NAME = re.compile(r"[A-Za-z_]\w*")
+#: The types that a fragment can name, and the types behind each name that stands for several.
+KINDS = frozenset({*TYPES, "Bot", "Team", "User"})
+SEVERAL = {"Actor": {"Bot", "User"}, "StatusCheckRollupContext": {"CheckRun", "StatusContext"}}
 #: No query of the proof comes near these sizes.
 LENGTH_LIMIT, FIELD_LIMIT = 20_000, 20_000
 
@@ -190,6 +193,20 @@ def odd(text: str, variables: Item) -> str:
     if _TOKEN.sub("", text):
         return "an unknown sign"
     return "a directive" if "@" in _Parser(text, variables).tokens else ""
+
+
+def _fits(value: Item, kind: str) -> bool:
+    """
+    Returns:
+        Whether a fragment on this type reads the value.
+
+    Raises:
+        ServiceError: This fake cannot tell. An empty answer would hide a real one.
+    """
+    if kind not in KINDS:
+        raise ServiceError(501, f"a fragment on {kind!r} {NOT_SERVED}")
+    own = value.get("__typename", kind)
+    return kind in {own, "Node"} or own in SEVERAL.get(kind, ())
 
 
 class GraphQL:
@@ -363,7 +380,7 @@ class GraphQL:
             if field.name.startswith("...#"):
                 answer.update(self._cut(value, self.fragments[field.name[4:]]))
             elif field.name.startswith("..."):
-                if value.get("__typename", field.name[3:]) == field.name[3:]:
+                if _fits(value, field.name[3:]):
                     answer.update(self._cut(value, field.children))
             elif field.name not in value:
                 raise ServiceError(200, f"Field {field.name!r} {NOT_SERVED}")

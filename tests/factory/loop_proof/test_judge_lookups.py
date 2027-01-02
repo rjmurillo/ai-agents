@@ -9,6 +9,7 @@ import pytest
 
 from scripts.factory.loop_proof.fake_github.store import NOT_SERVED
 from scripts.factory.loop_proof.judge_actions import DAILY, DAILY_NAME, FOLDER
+from scripts.factory.loop_proof.judge_github import JudgeGh
 from scripts.factory.loop_proof.judge_parts import GRADE_JOB
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
 
@@ -194,3 +195,55 @@ def test_a_commit_below_the_head_has_no_checks(
             check_contains(error, NOT_SERVED)
         else:
             check_contains("".join(out.split()), empty)
+
+
+@pytest.mark.usefixtures("workflows")
+def test_the_path_of_a_check_names_a_workflow_that_has_runs(repository: Repository) -> None:
+    query = (
+        'query={repository(owner: "rjmurillo", name: "ai-agents") {pullRequest(number: 9001) '
+        '{statusCheckRollup {contexts(first: 100, after: "60") {nodes {... on CheckRun '
+        "{name checkSuite {workflowRun {workflow {resourcePath}}}}}}}}}}"
+    )
+    out = repository.call("api", "graphql", "-f", query)[1]
+    pull = json.loads(out)["data"]["repository"]["pullRequest"]
+    rows = pull["statusCheckRollup"]["contexts"]["nodes"]
+    runs = {row["name"]: row["checkSuite"]["workflowRun"] for row in rows}
+    paths = {name: run["workflow"]["resourcePath"] for name, run in runs.items()}
+    check_equal(paths["Run Python Tests"], "/rjmurillo/ai-agents/actions/workflows/pytest.yml")
+    advisory = next(path for name, path in paths.items() if name.startswith("Advisory"))
+    check_equal(len(_names(repository, "-w", advisory.rsplit("/", 1)[1])), 1)
+
+
+@pytest.mark.usefixtures("workflows")
+def test_runs_of_another_event_are_a_gap(repository: Repository) -> None:
+    for flags in (("-e", "schedule"), ("-w", "pytest.yml", "-e", "push")):
+        code, _, error = repository.call("run", "list", *flags)
+        check_equal(code, 1)
+        check_contains(error, NOT_SERVED)
+    check_equal(len(_names(repository, "-w", DAILY, "-e", "schedule")), 1)
+
+
+def test_the_daily_run_is_a_gap_without_a_pull_request(repository: Repository) -> None:
+    repository.gh = JudgeGh(repository.gh.store)
+    repository.git("checkout", "-q", "main")
+    repository.commit({FOLDER + DAILY: f"name: {DAILY_NAME}\n"}, "ci: add")
+    repository.git("push", "-q", str(repository.origin), "main")
+    check_contains(repository.call("run", "list", "-w", DAILY)[2], NOT_SERVED)
+
+
+@pytest.mark.usefixtures("pull")
+@pytest.mark.parametrize(
+    ("kind", "answer"),
+    [("Node", '{"id":"PR_9001"}'), ("PullRequest", '{"id":"PR_9001"}'), ("Issue", "{}")],
+)
+def test_a_fragment_reads_its_own_type(repository: Repository, kind: str, answer: str) -> None:
+    query = f'query={{node(id: "PR_9001") {{... on {kind} {{id}}}}}}'
+    out = repository.call("api", "graphql", "-f", query)[1]
+    check_contains("".join(out.split()), f'"node":{answer}')
+
+
+@pytest.mark.usefixtures("pull")
+@pytest.mark.parametrize("kind", ["Closable", "Comment", "Nosuch"])
+def test_a_fragment_on_an_unknown_type_is_a_gap(repository: Repository, kind: str) -> None:
+    query = f'query={{node(id: "PR_9001") {{... on {kind} {{id}}}}}}'
+    check_contains(repository.call("api", "graphql", "-f", query)[2], NOT_SERVED)
