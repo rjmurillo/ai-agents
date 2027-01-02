@@ -85,8 +85,10 @@ pre-commit:
     - group:
         piped: true
         jobs:
+          # 5m -> 4m pays for the 30s cap of context-output-check, so the declared
+          # worst case of pre-commit does not rise. This job measured 1.1s.
           - name: markdown-autofix
-            timeout: 5m
+            timeout: 4m
             run: uv run --frozen python scripts/validation/pre_pr.py --markdown-lint-only -- {staged_files}
             glob: "**/*.md"
             stage_fixed: true
