@@ -187,6 +187,7 @@ _TOKEN_SHAPES: tuple[str, ...] = (
     r"github_pat_[A-Za-z0-9_]{20,}\b",
     r"(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b",
     r"sk-[A-Za-z0-9_-]{20,}",
+    r"AIza[A-Za-z0-9_-]{20,}",
     r"(?:AKIA|ASIA)[0-9A-Z]{16}\b",
     r"xox[baprs]-[A-Za-z0-9-]{10,}\b",
     r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b",

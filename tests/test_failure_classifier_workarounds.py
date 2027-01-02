@@ -298,6 +298,9 @@ SECRET_CORPUS = (
     "AKIA" + "IOSFODNN7EXAMPLE",
     "sk_live_" + "4eC39HqLyjWDarjtT1zdp7dc",
     "xoxb-" + "123456789012-abcdefghijklmnop",
+    "sk-ant-" + "api03-A1b2C3d4E5f6G7h8I9j0",
+    "sk-proj-" + "A1b2C3d4E5f6G7h8I9j0",
+    "AIza" + "SyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q",
     "Authorization: Bearer abcdefghijklmnop.qrstuvwx.yz0123456789",
     "https://user:s3cretpass@example.com/path",
 )
