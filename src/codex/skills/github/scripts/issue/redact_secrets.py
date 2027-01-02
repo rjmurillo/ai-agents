@@ -752,9 +752,9 @@ def _broad_name_values(text: str, value_end: Callable[[int], int]) -> Iterator[t
         if (stop and stop.start() == start) or word == "***" or _PLAIN_LITERAL.fullmatch(word):
             continue
         is_plain = name["separator"] == ":" and not name["quote"]
-        if is_plain and not _QUOTE.match(word) and not word.startswith(tuple("[{(|>")):
-            if len(word) < _MIN_PLAIN_VALUE or _NEXT_NAME.fullmatch(word):
-                continue
+        is_plain = is_plain and not _QUOTE.match(word) and not word.startswith(tuple("[{(|>"))
+        if is_plain and (len(word) < _MIN_PLAIN_VALUE or _NEXT_NAME.fullmatch(word)):
+            continue
         cursor = value_end(start)
         yield start, cursor
 

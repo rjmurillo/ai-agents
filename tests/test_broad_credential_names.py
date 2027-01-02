@@ -7,8 +7,11 @@ import time
 import pytest
 
 from scripts.redact_secrets import redact, redact_ci_sink
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 VALUE = "Zq7xV9kLm2PwR"
+CPU_SECONDS = 5
 BODY = "Zq7x_V9k-Lm2P" * 2
 # In two parts, so that no scanner reads this file as a leak.
 KEYS = {
@@ -42,14 +45,14 @@ OLD_NAMES = ["password", "API_KEY", "token", "authorization", "client_secret"]
 )
 def test_the_value_of_a_broad_name_is_masked(name, before, after):
     result = redact_ci_sink(before.format(name))
-    assert result.text == after.format(name)
-    assert result.reasons == ("credential-assignment",)
-    assert redact_ci_sink(result.text).text == result.text
+    verify_equal(result.text, after.format(name))
+    verify_equal(result.reasons, ("credential-assignment",))
+    verify_equal(redact_ci_sink(result.text).text, result.text)
 
 
 def test_a_webhook_url_is_masked_whole():
     url = "https://hooks.slack" + ".com/services/T000/B000/" + VALUE
-    assert redact_ci_sink(f"SLACK_WEBHOOK_URL={url} ok").text == "SLACK_WEBHOOK_URL=*** ok"
+    verify_equal(redact_ci_sink(f"SLACK_WEBHOOK_URL={url} ok").text, "SLACK_WEBHOOK_URL=*** ok")
 
 
 @pytest.mark.parametrize("old", OLD_NAMES)
@@ -66,7 +69,9 @@ def test_a_webhook_url_is_masked_whole():
     ],
 )
 def test_a_broad_name_and_another_name_hide_no_value_from_each_other(old, new, text):
-    assert VALUE not in redact_ci_sink(text.format(new=new, old=old, v=VALUE)).text
+    verify(
+        VALUE not in redact_ci_sink(text.format(new=new, old=old, v=VALUE)).text, "the value stays"
+    )
 
 
 @pytest.mark.parametrize(
@@ -88,13 +93,13 @@ def test_a_broad_name_and_another_name_hide_no_value_from_each_other(old, new, t
 )
 def test_ordinary_text_after_a_broad_name_stays(text):
     result = redact_ci_sink(text)
-    assert result.text == text
-    assert not result.redacted
+    verify_equal(result.text, text)
+    verify(not result.redacted, text)
 
 
 def test_source_text_keeps_its_broad_assignments():
     text = "creds = load_from_store(path)"
-    assert redact_ci_sink(text, redact_assignments=False).text == text
+    verify_equal(redact_ci_sink(text, redact_assignments=False).text, text)
 
 
 @pytest.mark.parametrize(("reason", "key"), KEYS.items())
@@ -108,18 +113,18 @@ def test_source_text_keeps_its_broad_assignments():
 def test_a_bare_key_is_masked(reason, key, before, after):
     masked = f"{before}[redacted: {reason}]{after}"
     for result in (redact_ci_sink(before + key + after), redact(before + key + after)):
-        assert result.text == masked
-        assert result.reasons == (reason,)
+        verify_equal(result.text, masked)
+        verify_equal(result.reasons, (reason,))
 
 
 @pytest.mark.parametrize("key", KEYS.values())
 def test_a_key_that_touches_a_name_does_not_hide_the_name(key):
-    assert VALUE not in redact_ci_sink(f"{key}_password={VALUE}").text
+    verify(VALUE not in redact_ci_sink(f"{key}_password={VALUE}").text, "the value stays")
 
 
 def test_a_key_that_holds_a_hex_run_is_masked_whole():
     key = "sk-" + "proj-" + "a1" * 16 + "Z9_tail"
-    assert redact(f"x {key} y").text == "x [redacted: openai-project-key] y"
+    verify_equal(redact(f"x {key} y").text, "x [redacted: openai-project-key] y")
 
 
 @pytest.mark.parametrize(
@@ -132,8 +137,8 @@ def test_a_key_that_holds_a_hex_run_is_masked_whole():
     ],
 )
 def test_text_that_only_looks_like_a_key_stays(text):
-    assert redact_ci_sink(text).text == text
-    assert redact(text).text == text
+    verify_equal(redact_ci_sink(text).text, text)
+    verify_equal(redact(text).text, text)
 
 
 # Clock kept: the cost sits inside one regex search, so no count sees it. Shipped CPU is under 1 s
@@ -143,4 +148,4 @@ def test_text_that_only_looks_like_a_key_stays(text):
 def test_a_long_run_after_a_broad_name_is_read_in_linear_time(run):
     started = time.process_time()
     redact_ci_sink("creds=" + run * (64 * 1024 // len(run)))
-    assert time.process_time() - started < 5
+    verify(time.process_time() - started < CPU_SECONDS, run)
