@@ -183,6 +183,8 @@ ALLOWED_REPO_ROOT_ENTRIES = frozenset(
         ".gitattributes",
         ".github",
         ".gitignore",
+        # gitleaks reads it only here, and secret_scan.py tells the author to add to it.
+        ".gitleaksignore",
         ".grok-plugin",
         ".jscpd-baseline.json",
         ".jscpd.json",

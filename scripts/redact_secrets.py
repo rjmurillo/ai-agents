@@ -67,17 +67,13 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
     ("hex-secret", re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{32,}(?![0-9a-fA-F])")),
 ]
 
-# An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`.
-_APP_TOKEN_RULE = (
-    "github-token",
-    re.compile(r"ghs_[A-Za-z0-9.-]+_eyJ[A-Za-z0-9]{8}[A-Za-z0-9._-]*"),
-)
 # The new App token, and a token inside a word, which is also where a token after an escaped
 # newline is. These rules can also hit a part of a variable name, such as
 # `highs_x_client_secret`. So they run after the assignment step, which needs the name to
 # mask its value.
 _EMBEDDED_RULES: list[tuple[str, re.Pattern[str]]] = [
-    _APP_TOKEN_RULE,
+    # An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`.
+    ("github-token", re.compile(r"ghs_[A-Za-z0-9.-]+_eyJ[A-Za-z0-9]{8}[A-Za-z0-9._-]*")),
     ("github-token", re.compile(r"gh[oprsu]_[A-Za-z0-9]{36}[A-Za-z0-9_]*")),
     ("github-pat", re.compile(r"github_pat_[A-Za-z0-9_]{22,}")),
 ]
@@ -337,10 +333,10 @@ def redact(text: str, *, include_hex: bool = True) -> RedactionResult:
     contract is a git SHA or other legitimate long-hex value.
     """
     # A key can hold a run of hex, so the rules for keys come before the one for hex. They come
-    # after the one for App tokens, because a key can touch such a token and take its start.
-    shapes = [*_shape_rules(include_hex=False), _APP_TOKEN_RULE, *_API_KEY_RULES]
+    # after the ones for GitHub tokens, because a key can take a part of such a token.
+    shapes = [*_shape_rules(include_hex=False), *_EMBEDDED_RULES, *_API_KEY_RULES]
     hex_rules = [rule for rule in _RULES if include_hex and rule[0] == "hex-secret"]
-    return _apply_rules(text, [*shapes, *hex_rules, *_EMBEDDED_RULES])
+    return _apply_rules(text, [*shapes, *hex_rules])
 
 
 class _QuotePositions(NamedTuple):

@@ -1,0 +1,5 @@
+# These two entries are not real secrets. Both name one made-up value in a test of the log redactor,
+# which checks that the log redactor masks a value that holds a second name. There is nothing to revoke.
+# The line has a `gitleaks:allow` comment now, but the scan also reads the earlier commits.
+84d25967fc8e005e46aeeaf3785ba9ce4b9a0f22:tests/test_broad_credential_names.py:generic-api-key:127
+13bc1df52d143cc5b35b963d4725280d3eacb64f:tests/test_broad_credential_names.py:generic-api-key:174

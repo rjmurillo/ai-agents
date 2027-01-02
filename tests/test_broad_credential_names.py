@@ -171,7 +171,7 @@ def test_a_verdict_after_a_closed_value_hides_no_text():
     "text",
     [
         "DB_CREDS=admin-creds:hunter2",
-        "creds=ab-creds=hunter2",
+        "creds=ab-creds=hunter2",  # gitleaks:allow
         "creds=a.creds:b.creds: hunter2",
         '"creds": a.creds: hunter2',
     ],
@@ -316,6 +316,13 @@ def test_a_key_that_touches_a_name_does_not_hide_the_name(key):
 def test_a_key_that_touches_an_app_token_does_not_hide_the_token(key):
     text = f"{key}ghs_12345_eyJ{'h' * 8}.{VALUE}.{VALUE}"
     verify(VALUE not in redact(text).text, "a part of the token stays")
+
+
+@pytest.mark.parametrize("mask", [redact, redact_ci_sink])
+def test_a_github_token_that_holds_a_key_is_masked_whole(mask):
+    key = "AIza" + "k7" * 20
+    for start in ("ghp_", "github_" + "pat_11"):
+        verify(mask(f"x{start}{key} y").text.startswith("x[redacted: github-"), start)
 
 
 def test_a_key_that_holds_a_hex_run_is_masked_whole():
