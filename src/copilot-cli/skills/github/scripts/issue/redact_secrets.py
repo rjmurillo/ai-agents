@@ -67,19 +67,18 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
     ("hex-secret", re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{32,}(?![0-9a-fA-F])")),
 ]
 
+# An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`.
+_APP_TOKEN_RULE = (
+    "github-token",
+    re.compile(r"ghs_[A-Za-z0-9.-]+_eyJ[A-Za-z0-9]{8}[A-Za-z0-9._-]*"),
+)
 # The new App token, and a token inside a word, which is also where a token after an escaped
 # newline is. These rules can also hit a part of a variable name, such as
 # `highs_x_client_secret`. So they run after the assignment step, which needs the name to
 # mask its value.
 _EMBEDDED_RULES: list[tuple[str, re.Pattern[str]]] = [
-    (
-        "github-token",
-        re.compile(
-            # An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`.
-            r"ghs_[A-Za-z0-9.-]+_eyJ[A-Za-z0-9]{8}[A-Za-z0-9._-]*"
-            r"|gh[oprsu]_[A-Za-z0-9]{36}[A-Za-z0-9_]*"
-        ),
-    ),
+    _APP_TOKEN_RULE,
+    ("github-token", re.compile(r"gh[oprsu]_[A-Za-z0-9]{36}[A-Za-z0-9_]*")),
     ("github-pat", re.compile(r"github_pat_[A-Za-z0-9_]{22,}")),
 ]
 
@@ -87,8 +86,9 @@ _EMBEDDED_RULES: list[tuple[str, re.Pattern[str]]] = [
 # right before it, and its last character reads as a letter or a digit. Any other letter there is
 # prose, such as `task-ant-`.
 _KEY_START = (
-    r"(?:(?<![A-Za-z0-9])|(?<=\\[nrtbf])|(?<=\\u[0-9a-fA-F]{4})|(?<=%[0-9a-fA-F]{2})"
-    r"|(?<=[\[;\d]\d[A-Zhlm])|(?<=\[[A-Zm]))"
+    r"(?:(?<![A-Za-z0-9])|(?<=\\[nrtbfav0])|(?<=\\u[0-9a-fA-F]{4})|(?<=%[0-9a-fA-F]{2})"
+    r"|(?<=\\x[0-9a-fA-F]{2})"
+    r"|(?<=[\[;?\d]\d[A-Za-z])|(?<=\[[A-Za-z])|(?<=\x1b[A-Z0-9])|(?<=\x1b[()][A-Z0-9]))"
 )
 # These run after the names too: a key can touch a name, and a mask on both would hide the name.
 _API_KEY_RULES: list[tuple[str, re.Pattern[str]]] = [
@@ -333,8 +333,9 @@ def redact(text: str, *, include_hex: bool = True) -> RedactionResult:
     ``include_hex=False`` skips the broad ``hex-secret`` rule, for fields whose
     contract is a git SHA or other legitimate long-hex value.
     """
-    # A key can hold a run of hex, so the rules for keys come before the one for hex.
-    shapes = [*_shape_rules(include_hex=False), *_API_KEY_RULES]
+    # A key can hold a run of hex, so the rules for keys come before the one for hex. They come
+    # after the one for App tokens, because a key can touch such a token and take its start.
+    shapes = [*_shape_rules(include_hex=False), _APP_TOKEN_RULE, *_API_KEY_RULES]
     hex_rules = [rule for rule in _RULES if include_hex and rule[0] == "hex-secret"]
     return _apply_rules(text, [*shapes, *hex_rules, *_EMBEDDED_RULES])
 

@@ -221,6 +221,8 @@ def test_source_text_keeps_its_broad_assignments():
         *(("\x1b[m", " "), (r"a\n", r"\n"), (r"\u003d", "\\"), ("q=%3D", "&")),
         *(("\x1b[K", " "), ("\x1b[2K", " "), ("\x1b[1G", ""), ("\x1b[01;31m\x1b[K", "\x1b[m")),
         *(("\x1b[10G", " "), ("\x1b[1;1H", " "), ("\x1b[?25h", " ")),
+        *(("\x1b[?25l", " "), ("\x1b[?7l", " "), ("\x1b[u", " "), ("\x1b[m\x1b(B", " ")),
+        *(("\x1b8", " "), (r"\x20", " "), (r"\a", " ")),
     ],
 )
 def test_a_bare_key_is_masked(reason, key, before, after):
@@ -240,6 +242,12 @@ def test_a_key_needs_20_characters_after_its_prefix(count, text):
 @pytest.mark.parametrize("key", KEYS.values())
 def test_a_key_that_touches_a_name_does_not_hide_the_name(key):
     verify(VALUE not in redact_ci_sink(f"{key}_password={VALUE}").text, "the value stays")
+
+
+@pytest.mark.parametrize("key", KEYS.values())
+def test_a_key_that_touches_an_app_token_does_not_hide_the_token(key):
+    text = f"{key}ghs_12345_eyJ{'h' * 8}.{VALUE}.{VALUE}"
+    verify(VALUE not in redact(text).text, "a part of the token stays")
 
 
 def test_a_key_that_holds_a_hex_run_is_masked_whole():
