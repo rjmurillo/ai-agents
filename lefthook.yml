@@ -457,10 +457,11 @@ pre-commit:
                     - merge
                     - run: test "$SKIP_AUTOFIX" = "1"
 
-          - name: memory-skill-format
-            timeout: 5m
-            run: uv run --frozen python scripts/validate_skill_format.py --staged-only --ci
-            glob: ".serena/memories/**/*.md"
+                # It reads the memory files, so it waits until the pair wrote them.
+                - name: memory-skill-format
+                  timeout: 5m
+                  run: uv run --frozen python scripts/validate_skill_format.py --staged-only --ci
+                  glob: ".serena/memories/**/*.md"
 
           # Issue #5836: validate every owned context output on every commit.
           # This has no glob because unrelated commits must not hide drift.
