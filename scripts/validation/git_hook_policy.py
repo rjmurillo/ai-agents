@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import ast
 import difflib
+import importlib.util
 import io
 import json
 import os
@@ -31,7 +32,7 @@ from datetime import UTC, datetime, timedelta
 from fnmatch import fnmatch
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
-from typing import AnyStr, NamedTuple, TextIO, cast
+from typing import TYPE_CHECKING, AnyStr, NamedTuple, TextIO, cast
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _VALIDATION_DIR = _PROJECT_ROOT / "scripts" / "validation"
@@ -41,9 +42,6 @@ if _VALIDATION_PACKAGE_SENTINEL.is_file() and str(_PROJECT_ROOT) not in sys.path
 if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 
-import yaml
-from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
-
 from scripts.ci import diff_line_scope
 from scripts.ci.run_pytest_partition import PYTEST_DIST_MODE
 from scripts.hook_utilities.frontmatter_block import decode_frontmatter_yaml, split_frontmatter
@@ -52,7 +50,6 @@ from scripts.validation import (
     cli_smoke_paths,
     host_headroom,
     pytest_deferral,
-    pytest_lanes,
     semgrep_copies,
     testmon_lane_db,
 )
@@ -134,6 +131,38 @@ from scripts.validation.session_scope import (
     session_change_scope,
 )
 from scripts.validation.sha_pinning import LOCAL_ACTION_PATTERN, VERSION_TAG_PATTERN
+
+if TYPE_CHECKING:
+    from types import ModuleType
+
+    import yaml
+
+    from scripts.validation import pytest_lanes
+else:
+
+    def _load_on_use(name: str) -> ModuleType:
+        """Return a module that runs its code at the first attribute access.
+
+        Lefthook starts this script once for each job, about ten times in a
+        commit. Few jobs read YAML or plan pytest lanes, so the others do not
+        pay for those imports.
+
+        Returns:
+            The loaded module, or one that loads itself on first use.
+        """
+        if name in sys.modules:
+            return sys.modules[name]
+        spec = importlib.util.find_spec(name)
+        if spec is None:
+            return importlib.import_module(name)  # Raises the usual import error.
+        spec.loader = importlib.util.LazyLoader(spec.loader)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+        return module
+
+    yaml = _load_on_use("yaml")
+    pytest_lanes = _load_on_use("scripts.validation.pytest_lanes")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROHIBITED_DASHES = ("\N{EN DASH}", "\N{EM DASH}")
@@ -1230,6 +1259,25 @@ def _safe_output_path(repo_root: Path, relative_path: str) -> Path | None:
     except ValueError:
         return None
     return candidate
+
+
+def _is_safe_output(repo_root: Path, relative_path: str, safe_directories: set[Path]) -> bool:
+    """Answer as ``_safe_output_path`` does, and check each directory once.
+
+    A kind can have over a thousand outputs in a few directories.
+    ``safe_directories`` keeps the directories that passed the full check, so
+    another path in one of them only needs its own symlink check.
+
+    Returns:
+        Whether the path stays inside the repository and crosses no symlink.
+    """
+    safe_path = _safe_relative_path(relative_path)
+    if safe_path and (repo_root / safe_path).parent in safe_directories:
+        return not (repo_root / safe_path).is_symlink()
+    candidate = _safe_output_path(repo_root, relative_path)
+    if candidate:
+        safe_directories.add(candidate.parent)
+    return bool(candidate)
 
 
 def check_generated_paths(kind: str, repo_root: Path) -> int:
@@ -3190,6 +3238,7 @@ def stage_generated(kind: str, repo_root: Path) -> int:
     candidates = set(_generated_candidates(kind, repo_root))
     candidates.update(tracked_deletions)
     relative_paths: list[str] = []
+    safe_directories: set[Path] = set()
     for candidate in sorted(candidates):
         if not candidate.exists() and candidate not in tracked_deletions:
             continue
@@ -3197,7 +3246,7 @@ def stage_generated(kind: str, repo_root: Path) -> int:
             relative_path = candidate.relative_to(repo_root).as_posix()
         except ValueError:
             return 2
-        if _safe_output_path(repo_root, relative_path) is None:
+        if not _is_safe_output(repo_root, relative_path, safe_directories):
             print(f"ERROR: refusing to stage unsafe path: {relative_path}", file=sys.stderr)
             return 2
         relative_paths.append(relative_path)
@@ -5482,37 +5531,39 @@ def _is_tolerated_semgrep_parse_error(
     return bool(spans) and all(_span_belongs_to_unparseable_step(scripts, span) for span in spans)
 
 
-def _yaml_run_scripts(content: str) -> list[tuple[str | None, str, ScalarNode]]:
+def _yaml_run_scripts(content: str) -> list[tuple[str | None, str, yaml.ScalarNode]]:
     try:
         root = yaml.compose(content, Loader=yaml.BaseLoader)
     except yaml.YAMLError:
         return []
     if root is None:
         return []
-    scripts: list[tuple[str | None, str, ScalarNode]] = []
-    stack: list[Node] = [root]
+    scripts: list[tuple[str | None, str, yaml.ScalarNode]] = []
+    stack: list[yaml.Node] = [root]
     visited: set[int] = set()
     while stack:
         node = stack.pop()
         if id(node) in visited:
             continue
         visited.add(id(node))
-        if isinstance(node, MappingNode):
-            fields = {key.value: value for key, value in node.value if isinstance(key, ScalarNode)}
+        if isinstance(node, yaml.MappingNode):
+            fields = {
+                key.value: value for key, value in node.value if isinstance(key, yaml.ScalarNode)
+            }
             shell_node = fields.get("shell")
             run_node = fields.get("run")
-            if isinstance(run_node, ScalarNode):
-                shell = shell_node.value if isinstance(shell_node, ScalarNode) else None
+            if isinstance(run_node, yaml.ScalarNode):
+                shell = shell_node.value if isinstance(shell_node, yaml.ScalarNode) else None
                 scripts.append((shell, run_node.value, run_node))
             stack.extend(value for _, value in node.value)
-        elif isinstance(node, SequenceNode):
+        elif isinstance(node, yaml.SequenceNode):
             stack.extend(node.value)
     return scripts
 
 
 def _message_matches_unparseable_run(
     message: str,
-    scripts: Sequence[tuple[str | None, str, ScalarNode]],
+    scripts: Sequence[tuple[str | None, str, yaml.ScalarNode]],
 ) -> bool:
     raw_snippet = message.partition(SEMGREP_POWERSHELL_ERROR_MARKER)[2]
     truncated = SEMGREP_TRUNCATION_RE.search(raw_snippet) is not None
@@ -6658,7 +6709,7 @@ def _powershell_partial_parsing_spans(
 
 
 def _span_belongs_to_unparseable_step(
-    scripts: Sequence[tuple[str | None, str, ScalarNode]],
+    scripts: Sequence[tuple[str | None, str, yaml.ScalarNode]],
     span: tuple[int, int, int, int],
 ) -> bool:
     start_line, end_line, start_offset, end_offset = span
@@ -6679,7 +6730,7 @@ def _span_belongs_to_unparseable_step(
 
 
 def _yaml_node_contains_span(
-    node: ScalarNode,
+    node: yaml.ScalarNode,
     start_line: int,
     end_line: int,
     start_offset: int,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -50,15 +51,37 @@ def test_the_first_guards_run_side_by_side_before_a_fixer(jobs: list[tuple[str, 
     expect(first + 3 <= names.index("markdown-autofix"), "a fixer runs before a guard")
 
 
-def test_the_last_readers_run_side_by_side_after_the_generators(
+def test_memory_checks_read_the_new_token_counts_beside_the_policy_checks(
     jobs: list[tuple[str, bool]],
 ) -> None:
     names = [name for name, _ in jobs]
-    readers = ["memory-placement", "memory-skill-format", "context-output-check"]
+    readers = ["memory-size", "memory-index", "memory-token-counts", "memory-tier"]
     first = names.index(readers[0])
 
-    expect_equal(jobs[first : first + 3], [(name, True) for name in readers])
-    expect(names.index("stage-memory-cross-references") < first, "a generator runs after a reader")
+    expect_equal(jobs[first : first + 4], [(name, True) for name in readers])
+    expect(names.index("stage-memory-index") < names.index("secret-scan"), "a reader ran early")
+    expect(names.index("generate-agents") > first, "the memory readers wait for a generator")
+
+
+def test_the_context_check_runs_after_the_generators_that_change_its_sources(
+    jobs: list[tuple[str, bool]],
+) -> None:
+    names = [name for name, _ in jobs]
+    context = names.index("context-output-check")
+
+    expect_equal(jobs[context], ("context-output-check", True))
+    for writer in ("markdown-autofix", "stage-mcp-config", "stage-generated-agents"):
+        expect(names.index(writer) < context, f"{writer} runs after the context check")
+
+
+def test_no_context_output_reads_a_file_that_a_later_job_writes() -> None:
+    """The context check runs beside the job that links memories, so neither may need the other."""
+    manifest = json.loads(
+        (REPO_ROOT / ".project-toolkit/context-output-manifest.json").read_text(encoding="utf-8")
+    )
+    sources = [entry["source"] for entry in manifest["entries"]]
+    expect(sources, "the manifest has no entries")
+    expect_equal([source for source in sources if source.startswith(MEMORY_DIR)], [])
 
 
 @pytest.fixture
@@ -165,3 +188,70 @@ def test_a_policy_job_does_not_load_the_redactor() -> None:
     )
     result = run_python("-c", code)
     expect_equal((result.returncode, result.stdout.strip()), (0, "False"))
+
+
+def test_a_policy_job_loads_yaml_and_the_lane_planner_at_first_use() -> None:
+    code = (
+        f"import sys; sys.path.insert(0, {REPO_ROOT.as_posix()!r}); "
+        "from scripts.validation import git_hook_policy as policy; "
+        "print('yaml.loader' in sys.modules, 'concurrent.futures' in sys.modules); "
+        "print(policy.yaml.safe_load('a: 1'), policy.pytest_lanes.plan_lanes.__name__)"
+    )
+    result = run_python("-c", code)
+    expect_equal(
+        (result.returncode, result.stdout.split("\n")[:2]),
+        (0, ["False False", "{'a': 1} plan_lanes"]),
+    )
+
+
+@pytest.mark.parametrize("linked", ["b.md", "deep"])
+def test_staging_refuses_a_symlink_after_a_safe_file_of_the_same_directory(
+    memory_repo: Path, capsys: pytest.CaptureFixture[str], linked: str
+) -> None:
+    """``a.md`` proves the directory safe, and that must not cover a symlink inside it."""
+    memories = memory_repo / MEMORY_DIR
+    (memories / "a.md").write_text("a\n", encoding="utf-8")
+    outside = memory_repo / "outside"
+    outside.mkdir()
+    (outside / "x.md").write_text("x\n", encoding="utf-8")
+    target = outside / "x.md" if linked.endswith(".md") else outside
+    (memories / linked).symlink_to(target)
+
+    found = [memories / "a.md", memories / linked]
+    if target == outside:
+        found[1] = memories / linked / "x.md"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(policy, "_generated_candidates", lambda *_: found)
+        expect_equal(policy.stage_generated("memory", memory_repo), 2)
+
+    expect("refusing to stage unsafe path" in capsys.readouterr().err, "no reason was printed")
+
+
+@pytest.mark.parametrize(
+    ("reference", "reason"),
+    [
+        ("../outside", "Path traversal"),
+        ("topic/../../outside", "Path traversal"),
+        ("linked", "symbolic link"),
+        ("linked-topic/note", "symbolic link"),
+        ("missing", "non-existent file"),
+        ("topic/../note", ""),
+        ("topic/note", ""),
+    ],
+)
+def test_an_index_reference_still_resolves_inside_the_memory_root(
+    tmp_path: Path, reference: str, reason: str
+) -> None:
+    memories = tmp_path / "memories"
+    (memories / "topic").mkdir(parents=True)
+    for path in ("outside.md", "memories/note.md", "memories/topic/note.md"):
+        (tmp_path / path).write_text("note\n", encoding="utf-8")
+    (memories / "linked.md").symlink_to(memories / "note.md")
+    (memories / "linked-topic").symlink_to(memories / "topic")
+    text = f"| Keywords | File |\n|---|---|\n| word | [note]({reference}.md) |\n"
+    (memories / "memory-index.md").write_text(text, encoding="utf-8")
+
+    issues = memory_index.check_memory_index_references(memories, []).issues
+
+    expect_equal(len(issues), 1 if reason else 0)
+    expect(all(reason in issue for issue in issues), f"{issues} does not say {reason}")

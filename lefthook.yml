@@ -8,11 +8,14 @@ glob_matcher: doublestar
 output:
   - failure
 
+# `python -m` starts git_hook_policy from its cached bytecode. By path, Python
+# compiles all of that script again for each job. Jobs that start together all
+# pay that cost, so a new policy job in a commit hook uses `-m`.
 commit-msg:
   jobs:
     - name: commit-message-policy
       timeout: 30s
-      run: uv run --frozen python scripts/validation/git_hook_policy.py commit-message "{1}"
+      run: uv run --frozen python -m scripts.validation.git_hook_policy commit-message "{1}"
 
 pre-merge-commit:
   jobs:
@@ -30,9 +33,6 @@ pre-merge-commit:
         .claude/skills/context-optimizer/scripts/extract_and_index.py
         --check --staged --manifest .project-toolkit/context-output-manifest.json
 
-# `python -m` starts git_hook_policy from its cached bytecode. By path, Python
-# compiles all of that script again for each job. Jobs that start together all
-# pay that cost, so a new policy job here uses `-m`.
 pre-commit:
   piped: true
   jobs:
@@ -134,6 +134,26 @@ pre-commit:
               - "**/*.py"
               - "**/*.md"
             stage_fixed: true
+            skip:
+              - merge
+              - run: test "$SKIP_AUTOFIX" = "1"
+
+    # A memory reader below needs the new token counts, so this pair runs first.
+    - group:
+        piped: true
+        jobs:
+          - name: memory-token-update
+            timeout: 5m
+            run: uv run --frozen python -m scripts.validation.git_hook_policy memory-token-update
+            glob: ".serena/memories/**/*.md"
+            skip:
+              - merge
+              - run: test "$SKIP_AUTOFIX" = "1"
+
+          - name: stage-memory-index
+            timeout: 5m
+            run: uv run --frozen python -m scripts.validation.git_hook_policy stage-generated memory-index
+            glob: ".serena/memories/**/*.md"
             skip:
               - merge
               - run: test "$SKIP_AUTOFIX" = "1"
@@ -321,6 +341,37 @@ pre-commit:
             skip:
               - merge
 
+          # The memory readers start with the other readers, because memory-index
+          # is the longest job of a memory commit.
+          - name: memory-size
+            timeout: 5m
+            run: uv run --frozen python -m scripts.validation.git_hook_policy memory-size
+            glob: ".serena/memories/**/*.md"
+            skip:
+              - merge
+
+          - name: memory-index
+            timeout: 5m
+            run: uv run --frozen python scripts/validation/memory_index.py --path .serena/memories --ci --orphan-policy ratchet
+            glob: ".serena/memories/**/*.md"
+
+          - name: memory-token-counts
+            timeout: 5m
+            run: uv run --frozen python scripts/update_memory_index_tokens.py --check
+            glob: ".serena/memories/**/*.md"
+
+          - name: memory-tier
+            timeout: 5m
+            run: uv run --frozen python scripts/validate_memory_tier.py --path .serena/memories
+            glob: ".serena/memories/**/*.md"
+
+          - name: memory-placement
+            timeout: 1m
+            run: uv run --frozen python scripts/validation/check_memory_placement.py --ci --base HEAD --staged {staged_files}
+            glob: ".serena/memories/**/*.md"
+            skip:
+              - merge
+
     - group:
         piped: true
         jobs:
@@ -373,69 +424,6 @@ pre-commit:
               - merge
               - run: test "$SKIP_AUTOFIX" = "1"
 
-    - group:
-        piped: true
-        jobs:
-          - name: memory-token-update
-            timeout: 5m
-            run: uv run --frozen python -m scripts.validation.git_hook_policy memory-token-update
-            glob: ".serena/memories/**/*.md"
-            skip:
-              - merge
-              - run: test "$SKIP_AUTOFIX" = "1"
-
-          - name: stage-memory-index
-            timeout: 5m
-            run: uv run --frozen python -m scripts.validation.git_hook_policy stage-generated memory-index
-            glob: ".serena/memories/**/*.md"
-            skip:
-              - merge
-              - run: test "$SKIP_AUTOFIX" = "1"
-
-    - group:
-        parallel: true
-        jobs:
-          - name: memory-size
-            timeout: 5m
-            run: uv run --frozen python -m scripts.validation.git_hook_policy memory-size
-            glob: ".serena/memories/**/*.md"
-            skip:
-              - merge
-
-          - name: memory-index
-            timeout: 5m
-            run: uv run --frozen python scripts/validation/memory_index.py --path .serena/memories --ci --orphan-policy ratchet
-            glob: ".serena/memories/**/*.md"
-
-          - name: memory-token-counts
-            timeout: 5m
-            run: uv run --frozen python scripts/update_memory_index_tokens.py --check
-            glob: ".serena/memories/**/*.md"
-
-          - name: memory-tier
-            timeout: 5m
-            run: uv run --frozen python scripts/validate_memory_tier.py --path .serena/memories
-            glob: ".serena/memories/**/*.md"
-
-    - group:
-        piped: true
-        jobs:
-          - name: memory-cross-reference
-            timeout: 5m
-            run: uv run --frozen python -m scripts.validation.git_hook_policy memory-cross-reference {staged_files}
-            glob: ".serena/memories/**/*.md"
-            skip:
-              - merge
-              - run: test "$SKIP_AUTOFIX" = "1"
-
-          - name: stage-memory-cross-references
-            timeout: 4m
-            run: uv run --frozen python -m scripts.validation.git_hook_policy stage-generated memory
-            glob: ".serena/memories/**/*.md"
-            skip:
-              - merge
-              - run: test "$SKIP_AUTOFIX" = "1"
-
     - name: extract-session-episodes
       timeout: 10m
       run: uv run --frozen python -m scripts.validation.git_hook_policy extract-episodes {staged_files}
@@ -444,18 +432,30 @@ pre-commit:
         - merge
         - run: test "$SKIP_AUTOFIX" = "1"
 
-    # These jobs only read staged state. Keeping them parallel preserves the
-    # pre-commit declared budget while the context check remains after all
-    # generator groups.
+    # The context check runs after each generator that can change what it reads.
+    # No manifest entry reads a memory or an episode, so it does not wait for the
+    # cross-reference pair.
     - group:
         parallel: true
         jobs:
-          - name: memory-placement
-            timeout: 1m
-            run: uv run --frozen python scripts/validation/check_memory_placement.py --ci --base HEAD --staged {staged_files}
-            glob: ".serena/memories/**/*.md"
-            skip:
-              - merge
+          - group:
+              piped: true
+              jobs:
+                - name: memory-cross-reference
+                  timeout: 5m
+                  run: uv run --frozen python -m scripts.validation.git_hook_policy memory-cross-reference {staged_files}
+                  glob: ".serena/memories/**/*.md"
+                  skip:
+                    - merge
+                    - run: test "$SKIP_AUTOFIX" = "1"
+
+                - name: stage-memory-cross-references
+                  timeout: 4m
+                  run: uv run --frozen python -m scripts.validation.git_hook_policy stage-generated memory
+                  glob: ".serena/memories/**/*.md"
+                  skip:
+                    - merge
+                    - run: test "$SKIP_AUTOFIX" = "1"
 
           - name: memory-skill-format
             timeout: 5m

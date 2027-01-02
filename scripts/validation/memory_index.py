@@ -213,6 +213,7 @@ _SPECIAL_MEMORY_FILENAMES = frozenset(
     }
 )
 OrphanPolicy = Literal["strict", "ratchet"]
+_WHITESPACE_PATTERN = re.compile(r"\s")
 _URL_PERCENT_ESCAPE_PATTERN = re.compile(r"%[0-9A-Fa-f]{2}")
 _HTML_TAG_PATTERN = re.compile(r"^<\s*(?P<closing>/)?\s*(?P<name>[A-Za-z][A-Za-z0-9:-]*)")
 _HTML_VOID_ELEMENTS = frozenset(
@@ -242,15 +243,19 @@ def _resolve_memory_reference(
     file_name: str,
 ) -> tuple[str | None, Path, str | None]:
     """Resolve a memory reference and return its canonical identity."""
-    normalized_name = file_name.replace("\\", "/")
-    reference_path = memory_path / f"{normalized_name}.md"
+    relative_reference = Path(file_name.replace("\\", "/") + ".md")
+    reference_path = memory_path / relative_reference
     current_path = memory_path
-    for path_part in Path(f"{normalized_name}.md").parts:
+    for path_part in relative_reference.parts:
         current_path /= path_part
         if current_path.is_symlink():
             return None, reference_path, "symbolic link"
 
-    resolved_ref = reference_path.resolve()
+    if relative_reference.is_absolute() or ".." in relative_reference.parts:
+        resolved_ref = reference_path.resolve()
+    else:
+        # No parent is a symlink, so this is what resolve() returns.
+        resolved_ref = resolved_memory / relative_reference
     if not resolved_ref.is_relative_to(resolved_memory):
         return None, resolved_ref, "Path traversal"
 
@@ -264,7 +269,7 @@ def _invalid_destination_reason(destination: str) -> str | None:
     """Return why a Markdown destination is unsafe to canonicalize."""
     if _URL_PERCENT_ESCAPE_PATTERN.search(destination):
         return "URL percent escape"
-    if any(character.isspace() for character in destination):
+    if _WHITESPACE_PATTERN.search(destination):
         return "whitespace"
     if "(" in destination or ")" in destination:
         return "parenthesis"
