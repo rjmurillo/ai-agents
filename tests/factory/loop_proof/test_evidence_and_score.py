@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 from operator import itemgetter
-from typing import TYPE_CHECKING
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -24,10 +25,12 @@ from scripts.factory.loop_proof.run_evidence import (
 from scripts.factory.loop_proof.sandbox import HOST_HOME
 from scripts.factory.loop_proof.score import CRASHED, FAILED, PASSED, score
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
+from tests.factory.loop_proof.cut_checks import CREDENTIAL, check_no_part_of_the_credential
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from scripts.factory.loop_proof.chain import Chain
     from scripts.factory.loop_proof.fake_github.store import Item
 
 KEY = "tool_failure:digest"
@@ -369,7 +372,38 @@ def test_the_record_hides_the_gateway_and_the_home(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(agents, "gateway", lambda: held)
     text = record.redact(f"s3cret at https://hub.example in {HOST_HOME}/src")
     check_equal(text, "[removed] at [removed] in ~/src")
+    held["ANTHROPIC_AUTH_TOKEN"] = ""
+    check_equal(record.redact("an empty value"), "an empty value")
     check_contains(text, "~/src")
+
+
+def test_a_cut_in_the_record_leaves_no_part_of_a_private_value(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    held = {"ANTHROPIC_BASE_URL": "https://hub.example", "ANTHROPIC_AUTH_TOKEN": CREDENTIAL}
+    monkeypatch.setattr(agents, "gateway", lambda: held)
+    half = len(CREDENTIAL) // 2
+    # A step keeps the end of its text, and an item keeps the start.
+    start, end = (
+        f"{CREDENTIAL}{'y' * (record.KEPT - half)}",
+        f"{'x' * (record.KEPT * 2 - half)}{CREDENTIAL}",
+    )
+    home = f"{HOST_HOME}/src{'y' * (record.KEPT - 6)}"
+    item = {
+        "number": 1, "pr": None, "title": "t", "state": "open", "labels": [],
+        "body": end, "comments": [{"body": end}],
+    }  # fmt: skip
+    box = SimpleNamespace(store=lambda: SimpleNamespace(items=lambda: [item]))
+    log = [{"step": "judge scan", "out": start, "err": home}]
+    chain = cast("Chain", SimpleNamespace(log=log, box=box))
+    record.write(tmp_path / "x.json", {}, chain, (UNREADABLE, score("fixable", UNREADABLE)))
+    text = (tmp_path / "x.json").read_text(encoding="utf-8")
+    check_no_part_of_the_credential(text)
+    kept = json.loads(text)
+    (kept_item,), (kept_step,) = kept["items"], kept["steps"]
+    check_contains(kept_item["body"], "xxx")
+    check_contains(kept_step["out"], "yyy")
+    check_equal(kept_step["err"][:5], "~/src")
 
 
 def test_a_ledger_record_without_the_worked_findings_is_scored() -> None:
