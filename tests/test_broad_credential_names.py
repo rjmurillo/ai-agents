@@ -1,0 +1,146 @@
+"""Names such as ``AWS_CREDS`` and keys such as ``sk-ant-...`` are masked."""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from scripts.redact_secrets import redact, redact_ci_sink
+
+VALUE = "Zq7xV9kLm2PwR"
+BODY = "Zq7x_V9k-Lm2P" * 2
+# In two parts, so that no scanner reads this file as a leak.
+KEYS = {
+    "anthropic-api-key": "sk-" + "ant-api03-" + BODY,
+    "openai-project-key": "sk-" + "proj-" + BODY,
+    "google-api-key": "AI" + "zaSy" + BODY,
+}
+NAMES = [
+    *("AWS_CREDS", "creds", "DB_CREDENTIALS", "azureCredential", "webhook"),
+    *("SLACK_WEBHOOK_URL", "SLACK_WEBHOOK_URI", "slack-webhook-url", "webhookUrl"),
+]
+OLD_NAMES = ["password", "API_KEY", "token", "authorization", "client_secret"]
+
+
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("{}=" + VALUE, "{}=***"),
+        ("{} := " + VALUE, "{} := ***"),
+        ("{}: " + VALUE, "{}: ***"),
+        ("{}:\n  " + VALUE, "{}:\n  ***"),
+        ("{}: |\n  " + VALUE + "\nnext: 1", "{}: ***\nnext: 1"),
+        ('{}="a b ' + VALUE + '" z', '{}="***" z'),
+        ('{{"{}": "' + VALUE + '", "x": 1}}', '{{"{}": "***", "x": 1}}'),
+        (r"{{\"{}\": \"" + VALUE + r"\", \"x\": 1}}", r"{{\"{}\": \"***\", \"x\": 1}}"),
+        (r"a\n{}:\n  " + VALUE, r"a\n{}:\n  ***"),
+        ("sh: {}=" + VALUE + ": command not found", "sh: {}=*** command not found"),
+        ("{}=abc", "{}=***"),
+    ],
+)
+def test_the_value_of_a_broad_name_is_masked(name, before, after):
+    result = redact_ci_sink(before.format(name))
+    assert result.text == after.format(name)
+    assert result.reasons == ("credential-assignment",)
+    assert redact_ci_sink(result.text).text == result.text
+
+
+def test_a_webhook_url_is_masked_whole():
+    url = "https://hooks.slack" + ".com/services/T000/B000/" + VALUE
+    assert redact_ci_sink(f"SLACK_WEBHOOK_URL={url} ok").text == "SLACK_WEBHOOK_URL=*** ok"
+
+
+@pytest.mark.parametrize("old", OLD_NAMES)
+@pytest.mark.parametrize("new", NAMES)
+@pytest.mark.parametrize(
+    "text",
+    [
+        "{new}: {old}: {v}",
+        "{new}={old}={v}",
+        "{new}:\n  {old}: {v}",
+        "{old}:\n  {new}: {v}",
+        '{{"{new}": {{"{old}": "{v}"}}}}',
+        r"{new}:\n  {old}: {v}",
+    ],
+)
+def test_a_broad_name_and_another_name_hide_no_value_from_each_other(old, new, text):
+    assert VALUE not in redact_ci_sink(text.format(new=new, old=old, v=VALUE)).text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "persist-credentials: false",
+        r"persist-credentials: false\nname: build-and-test",
+        r"persist-credentials: false\\nname: build-and-test",
+        "persist_credentials=False",
+        '"credentials": null',
+        "validate-credentials: FAILED (3 errors)",
+        "test_load_credentials: AssertionError: boom",
+        "webhook: ModuleNotFoundError: no module",
+        "Invalid credentials: token expired",
+        "TestCreds::test_load_thing FAILED",
+        "AWS_CREDS=",
+        "AWS_CREDS",
+    ],
+)
+def test_ordinary_text_after_a_broad_name_stays(text):
+    result = redact_ci_sink(text)
+    assert result.text == text
+    assert not result.redacted
+
+
+def test_source_text_keeps_its_broad_assignments():
+    text = "creds = load_from_store(path)"
+    assert redact_ci_sink(text, redact_assignments=False).text == text
+
+
+@pytest.mark.parametrize(("reason", "key"), KEYS.items())
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        *((" ", " "), ("", ""), ("=", "&"), ("_", "."), ("\x1b[32m", "\x1b[0m")),
+        *(("\x1b[m", " "), (r"a\n", r"\n"), (r"\u003d", "\\"), ("q=%3D", "&")),
+    ],
+)
+def test_a_bare_key_is_masked(reason, key, before, after):
+    masked = f"{before}[redacted: {reason}]{after}"
+    for result in (redact_ci_sink(before + key + after), redact(before + key + after)):
+        assert result.text == masked
+        assert result.reasons == (reason,)
+
+
+@pytest.mark.parametrize("key", KEYS.values())
+def test_a_key_that_touches_a_name_does_not_hide_the_name(key):
+    assert VALUE not in redact_ci_sink(f"{key}_password={VALUE}").text
+
+
+def test_a_key_that_holds_a_hex_run_is_masked_whole():
+    key = "sk-" + "proj-" + "a1" * 16 + "Z9_tail"
+    assert redact(f"x {key} y").text == "x [redacted: openai-project-key] y"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "task-" + "ant-colony-optimization-long-name",
+        "task-" + "proj-2027-plan-the-long-thing",
+        "sk-" + "ant-short",
+        "the prefix AI" + "za is not a key",
+    ],
+)
+def test_text_that_only_looks_like_a_key_stays(text):
+    assert redact_ci_sink(text).text == text
+    assert redact(text).text == text
+
+
+# Clock kept: the cost sits inside one regex search, so no count sees it. Shipped CPU is under 1 s
+# for each input. A stop pattern that starts with a run of backslashes ran past 6 s on the first
+# one (2027-01-01).
+@pytest.mark.parametrize("run", ["\\", " ", "\n", "creds=", "creds: ", "creds:\\n", "creds=("])
+def test_a_long_run_after_a_broad_name_is_read_in_linear_time(run):
+    started = time.process_time()
+    redact_ci_sink("creds=" + run * (64 * 1024 // len(run)))
+    assert time.process_time() - started < 5

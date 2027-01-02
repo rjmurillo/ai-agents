@@ -93,7 +93,8 @@ def classify_host(host: str) -> str:
 _SPACE_RE = re.compile(r"(?a)\s")
 
 SECRET_NAME_RE = re.compile(  # variables whose values must not reach a saved log
-    r"(?i)token|secret|passw|passphrase|key|auth|cookie|credential|connection|dsn|(^|_)pat$|pass$|_pwd$"
+    r"(?i)token|secret|passw|passphrase|key|auth|cookie|credential|creds|connection|dsn"
+    r"|(^|_)pat$|pass$|_pwd$|webhook(_ur[il])?$"
 )
 PRIVATE_KEY_RE = re.compile(  # a whole block, to its end or to the end of the text
     r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?"
@@ -105,8 +106,8 @@ MIN_SECRET_CHARS = 8  # as in the redactor: a shorter value, such as ``1``, is o
 # ``Authorization: Bearer``, and the redactor masks what follows a name. A run of 40 or more
 # characters is a token, not a name.
 LATE_SECRET_RE = re.compile(
-    r"(?ai)[\w-]{1,39}|[\"']?[\w./:-]{0,39} ?(?:key|secret|token|passw(?:or)?d|authorization)"
-    r"[\"'\s:=]*(?:(?:bearer|basic)[\"'\s:=]*)?"
+    r"(?ai)[\w-]{1,39}|[\"']?[\w./:-]{0,39} ?(?:key|secret|token|passw(?:or)?d|authorization"
+    r"|creds|credentials?|webhook(?:[ _-]?ur[il])?)[\"'\s:=]*(?:(?:bearer|basic)[\"'\s:=]*)?"
 )
 
 

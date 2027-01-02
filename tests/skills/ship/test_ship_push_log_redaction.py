@@ -49,6 +49,14 @@ ONE_GROUP = [
     *('token: "a\nb"x\n', 'token: "a\nb"x', "token: 'a\nb\\' c'\n"),
     'token: "a\n' + "b\n" * 99 + 'c"',
 ]
+ONE_GROUP += [
+    *(
+        "AWS_CREDS:\n  x\n",
+        "webhook-url: |\n  x\n  y\n",
+        'credentials: "a\nb"',
+        "creds:\n  a-token-x\n",
+    ),
+]
 # Lines that must stay apart, so that one masked value does not take the next line.
 TWO_GROUPS = [
     *(("authorizationn:\n", "  x\n"), ("token'' =\n", "  x\n")),
@@ -71,6 +79,8 @@ TWO_GROUPS = [
     *(('token: "a\n', "b'c\"\n"), ('token: "a\nb"x\n', 'c"\n'), ('token: "a\nb"', ',c" d\n')),
     *(('token: "a\nb"', f"{end}c\n") for end in " ;}])"),
     ("token = 'x'\n", f"'password':\n  {VALUE}\n"),
+    # A name of the first kind keeps its own value.
+    *(("  creds:\n", "password:\n  x\n"), ("webhook:\n  x\n", "  token:\n    y\n")),
 ]
 # Three groups or more: a space, a quote, or 100 lines end the search for the closing quote.
 MANY_GROUPS = [
@@ -82,6 +92,14 @@ NAME_FORMS = [
     *("a", "-", "x" * 39, "GITHUB_TOKEN", ".key", ":secret", "/token", " passwd", " authorization"),
     *("'key", '"key', "a.b key", ".PASSWORD: ", "authorization ", "a.key = ", ".key\t"),
     *("'a.token': '", "x-y.token", "a.passwd", 'a.token":Bearer', "a.token':Bearer"),
+    *(
+        "a.creds",
+        "a.credential: ",
+        "a.credentials=",
+        "a.webhook",
+        "a.webhook_url=",
+        "a.webhook-uri",
+    ),
     *("a.token=Bearer", 'a.token: Basic "', "a.token: Basic '", "a.token: Basic:"),
     *("a.token: Basic=", "a.token: Basic  ", "a." + "b" * 37 + "token"),
 ]
@@ -105,10 +123,11 @@ SECRET_NAMES = [
     *("SOME_API_KEY", "SMTP_PASS", "MYSQL_PWD", "CI_TOKEN", "APP_SECRET", "DB_PASSWD"),
     *("SSH_PASSPHRASE", "BASIC_AUTH", "SESSION_COOKIE", "AWS_CREDENTIAL"),
     *("DB_CONNECTION", "SENTRY_DSN", "AZURE_DEVOPS_EXT_PAT", "PAT", "db_password", "TOKENS"),
+    *("AWS_CREDS", "SLACK_WEBHOOK_URL", "SLACK_WEBHOOK_URI", "WEBHOOK"),
 ]
 PLAIN_NAMES = [
     *("SUBCLASS", "PWDS", "BOSS", "PASSS", "PATH", "SOME_COMPAT", "PWD", "MY_PWD_DIR"),
-    *("BYPASS_ALL", "MY_PAT_DIR", "HOME"),
+    *("BYPASS_ALL", "MY_PAT_DIR", "HOME", "WEBHOOK_MODE"),
 ]
 _BEGIN, _END = ("-----" + word + " {0}PRIVATE " + "KEY{1}-----" for word in ("BEGIN", "END"))
 KEY_TEXTS = [  # each text holds "|" where the key block starts and ends
@@ -156,6 +175,15 @@ def test_secrets_are_removed_and_commit_ids_stay(scripts, tmp_path):
         ("PASSWORD=" + "hunter2" * 2, "hunter2"),
         ("Authorization: Basic " + "dXNlcjpw" * 2, "dXNlcjpw"),
         ("GET https://host/x?token=" + "abc123" * 2, "abc123"),
+        ("AWS_CREDS=" + "abc123" * 2, "abc123"),
+        ("SLACK_WEBHOOK_URL=https://hooks.slack" + ".com/services/T0/B0/abc123", "abc123"),
+        ("sent sk-" + "ant-api03-" + "abc123" * 4, "abc123"),
+        ("sent sk-" + "proj-" + "abc123" * 4, "abc123"),
+        ("sent AI" + "zaSy" + "abc123" * 6, "abc123"),
+        ("AWS_CREDS:\n  " + "abc123" * 2, "abc123"),
+        ("credentials:\n  password: " + "abc123" * 2, "abc123"),
+        ("  credentials:\npassword:\n  " + "abc123" * 2, "abc123"),
+        ("token:\n  AWS_CREDS:\n    " + "abc123" * 2, "abc123"),
     ],
 )
 def test_a_named_credential_is_removed(scripts, tmp_path, line, secret):

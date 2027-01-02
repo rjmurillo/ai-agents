@@ -83,6 +83,20 @@ _EMBEDDED_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("github-pat", re.compile(r"github_pat_[A-Za-z0-9_]{22,}")),
 ]
 
+# The start of a key. A color code or an escaped character can come right before it, and its last
+# character reads as a letter or a digit. Any other letter there is prose, such as `task-ant-`.
+_KEY_START = (
+    r"(?:(?<![A-Za-z0-9])|(?<=\\[nrtbf])|(?<=\\u[0-9a-fA-F]{4})|(?<=%[0-9a-fA-F]{2})"
+    r"|(?<=[\[;\d]\dm)|(?<=\[m))"
+)
+# These run after the names too: a key can touch a name, and a mask on both would hide the name.
+_API_KEY_RULES: list[tuple[str, re.Pattern[str]]] = [
+    ("anthropic-api-key", re.compile(_KEY_START + r"sk-ant-[A-Za-z0-9_-]{20,}")),
+    ("openai-project-key", re.compile(_KEY_START + r"sk-proj-[A-Za-z0-9_-]{20,}")),
+    # A whole key has 35 characters here. A shorter one can be a key that a log cut.
+    ("google-api-key", re.compile(_KEY_START + r"AIza[A-Za-z0-9_-]{20,}")),
+]
+
 _PLACEHOLDER = "[redacted: {reason}]"
 _SERIALIZED_BACKSLASHES = r"(?<!\\)\\+"
 
@@ -256,6 +270,20 @@ _MAX_QUOTE_SCANS = 8
 # The pattern for a closing quote holds the quote, and a long one takes long to compile. JSON that
 # is escaped seven times has quotes of this length.
 _MAX_QUOTE_LENGTH = 128
+# Names that are also ordinary words, such as `Invalid credentials: token x`. They have a scan of
+# their own. In the scan for the names above, `credentials:` would take the `password:` on its next
+# line as the value, and the password would stay.
+_BROAD_NAME = re.compile(
+    r"(?i)(?:creds|credentials?|webhook(?:[ _-]?ur[il])?)(?P<quote>\\*[\"'])?[ \t]*"
+    rf"(?P<separator>:=|={{1,3}}>?|:(?!:)){_ESCAPED_LINE_GAP}"
+    rf"(?:(?:bearer|token|basic){_ESCAPED_SPACE}+)?"
+)
+# This has no run of backslashes at its start: a search for one in a long run takes quadratic time.
+_WORD_STOP = re.compile(rf"(?i)[\s,;}}\]]|{_ESCAPED_BREAK}")
+_PLAIN_LITERAL = re.compile(r"(?i)true|false|null|none")
+# The next name or the type of an exception, such as `password:` or `AssertionError:`.
+_NEXT_NAME = re.compile(r"[A-Za-z_.]+:")
+_MIN_PLAIN_VALUE = 8
 _YAML_BLOCK_HEADER = re.compile(r"[|>](?:(?:[+-][1-9]?)|(?:[1-9][+-]?))?\s*(?:#.*)?")
 
 
@@ -295,7 +323,10 @@ def redact(text: str, *, include_hex: bool = True) -> RedactionResult:
     ``include_hex=False`` skips the broad ``hex-secret`` rule, for fields whose
     contract is a git SHA or other legitimate long-hex value.
     """
-    return _apply_rules(text, [*_shape_rules(include_hex=include_hex), *_EMBEDDED_RULES])
+    # A key can hold a run of hex, so the rules for keys come before the one for hex.
+    shapes = _shape_rules(include_hex=False)
+    hex_rules = [rule for rule in _shape_rules(include_hex=include_hex) if rule not in shapes]
+    return _apply_rules(text, [*shapes, *_API_KEY_RULES, *hex_rules, *_EMBEDDED_RULES])
 
 
 class _QuotePositions(NamedTuple):
@@ -703,6 +734,31 @@ def _merge_spans(
     return merged
 
 
+def _broad_name_values(text: str, value_end: Callable[[int], int]) -> Iterator[tuple[int, int]]:
+    """Find the value of each name of ``_BROAD_NAME``.
+
+    In ``name: word`` with no quotes, a short word or one that is the next name is ordinary text.
+    In an assignment, or after a name in quotes, only a literal such as ``false`` is.
+    ``value_end`` gives the end of the value in ``text`` at its argument.
+
+    Yields:
+        The start and end of each value, in text order, with no overlap.
+    """
+    cursor = 0
+    while name := _BROAD_NAME.search(text, cursor):
+        start = cursor = name.end()
+        stop = _WORD_STOP.search(text, start)
+        word = text[start : stop.start() if stop else len(text)].rstrip("\\")
+        if (stop and stop.start() == start) or word == "***" or _PLAIN_LITERAL.fullmatch(word):
+            continue
+        is_plain = name["separator"] == ":" and not name["quote"]
+        if is_plain and not _QUOTE.match(word) and not word.startswith(tuple("[{(|>")):
+            if len(word) < _MIN_PLAIN_VALUE or _NEXT_NAME.fullmatch(word):
+                continue
+        cursor = value_end(start)
+        yield start, cursor
+
+
 def _mask_url_credentials(text: str, *, keep_names: bool) -> RedactionResult:
     """Mask the credentials of each URL. ``keep_names`` is set if the rules for names run next.
 
@@ -966,6 +1022,8 @@ def redact_ci_sink(
         # The rule below that keeps the scheme would then hide a name from the scans.
         values.extend(header.span(2) for header in _ESCAPED_AUTHORIZATION.finditer(out))
 
+        values.extend(_broad_name_values(out, _value_end))
+
         # Each value found is masked, so a value from one scan never uncovers another.
         redacted_parts: list[str] = []
         cursor = 0
@@ -981,7 +1039,7 @@ def redact_ci_sink(
 
     out, authorization_count = _ESCAPED_AUTHORIZATION.subn(r"\1***", out)
     reasons.extend(["authorization-header"] * authorization_count)
-    embedded = _apply_rules(out, _EMBEDDED_RULES)
+    embedded = _apply_rules(out, [*_EMBEDDED_RULES, *_API_KEY_RULES])
     return RedactionResult(
         text=embedded.text,
         reasons=(*reasons, *embedded.reasons),

@@ -22,16 +22,40 @@ if TYPE_CHECKING:
 
 SCRATCH_REL = Path(".project-toolkit") / "scratch"
 MAX_LOG_LINES = 20_000  # per stream, from the end, where a hook runner names the failure
-# No two runs of spaces may touch: a long run would then take cubic time.
+_NAME_RE = r"(?i:key|secret|token|passw(?:or)?d|authorization|\\u00\w*)"
+_BROAD_NAME_RE = r"(?i:creds|credentials?|webhook(?:[ _-]?ur[il])?)"
+_NAME_END_RE = r"\\*[\"']?[ \t]*[:=]"
+
+
+def _value_lines(name: str, line: str, *, prefix: str) -> str:
+    """Build the pattern for a line with a credential ``name`` whose value goes on after the line.
+
+    That is an open quote that closes after lines with no space in them, or a value that starts on
+    the next line with deeper lines, which can hold a second name and its value. ``line`` is a
+    check at the start of each later line, and ``prefix`` keeps the group names apart.
+
+    Returns:
+        The pattern. No two runs of spaces may touch in it: a long run would then take cubic time.
+    """
+    return (
+        rf"(?=[^\n]*\n)(?=(?P<{prefix}indent>[ \t]*))[^\n]*{name}"
+        rf"{_NAME_END_RE}[ \t]*(?:(?P<{prefix}quote>[\"'])[^\"'\n]*\n"
+        rf"(?:{line}[ \t]*[^\s\"']*\n){{0,99}}{line}[ \t]*[^\s\"']*(?P={prefix}quote)"
+        r"(?:(?<!\\[\"'])(?=[\s,;:}\])]|\Z)|[^\n]*\n?)"  # a quote inside the value takes the line
+        r"|(?:[|>][-+\d]*[ \t]*(?:#[^\n]*)?"
+        r"|(?:[\"'(\[{\\]+[ \t]*)?(?:(?i:bearer|basic|token)[ \t]*)?)\n"
+        rf"(?:(?:[ \t]*\n)*{line}[^\n]+(?:\n|\Z)"
+        rf"(?:(?P={prefix}indent)[ \t]+{line}[^\n]+(?:\n|\Z)|[ \t]*\n)*)?)"
+    )
+
+
 _CHUNK_RE = re.compile(
-    # A credential name whose value goes on after the line: an open quote that closes after
-    # lines with no space in them, or a value that starts on the next line with deeper lines,
-    # which can hold a second name and its value. The last branch is any other line.
-    r"(?=[^\n]*\n)(?=([ \t]*))[^\n]*(?i:key|secret|token|passw(?:or)?d|authorization|\\u00\w*)"
-    r"\\*[\"']?[ \t]*[:=][ \t]*(?:([\"'])[^\"'\n]*\n(?:[ \t]*[^\s\"']*\n){0,99}[ \t]*[^\s\"']*\2"
-    r"(?:(?<!\\[\"'])(?=[\s,;}\])]|\Z)|[^\n]*\n?)"  # a quote inside the value takes the line
-    r"|(?:[|>][-+\d]*[ \t]*(?:#[^\n]*)?|(?:[\"'(\[{\\]+[ \t]*)?(?:(?i:bearer|basic|token)[ \t]*)?)\n"
-    r"(?:(?:[ \t]*\n)*[^\n]+(?:\n|\Z)(?:\1[ \t]+[^\n]+(?:\n|\Z)|[ \t]*\n)*)?)|[^\n]*\n?"
+    _value_lines(_NAME_RE, "", prefix="a")
+    # These names are also headings. Their lines end before a name of the first kind, so that one
+    # keeps its own value.
+    + "|"
+    + _value_lines(_BROAD_NAME_RE, rf"(?![^\n]*{_NAME_RE}{_NAME_END_RE})", prefix="b")
+    + r"|[^\n]*\n?"  # any other line
 )
 
 
