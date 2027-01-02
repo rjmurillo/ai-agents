@@ -30,7 +30,6 @@ Coverage:
 from __future__ import annotations
 
 import io
-import subprocess
 import sys
 from collections.abc import Callable
 from contextlib import redirect_stdout
@@ -45,7 +44,6 @@ from tests.validation.staleness_gate_helpers import (
     build_all_ran,
     check_generated_staleness,
     fake_repo,
-    no_ambient_outer_cap,  # noqa: F401  (autouse fixture)
     stub,
 )
 
@@ -131,7 +129,7 @@ class TestExitCodes:
             def communicate(self, timeout: float | None = None) -> tuple[str, str]:
                 self.calls += 1
                 if self.calls == 1:
-                    raise subprocess.TimeoutExpired(
+                    raise check_generated_staleness.subprocess.TimeoutExpired(
                         cmd=["build_all"],
                         timeout=timeout or 0.0,
                         output=b"partial diagnosis\n",

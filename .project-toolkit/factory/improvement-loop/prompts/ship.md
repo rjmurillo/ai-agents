@@ -6,7 +6,7 @@ The user is out of the loop. The end state is a merged PR. Full-send rules
 apply: merge at the exact reviewed head, no admin bypass, no weakened CI, no
 merge queue, no force-push, no `--no-verify`.
 
-Run every `git push` as a job (`prompts/long-job.md`): its hooks can wait for hours.
+Run every `git push` as a job (`prompts/long-job.md`): it can wait for hours in the host queue.
 When the gate went on after `Count Ratchets` stopped at its time limit, the PR body names it
 as `NOT RUN`. Merge only after each of the three required checks that `prompts/long-job.md`
 names passed at the merged head.

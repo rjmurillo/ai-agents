@@ -341,9 +341,9 @@ never touched.
 The cost is the wait, not the ordering. These ratchets sit in a
 `parallel: true` pre-push group (`lefthook.yml`), and `git push` does not
 return until every job in the group finishes. Pre-push no longer runs pytest
-(ADR-104 amendment, 2026-11-26), so the slowest sibling is now
-`pre-pr-validation`. Before that change, a measured run put `python-tests` at
-946 seconds against 2.6 seconds for `taste-count-ratchet`.
+(ADR-104 amendment, 2026-11-26), and since 2027-01-01 no hook runs the ratchets or
+`pre_pr.py`: CI does (ADR-135). Before those changes, a measured run put
+`python-tests` at 946 seconds against 2.6 seconds for `taste-count-ratchet`.
 
 Rebase before you push, or run the gates yourself first. They take about
 2 seconds:
@@ -413,8 +413,9 @@ count looks fine right up until the push.
 
 ## A green pytest run is not a green push
 
-The pre-push hook runs roughly twenty jobs and pytest is one of them. A branch
-can pass every test and still be rejected by gates pytest never executes.
+History: the pre-push hook of that time ran roughly twenty jobs, and pytest was one of
+them. Since 2027-01-01 the hook has 13 fast jobs and CI holds the rest (ADR-135). A
+branch can still pass every test and fail a gate that pytest never executes.
 
 Measured on one branch after a clean local run of 23,693 passed, 0 failed:
 
@@ -727,6 +728,9 @@ and the first-principles analysis of why the race is per-ref.
 
 ## A push that fails only on `plugin-load-e2e` is the GitHub rate limit
 
+History: this job left the pre-push hook on 2027-01-01. CI runs its Claude and Codex
+tests as `cli-e2e`, and the Copilot tests run on demand (ADR-135).
+
 `plugin-load-e2e` probes Copilot auth. When the shared GitHub GraphQL budget is
 exhausted, the probe reports the refusal as an empty or rejected auth token
 rather than as a rate limit, so the push fails on a message that names the wrong
@@ -873,6 +877,9 @@ gate, attach `HEAD` first with `git checkout -B probe/<name> <sha>` rather than
 `git worktree add --detach`, and treat a detached PASS as no result at all.
 ## The CLI e2e pre-push jobs need a Copilot token, and fail fast without one
 
+History: both jobs left the pre-push hook on 2027-01-01 (ADR-135). The note still holds
+for an on-demand run of the Copilot tests.
+
 `plugin-load-e2e` and `hook-anchoring-e2e` shell out to the real `copilot`
 binary. Each has its own `glob:` list in `lefthook.yml`, and the two lists are
 different: `hook-anchoring-e2e` watches the hook surface (`.claude/hooks/**`,
@@ -960,9 +967,9 @@ the doctrine mentions bytes, `instruction_budget`, or 8KB. Changing a rule's
 unrelated rule turns the guard red.
 
 The trap is where it fires. Nothing in the pre-commit set catches it, and the
-edit looks unrelated to the doctrine. Pre-push catches it: the pre-PR
-`Always-on Corpus Claims` gate runs this test file on every push, even though
-pre-push no longer runs the full pytest suite (ADR-104 amendment, 2026-11-26).
+edit looks unrelated to the doctrine. CI catches it after the push: the
+`Always-on Corpus Claims` gate of the `pre-pr-gates` job runs this test file,
+and no hook does (ADR-135, 2027-01-01).
 
 Check it in under a second before pushing:
 

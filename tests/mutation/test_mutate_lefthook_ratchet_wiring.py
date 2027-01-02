@@ -17,7 +17,7 @@ _LEFTHOOK_REL = Path("lefthook.yml")
 _WORKFLOW_REL = Path(".github/workflows/pr-validation.yml")
 _TEST_PATH = "tests/ci/test_lefthook_ratchet_wiring.py"
 # A kept pre-push job; renaming it to a removed job reintroduces that job.
-_KEPT_JOB = "          - name: python-lint-advisory"
+_KEPT_JOB = "          - name: python-type-check"
 _REMOVED_JOBS = ("count-ratchets", "plugin-scanner")
 
 
@@ -61,8 +61,8 @@ def mutation_repo() -> Iterator[Path]:
         ),
         (
             _LEFTHOOK_REL,
-            "    # a ratchet or policy miss costs seconds, not semgrep and pre-pr-validation.",
-            "    # an inert comment mutation must leave wiring tests green.",
+            "          # measurement behind it (PR #5319), and most pushes skip the job.",
+            "          # an inert comment mutation must leave wiring tests green.",
             False,
         ),
     ],

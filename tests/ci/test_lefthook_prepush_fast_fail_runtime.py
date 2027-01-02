@@ -8,9 +8,8 @@ fixture repository to pin the two scheduling facts the staging relies on:
 1. A failure inside a ``parallel: true`` group under a ``piped: true`` hook
    skips every later top-level entry.
 2. A top-level ``use_stdin: true`` job placed after groups still receives the
-   full ref-update payload, which is why security-scan can sit between the
-   stages without violating ci-scripts.md MUST-21 (no ``use_stdin`` inside a
-   ``parallel: true`` group).
+   full ref-update payload, so a job can read it without violating ci-scripts.md
+   MUST-21 (no ``use_stdin`` inside a ``parallel: true`` group).
 """
 
 from __future__ import annotations

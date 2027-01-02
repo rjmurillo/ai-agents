@@ -90,7 +90,7 @@ GATES: list[dict[str, Any]] = [
         "local": "python3 build/scripts/validate_plugin_version_bump.py",
         "probes": [
             (".github/workflows/validate-plugin-version-bump.yml", "run_plugin_version_bump_ci.py"),
-            ("lefthook.yml", "scripts/validation/pre_pr.py --compact"),
+            (".github/workflows/pytest.yml", "scripts/validation/pre_pr.py --ci-owner"),
         ],
     },
     {

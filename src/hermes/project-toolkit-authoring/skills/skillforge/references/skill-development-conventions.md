@@ -45,7 +45,7 @@ Every `SKILL.md` is generated, nearly every other file hand-maintained.
 ## Dependencies
 
 - Pre-commit: `skillforge` and `skill-size`; colocated-test fires on staged `<skill>/tests/**test*.py`, not `SKILL.md`.
-- Pre-push: 10 `Skill*` gates (ADR bindings, template drift, script/markdown/markdown-exec portability, resolver anchoring, contract tests, shell detection, SKIP routing, memory references), plus `Colocated Skill Tests` and `Shipped Skill Routes`.
+- CI, job `pre-pr-gates`: 10 `Skill*` gates (ADR bindings, template drift, script/markdown/markdown-exec portability, resolver anchoring, contract tests, shell detection, SKIP routing, memory references), plus `Colocated Skill Tests` and `Shipped Skill Routes`.
 - CI: passive-compliance and plugin frontmatter self-containment block; description-budget advisory.
 
 ## Architecture

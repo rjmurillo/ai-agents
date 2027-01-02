@@ -246,7 +246,7 @@ Other docs cover the same ground. We link them and do not repeat them:
     exit 0
     ```
 
-    Then run the full repo gate. It takes a few minutes:
+    CI runs the full repo gate on your pull request. To see its result now, run it on demand. It takes a few minutes:
 
     ```bash
     uv run python scripts/validation/pre_pr.py

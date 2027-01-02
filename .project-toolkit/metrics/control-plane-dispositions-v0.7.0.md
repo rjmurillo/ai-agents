@@ -320,14 +320,15 @@ different owners and states.
 - Owner: `scripts/validation/pre_pr_sequence.py`
 - Consumers: `lefthook.yml` pre-push hook, `pre_pr.py` (direct invocation),
   CI
-- Evidence: `run_all_validations` in `scripts/validation/pre_pr_sequence.py` reads `fast_stage_ran` and skips with `continue`.
-  `lefthook.yml:691` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
-  `tests/validation/test_pre_pr_sequence_registry.py:202-208` defines `FAST_STAGE_DUPLICATES`.
-  The set names Unreachable Code Detection, Path Normalization, and Em/en-dash Prohibition; Planning Artifacts was deleted on 2026-12-25; Count Ratchets moved to `CI_OWNED_GATES` on 2026-11-27 (ADR-104), and CI owns it.
-  `tests/validation/test_pre_pr_sequence_registry.py:303-329` defines `TestFastStageDeferral`.
-- **Current outcome protected**: the three fast-stage lefthook jobs
-  (`python-unreachable-statements`, `path-normalization`,
-  `dash-prohibition`) do not re-run a second
+- Status: removed on 2027-01-01 (ADR-135). Pre-push no longer runs `pre_pr.py`, so no gate can run twice in one push. The fields below describe the mechanism until that date.
+- Evidence: `run_all_validations` in `scripts/validation/pre_pr_sequence.py` read `fast_stage_ran` and skipped with `continue`.
+  `lefthook.yml` set `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
+  `tests/validation/test_pre_pr_sequence_registry.py` defined `FAST_STAGE_DUPLICATES`.
+  The set named Unreachable Code Detection, Unused Argument Detection, Import Boundaries, and Em/en-dash Prohibition (2027-01-01, ADR-135); Planning Artifacts was deleted on 2026-12-25; Count Ratchets moved to `CI_OWNED_GATES` on 2026-11-27 (ADR-104), and CI owns it.
+  The same file defined `TestFastStageDeferral`.
+- **Current outcome protected**: the four fast-stage lefthook jobs
+  (`python-unreachable-statements`, `python-unused-arguments`,
+  `import-boundaries`, `dash-prohibition`) do not re-run a second
   time inside the same pre-push hook invocation via `pre-pr-validation`.
 - **Evidence failure occurs**: the duplicate-run defect was real (see the
   corrected Serena memory,

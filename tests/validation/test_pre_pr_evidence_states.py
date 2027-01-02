@@ -17,7 +17,6 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
@@ -25,9 +24,7 @@ import pytest
 
 from scripts.validation import pre_pr
 from scripts.validation.evidence import (
-    REASON_ALREADY_RUN,
     REASON_BASE_REF_UNRESOLVED,
-    REASON_CI_OWNED,
     REASON_DIFF_FAILED,
     REASON_MALFORMED_OUTPUT,
     REASON_QUICK_MODE,
@@ -48,7 +45,6 @@ from scripts.validation.pre_pr import (
 
 _SEQUENCE_MODULE = run_all_validations.__globals__
 _GATE = _SEQUENCE_MODULE["_Gate"]
-_FAST_STAGE_ENV = _SEQUENCE_MODULE["FAST_STAGE_RAN_ENV"]
 
 
 def _run(callback: Any, *, skip: bool = False) -> tuple[ValidationState, bool]:
@@ -324,108 +320,6 @@ class TestMainSummaryJson:
         assert exit_code == 0
         assert "could not write summary JSON" in capsys.readouterr().err
         assert not unwritable.exists()
-
-
-class TestFastStageSkipIsRecorded:
-    """A row the sequence short-circuits still appears in the summary."""
-
-    @staticmethod
-    def _run_fast_stage_sequence(monkeypatch: pytest.MonkeyPatch) -> ValidationState:
-        monkeypatch.setenv(_FAST_STAGE_ENV, "1")
-        state = ValidationState()
-        args = SimpleNamespace(quick=True)
-        gate = _GATE(
-            "Already Run Gate",
-            lambda _root, _args: True,
-            already_run_by="python-tests",
-        )
-        with patch("pre_pr_sequence._SEQUENCE", (gate,)):
-            run_all_validations(Path.cwd(), args, state, run_validation)
-        return state
-
-    def test_the_short_circuited_gate_records_a_skip_row(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """It used to bump two counters and append no record at all."""
-        state = self._run_fast_stage_sequence(monkeypatch)
-
-        (outcome,) = state.outcomes()
-        assert outcome.state is EvidenceState.SKIP
-        assert outcome.reason == REASON_ALREADY_RUN
-        assert "python-tests" in outcome.detail
-        assert state.total == 1
-        assert state.skipped == 1
-
-    def test_the_gate_still_runs_when_the_fast_stage_did_not(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Control: the skip is conditional on the environment variable."""
-        monkeypatch.delenv(_FAST_STAGE_ENV, raising=False)
-        state = ValidationState()
-        args = SimpleNamespace(quick=True)
-        gate = _GATE(
-            "Already Run Gate",
-            lambda _root, _args: True,
-            already_run_by="python-tests",
-        )
-
-        with patch("pre_pr_sequence._SEQUENCE", (gate,)):
-            run_all_validations(Path.cwd(), args, state, run_validation)
-
-        (outcome,) = state.outcomes()
-        assert outcome.state is EvidenceState.PASS
-
-
-class TestCiOwnedGateIsSkippedInTheHook:
-    """A gate with ``ci_owned_by`` is skipped only inside the pre-push hook.
-
-    Owner ruling 2026-11-27: CI is the test authority, so heavy whole-tree gates
-    that a named CI job owns are not re-run when pre_pr runs as the hook job.
-    """
-
-    @staticmethod
-    def _run(monkeypatch: pytest.MonkeyPatch, env: str | None) -> tuple[ValidationState, list[str]]:
-        if env is None:
-            monkeypatch.delenv(_FAST_STAGE_ENV, raising=False)
-        else:
-            monkeypatch.setenv(_FAST_STAGE_ENV, env)
-        calls: list[str] = []
-
-        def validator(_root: Path, _args: object) -> bool:
-            calls.append("ran")
-            return True
-
-        gate = _GATE("CI Owned Gate", validator, ci_owned_by="pytest.yml count-ratchet-guard")
-        state = ValidationState()
-        with patch("pre_pr_sequence._SEQUENCE", (gate,)):
-            run_all_validations(Path.cwd(), SimpleNamespace(quick=False), state, run_validation)
-        return state, calls
-
-    def test_the_hook_records_a_skip_naming_the_ci_job(
-        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        state, calls = self._run(monkeypatch, "1")
-
-        (outcome,) = state.outcomes()
-        assert outcome.state is EvidenceState.SKIP
-        assert outcome.reason == REASON_CI_OWNED
-        assert "pytest.yml count-ratchet-guard" in outcome.detail
-        assert calls == []
-        assert (state.total, state.skipped) == (1, 1)
-        assert "[SKIP] CI Owned Gate" in capsys.readouterr().out
-
-    def test_a_direct_or_ci_caller_runs_the_gate(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        state, calls = self._run(monkeypatch, None)
-
-        (outcome,) = state.outcomes()
-        assert outcome.state is EvidenceState.PASS
-        assert calls == ["ran"]
-
-    def test_only_the_value_one_skips_the_gate(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        state, calls = self._run(monkeypatch, "true")
-
-        assert calls == ["ran"]
-        assert state.skipped == 0
 
 
 class TestMainWithAnEmptySequence:

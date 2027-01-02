@@ -152,8 +152,8 @@ def parse_stray_memory_files(porcelain: str) -> list[str]:
 def _git_environment() -> dict[str, str]:
     """Environment for this scan's git calls, with every ambient ``GIT_*`` removed.
 
-    ``git push`` from a linked worktree exports ``GIT_DIR`` into the pre-push
-    hook, and this gate runs inside ``pre_pr.py``, which the pre-push hook runs.
+    ``git push`` from a linked worktree exports ``GIT_DIR`` into its hooks, and
+    a hook or a shell that one started can run ``pre_pr.py`` and this gate.
     An exported ``GIT_DIR``, ``GIT_WORK_TREE`` or ``GIT_INDEX_FILE`` outranks
     ``cwd=``, so a sibling scan would read the pushing worktree rather than the
     sibling it was pointed at.

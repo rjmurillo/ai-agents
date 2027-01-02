@@ -29,7 +29,7 @@ Workflow, hook, and skill documentation can name an entry point. Once a
 executable string literals.
 
 Under that model the scripts (128 under scripts/validation plus 30 under
-build/scripts at the time of this edit) yield six unreachable, real decisions
+build/scripts at the time of this edit) yield seven unreachable, real decisions
 recorded in ``_NO_CALLER`` below rather than a bulk exemption.
 
 What this does not do: prove the caller is correct, or that the script would
@@ -108,6 +108,12 @@ _NO_CALLER: dict[str, str] = {
         "hand before a push that touches plugin surfaces. "
         "tests/validation/test_check_plugin_scanner_score.py and "
         "test_check_plugin_scanner_run.py are its callers."
+    ),
+    "scripts/validation/smoke_quota_report.py": (
+        "Its workflow steps ran after the model smoke legs, which PR #7654 deleted "
+        "on 2026-11-27. Until 2027-01-01 only a file pattern in the pre-push hook "
+        "named it, and no hook ran it. tests/validation/test_smoke_quota_report.py "
+        "and test_smoke_gate_report_parity.py are its callers."
     ),
     "build/scripts/copilot_launcher.py": (
         "A reference renderer, not a runner. No workflow, hook, or skill calls "
@@ -573,7 +579,11 @@ def _entry_points() -> frozenset[str]:
     ]
     skill_text = "\n".join(text for _, text in skill_documents)
     corpus = "\n".join((workflow_text, hook_text, skill_text))
-    script_tokens = {token.removeprefix("./") for token in _SCRIPT_TOKEN_RE.findall(corpus)}
+    # A pull request workflow runs the base commit's copy from `trusted-base/`.
+    script_tokens = {
+        token.removeprefix("./").removeprefix("trusted-base/")
+        for token in _SCRIPT_TOKEN_RE.findall(corpus)
+    }
     module_tokens = set(_MODULE_TOKEN_RE.findall(corpus))
     named = {
         rel for rel in _source_paths() if rel in script_tokens or _module_path(rel) in module_tokens

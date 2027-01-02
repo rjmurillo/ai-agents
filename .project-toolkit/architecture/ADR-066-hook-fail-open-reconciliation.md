@@ -1,7 +1,7 @@
 ---
 id: ADR-066
 status: accepted
-date: 2026-12-31
+date: 2027-01-01
 decision-makers: [architect]
 supersedes: []
 superseded-by: null
@@ -24,6 +24,8 @@ informed:
 ## Status
 
 Accepted (repo-owner @rjmurillo, 2026-07-19). adr-review consensus 6/6 ACCEPT_WITH_CHANGES (architect, critic, independent-thinker, security, analyst, high-level-advisor); the six bounded edits from that review are applied below. Refs #2205, #2230, #2263, #2271.
+
+**Amended 2027-01-01 (owner direction):** `validate_hook_anchoring.py` runs in CI, in the job `pre-pr-gates`, and no longer at pre-push (ADR-135, Amendment 2027-01-01). Where this record says "pre-push and CI" about that validator or about bad artifacts, read CI.
 
 **Division of authority.** [ADR-071](./ADR-071-plugin-hook-runtime-contract-verification.md) (Accepted 2026-06-02) is the binding rule that hooks MUST fail closed and loud (its Decision item 5). This ADR is the detailed reconciliation of prior guidance (ADR-008, ADR-033, ADR-035, ADR-062) to that rule: the D1 and D2 failure-mode detail, the exit-code table, and the #2205 incident rationale. Where a prior ADR still states fail-open, this ADR governs until the #2271 sweep amends it (precedence clause in D5).
 

@@ -121,13 +121,13 @@ def print_pass_guidance(summary: AggregateOutcome, sibling_jobs: bool) -> None:
     at cannot say "passed" while the rows above carry findings. A run with none
     keeps the wording it has always had.
 
-    ``sibling_jobs`` is True under lefthook (``SKIP_AUTOFIX=1``), where this job
-    validated only its own subset and cannot claim the push outcome (issue #4506).
+    ``sibling_jobs`` is True in a check-only run (``SKIP_AUTOFIX=1``), where this job
+    validated only its own subset and cannot claim the whole result (issue #4506).
     """
     advisory = state_counts(summary)[ADVISORY_LABEL]
     note = f" with {advisory} advisory finding(s), not blocking" if advisory else ""
     if sibling_jobs:
-        print(f"pre_pr validations passed{note} (push outcome depends on sibling hook jobs).")
+        print(f"pre_pr validations passed{note} (the other CI jobs decide the rest).")
         return
     print(f"Pre-PR checks passed{note}. Verify the push landed before opening a PR:")
     print("  git rev-parse HEAD")
@@ -149,6 +149,8 @@ def print_blocking_guidance(summary: AggregateOutcome) -> None:
     print("  BLOCKED: install or authenticate the dependency named in the reason;")
     print("           for reason=timeout, re-run when the remote or the host is less busy")
     print("  UNKNOWN: the evidence was unreadable; re-run and read the gate's output")
+    print("  SKIP: nothing was checked. A skip blocks only with --ci-owner, because that")
+    print("        job is the only sure run. Supply what the reason names, or fix the owner")
     print("  See .project-toolkit/devops/SHIFT-LEFT.md for workflow documentation")
     print()
 

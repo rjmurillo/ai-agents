@@ -112,16 +112,11 @@ _GIT_TIMEOUT_SECONDS = 10
 _DECIDE_WORKERS = 8
 
 # Inspecting one worktree costs up to three git subprocesses, so the wall clock
-# grows with the worktree count while the caller's patience does not. The
-# pre-push job that runs this reporter is capped by lefthook, and a kill there
-# rejects the push even though this script only reports: a lefthook timeout
-# kill cannot be swallowed by the job's own shell, unlike a non-zero exit,
-# which the job's `|| echo` guard absorbs. That asymmetry is why these two
-# constants must keep the worst case under the lefthook cap rather than lean
-# on the guard. Issue 4257 rules out buying headroom by raising the cap, since
-# that only moves the cliff and lengthens the block before a push dies. The cap
-# itself lives in lefthook.yml; tests/ci/test_worktree_gc_wiring.py pins the
-# two together so neither can drift into a push-rejecting pair. The budget is a
+# grows with the worktree count while the caller's patience does not. A
+# pre-push job ran this reporter under a lefthook cap until 2027-01-01, and a
+# kill at that cap rejected the push (issue 4257). No hook runs it now
+# (ADR-135), and tests/ci/test_worktree_gc_wiring.py pins that. The constants
+# still keep a run by hand short on a host with many worktrees. The budget is a
 # bound on work attempted, not on elapsed time. See build_report for why.
 _DEFAULT_TIME_BUDGET_SECONDS = 60.0
 

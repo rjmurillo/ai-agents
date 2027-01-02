@@ -72,31 +72,26 @@ class TestSequenceStartsGatesInThePool:
 
     @staticmethod
     @pytest.mark.parametrize("quick", [False, True])
-    @pytest.mark.parametrize("in_the_hook", [False, True])
+    @pytest.mark.parametrize("ci_owner", ["", pre_pr_sequence.CI_GATES_JOB])
     def test_the_started_set_is_the_set_the_loop_runs(
         recording_pool: _RecordingPool,
         monkeypatch: pytest.MonkeyPatch,
         *,
         quick: bool,
-        in_the_hook: bool,
+        ci_owner: str,
     ) -> None:
         monkeypatch.setenv("SKIP_AUTOFIX", "1")
-        if in_the_hook:
-            monkeypatch.setenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, "1")
 
-        seen = _drive(jobs=8, quick=quick)
+        seen = _drive(jobs=8, quick=quick, ci_owner=ci_owner)
 
         # The loop decides what runs; the started rows must be the same ones.
         run_by_the_loop = [name for name, _cb, skip in seen if not skip]
         expect(run_by_the_loop, "run_by_the_loop")
         expect_equal(recording_pool.names, run_by_the_loop)
-        deferred = {g.name for g in pre_pr_jobs.gates() if g.already_run_by or g.ci_owned_by}
-        expect(deferred, "deferred")
-        # The hook defers these gates; outside the hook they run.
-        expect(
-            deferred.isdisjoint(recording_pool.names) is in_the_hook,
-            "deferred.isdisjoint(recording_pool.names) is in_the_hook",
-        )
+        unowned = {gate.name for gate in pre_pr_jobs.gates() if not gate.ci_owned_by}
+        expect(unowned, "unowned")
+        # The owner run leaves these gates out. Every other run starts them.
+        expect_equal(unowned.isdisjoint(recording_pool.names), bool(ci_owner))
 
     @staticmethod
     def test_a_quick_skipped_gate_is_never_started_and_is_still_recorded(

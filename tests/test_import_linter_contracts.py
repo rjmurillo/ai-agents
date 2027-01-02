@@ -269,23 +269,6 @@ def test_scan_flags_an_edge_grimp_collapsed_to_the_bare_scripts_package() -> Non
     assert _non_stdlib_imports(graph, {"scripts.shiplib"}) == {("scripts.shiplib.bad", "scripts")}
 
 
-def _lefthook_job(name: str) -> dict[str, Any]:
-    config = yaml.safe_load((_REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
-
-    def walk(jobs: list[dict[str, Any]]) -> dict[str, Any] | None:
-        for job in jobs:
-            if job.get("name") == name:
-                return job
-            nested = walk(job.get("group", {}).get("jobs", []))
-            if nested is not None:
-                return nested
-        return None
-
-    job = walk(config["pre-push"]["jobs"])
-    assert job is not None, f"pre-push job {name!r} is missing"
-    return job
-
-
 def _workflow_step(name: str) -> dict[str, Any]:
     workflow = yaml.safe_load(
         (_REPO_ROOT / ".github" / "workflows" / "pytest.yml").read_text(encoding="utf-8")
@@ -300,12 +283,10 @@ def _workflow_step(name: str) -> dict[str, Any]:
     return steps[0]
 
 
-def test_hook_and_workflow_run_the_same_command() -> None:
-    hook = _lefthook_job("import-boundaries")
+def test_workflow_runs_the_contracts() -> None:
     step = _workflow_step("Check import boundaries (lint-imports)")
-    assert hook["run"] == step["run"] == "uv run --frozen --extra dev lint-imports --no-cache"
-    assert hook["env"]["PYTHONIOENCODING"] == step["env"]["PYTHONIOENCODING"] == "utf-8"
-    assert "glob" not in hook
+    assert step["run"] == "uv run --frozen --extra dev lint-imports --no-cache"
+    assert step["env"]["PYTHONIOENCODING"] == "utf-8"
 
 
 def test_fixture_tree_keeps_every_contract(fixture_tree: Path) -> None:

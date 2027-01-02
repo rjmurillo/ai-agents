@@ -98,11 +98,9 @@ __all__ = [
     "GateResult",
     "PolicyException",
     "REASON_ADVISORY_FINDINGS",
-    "REASON_ALREADY_RUN",
     "REASON_AUTH_UNAVAILABLE",
     "REASON_BASE_REF_UNRESOLVED",
     "REASON_BRANCH_UNDETERMINED",
-    "REASON_CI_OWNED",
     "REASON_DIFF_FAILED",
     "REASON_ENTRIES_UNREADABLE",
     "REASON_ENV_BYPASS",
@@ -113,6 +111,7 @@ __all__ = [
     "REASON_MALFORMED_OUTPUT",
     "REASON_MERGE_IN_PROGRESS",
     "REASON_NO_OUTCOMES",
+    "REASON_NOT_SELECTED",
     "REASON_POLICY_EXEMPT",
     "REASON_PROCESS_SETUP_FAILED",
     "REASON_PROCESS_SIGNALED",
@@ -191,11 +190,9 @@ REASON_MALFORMED_OUTPUT: Final = "output.malformed"
 REASON_INCOMPLETE_EVIDENCE: Final = "evidence.incomplete"
 REASON_AUTH_UNAVAILABLE: Final = "auth.unavailable"
 REASON_QUICK_MODE: Final = "policy.quick_mode"
-REASON_ALREADY_RUN: Final = "policy.already_run"
-#: A heavy whole-tree gate skipped in the pre-push hook because a named CI job
-#: owns it. Unlike ``REASON_ALREADY_RUN``, nothing proved the check locally, so
-#: the skip stays visible (owner ruling 2026-11-27: CI is the test authority).
-REASON_CI_OWNED: Final = "policy.ci_owned"
+#: A ``--ci-owner`` run left this gate out because another job owns it. The gate
+#: is not recorded at all, so this code never reaches a summary.
+REASON_NOT_SELECTED: Final = "policy.not_selected"
 REASON_VALIDATOR_RAISED: Final = "validator.raised"
 REASON_LEGACY_BOOLEAN: Final = "legacy.boolean_contract"
 REASON_NO_OUTCOMES: Final = "aggregate.no_outcomes"
@@ -861,7 +858,7 @@ def default_pre_pr_policy() -> GatePolicy:
                     "A gate that does not apply to this checkout does not block the "
                     "push. ADR-042 expunged the PowerShell validators, so a downstream "
                     "install legitimately lacks scripts this repository ships, and "
-                    "--quick plus the pre-push fast stage skip rows on purpose. Every "
+                    "--quick skips rows on purpose. Every "
                     "SKIP names a reason code, so a reader can tell which."
                 ),
                 reference=".project-toolkit/devops/SHIFT-LEFT.md",

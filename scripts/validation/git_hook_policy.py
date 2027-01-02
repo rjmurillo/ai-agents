@@ -532,13 +532,17 @@ SEMGREP_COMMAND_LENGTH_LIMIT = 24_000
 # Lefthook owns the outer deadline; these child-process budgets must finish first.
 DEFAULT_SUBPROCESS_TIMEOUT_SECONDS = 90
 SEMGREP_TIMEOUT_SECONDS = 840
+# The CI scan of one change (`semgrep-range`). It must end before the limit of the
+# `semgrep-changed-files` job in pytest.yml, so the log names the cause and the job is
+# not killed without one. tests/ci/test_security_scan_budget_matches_adr.py compares them.
+SEMGREP_RANGE_TIMEOUT_SECONDS = 480
 # Issue #6708: semgrep-core's Eio_linux backend calls io_uring_queue_init, which
 # charges locked memory. Under concurrent pushes with `ulimit -l 8192` it fails
 # with "Cannot allocate memory". The posix backend does not use io_uring and
 # passed every time it was tried. Linux only: io_uring is a Linux API, and the
 # Windows semgrep-core build has the posix backend disabled, so setting it there
-# fails with "Invalid argument". Only the local semgrep-push hook runs this path;
-# the remote semgrep check is server-side and reads no local env.
+# fails with "Invalid argument". `semgrep-push` and the CI `semgrep-range` job run this
+# path; the hosted semgrep check is server-side and reads no local env.
 
 
 def _semgrep_env(platform: str) -> dict[str, str]:
@@ -583,8 +587,6 @@ WORKFLOW_LOCAL_DEFAULT_BASE = "origin/main"
 # 150s is well above every measured in-hook cost of a job that routes through
 # here (historical max: python-tests at 38.84s before its 2026-11-26 removal)
 # and far below the roughly 679s at which a container reclamation was observed.
-# pre-pr-validation does not route through here and keeps its own cap, which is
-# why that cap is the expensive group's cost rather than this number.
 # Reuses the container detection issue #2548 introduced for workflow-local-run
 # rather than adding a second definition of "container".
 CONTAINER_SUBPROCESS_CEILING_SECONDS = 150.0
@@ -3894,6 +3896,25 @@ def _report_suppression_violations(
     return 1
 
 
+def _range_update(base: str, head: str, repo_root: Path) -> PushUpdate | None:
+    """Describe ``base..head`` as one pushed ref, or print why a revision is unknown."""
+    head_sha = _resolve_commit(repo_root, head)
+    if head_sha is None:
+        print(f"ERROR: could not resolve head revision: {head}", file=sys.stderr)
+        return None
+    base_sha = _merge_base(repo_root, base, head_sha) or _resolve_commit(repo_root, base)
+    if base_sha is None:
+        print(f"ERROR: could not resolve base revision: {base}", file=sys.stderr)
+        return None
+    return PushUpdate(
+        source=PushRef("HEAD", head_sha, "HEAD", base_sha),
+        base=base_sha,
+        head=head_sha,
+        range_spec=f"{base_sha}..{head_sha}",
+        destination_branch=None,
+    )
+
+
 def check_range_suppressions(base: str, head: str, repo_root: Path) -> int:
     """CI backstop for the no-net-new suppression policy.
 
@@ -3911,21 +3932,9 @@ def check_range_suppressions(base: str, head: str, repo_root: Path) -> int:
     integrity = _check_history_integrity(repo_root)
     if integrity != 0:
         return integrity
-    head_sha = _resolve_commit(repo_root, head)
-    if head_sha is None:
-        print(f"ERROR: could not resolve head revision: {head}", file=sys.stderr)
+    update = _range_update(base, head, repo_root)
+    if update is None:
         return 2
-    base_sha = _merge_base(repo_root, base, head_sha) or _resolve_commit(repo_root, base)
-    if base_sha is None:
-        print(f"ERROR: could not resolve base revision: {base}", file=sys.stderr)
-        return 2
-    update = PushUpdate(
-        source=PushRef("HEAD", head_sha, "HEAD", base_sha),
-        base=base_sha,
-        head=head_sha,
-        range_spec=f"{base_sha}..{head_sha}",
-        destination_branch=None,
-    )
     return _report_suppression_violations([update], repo_root)
 
 
@@ -4675,20 +4684,43 @@ def scan_pushed_heads(stream: TextIO, repo_root: Path) -> int:
     on PR #5319 and this is the sibling fix.
 
     The budget is `SEMGREP_TIMEOUT_SECONDS`, which is what a single scan already
-    had, so a one-ref push is unchanged on a workstation. It stays under
-    ADR-054's enforced 900s security-scan budget, which this does not overturn.
+    had, so a one-ref push is unchanged on a workstation. ADR-054 sets the same
+    840s for this on-demand scan, and a shorter limit for the one in CI.
     In a managed container `_container_clamped` takes it to 150s for the job
     rather than for each child.
     """
     updates = _push_updates(stream, repo_root)
     if updates is None:
         return 2
+    return _scan_under_one_deadline(updates, repo_root)
+
+
+def scan_range(base: str, head: str, repo_root: Path) -> int:
+    """Semgrep the files a change touches, for CI.
+
+    This is the scan `scan_pushed_heads` makes, with the change named by revisions
+    and not by the ref lines git sends a hook. The history check comes first for the
+    reason `check_range_suppressions` gives: a shallow clone widens the range.
+    """
+    integrity = _check_history_integrity(repo_root)
+    if integrity != 0:
+        return integrity
+    update = _range_update(base, head, repo_root)
+    if update is None:
+        return 2
+    return _scan_under_one_deadline([update], repo_root, SEMGREP_RANGE_TIMEOUT_SECONDS)
+
+
+def _scan_under_one_deadline(
+    updates: Sequence[PushUpdate], repo_root: Path, limit: float = SEMGREP_TIMEOUT_SECONDS
+) -> int:
+    """Scan every update inside the one job budget `scan_pushed_heads` describes."""
     try:
         headroom = _headroom_settings()
     except ValueError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
-    budget = _container_clamped(SEMGREP_TIMEOUT_SECONDS)
+    budget = _container_clamped(limit)
     deadline = time.monotonic() + budget
     # Issue #6609: one host-wide slot for the whole job, taken at the first
     # head with something to scan, so a push with no scannable file never
@@ -4746,13 +4778,13 @@ def _scan_updates(
         scan_paths = list(
             dict.fromkeys([path for path in scan_paths if path not in links] + targets)
         )
-        if not scan_paths:
-            continue
-        root_moves = _pushed_root_moves(update, repo_root)
+        root_moves = _pushed_root_moves(update, repo_root) if scan_paths else set()
         if root_moves is None:
             return 2
         scan_paths = [path for path in scan_paths if path not in root_moves]
         if not scan_paths:
+            # Say so: a silent exit 0 looks like a scan that found nothing.
+            print(f"semgrep: no scannable file changed up to {update.head}; no scan ran")
             continue
         if not holding:
             wait = _semgrep_headroom_wait_seconds(budget)
@@ -5203,7 +5235,7 @@ def _run_semgrep_tree(
 ) -> subprocess.CompletedProcess[str]:
     """Run semgrep over one materialized tree, in batches under one deadline.
 
-    `deadline` is the security-scan job's, shared with every other head in the
+    `deadline` is the caller's, shared with every other head in the
     push. None keeps the legacy per-batch budget and is the shape direct unit
     callers use; production passes the job's deadline down from
     `scan_pushed_heads`.
@@ -5300,7 +5332,7 @@ def _semgrep_command(
     # prefix, so "python.lang.compatibility.python36" suppresses nothing.
     # tests/test_lefthook_integration.py proves both halves against the
     # installed semgrep binary (issue #4725).
-    # Scope: this covers the local semgrep-push hook only. The remote
+    # Scope: this covers `semgrep-push` and the CI `semgrep-range` job. The hosted
     # semgrep-cloud-platform/scan check runs a server-side ruleset that reads
     # no repo-local flag or config file, so nothing here can turn it green.
     # See .agents/governance/GOTCHAS.md, "The semgrep check in CI cannot be
@@ -8678,13 +8710,48 @@ def _select_pushed_workflows(paths: Sequence[str], repo_root: Path) -> list[str]
     return [path for path in existing if _normalize_ratchet_path(path) in changed]
 
 
+# A pull request trigger with one of these can leave a pull request out.
+PULL_REQUEST_FILTERS = frozenset({"branches-ignore", "paths", "paths-ignore"})
+
+
+def _runs_on_every_pull_request(workflow: Path) -> bool:
+    """Return True when a pull request into main that changes ``workflow`` always runs it.
+
+    A ``branches`` filter counts only when it names ``main``. A path filter can leave the
+    workflow out, and ``pull_request_target`` runs the version on the base branch, so
+    neither counts. An unreadable file does not count.
+    """
+    try:
+        document = yaml.safe_load(workflow.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return False
+    # YAML 1.1 reads the bare key ``on`` as True.
+    triggers = document.get("on", document.get(True)) if isinstance(document, dict) else None
+    if not isinstance(triggers, dict):
+        return triggers == "pull_request" or (
+            isinstance(triggers, list) and "pull_request" in triggers
+        )
+    # An absent trigger is not a mapping. A trigger with no body has the defaults.
+    config = (triggers["pull_request"] or {}) if "pull_request" in triggers else "absent"
+    if not isinstance(config, dict) or PULL_REQUEST_FILTERS & config.keys():
+        return False
+    branches, types = config.get("branches") or "main", config.get("types", "synchronize")
+    return all(
+        value == name or (isinstance(value, list) and name in value)
+        for name, value in (("main", branches), ("synchronize", types))
+    )
+
+
 def run_workflow_local(paths: Sequence[str], repo_root: Path) -> int:
-    selected = _select_pushed_workflows(paths, repo_root)
+    pushed = _select_pushed_workflows(paths, repo_root)
+    selected = [path for path in pushed if not _runs_on_every_pull_request(repo_root / path)]
+    if len(selected) < len(pushed):
+        print(f"workflow-local: the pull request runs {len(pushed) - len(selected)} workflow(s)")
     if not selected:
         print(
             "workflow-local: no workflow files changed versus "
             f"{_workflow_local_base_ref()}; skipping act "
-            "(imported or unchanged workflows excluded)",
+            "(imported, unchanged, and pull request workflows excluded)",
         )
         return 0
     command = [
@@ -9161,12 +9228,12 @@ def _handle_staged_cardinality(args: argparse.Namespace) -> int:
 
 
 def _handle_branch_dashes(args: argparse.Namespace) -> int:
-    """Branch-wide em/en-dash scan as a standalone pre-push job (issue #5086).
+    """Branch-wide em/en-dash scan as an on-demand command (issue #5086).
 
     Delegates to the one authoritative implementation,
     ``checks_dash.validate_dash_prohibition``, which owns the detection regex
     and the vendored/fixture carve-out. This handler adds only the exit-code
-    translation, so the fast-stage job and ``pre_pr.py`` cannot disagree about
+    translation, so this command and ``pre_pr.py`` cannot disagree about
     what a violation is.
 
     Imported inside the handler rather than at module scope: every other
@@ -9193,7 +9260,7 @@ def _handle_branch_dashes(args: argparse.Namespace) -> int:
 
 
 def _handle_count_ratchets(args: argparse.Namespace) -> int:
-    """Run the count-ratchet registry as a pre-push job (issue #7070).
+    """Run the count-ratchet registry as an on-demand command (issue #7070).
 
     Routed through this module so a managed container bounds it twice: the
     registry deadline is clamped to the container ceiling, and ``main`` arms
@@ -9389,8 +9456,7 @@ def _any_glob_match(files: set[str], globs: Sequence[str]) -> bool:
 
 def _handle_cli_hook_e2e(args: argparse.Namespace) -> int:
     # HOOK_E2E_GLOBS is the single source for this gate and the CI path filter
-    # (scripts/validation/cli_smoke_paths.py, REQ-047). lefthook.yml keeps a copy
-    # as its glob filter; a test fails when the two differ (ADR-006).
+    # (scripts/validation/cli_smoke_paths.py, REQ-047). No hook runs this command.
     repo_root = _repo_root(args)
     changed = _push_range_changed_files(sys.stdin, repo_root)
     if changed is not None and not _any_glob_match(changed, cli_smoke_paths.HOOK_E2E_GLOBS):
@@ -9400,7 +9466,6 @@ def _handle_cli_hook_e2e(args: argparse.Namespace) -> int:
 
 
 def _handle_cli_plugin_e2e(args: argparse.Namespace) -> int:
-    # PLUGIN_E2E_GLOBS mirrors the glob: list for plugin-load-e2e in lefthook.yml.
     repo_root = _repo_root(args)
     changed = _push_range_changed_files(sys.stdin, repo_root)
     if changed is not None and not _any_glob_match(changed, cli_smoke_paths.PLUGIN_E2E_GLOBS):
@@ -9438,6 +9503,10 @@ def _handle_bot_cascade(args: argparse.Namespace) -> int:
 
 def _handle_semgrep_push(args: argparse.Namespace) -> int:
     return scan_pushed_heads(sys.stdin, _repo_root(args))
+
+
+def _handle_semgrep_range(args: argparse.Namespace) -> int:
+    return scan_range(args.base, args.head, _repo_root(args))
 
 
 def _handle_suppressions_push(args: argparse.Namespace) -> int:
@@ -9542,6 +9611,12 @@ def build_parser() -> argparse.ArgumentParser:
     suppression_range.add_argument("--base", required=True)
     suppression_range.add_argument("--head", default="HEAD")
     suppression_range.set_defaults(handler=_handle_suppressions_range)
+    semgrep_range = subparsers.add_parser(
+        "semgrep-range", help="CI: run the Semgrep scan over the files a change touches"
+    )
+    semgrep_range.add_argument("--base", required=True)
+    semgrep_range.add_argument("--head", default="HEAD")
+    semgrep_range.set_defaults(handler=_handle_semgrep_range)
     suppression_diff = subparsers.add_parser(
         "security-suppressions-diff",
         help="CI backstop: check HEAD..base_ref range for new security suppressions",
