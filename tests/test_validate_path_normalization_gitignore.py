@@ -87,20 +87,26 @@ class TestGitIgnoredFilesAreSkipped:
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
     ) -> None:
         import validate_path_normalization as module
 
         def _raise(*_args: object, **_kwargs: object) -> None:
-            raise OSError("git missing")
+            raise FileNotFoundError("git missing")
 
         monkeypatch.setattr(module.subprocess, "run", _raise)
         (tmp_path / "doc.md").write_text("leaked /home/runner/x\n", encoding="utf-8")
 
         assert tmp_path / "doc.md" in collect_files(tmp_path, [".md"], [])
+        assert "WARNING: git is not installed" in capsys.readouterr().out
 
-    def test_an_empty_repository_has_no_candidates(self, tmp_path: Path) -> None:
-        """An empty answer from git is an answer. It must not start a walk."""
+    def test_an_empty_listing_does_not_start_a_walk(self, tmp_path: Path) -> None:
+        """An empty answer from git is an answer. A walk would find the leak."""
         self._init_repo(tmp_path)
+        (tmp_path / ".git" / "info").mkdir(exist_ok=True)
+        (tmp_path / ".git" / "info" / "exclude").write_text("cache/\n", encoding="utf-8")
+        (tmp_path / "cache").mkdir()
+        (tmp_path / "cache" / "bad.md").write_text("leaked /home/runner/x\n", encoding="utf-8")
 
         assert collect_files(tmp_path, [".md"], []) == []
 
@@ -172,12 +178,12 @@ class TestEveryFileAPushCanCarryIsScanned:
         self, repo: Path, monkeypatch: pytest.MonkeyPatch, git_dir_set: bool
     ) -> None:
         """A hook exports GIT_DIR. Git then takes the subdirectory as the work
-        tree and lists index paths that do not exist below it."""
+        tree and lists index paths that do not exist below it. The file is
+        ignored, so only the index can name it."""
         (repo / "docs").mkdir()
+        (repo / "docs" / ".gitignore").write_text("bad.md\n", encoding="utf-8")
         (repo / "docs" / "bad.md").write_text(_LEAK, encoding="utf-8")
-        _git(repo, "add", "docs/bad.md")
-        _git(repo, "commit", "-q", "-m", "docs")
-        (repo / ".gitignore").write_text("cache/\ndocs/\n", encoding="utf-8")
+        _git(repo, "add", "-f", "docs/bad.md")
         if git_dir_set:
             monkeypatch.setenv("GIT_DIR", str(repo / ".git"))
 
@@ -223,7 +229,7 @@ class TestASlowGitNeverScansIgnoredFiles:
         assert "GENERATION-AUDIT.md" not in out
         assert "No file was checked" in out
         assert "not an absolute path violation" in out
-        assert "validate_path_normalization.py" in out
+        assert f"validate_path_normalization.py --path {repo} --fail-on-violation" in out
 
     def test_a_corrupt_index_reports_git_own_words(
         self, repo: Path, capsys: pytest.CaptureFixture[str]
@@ -235,15 +241,76 @@ class TestASlowGitNeverScansIgnoredFiles:
         assert "GENERATION-AUDIT.md" not in out
         assert "index" in out
 
-    def test_any_other_subprocess_error_stops_the_check(
-        self, repo: Path, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(
+        "error",
+        [
+            subprocess.SubprocessError("git died"),
+            BlockingIOError("fork: Resource temporarily unavailable"),
+            PermissionError("git is not executable"),
+        ],
+    )
+    def test_a_git_that_cannot_run_stops_the_check(
+        self, repo: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
     ) -> None:
+        """A busy host can fail to start git. That is not a missing git."""
+
         def explode(*_args: object, **_kwargs: object) -> None:
-            raise subprocess.SubprocessError("git died")
+            raise error
 
         monkeypatch.setattr(vpn.subprocess, "run", explode)
 
         assert _gate(repo) == 3
+
+    @pytest.mark.parametrize("scan_root", [".", "docs"])
+    def test_a_damaged_repository_stops_the_check(
+        self, repo: Path, capsys: pytest.CaptureFixture[str], scan_root: str
+    ) -> None:
+        """Git calls it "not a git repository", the same words as for no repository."""
+        (repo / "docs").mkdir()
+        (repo / ".git" / "HEAD").write_text("", encoding="utf-8")
+
+        assert _gate(repo / scan_root) == 3
+        out = capsys.readouterr().out
+        assert "GENERATION-AUDIT.md" not in out
+        assert "not a git repository" in out
+
+    @pytest.mark.parametrize("older_git", [False, True])
+    def test_a_worktree_with_a_dangling_link_stops_the_check(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, older_git: bool
+    ) -> None:
+        """Some git versions word this as "not a git repository: <path>"."""
+        (tmp_path / ".git").write_text("gitdir: /nonexistent/worktree\n", encoding="utf-8")
+        (tmp_path / "doc.md").write_text(_LEAK, encoding="utf-8")
+        if older_git:
+            failed = subprocess.CompletedProcess(
+                args=[], returncode=128, stdout=b"", stderr=b"fatal: not a git repository: /x"
+            )
+            monkeypatch.setattr(vpn.subprocess, "run", lambda *_a, **_k: failed)
+
+        assert _gate(tmp_path) == 3
+
+    def test_a_damaged_repository_above_the_git_ceiling_is_not_ours(
+        self, repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Git does not look there, so this root is outside any repository."""
+        (repo / "docs").mkdir()
+        (repo / "docs" / "bad.md").write_text(_LEAK, encoding="utf-8")
+        (repo / ".git" / "HEAD").write_text("", encoding="utf-8")
+        monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(repo))
+
+        assert _gate(repo / "docs") == 1
+
+    def test_a_warning_from_a_working_git_is_shown(
+        self, repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Git exits 0 when it cannot open a directory, and only stderr says so."""
+        done = subprocess.CompletedProcess(
+            args=[], returncode=0, stdout=b"", stderr=b"warning: could not open directory 'sub/'"
+        )
+        monkeypatch.setattr(vpn.subprocess, "run", lambda *_a, **_k: done)
+
+        assert _gate(repo) == 0
+        assert "could not open directory 'sub/'" in capsys.readouterr().out
 
     def test_git_gets_a_time_limit(self, repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Without a limit, a blocked git hangs the push with no output."""

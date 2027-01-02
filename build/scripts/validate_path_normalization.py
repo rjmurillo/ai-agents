@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shlex
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -97,6 +98,27 @@ CODE_FENCE_PATTERN = re.compile(r"^\s*(`{3,}|~{3,})")
 INLINE_CODE_PATTERN = re.compile(r"`[^`]+`")
 
 
+def _has_repository_data(root: Path) -> bool:
+    """Return whether git would find a repository here if it were not damaged.
+
+    Git says "not a git repository" for a damaged one too, for example when
+    ``.git/HEAD`` is empty. The search stops where git stops it, at a directory
+    in GIT_CEILING_DIRECTORIES.
+    """
+    ceilings = {
+        Path(item).resolve()
+        for item in os.environ.get("GIT_CEILING_DIRECTORIES", "").split(os.pathsep)
+        if item
+    }
+    for directory in (root, *root.parents):
+        if directory != root and directory in ceilings:
+            return False
+        entry = directory / ".git"
+        if entry.is_file() or (entry / "objects").is_dir():
+            return True
+    return False
+
+
 def _git_listing(root: Path) -> list[str] | None:
     """Return the paths below root that git does not ignore.
 
@@ -118,18 +140,20 @@ def _git_listing(root: Path) -> list[str] | None:
             check=False,
             env=env,
         )
-    except OSError as exc:
-        print(f"WARNING: git did not start ({exc}). Scanning ignored files too.")
+    except FileNotFoundError as exc:
+        print(f"WARNING: git is not installed ({exc}). Scanning ignored files too.")
         return None
-    except subprocess.SubprocessError as exc:
+    except (OSError, subprocess.SubprocessError) as exc:
         raise GitListingError(str(exc)) from exc
 
+    message = result.stderr.decode("utf-8", "replace").strip()
     if result.returncode != 0:
-        message = result.stderr.decode("utf-8", "replace").strip()
-        if "not a git repository" in message:
+        if "not a git repository" in message and not _has_repository_data(root):
             print(f"WARNING: {root} is not a git repository. Scanning every file.")
             return None
         raise GitListingError(f"git ls-files exited {result.returncode}: {message}")
+    if message:
+        print(f"WARNING: git listed the files, but reported: {message}")
 
     return [os.fsdecode(item) for item in result.stdout.split(b"\0") if item]
 
@@ -352,7 +376,8 @@ def main(argv: list[str] | None = None) -> int:
         print(_red(f"ERROR: git could not list the files to scan: {exc}", use_color))
         print("No file was checked. This is not an absolute path violation.")
         print("Fix the git error, or wait until the host is less busy, and run this again:")
-        print(f"  python3 build/scripts/validate_path_normalization.py --path {args.path}")
+        arguments = shlex.join(sys.argv[1:] if argv is None else argv)
+        print(f"  python3 build/scripts/validate_path_normalization.py {arguments}")
         return 3
 
     if result.files_scanned == 0:
