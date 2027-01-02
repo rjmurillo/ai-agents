@@ -96,7 +96,7 @@ These skills ship in no pack.
 - `adr-review`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `cva-analysis`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `debug`: The skill refers to the stuck-detection and memory-search skills, which are excluded (ADR-115 Decision 6).
-- `friction`: The skill calls the github skill, so it belongs in delivery. Its 6 files would bring delivery to 402 against the 399-file budget (ADR-115 Decision 6, #7591).
+- `friction`: The skill calls the github skill, so it belongs in delivery. Delivery is at its file budget, so friction does not fit (ADR-115 Decision 6, #7591).
 - `memory-search`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `receipts`: The skill reads Claude Code and Copilot CLI transcripts, and Hermes writes neither (ADR-115 Decision 6).
 - `skill-doctor`: The bundled renderer asset exceeds Hermes' 1 MiB per-file limit.
@@ -106,7 +106,6 @@ These skills ship in no pack.
 
 These files of a shipped skill ship in no pack.
 
-- `ai-agents-external-claims/references/measured-effect-claims.md`: Protocol for claims about our own measured effects. The delivery pack sits at its 399-file budget, so Hermes leaves it out (ADR-115 Decision 6, #7591).
 - `build/references/anti-patterns-and-extension.md`: Low-traffic build reference kept out of Hermes to preserve delivery pack headroom (ADR-115 Decision 6, #7591).
 - `build/references/rule-code-quality.md`: Folded path rule; references observability in the quality pack.
 - `build/references/rule-csharp.md`: Folded path rule kept out of Hermes pack budget (PR #7541).
@@ -120,6 +119,6 @@ These files of a shipped skill ship in no pack.
 - `retrospective/scripts/copilot_journal.py`: Needs the skill-doctor parser, which Hermes does not ship, so --journal always reports unavailable there.
 - `review/resources/citation-preflight.md`: The page for citation_preflight.py, which Hermes leaves out (#7880).
 - `review/resources/review-reference-notes.md`: Hermes omits the script reference notes to preserve space in the delivery pack (ADR-115 Decision 6, #7591).
-- `review/scripts/citation_preflight.py`: Runs a checker that only the reviewed repository can hold; `/review` skips the step when the script is absent. Kept out to stay inside the 399-file delivery budget (ADR-115 Decision 6, #7880).
+- `review/scripts/citation_preflight.py`: Runs a checker that only the reviewed repository can hold; `/review` skips the step when the script is absent. Kept out to stay inside the delivery file budget (ADR-115 Decision 6, #7880).
 - `test/references/rationale-and-maintenance.md`: Low-traffic test reference kept out of the full Hermes delivery pack until the owner rules on the pack layout (issue #7591).
 - `test/references/rule-testing.md`: Folded path rule kept out of Hermes pack budget (PR #7563).

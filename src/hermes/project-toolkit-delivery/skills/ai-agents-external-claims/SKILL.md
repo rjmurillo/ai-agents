@@ -29,6 +29,7 @@ Audience: a zero-context contributor (human or model) holding an external claim 
 This skill verifies claims that originate OUTSIDE the repo. One class we originate ourselves also passes through it: a **measured effect** (cost, speed, or quality) of something we built, stated in a post, PR, ADR, or pitch. To prove an idea that starts inside the repo (hypothesis, probe, eval baseline), use `ai-agents-research-methodology` (in the ai-agents repository).
 
 A measured-effect claim ships only with at least 5 paired trials per arm, an interval, a pass rate, and a published protocol. A general claim needs an independent task set. Take any cost from the bill, not from the tool's own counter. An interval that crosses zero reads `no measured effect`.
+Meet all eight rules in [references/measured-effect-claims.md](references/measured-effect-claims.md) before it ships.
 
 ## Triggers
 
@@ -334,6 +335,7 @@ Before a claim enters a durable artifact:
 - [ ] Any stat-of-a-stat chain was followed to its origin, and any repo cross-claim is quoted verbatim with its path.
 - [ ] Stake-holding sources are flagged, and their self-favorable claims are confirmed against a neutral source.
 - [ ] Every external number and attribution is cited inline or removed; no unrun verification is named as a caveat.
+- [ ] A measured effect we originate meets `references/measured-effect-claims.md`, and its protocol is published with it.
 - [ ] In research adjunct mode, the claim ledger passed `claim_ledger.py` against the draft before the write, and again against the written file.
 
 ## Provenance
