@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from scripts.ci import main_pytest_failure_alert as alert
+from tests.lib.expectations import expect_equal, expect_in
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -70,6 +71,38 @@ def test_failed_need_creates_issue(monkeypatch):
     assert rc == 0
     assert calls[1][:4] == ["api", "repos/o/r/issues", "-X", "POST"]
     assert any("Python Tests failed on main" in arg for arg in calls[1])
+
+
+def test_issue_search_asks_for_get(monkeypatch):
+    """`gh api` turns a call with `-f` fields into a POST unless the call names a method."""
+    calls = []
+
+    def fake_gh(args):
+        calls.append(args)
+        if args[1] == "search/issues" and args[2:4] != ["--method", "GET"]:
+            return _completed(stderr="gh: Not Found (HTTP 404)", rc=1)
+        return _completed(stdout=json.dumps({"items": []}))
+
+    monkeypatch.setattr(alert, "_run_gh", fake_gh)
+
+    expect_equal(alert.run(_env({"test": {"result": "failure"}})), 0)
+    expect_equal([args[1] for args in calls], ["search/issues", "repos/o/r/issues"])
+
+
+def test_issue_search_takes_only_issues_the_workflow_filed(monkeypatch):
+    """A stranger's open issue with the alert title must not receive the alert."""
+    calls = []
+
+    def fake_gh(args):
+        calls.append(args)
+        return _completed(stdout=json.dumps({"items": []}))
+
+    monkeypatch.setattr(alert, "_run_gh", fake_gh)
+
+    expect_equal(alert.run(_env({"test": {"result": "failure"}})), 0)
+    query = next(arg for arg in calls[0] if arg.startswith("q="))
+    expect_in(" author:app/github-actions ", query)
+    expect_in('"Python Tests failed on main"', query)
 
 
 def test_existing_issue_gets_comment(monkeypatch):
