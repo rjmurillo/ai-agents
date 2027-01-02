@@ -48,6 +48,8 @@ ONE_GROUP = [
     *('token: "a\n b\nc"', 'token: "a\n\tb\nc"', 'token: "a\n  b\nc"', 'token: "a\n\tb"'),
     *('token: "a\nb"x\n', 'token: "a\nb"x', "token: 'a\nb\\' c'\n"),
     'token: "a\n' + "b\n" * 99 + 'c"',
+    *("AWS_CREDS:\n  x\n", "webhook-url: |\n  x\n  y\n", 'credentials: "a\nb"'),
+    *("creds:\n  a-token-x\n", 'token: "a\nb":c\n'),
 ]
 # Lines that must stay apart, so that one masked value does not take the next line.
 TWO_GROUPS = [
@@ -71,6 +73,8 @@ TWO_GROUPS = [
     *(('token: "a\n', "b'c\"\n"), ('token: "a\nb"x\n', 'c"\n'), ('token: "a\nb"', ',c" d\n')),
     *(('token: "a\nb"', f"{end}c\n") for end in " ;}])"),
     ("token = 'x'\n", f"'password':\n  {VALUE}\n"),
+    # A name of the first kind keeps its own value.
+    *(("  creds:\n", "password:\n  x\n"), ("webhook:\n  x\n", "  token:\n    y\n")),
 ]
 # Three groups or more: a space, a quote, or 100 lines end the search for the closing quote.
 MANY_GROUPS = [
@@ -105,10 +109,11 @@ SECRET_NAMES = [
     *("SOME_API_KEY", "SMTP_PASS", "MYSQL_PWD", "CI_TOKEN", "APP_SECRET", "DB_PASSWD"),
     *("SSH_PASSPHRASE", "BASIC_AUTH", "SESSION_COOKIE", "AWS_CREDENTIAL"),
     *("DB_CONNECTION", "SENTRY_DSN", "AZURE_DEVOPS_EXT_PAT", "PAT", "db_password", "TOKENS"),
+    *("AWS_CREDS", "SLACK_WEBHOOK_URL", "SLACK_WEBHOOK_URI", "WEBHOOK"),
 ]
 PLAIN_NAMES = [
     *("SUBCLASS", "PWDS", "BOSS", "PASSS", "PATH", "SOME_COMPAT", "PWD", "MY_PWD_DIR"),
-    *("BYPASS_ALL", "MY_PAT_DIR", "HOME"),
+    *("BYPASS_ALL", "MY_PAT_DIR", "HOME", "WEBHOOK_MODE"),
 ]
 _BEGIN, _END = ("-----" + word + " {0}PRIVATE " + "KEY{1}-----" for word in ("BEGIN", "END"))
 KEY_TEXTS = [  # each text holds "|" where the key block starts and ends

@@ -14,7 +14,7 @@ change; CI fails if this file drifts from the templates.
 | Agent | Role | LOC | Description |
 | --- | --- | --- | --- |
 | [analyst](../templates/agents/analyst.shared.md) | support | 293 | Research and root-cause investigation before implementation. Gathers evidence, assesses feasibility, impact, dependencies, and risks. Use for requirements discovery and hypothesis validation. |
-| [architect](../templates/agents/architect.shared.md) | strategic | 610 | System design authority. Writes ADRs, runs design reviews, and enforces patterns and boundaries. Use for governance, trade-off analysis, and architecture blueprints. |
+| [architect](../templates/agents/architect.shared.md) | strategic | 609 | System design authority. Writes ADRs, runs design reviews, and enforces patterns and boundaries. Use for governance, trade-off analysis, and architecture blueprints. |
 | [code-reviewer](../templates/agents/code-reviewer.shared.md) | executor | 122 | Reviews a diff, PR, or named files for correctness, project-convention compliance, and duplicated logic. Use after writing code and before commit or PR. Defaults to current changes. |
 | [code-simplifier](../templates/agents/code-simplifier.shared.md) | support | 127 | Simplifies recently modified code for clarity, consistency, and maintainability while preserving behavior. Use after finishing a coding task. Follows project best practices. |
 | [comment-analyzer](../templates/agents/comment-analyzer.shared.md) | support | 122 | Checks code comments and docstrings for accuracy, completeness, and comment rot against the code they describe. Use on PRs that add or change comments. |

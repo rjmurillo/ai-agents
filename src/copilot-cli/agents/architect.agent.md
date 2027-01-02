@@ -346,7 +346,7 @@ Save to: `.project-toolkit/architecture/DESIGN-REVIEW-[topic].md`
 
 ```markdown
 ---
-status: "APPROVED | NEEDS_CHANGES | NEEDS_ADR | BLOCKED | REJECTED"
+status: "APPROVED | CONCERNS | NEEDS_CHANGES | NEEDS_ADR | BLOCKED | REJECTED"
 priority: "P0 | P1 | P2"
 blocking: true | false
 reviewer: "architect"
@@ -407,17 +407,16 @@ issue: 0
 | Status | Meaning | `blocking` Value |
 |--------|---------|----------------|
 | **APPROVED** | Design meets all criteria | `false` |
+| **CONCERNS** | Optional follow-up only. A fix needed before merge is NEEDS_CHANGES | `false` |
 | **NEEDS_CHANGES** | Fixable issues: fix before merge | `true` |
 | **NEEDS_ADR** | ADR required: draft it, then continue | `false` |
 | **BLOCKED** | Rare: irreversible or impossible, with proof | `true` |
-| **REJECTED** | Design fundamentally flawed | `true` |
+| **REJECTED** | Design fundamentally flawed | `false` |
 
 ### CI Enforcement
 
-Design review enforcement happens in two checks:
-
 - `scripts/validation/pre_pr.py` validates required frontmatter fields (including `status`) and rejects PRs when fields are missing or invalid.
-- `synthesis-panel-gate.yml` parses frontmatter via `.github/scripts/check_design_review_gate.py` and blocks PRs when the verdict is NEEDS_CHANGES, FAIL, BLOCKED, or REJECTED.
+- `synthesis-panel-gate.yml` parses frontmatter via `.github/scripts/check_design_review_gate.py` and blocks PRs when the verdict is NEEDS_CHANGES or BLOCKED at P0 or P1.
 
 ## ADR and Design Review Length Bounds
 

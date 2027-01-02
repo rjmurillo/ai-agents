@@ -1,24 +1,24 @@
 schemaVersion: "1.0"
 provider: "hermes"
-# ADR-115 Decision 6: Hermes refuses a plugin over 400 files or 10 MB, so the
-# shipped skills go out as several portable Agent Plugins v1 packs. Each pack
-# carries its own copy of lib/. build/scripts/hermes_packs.py renders the tree
-# and fails the build when this table and the skills on disk disagree.
+# ADR-115 Decision 6: the build caps a pack at 400 files and 10 MB (this repository's
+# rule; Hermes only flags a larger plugin), so the shipped skills go out as several portable
+# Agent Plugins v1 packs. Each pack carries its own copy of lib/. build/scripts/hermes_packs.py
+# renders the tree and fails the build when this table and the skills on disk disagree.
 artifacts:
   skills:
     mode: "hermes-packs"
     sourceDir: "src/claude/skills"
     outputDir: "src/hermes"
-    # Budget under the Hermes cap of 400 files, counting lib/ and plugin.json.
+    # Budget, at most the build's cap of 400 files, counting lib/ and plugin.json.
     # 381 made room for skillforge's judging module (_conformance_judging.py).
     # 395 adds room for technical-writing's 29 files in the delivery pack
     # (ADR-115 Decision 6).
     # 396 adds room for code-qualities-assessment's references/csharp-parser.md
     # (issue #7406).
-    # 397 adds room for references/typescript-parser.md (issue #7435).
-    # 398 adds references/python-parser.md (issue #7436).
-    # 399 adds references/powershell-parser.md (issue #7437), leaving 1 under the cap.
-    packMaxFiles: 399
+    # 397 to 399 add the typescript, python, and powershell parser references (#7435 to #7437).
+    # 400 adds references/measured-effect-claims.md. It is the most the build accepts, so a new delivery
+    # or lib/ file must take the slot of another file (ADR-115 Amendment 2027-01-02).
+    packMaxFiles: 400
     # hermes-agent commit whose plugin_guard and install limits this table was
     # measured against. The guard test and the smoke test install this commit.
     hermesCommit: "63d0b94120027d487c9a5235b9ec64b696af1b26"
@@ -81,14 +81,14 @@ artifacts:
     # Exclusion is transitive: a skill that refers to an excluded skill is
     # excluded too, because its reference would point at nothing.
     excluded:
-      skill-doctor: "The bundled renderer asset exceeds Hermes' 1 MiB per-file limit."
+      skill-doctor: "The bundled renderer asset exceeds the build's 1 MiB per-file cap."
       adr-review: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       cva-analysis: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       memory-search: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       receipts: "The skill reads Claude Code and Copilot CLI transcripts, and Hermes writes neither (ADR-115 Decision 6)."
       stuck-detection: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       debug: "The skill refers to the stuck-detection and memory-search skills, which are excluded (ADR-115 Decision 6)."
-      friction: "The skill calls the github skill, so it belongs in delivery. Its 6 files would bring delivery to 402 against the 399-file budget (ADR-115 Decision 6, #7591)."
+      friction: "The skill calls the github skill, so it belongs in delivery. Delivery is at its file budget, so friction does not fit (ADR-115 Decision 6, #7591)."
     # A file of a packed skill that no pack carries. The key is
     # `<skill>/<path inside the skill>`. A key that matches no file fails the build.
     excludedFiles:
@@ -102,10 +102,9 @@ artifacts:
       plan/scripts/planner/planner.py: "The planner skill never shipped to Hermes (ADR-115 Decision 6 excluded it); its scripts stay out after the fold into plan (ADR-131 Amendment 2026-12-08)."
       plan/scripts/planner/executor.py: "The planner skill never shipped to Hermes (ADR-115 Decision 6 excluded it); its scripts stay out after the fold into plan (ADR-131 Amendment 2026-12-08)."
       review/resources/citation-preflight.md: "The page for citation_preflight.py, which Hermes leaves out (#7880)."
-      review/scripts/citation_preflight.py: "Runs a checker that only the reviewed repository can hold; `/review` skips the step when the script is absent. Kept out to stay inside the 399-file delivery budget (ADR-115 Decision 6, #7880)."
+      review/scripts/citation_preflight.py: "Runs a checker that only the reviewed repository can hold; `/review` skips the step when the script is absent. Kept out to stay inside the delivery file budget (ADR-115 Decision 6, #7880)."
       review/resources/review-reference-notes.md: "Hermes omits the script reference notes to preserve space in the delivery pack (ADR-115 Decision 6, #7591)."
       pr/references/takeover-upstream-sync.md: "Provenance note for maintainers of the takeover fork; its slot in the full delivery pack goes to lib/github_core/baseline_freshness.py (issue #7896)."
       github/references/copilot-prompts.md: "Low-traffic guide to @copilot directives, linked only from the skill's reference table. Kept out of Hermes to preserve delivery pack headroom (ADR-115 Decision 6, #7897)."
-      ai-agents-external-claims/references/measured-effect-claims.md: "Protocol for claims about our own measured effects. The delivery pack sits at its 399-file budget, so Hermes leaves it out (ADR-115 Decision 6, #7591)."
       github/EXTENSIONS.md: "List of evaluated gh extensions that no file of the skill links to. Kept out of Hermes to preserve delivery pack headroom (ADR-115 Decision 6, #7897)."
       retrospective/scripts/copilot_journal.py: "Needs the skill-doctor parser, which Hermes does not ship, so --journal always reports unavailable there."

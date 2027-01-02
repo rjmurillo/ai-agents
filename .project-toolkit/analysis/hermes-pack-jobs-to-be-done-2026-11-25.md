@@ -92,7 +92,7 @@ Projection assumptions:
 - "After P0" and "After P0+P1" add one file per script that `.project-toolkit/analysis/skill-gap-audit-2026-11-25.md` names for that priority. `push-pr` adds none, because it retires.
 - No `lib/` growth, no P2 scripts (27 audit rows), and no new skills.
 - Driver tests live under `tests/skills/` (the pilot's are in `tests/skills/ship/`), not inside the skill, so they add nothing. Seven `test_*.py` tooling scripts already ship inside skills (`71ab5b15b3`, 2026-11-25); the counts include them.
-- "Free of 400" counts against the Hermes cap. The build budget `packMaxFiles` is 399 (`templates/platforms/hermes.yaml:21`), one less.
+- "Free of 400" counts against the Hermes cap. The build budget `packMaxFiles` was 399 on 2026-11-25 (in `templates/platforms/hermes.yaml`), one less.
 
 | Pack | Skills | Now | After P0 | After P0+P1 | Free of 400 | Guard verdict (staged) | Jobs |
 |---|---|---|---|---|---|---|---|

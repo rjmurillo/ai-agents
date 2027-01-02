@@ -447,7 +447,7 @@ Both bundles include every agent. Spec generation is part of the `spec` skill (i
 |-------|---------|--------|--------|
 | **orchestrator** | Task coordination and routing | Delegated results from specialists | both |
 | **analyst** | Research, feasibility analysis, trade-off evaluation | Quantitative findings with evidence | both |
-| **architect** | System design evaluation, ADRs, pattern enforcement | ADRs (MADR 4.0), design reviews (APPROVED / NEEDS_CHANGES / NEEDS_ADR / BLOCKED / REJECTED) | both |
+| **architect** | System design evaluation, ADRs, pattern enforcement | ADRs (MADR 4.0), design reviews (APPROVED / CONCERNS / NEEDS_CHANGES / NEEDS_ADR / BLOCKED / REJECTED) | both |
 | **code-reviewer** | Code review for correctness, conventions, and duplicated logic | Findings with file and line evidence | both |
 | **code-simplifier** | Simplify recently changed code while preserving behavior | Rewrite diff or focused refactors | both |
 | **comment-analyzer** | Check code comments for accuracy, completeness, and maintainability | Specific corrections with evidence | both |

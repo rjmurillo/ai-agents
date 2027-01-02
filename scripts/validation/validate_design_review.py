@@ -10,6 +10,7 @@ through ``pre_pr`` so callers and tests keep importing it from there.
 from __future__ import annotations
 
 import re
+import runpy
 import sys
 from pathlib import Path
 
@@ -24,7 +25,8 @@ from scripts.hook_utilities.frontmatter_block import load_frontmatter  # noqa: E
 _REQUIRED_FRONTMATTER_FIELDS = {"status", "priority", "blocking", "reviewer", "date"}
 _VALID_STATUSES = {"APPROVED", "CONCERNS", "NEEDS_CHANGES", "NEEDS_ADR", "BLOCKED", "REJECTED"}
 _VALID_PRIORITIES = {"P0", "P1", "P2"}
-_BLOCKING_STATUSES = {"NEEDS_CHANGES", "BLOCKED", "REJECTED"}
+# The gate is not in a package, so load it by path. Its own reader decides what blocks.
+_GATE = runpy.run_path(str(_REPO_ROOT / ".github/scripts/check_design_review_gate.py"))
 
 # "Hard block proof" in .project-toolkit/factory/protocol.md says what counts.
 _PROOF_SECTION_RE = re.compile(
@@ -60,8 +62,12 @@ def validate_design_review_frontmatter(repo_root: Path) -> bool:
     - Presence of YAML frontmatter
     - Required fields (status, priority, blocking, reviewer, date)
     - Valid status and priority values
-    - Blocking consistency (blocking=true when status is NEEDS_CHANGES/BLOCKED/REJECTED)
+    - Blocking consistency (blocking=true when the merge gate blocks the review)
     - Hard block proof in the body when status is BLOCKED
+
+    The summary names each review that the merge gate blocks. It calls
+    ``check_review_file`` of the gate, so it ignores ``blocking`` and also names a
+    review that fails a check above.
 
     Returns True if all files pass or no files exist.
     """
@@ -83,6 +89,10 @@ def validate_design_review_frontmatter(repo_root: Path) -> bool:
     for filepath in review_files:
         text = filepath.read_text(encoding="utf-8")
         frontmatter = load_frontmatter(text, yaml)
+
+        gate_result = _GATE["check_review_file"](str(filepath))
+        if gate_result.is_blocking:
+            blocking_reviews.append(f"{filepath.name} ({gate_result.verdict})")
 
         if frontmatter is None:
             print(f"  [FAIL] {filepath.name}: missing YAML frontmatter")
@@ -110,11 +120,11 @@ def validate_design_review_frontmatter(repo_root: Path) -> bool:
 
         # Check blocking consistency
         blocking = frontmatter.get("blocking", False)
-        if status in _BLOCKING_STATUSES and blocking is not True:
-            print(f"  [WARNING] {filepath.name}: status '{status}' should have blocking: true")
-
-        if blocking is True and status in _BLOCKING_STATUSES:
-            blocking_reviews.append(filepath.name)
+        if gate_result.is_blocking and blocking is not True:
+            print(
+                f"  [WARNING] {filepath.name}: status '{status}' at {priority} "
+                "should have blocking: true"
+            )
 
         if status == "BLOCKED" and (absent := _missing_proof_fields(text)):
             print(
@@ -130,8 +140,8 @@ def validate_design_review_frontmatter(repo_root: Path) -> bool:
     if blocking_reviews:
         print()
         print(f"[WARNING] {len(blocking_reviews)} blocking review(s) detected:")
-        for name in blocking_reviews:
-            print(f"  - {name}")
+        for review in blocking_reviews:
+            print(f"  - {review}")
         print(
             "  synthesis-panel-gate.yml fails on every PR that changes a DESIGN-REVIEW file "
             "until they are settled"

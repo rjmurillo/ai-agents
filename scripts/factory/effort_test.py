@@ -9,7 +9,9 @@ applies the stop rule first. The key is ``issue-<number>``, or the branch name o
 without an issue. It is never a title: other people write titles, and a shell runs a part of
 some. Each command reads the T3 database of this computer, or the one that ``--database`` names.
 ``query`` prints the hub query for the spend, for the gateway's ``run_query`` tool. It holds
-native session IDs, so keep its output private. ``report`` prints counts only.
+native session IDs, so keep its output private. ``report`` prints counts only. With
+``--list`` it lists the threads without a test line and the handoffs instead. Keep that output
+private too.
 
 EXIT CODES (ADR-035):
     0: done
@@ -108,7 +110,26 @@ def _cmd_query(args: argparse.Namespace, test: EffortTest) -> str:
     return json.dumps(call)
 
 
+def private_list(found: Sorted) -> str:
+    """List skipped launches, then handoffs, one JSON object per line.
+
+    Other people write titles. JSON escapes the control characters in them.
+
+    Returns:
+        The list. It holds thread IDs and titles, so it is private.
+    """
+    groups = (("skipped", found.skipped), ("handoff", found.handoffs))
+    keys = ("created_at", "connection", "thread", "title")
+    return "\n".join(
+        json.dumps({"kind": kind} | {key: getattr(lane, key) for key in keys})
+        for kind, lanes in groups
+        for lane in lanes
+    )
+
+
 def _cmd_report(args: argparse.Namespace, test: EffortTest) -> str:
+    if args.list:
+        return private_list(_sorted(args, test))
     usage = read_usage(args.usage.read_text(encoding="utf-8"), test) if args.usage else {}
     read = f"Test {test.id}, read at {datetime.now(UTC):%Y-%m-%d %H:%M} UTC."
     return f"{render(_sorted(args, test), test, usage)}\n\n{read}"
@@ -143,7 +164,13 @@ def build_parser() -> argparse.ArgumentParser:
                 help="why the lane stays out of the test; give it once per reason",
             )
         if name == "report":
-            command.add_argument("--usage", type=Path, help="the saved answer of the hub query")
+            kind = command.add_mutually_exclusive_group()
+            kind.add_argument("--usage", type=Path, help="the saved answer of the hub query")
+            kind.add_argument(
+                "--list",
+                action="store_true",
+                help="list the skipped launches and the handoffs, not the arms (private)",
+            )
     return parser
 
 

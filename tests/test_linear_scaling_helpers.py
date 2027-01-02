@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tests import linear_scaling_helpers as helpers
+from tests.lib.expectations import expect_equal
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -119,3 +120,55 @@ def test_a_clock_with_linear_growth_passes() -> None:
         return run
 
     helpers.assert_linear_growth(prepare, repeats=1, clock=lambda run: costs[scale_of[id(run)]])
+
+
+def _scripted_clock(monkeypatch: pytest.MonkeyPatch, *readings: float) -> list[float]:
+    """Script the clock.
+
+    Returns:
+        The readings that the code under test did not take yet.
+    """
+    left = list(readings)
+    monkeypatch.setattr("tests.linear_scaling_helpers._seconds", lambda _workload: left.pop(0))
+    return left
+
+
+def test_the_recheck_passes_a_linear_case_after_one_round(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    left = _scripted_clock(monkeypatch, 0.02, 0.08, 9.0)
+    helpers.assert_linear_growth_rechecked(_linear)
+    expect_equal(left, [9.0])
+
+
+def test_the_recheck_forgives_one_disturbed_reading(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The first two readings are the ones that failed on main in run 53260794411.
+    left = _scripted_clock(monkeypatch, 0.0222, 0.4423, *[0.0222, 0.09] * 3)
+    helpers.assert_linear_growth_rechecked(_linear)
+    expect_equal(left, [])
+
+
+def test_the_recheck_still_fails_a_case_that_grows_too_fast_every_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    left = _scripted_clock(monkeypatch, *[0.02, 0.32] * 4)
+    with pytest.raises(AssertionError, match=r"spinner grew 16\.0x for 4x the input"):
+        helpers.assert_linear_growth_rechecked(_linear, label="spinner")
+    expect_equal(left, [])
+
+
+def test_the_recheck_does_not_repeat_a_workload_that_fails_its_own_assertion() -> None:
+    runs: list[int] = []
+
+    def prepare(scale: int) -> Callable[[], None]:
+        def run() -> None:
+            runs.append(scale)
+            if len(runs) == 1:
+                message = "wrong result on the first call"
+                raise AssertionError(message)
+
+        return run
+
+    with pytest.raises(AssertionError, match="wrong result on the first call"):
+        helpers.assert_linear_growth_rechecked(prepare)
+    expect_equal(runs, [helpers.SMALL_SCALE])
