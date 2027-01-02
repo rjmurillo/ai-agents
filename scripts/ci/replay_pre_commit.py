@@ -141,6 +141,7 @@ def _run_hook(root: Path) -> int:
         The exit status of the hook.
     """
     environment = {**os.environ, "SKIP_AUTOFIX": "0"}
+    sys.stdout.flush()
     return subprocess.run(
         [sys.executable, RUNNER, *HOOK_ARGUMENTS],
         cwd=root,
