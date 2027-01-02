@@ -3,19 +3,23 @@
 from __future__ import annotations
 
 import subprocess
+from bisect import bisect_left
 from contextlib import contextmanager
 from contextvars import ContextVar
+from functools import cache, partial
+from itertools import takewhile
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, cast
 
 from path_validation import get_repo_root, validate_path_within_repo
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator
 
 _GIT = "git"
 _INDEX_UNREADABLE = "Unable to read the Git index"
 _INDEX_READER: ContextVar[subprocess.Popen[bytes] | None] = ContextVar("index_reader", default=None)
+_LIST_ONCE: ContextVar[Callable[[], list[bytes]] | None] = ContextVar("list_once", default=None)
 
 
 @contextmanager
@@ -24,7 +28,8 @@ def shared_index_reader(repo_root: Path) -> Generator[None]:
 
     A check reads over a hundred files. One process per file takes longer than
     the commit hook allows on a busy machine. The process reads the index once,
-    so the index must not change inside the block.
+    so no path that the check reads may change inside the block. The block also
+    lists the index once, not once per directory.
 
     Yields:
         Nothing.
@@ -42,9 +47,11 @@ def shared_index_reader(repo_root: Path) -> Generator[None]:
     except OSError as error:
         raise RuntimeError(_INDEX_UNREADABLE) from error
     token = _INDEX_READER.set(reader)
+    listing = _LIST_ONCE.set(cache(partial(_list_index, ".", repo_root)))
     try:
         yield
     finally:
+        _LIST_ONCE.reset(listing)
         _INDEX_READER.reset(token)
         reader.communicate()
 
@@ -134,10 +141,15 @@ def _read_staged_text(path: Path, repo_root: Path) -> str | None:
         raise ValueError(f"Git index file is not UTF-8: {path}") from error
 
 
-def _staged_paths_under(directory: Path, repo_root: Path) -> set[str]:
-    """Return index paths below a validated directory."""
-    relative_directory = _repo_relative_path(directory, repo_root)
-    prefix = "" if relative_directory == "." else f"{relative_directory.rstrip('/')}/"
+def _list_index(relative_directory: str, repo_root: Path) -> list[bytes]:
+    """List the index for one directory.
+
+    Returns:
+        Sorted paths.
+
+    Raises:
+        RuntimeError: Git does not start or reports an error.
+    """
     try:
         result = subprocess.run(
             ["git", "ls-files", "--cached", "-z", "--", relative_directory],
@@ -149,14 +161,17 @@ def _staged_paths_under(directory: Path, repo_root: Path) -> set[str]:
         raise RuntimeError("Unable to list the Git index") from error
     if result.returncode != 0:
         raise RuntimeError("Unable to list the Git index")
-    paths: set[str] = set()
-    for raw_path in result.stdout.split(b"\0"):
-        if not raw_path:
-            continue
-        path = raw_path.decode("utf-8")
-        if not prefix or path.startswith(prefix):
-            paths.add(path)
-    return paths
+    return sorted(path for path in result.stdout.split(b"\0") if path)
+
+
+def _staged_paths_under(directory: Path, repo_root: Path) -> set[str]:
+    """Return index paths below a validated directory."""
+    relative_directory = _repo_relative_path(directory, repo_root)
+    prefix = b"" if relative_directory == "." else f"{relative_directory}/".encode()
+    list_once = _LIST_ONCE.get()
+    paths = list_once() if list_once else _list_index(relative_directory, repo_root)
+    below = takewhile(lambda path: path.startswith(prefix), paths[bisect_left(paths, prefix) :])
+    return {path.decode("utf-8") for path in below}
 
 
 def _detail_names(detail_dir: Path, repo_root: Path, staged: bool) -> set[str]:

@@ -30,6 +30,9 @@ pre-merge-commit:
         .claude/skills/context-optimizer/scripts/extract_and_index.py
         --check --staged --manifest .project-toolkit/context-output-manifest.json
 
+# `python -m` starts git_hook_policy from its cached bytecode. By path, Python
+# compiles all of that script again, so a new policy job here uses `-m`. Tests pin
+# the command text of four of the five policy jobs that stay by path.
 pre-commit:
   piped: true
   jobs:
@@ -60,27 +63,31 @@ pre-commit:
       timeout: 20s
       run: uv run --frozen python scripts/maintenance/repair_packed_refs.py
 
-    - name: branch-policy
-      timeout: 2m
-      run: uv run --frozen python scripts/validation/git_hook_policy.py branch
+    # Three read-only checks, so they run side by side.
+    - group:
+        parallel: true
+        jobs:
+          - name: branch-policy
+            timeout: 2m
+            run: uv run --frozen python scripts/validation/git_hook_policy.py branch
 
-    - name: branch-context-policy
-      timeout: 2m
-      run: uv run --frozen python scripts/validation/git_hook_policy.py branch-context
+          - name: branch-context-policy
+            timeout: 2m
+            run: uv run --frozen python -m scripts.validation.git_hook_policy branch-context
 
-    # Issue #5123: a commit landing while a push for this branch name is
-    # still running its pre-push checks, in this worktree or
-    # any other checkout of the same branch on this machine, can corrupt any
-    # gate whose check reads live git state. Reuses the existing per-branch
-    # push-lock file (push-lock.md) rather than a second scheme; blocks only
-    # when that lock is currently held. Bypass: SKIP_PUSH_LOCK_COMMIT_GUARD=1.
-    # 30s -> 20s pays for repo-health's 10s above, so the pre-commit declared
-    # worst case is unchanged. This job's own bound is one subprocess under a
-    # `timeout=10` plus a non-blocking flock probe, and it measured 0.087s here,
-    # so 20s is still twice its internal ceiling.
-    - name: push-lock-commit-guard
-      timeout: 20s
-      run: uv run --frozen python scripts/validation/check_push_lock_before_commit.py
+          # Issue #5123: a commit landing while a push for this branch name is
+          # still running its pre-push checks, in this worktree or
+          # any other checkout of the same branch on this machine, can corrupt any
+          # gate whose check reads live git state. Reuses the existing per-branch
+          # push-lock file (push-lock.md) rather than a second scheme; blocks only
+          # when that lock is currently held. Bypass: SKIP_PUSH_LOCK_COMMIT_GUARD=1.
+          # The two 2m jobs beside this one set the declared worst case of the group,
+          # so this cap adds nothing to it. This job's own bound is one subprocess
+          # under a `timeout=10` plus a non-blocking flock probe, and it measured
+          # 0.087s here, so 20s is twice its internal ceiling.
+          - name: push-lock-commit-guard
+            timeout: 20s
+            run: uv run --frozen python scripts/validation/check_push_lock_before_commit.py
 
     - group:
         piped: true
@@ -131,6 +138,26 @@ pre-commit:
               - merge
               - run: test "$SKIP_AUTOFIX" = "1"
 
+    # A memory reader below needs the new token counts, so this pair runs first.
+    - group:
+        piped: true
+        jobs:
+          - name: memory-token-update
+            timeout: 5m
+            run: uv run --frozen python -m scripts.validation.git_hook_policy memory-token-update
+            glob: ".serena/memories/**/*.md"
+            skip:
+              - merge
+              - run: test "$SKIP_AUTOFIX" = "1"
+
+          - name: stage-memory-index
+            timeout: 5m
+            run: uv run --frozen python -m scripts.validation.git_hook_policy stage-generated memory-index
+            glob: ".serena/memories/**/*.md"
+            skip:
+              - merge
+              - run: test "$SKIP_AUTOFIX" = "1"
+
     - group:
         parallel: true
         jobs:
@@ -158,7 +185,7 @@ pre-commit:
 
           - name: session-policy
             timeout: 2m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py session {staged_files}
+            run: uv run --frozen python -m scripts.validation.git_hook_policy session {staged_files}
             glob: "{.agents,.project-toolkit}/**"
             skip:
               - merge
@@ -177,7 +204,7 @@ pre-commit:
 
           - name: action-pin-policy
             timeout: 2m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py staged-action-pins {staged_files}
+            run: uv run --frozen python -m scripts.validation.git_hook_policy staged-action-pins {staged_files}
             glob:
               - ".github/workflows/*.{yml,yaml}"
               - ".github/actions/**/*.{yml,yaml}"
@@ -193,7 +220,7 @@ pre-commit:
           # Issue #3671: nothing stopped a conflict marker reaching a commit.
           - name: conflict-marker-policy
             timeout: 2m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py staged-conflict-markers {staged_files}
+            run: uv run --frozen python -m scripts.validation.git_hook_policy staged-conflict-markers {staged_files}
             exclude:
               - "tests/hooks/fixtures/**"
 
@@ -244,12 +271,12 @@ pre-commit:
 
           - name: yaml-advisory
             timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py yamllint {staged_files}
+            run: uv run --frozen python -m scripts.validation.git_hook_policy yamllint {staged_files}
             glob: "**/*.{yml,yaml}"
 
           - name: skillforge
             timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py skillforge {staged_files}
+            run: uv run --frozen python -m scripts.validation.git_hook_policy skillforge {staged_files}
             glob: "**/SKILL.md"
             exclude:
               - "evals/**"
@@ -280,14 +307,14 @@ pre-commit:
 
           - name: taste-advisory
             timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py taste {staged_files}
+            run: uv run --frozen python -m scripts.validation.git_hook_policy taste {staged_files}
             glob: "**/*.{py,sh,bash,yml,yaml,md,json}"
             skip:
               - merge
 
           - name: security-suppressions-staged
             timeout: 2m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py security-suppressions-staged
+            run: uv run --frozen python -m scripts.validation.git_hook_policy security-suppressions-staged
             glob:
               - "**/*.py"
               - "**/*.pyi"
@@ -305,7 +332,7 @@ pre-commit:
           # 3097 tracked JSON/YAML files) stay untouched until someone edits them.
           - name: structured-cardinality-policy
             timeout: 2m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py staged-structured-cardinality {staged_files}
+            run: uv run --frozen python -m scripts.validation.git_hook_policy staged-structured-cardinality {staged_files}
             glob: "**/*.{json,yaml,yml}"
             exclude:
               - "node_modules/**"
@@ -314,83 +341,11 @@ pre-commit:
             skip:
               - merge
 
-    - group:
-        piped: true
-        jobs:
-          - name: generate-mcp-config
-            timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py generate-mcp
-            glob: ".mcp.json"
-            skip:
-              - merge
-              - run: test "$SKIP_AUTOFIX" = "1"
-
-          - name: stage-mcp-config
-            timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py stage-generated mcp
-            glob: ".mcp.json"
-            skip:
-              - merge
-              - run: test "$SKIP_AUTOFIX" = "1"
-
-    - group:
-        piped: true
-        jobs:
-          - name: generate-agents
-            timeout: 10m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py generate-agents
-            glob:
-              - "templates/agents/*.shared.md"
-              - "templates/platforms/**"
-            skip:
-              - merge
-              - run: test "$SKIP_AUTOFIX" = "1"
-
-          - name: generate-agent-catalog
-            timeout: 4m
-            run: uv run --frozen python build/generate_agent_catalog.py
-            glob:
-              - "templates/agents/*.shared.md"
-              - "templates/platforms/**"
-            skip:
-              - merge
-              - run: test "$SKIP_AUTOFIX" = "1"
-
-          - name: stage-generated-agents
-            timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py stage-generated agents
-            glob:
-              - "templates/agents/*.shared.md"
-              - "templates/platforms/**"
-            skip:
-              - merge
-              - run: test "$SKIP_AUTOFIX" = "1"
-
-    - group:
-        piped: true
-        jobs:
-          - name: memory-token-update
-            timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py memory-token-update
-            glob: ".serena/memories/**/*.md"
-            skip:
-              - merge
-              - run: test "$SKIP_AUTOFIX" = "1"
-
-          - name: stage-memory-index
-            timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py stage-generated memory-index
-            glob: ".serena/memories/**/*.md"
-            skip:
-              - merge
-              - run: test "$SKIP_AUTOFIX" = "1"
-
-    - group:
-        parallel: true
-        jobs:
+          # The memory readers start with the other readers, because memory-index
+          # is the longest job of a memory commit.
           - name: memory-size
             timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py memory-size
+            run: uv run --frozen python -m scripts.validation.git_hook_policy memory-size
             glob: ".serena/memories/**/*.md"
             skip:
               - merge
@@ -413,48 +368,104 @@ pre-commit:
     - group:
         piped: true
         jobs:
-          - name: memory-cross-reference
+          - name: generate-mcp-config
             timeout: 5m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py memory-cross-reference {staged_files}
-            glob: ".serena/memories/**/*.md"
+            run: uv run --frozen python -m scripts.validation.git_hook_policy generate-mcp
+            glob: ".mcp.json"
             skip:
               - merge
               - run: test "$SKIP_AUTOFIX" = "1"
 
-          - name: stage-memory-cross-references
+          - name: stage-mcp-config
+            timeout: 5m
+            run: uv run --frozen python -m scripts.validation.git_hook_policy stage-generated mcp
+            glob: ".mcp.json"
+            skip:
+              - merge
+              - run: test "$SKIP_AUTOFIX" = "1"
+
+    - group:
+        piped: true
+        jobs:
+          - name: generate-agents
+            timeout: 10m
+            run: uv run --frozen python -m scripts.validation.git_hook_policy generate-agents
+            glob:
+              - "templates/agents/*.shared.md"
+              - "templates/platforms/**"
+            skip:
+              - merge
+              - run: test "$SKIP_AUTOFIX" = "1"
+
+          - name: generate-agent-catalog
             timeout: 4m
-            run: uv run --frozen python scripts/validation/git_hook_policy.py stage-generated memory
-            glob: ".serena/memories/**/*.md"
+            run: uv run --frozen python build/generate_agent_catalog.py
+            glob:
+              - "templates/agents/*.shared.md"
+              - "templates/platforms/**"
             skip:
               - merge
               - run: test "$SKIP_AUTOFIX" = "1"
 
-          - name: memory-placement
-            timeout: 1m
-            run: uv run --frozen python scripts/validation/check_memory_placement.py --ci --base HEAD --staged {staged_files}
-            glob: ".serena/memories/**/*.md"
+          - name: stage-generated-agents
+            timeout: 5m
+            run: uv run --frozen python -m scripts.validation.git_hook_policy stage-generated agents
+            glob:
+              - "templates/agents/*.shared.md"
+              - "templates/platforms/**"
             skip:
               - merge
-
-    - name: memory-skill-format
-      timeout: 5m
-      run: uv run --frozen python scripts/validate_skill_format.py --staged-only --ci
-      glob: ".serena/memories/**/*.md"
+              - run: test "$SKIP_AUTOFIX" = "1"
 
     - name: extract-session-episodes
       timeout: 10m
-      run: uv run --frozen python scripts/validation/git_hook_policy.py extract-episodes {staged_files}
+      run: uv run --frozen python -m scripts.validation.git_hook_policy extract-episodes {staged_files}
       glob: ".project-toolkit/sessions/*.json"
       skip:
         - merge
         - run: test "$SKIP_AUTOFIX" = "1"
 
-    # These jobs only read staged state. Keeping them parallel preserves the
-    # pre-commit declared budget while the context check remains after all
-    # generator groups.
+    # The context check runs after each generator that can change what it reads.
+    # No manifest entry names a memory or an episode, so it does not wait for the
+    # cross-reference pair.
     - group:
         parallel: true
         jobs:
+          - group:
+              piped: true
+              jobs:
+                - name: memory-cross-reference
+                  timeout: 5m
+                  run: uv run --frozen python -m scripts.validation.git_hook_policy memory-cross-reference {staged_files}
+                  glob: ".serena/memories/**/*.md"
+                  skip:
+                    - merge
+                    - run: test "$SKIP_AUTOFIX" = "1"
+
+                - name: stage-memory-cross-references
+                  timeout: 4m
+                  run: uv run --frozen python -m scripts.validation.git_hook_policy stage-generated memory
+                  glob: ".serena/memories/**/*.md"
+                  skip:
+                    - merge
+                    - run: test "$SKIP_AUTOFIX" = "1"
+
+                # Both read the memory files, so they wait until the pair wrote them.
+                - group:
+                    parallel: true
+                    jobs:
+                      - name: memory-skill-format
+                        timeout: 5m
+                        run: uv run --frozen python scripts/validate_skill_format.py --staged-only --ci
+                        glob: ".serena/memories/**/*.md"
+
+                      - name: memory-placement
+                        timeout: 1m
+                        run: uv run --frozen python scripts/validation/check_memory_placement.py --ci --base HEAD --staged {staged_files}
+                        glob: ".serena/memories/**/*.md"
+                        skip:
+                          - merge
+
           # Issue #5836: validate every owned context output on every commit.
           # This has no glob because unrelated commits must not hide drift.
           # The pre-merge hook carries the same check for merge commits.
@@ -471,7 +482,7 @@ pre-commit:
 
     - name: github-bash-policy
       timeout: 2m
-      run: uv run --frozen python scripts/validation/git_hook_policy.py github-bash {staged_files}
+      run: uv run --frozen python -m scripts.validation.git_hook_policy github-bash {staged_files}
       glob: ".github/scripts/**"
 
 # CI is the gate. Git hooks are fast feedback, and a contributor can skip them,

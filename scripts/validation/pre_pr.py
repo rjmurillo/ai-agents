@@ -50,6 +50,14 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
+import staged_markdown_lint
+
+# The pre-commit hook needs none of the gates below, and their imports took longer
+# than the lint itself.
+_staged = staged_markdown_lint.staged_files(sys.argv[1:]) if __name__ == "__main__" else None
+if _staged is not None:
+    raise SystemExit(staged_markdown_lint.run(_SCRIPT_DIR.parents[1], _staged))
+
 # Validators re-exported by name (the rest come from pre_pr_reexports).
 from active_plan_closeout import validate_active_plan_closeout
 from check_adr_lifecycle import validate_adr_lifecycle
@@ -421,17 +429,15 @@ def main(argv: list[str] | None = None) -> int:
     # branch/HEAD is a proxy for "did the local checkout change", not for
     # "did the remote PR change", so a stale answer from a prior in-process
     # invocation (a retry, or a test harness calling main() repeatedly) must
-    # not leak into this one. Runs before both the fast path below and the
-    # full gate sequence so every gh-querying gate in this run is covered.
+    # not leak into this one. Runs before the Markdown path below and the full
+    # gate sequence. The hook's own Markdown call ends above, at the imports.
     _reset_gh_base_cache()
 
     if args.markdown_lint_only:
-        lint_ok = validate_markdown_lint(repo_root, args.markdown_files)
-        # The link check runs on the non-autofix pass only. On the autofix pass the
-        # hook makes it in its own job (markdown-links), beside the other readers.
-        check_links = bool(args.markdown_files) and os.environ.get("SKIP_AUTOFIX") == "1"
-        links_ok = validate_staged_md_links(repo_root, args.markdown_files) if check_links else True
-        return 0 if lint_ok and links_ok else 1
+        lint_exit: int = staged_markdown_lint.lint(
+            repo_root, args.markdown_files, validate_markdown_lint, validate_staged_md_links
+        )
+        return lint_exit
     if args.markdown_files:
         parser.error("markdown files can only be passed with --markdown-lint-only")
 

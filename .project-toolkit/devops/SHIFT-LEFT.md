@@ -332,11 +332,12 @@ evidence-kind distinction that makes only backend evidence able to support
 Lefthook filters the staged files and runs the pre-commit jobs in `lefthook.yml` (49 jobs,
 2027-01-01). The stages run in this order:
 
-1. Guards for the repository state and the branch.
-2. Fixers, one after the other: Markdown, then `python-autofix`, then `python-format-fix`.
-   Each one stages the files it fixed.
-3. Checks on the staged files, in parallel. `secret-scan` is one of them.
-4. Generators and memory jobs, only when their source files are staged.
+1. Guards for the repository state, then the three branch guards in parallel.
+2. Fixers, one after the other: Markdown, then `python-autofix`, then `python-format-fix`,
+   then `memory-token-update`. Each one stages the files it fixed.
+3. Checks on the staged files, in parallel. `secret-scan` and the memory checks are in it.
+4. Generators, only when their source files are staged.
+5. The memory cross references and then `memory-skill-format` and `memory-placement`, beside `context-output-check`.
 
 ### Pre-push hook
 
@@ -777,9 +778,12 @@ The owner set these budgets on 2026-10-24 (decision D10, issue #6734). They appl
 the p95 wall clock of the whole hook, per change class, at n of 20 or more.
 
 Since 2027-01-01 pre-commit aims at 5 s or less (ADR-135). At a load of 15 to 16 on 8 CPUs
-it missed: a median of 5.1 s for Python and 11.1 s for Markdown, n of 3. Pre-push lost its
-heavy jobs the same day, so the pre-push row below is history until a new measurement
-replaces it.
+it missed: a median of 5.1 s for Python and 11.1 s for Markdown, n of 3. On 2027-01-02 the
+hook stopped its repeated work: medians of 1.83 s for one Python file and 1.67 s for one
+Markdown file, n of 3, with CPU priority (`fde1e5eec1`). A memory change still misses on a
+busy host: a median of 5.04 s at a load of 15 to 29, n of 7.
+Pre-push lost its heavy jobs on 2027-01-01, so the pre-push row below is history until a
+new measurement replaces it.
 
 | Hook | Budget (p95 per change class) | Worst after p95 | Headroom |
 |---|---|---|---|

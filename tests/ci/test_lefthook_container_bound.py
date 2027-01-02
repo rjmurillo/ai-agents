@@ -40,6 +40,7 @@ from scripts.ci.lefthook_budget_model import (
     load_config,
     routes_through_the_clamp,
 )
+from tests.lib.expectations import expect_equal
 
 # The bound that matters is PER JOB, not the sum of every cap.
 #
@@ -273,3 +274,13 @@ class TestTheClampAsksTheContainerQuestion:
 
         assert module._tool_gap_is_environmental() is True
         assert module._is_remote_container() is False
+
+
+def test_only_a_policy_process_counts_as_self_bounding() -> None:
+    commands = [
+        "python scripts/validation/git_hook_policy.py branch",
+        "python -m scripts.validation.git_hook_policy python-lint {staged_files}",
+        "pytest tests/validation/test_git_hook_policy.py -q",
+    ]
+    bounded = [command for command in commands if routes_through_the_clamp({"run": command})]
+    expect_equal(bounded, commands[:2])

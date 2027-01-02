@@ -610,10 +610,9 @@ def test_configuration_uses_named_native_jobs() -> None:
     assert str(pre_commit["push-lock-commit-guard"]["run"]).endswith(
         "check_push_lock_before_commit.py"
     )
-    # 20s, not the original 30s: repo-health's 10s cap is funded from this job's
-    # slack so the pre-commit declared worst case does not rise against the base
-    # ref (tests/ci/test_lefthook_declared_budget.py). The guard's own bound is a
-    # `timeout=10` subprocess plus a non-blocking flock probe, so 20s is twice it.
+    # The guard's own bound is a `timeout=10` subprocess plus a non-blocking flock
+    # probe, so 20s is twice it. The 2m jobs beside it set the declared worst case
+    # of their group (tests/ci/test_lefthook_declared_budget.py).
     assert pre_commit["push-lock-commit-guard"]["timeout"] == "20s"
     pre_commit_names = [str(job["name"]) for job in _flatten_jobs(config["pre-commit"]["jobs"])]
     assert pre_commit_names.index("push-lock-commit-guard") < pre_commit_names.index(
@@ -695,8 +694,11 @@ def test_each_python_subprocess_budget_has_lefthook_headroom() -> None:
     for hook_name in ("pre-commit", "pre-push"):
         jobs = list(_flatten_jobs(config[hook_name]["jobs"]))
         for job in jobs:
-            run_str = job.get("run", "")
-            if not isinstance(run_str, str) or policy_script not in run_str:
+            # A job starts the policy by path, or with `-m` for its cached bytecode.
+            run_str = str(job.get("run", "")).replace(
+                "-m scripts.validation.git_hook_policy ", policy_script
+            )
+            if policy_script not in run_str:
                 continue
 
             job_name = job["name"]

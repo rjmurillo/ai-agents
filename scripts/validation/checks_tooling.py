@@ -19,7 +19,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -55,7 +55,11 @@ from scripts.validation.evidence import (  # noqa: E402
 )
 from scripts.validation.session_scope import new_session_logs  # noqa: E402
 
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
 MARKDOWNLINT_CLI2_PACKAGE = "markdownlint-cli2@0.23.1"
+MARKDOWNLINT_RUNNER = ("npx", MARKDOWNLINT_CLI2_PACKAGE)
 MARKDOWNLINT_TARGET_BATCH_LIMIT = 100
 # Keep target arguments below Windows cmd.exe's 8,191-character limit; npx
 # resolves through npx.cmd there. The remaining space covers command overhead.
@@ -290,12 +294,18 @@ def validate_session_end(repo_root: Path) -> CheckOutcome:
     )
 
 
-def validate_markdown_lint(repo_root: Path, explicit_targets: list[str] | None = None) -> bool:
+def validate_markdown_lint(
+    repo_root: Path,
+    explicit_targets: list[str] | None = None,
+    *,
+    runner: Sequence[str] = MARKDOWNLINT_RUNNER,
+) -> bool:
     """Validate Markdown and report whether markdownlint selected any files.
 
     ``explicit_targets`` (Lefthook's staged-file jobs) keeps the hook on the
     same reporting path as the pre-PR validator while still letting
     markdownlint-cli2 apply ``ignores`` from ``.markdownlint-cli2.yaml``.
+    ``runner`` is the command that starts the pinned markdownlint-cli2.
     """
     if not shutil.which("npx"):
         print("[FAIL] npx not found (Node.js required)")
@@ -321,7 +331,7 @@ def validate_markdown_lint(repo_root: Path, explicit_targets: list[str] | None =
         target_batches = (
             [target_args]
             if targets is None
-            else _markdown_lint_target_batches(target_args, autofix=autofix)
+            else _markdown_lint_target_batches(target_args, autofix=autofix, runner=runner)
         )
     except ValueError as exc:
         print(f"[FAIL] Markdown linting failed: {exc}")
@@ -329,7 +339,7 @@ def validate_markdown_lint(repo_root: Path, explicit_targets: list[str] | None =
 
     failed = False
     for batch in target_batches:
-        command = _markdown_lint_command(batch, autofix=autofix)
+        command = _markdown_lint_command(batch, autofix=autofix, runner=runner)
         exit_code, stdout, stderr = _run_subprocess(command, cwd=repo_root)
         if exit_code != 0:
             _report_markdown_lint_failure(exit_code, stdout, stderr)
@@ -343,8 +353,9 @@ def _markdown_lint_command(
     target_args: list[str],
     *,
     autofix: bool,
+    runner: Sequence[str] = MARKDOWNLINT_RUNNER,
 ) -> list[str]:
-    command = ["npx", MARKDOWNLINT_CLI2_PACKAGE]
+    command = [*runner]
     if autofix:
         command.append("--fix")
     return [*command, "--", *target_args]
@@ -360,6 +371,7 @@ def _markdown_lint_target_batches(
     target_args: list[str],
     *,
     autofix: bool,
+    runner: Sequence[str] = MARKDOWNLINT_RUNNER,
 ) -> list[list[str]]:
     """Bound argument count and the rendered Windows command line."""
     batches: list[list[str]] = []
@@ -370,7 +382,9 @@ def _markdown_lint_target_batches(
             batch = []
 
         candidate = [*batch, target]
-        command_length = _windows_command_length(_markdown_lint_command(candidate, autofix=autofix))
+        command_length = _windows_command_length(
+            _markdown_lint_command(candidate, autofix=autofix, runner=runner)
+        )
         if command_length <= MARKDOWNLINT_COMMAND_LENGTH_LIMIT:
             batch = candidate
             continue
@@ -378,7 +392,7 @@ def _markdown_lint_target_batches(
             batches.append(batch)
             batch = []
             command_length = _windows_command_length(
-                _markdown_lint_command([target], autofix=autofix)
+                _markdown_lint_command([target], autofix=autofix, runner=runner)
             )
         if command_length > MARKDOWNLINT_COMMAND_LENGTH_LIMIT:
             preview = target if len(target) <= 80 else f"{target[:77]}..."

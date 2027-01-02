@@ -188,8 +188,8 @@ exit 0
 - Skip vendored paths (`node_modules/`, `.venv/`, `.serena/cache/`).
 - For each remaining file, read and search for U+2014 or U+2013.
 - Return `bool` (False on any violation, True on clean).
-  `validate_session_end` is defined at `scripts/validation/checks_tooling.py:158`.
-  `validate_markdown_lint` is defined at `scripts/validation/checks_tooling.py:293`.
+  `validate_session_end` is defined at `scripts/validation/checks_tooling.py:162`.
+  `validate_markdown_lint` is defined at `scripts/validation/checks_tooling.py:297`.
   `validate_pester_tests` has since been removed.
 
 **Integration**: The existing `pre_pr.py` check-runner calls `validate_dash_prohibition()`
