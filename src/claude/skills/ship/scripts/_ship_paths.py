@@ -27,13 +27,14 @@ _BROAD_NAME_RE = r"(?i:creds|credentials?|webhook(?:[ _-]?ur[il])?)"
 _NAME_END_RE = r"\\*[\"']?[ \t]*[:=]"
 
 
-def _value_lines(name: str, line: str, *, prefix: str) -> str:
+def _value_lines(name: str, line: str, first: str, *, prefix: str) -> str:
     """Build the pattern for a line with a credential ``name`` whose value goes on after the line.
 
     That is an open quote that closes after lines with no space in them, or a value that starts on
     the next line with deeper lines, which can hold a second name and its value. ``line`` is a
-    check at the start of each later line, and a line that fails it ends the value. ``prefix``
-    keeps the group names apart.
+    check at the start of each later line, and a line that fails it ends the value. ``first`` is
+    one more check, for a first value line that is not deeper than the name. ``prefix`` keeps the
+    group names apart.
 
     Returns:
         The pattern. No two runs of spaces may touch in it: a long run would then take cubic time.
@@ -45,19 +46,20 @@ def _value_lines(name: str, line: str, *, prefix: str) -> str:
         r"(?:(?<!\\[\"'])(?=[\s,;}\])]|\Z)|[^\n]*\n?)"  # a quote inside the value takes the line
         r"|(?:[|>][-+\d]*[ \t]*(?:#[^\n]*)?"
         r"|(?:[\"'(\[{\\]+[ \t]*)?(?:(?i:bearer|basic|token)[ \t]*)?)\n"
-        rf"(?:(?:[ \t]*\n)*{line}[^\n]+(?:\n|\Z)"
+        rf"(?:(?:[ \t]*\n)*(?:(?=(?P={prefix}indent)[ \t])|{first}){line}[^\n]+(?:\n|\Z)"
         rf"(?:{line}(?P={prefix}indent)[ \t]+[^\n]+(?:\n|\Z)|[ \t]*\n)*)?)"
     )
 
 
 _CHUNK_RE = re.compile(
-    _value_lines(_NAME_RE, "", prefix="a")
-    # These names are also headings. Their lines end before a name of the first kind, or before one
-    # of these names with no value on its line, so that one keeps its own value.
+    _value_lines(_NAME_RE, "", "", prefix="a")
+    # These names are also headings. Their lines end before a name of the first kind. They do not
+    # start with one of these names that has no value on its line, so that one keeps its own value.
     + "|"
     + _value_lines(
         _BROAD_NAME_RE,
-        rf"(?![^\n]*(?:{_NAME_RE}{_NAME_END_RE}|{_BROAD_NAME_RE}{_NAME_END_RE}[ \t]*\n))",
+        rf"(?![^\n]*{_NAME_RE}{_NAME_END_RE})",
+        rf"(?![^\n]*{_BROAD_NAME_RE}{_NAME_END_RE}[ \t]*\n)",
         prefix="b",
     )
     + r"|[^\n]*\n?"  # any other line
