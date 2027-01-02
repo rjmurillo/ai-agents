@@ -81,7 +81,7 @@ Adding approval steps does not address this. Every candidate approver either sit
 
 ### What enforcement exists today, measured
 
-The debate mandate is enforced at `scripts/validation/git_hook_policy.py:2018` (`check_adr_review_policy`), wired as a pre-commit job running against `{staged_files}` at `lefthook.yml:217-221`, under the single glob `.project-toolkit/architecture/ADR-*.md`. A search for `adr-review`, `adr_review`, `debate-log`, and `debate_log` across all files in `.github/workflows/` returns nothing: there is no continuous integration enforcement. The one bypass control that does run in CI, `.github/workflows/audit-hook-bypass.yml`, declares at line 67 that its indicators are non-blocking by contract.
+The debate mandate is enforced at `scripts/validation/git_hook_policy.py:2033` (`check_adr_review_policy`), wired as a pre-commit job running against `{staged_files}` at `lefthook.yml:302-306`, under the single glob `.project-toolkit/architecture/ADR-*.md`. A search for `adr-review`, `adr_review`, `debate-log`, and `debate_log` across all files in `.github/workflows/` returns nothing: there is no continuous integration enforcement. The one bypass control that does run in CI, `.github/workflows/audit-hook-bypass.yml`, declares at line 67 that its indicators are non-blocking by contract.
 
 What the pre-commit check verifies is that a staged file under `.project-toolkit/critique/` with `debate` in its name contains a matching `ADR-\d+` string. The author writes that file. Nothing attests that any agent ran. The job also carries `skip:` with `- merge` at `lefthook.yml:222-223`, which is a bypass surface `.claude/rules/universal.md` MUST NOT 2 does not currently enumerate.
 

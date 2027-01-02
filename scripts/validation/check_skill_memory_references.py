@@ -16,22 +16,26 @@ Canonical contract
 ------------------
 Name-to-path resolution is not invented here. It is copied from
 ``scripts/validation/memory_index.py::_resolve_memory_reference`` (lines
-230-247 at the time of writing), quoted verbatim:
+246-260 at the time of writing), quoted verbatim:
 
-    normalized_name = file_name.replace("\\\\", "/")
-    reference_path = memory_path / f"{normalized_name}.md"
+    relative_reference = Path(file_name.replace("\\\\", "/") + ".md")
+    reference_path = memory_path / relative_reference
     current_path = memory_path
-    for path_part in Path(f"{normalized_name}.md").parts:
+    for path_part in relative_reference.parts:
         current_path /= path_part
         if current_path.is_symlink():
             return None, reference_path, "symbolic link"
 
-    resolved_ref = reference_path.resolve()
+    if relative_reference.is_absolute() or ".." in relative_reference.parts:
+        resolved_ref = reference_path.resolve()
+    else:
+        # No parent is a symlink, so this is what resolve() returns.
+        resolved_ref = resolved_memory / relative_reference
     if not resolved_ref.is_relative_to(resolved_memory):
         return None, resolved_ref, "Path traversal"
 
 The memories root is the same default that module uses
-(``memory_index.py`` line 1422):
+(``memory_index.py`` line 1585):
 
     default=os.environ.get("MEMORY_PATH", ".serena/memories")
 
@@ -55,7 +59,7 @@ purpose: it names a memory to create, so a name that does not resolve yet is
 its normal case, not a defect.
 
 Stricter (existence): canonical resolves any safe in-root path without
-requiring the target to exist (``memory_index.py:249-252``). This gate adds an
+requiring the target to exist (``memory_index.py:254-260``). This gate adds an
 existence requirement: the resolved path must be present in the git index (or,
 outside a repository, on the filesystem). A reference that would resolve
 canonically but names no tracked file still fails, because an agent issuing
