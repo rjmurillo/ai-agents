@@ -110,7 +110,7 @@ def test_workflow_opts_in_and_covers_the_start_inputs() -> None:
         if not any(fnmatch(name, pattern) for pattern in paths)
     ]
     steps = workflow["jobs"]["serena-start"]["steps"]
-    opted_in = [step for step in steps if step.get("env", {}).get(OPT_IN) == "1"]
+    opted_in = [step for step in steps if "env" in step and step["env"].get(OPT_IN) == "1"]
     if missing or len(opted_in) != 1:
         pytest.fail(f"uncovered inputs: {missing}; steps that set {OPT_IN}: {len(opted_in)}")
 
