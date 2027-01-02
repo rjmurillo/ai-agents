@@ -91,7 +91,8 @@ class Repository:
         """Serve the store to the real scripts of the GitHub skill.
 
         Yields:
-            A call of one script on pull request 9001. Its ``gh`` is the client of the fake.
+            A call of one script on pull request 9001, or on the thread that its arguments name.
+            Its ``gh`` is the client of the fake.
         """
         shim = folder / "bin/gh"
         shim.parent.mkdir()
@@ -99,15 +100,21 @@ class Repository:
             f'#!/bin/sh\nexec {sys.executable} {gh_client.__file__} "$@"\n', encoding="utf-8"
         )
         shim.chmod(0o755)
-        target = ["--pull-request", "9001", "--owner", "rjmurillo", "--repo", "ai-agents"]
+        home = ["--owner", "rjmurillo", "--repo", "ai-agents"]
         with self._served(folder) as env:
             # An empty home holds no login, so no call can reach the real GitHub.
             env |= {"PATH": f"{shim.parent}:{env['PATH']}", "HOME": str(folder)}
             for name in ("GH_TOKEN", "GITHUB_TOKEN"):
                 env.pop(name, None)
             setup = process.Setup(self.tree, env)
+            on_pull = ["--pull-request", "9001"]
             yield lambda name, *args: process.run(
-                [sys.executable, str(SKILL / name), *target, *args], setup
+                [
+                    *(sys.executable, str(SKILL / name), *home),
+                    *([] if "--thread-id" in args else on_pull),
+                    *args,
+                ],
+                setup,
             )
 
 

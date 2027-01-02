@@ -230,7 +230,7 @@ QUERY = 'query{repository(owner:"rjmurillo",name:"ai-agents"){%s}}'
         (("api", "graphql", "-f", f"query={QUERY % 'stargazerCount'}"), "'stargazerCount'", True),
         (("pr", "view", "9001", "--json", "fullDatabaseId"), "'fullDatabaseId'", True),
         (("run", "view", "522", "--json", "number"), "'number'", True),
-        (("run", "list", "--workflow", "ci.yml"), "--workflow", True),
+        (("run", "list", "--user", "x"), "--user", True),
     ],
 )
 def test_only_a_real_field_is_a_gap(

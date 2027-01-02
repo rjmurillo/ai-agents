@@ -192,6 +192,10 @@
    },
    "plain": "cursor"
   },
+  "Node": {
+   "links": {},
+   "plain": "id"
+  },
   "PageInfo": {
    "links": {},
    "plain": "endCursor hasNextPage hasPreviousPage startCursor"
@@ -330,10 +334,12 @@
   },
   "Query": {
    "links": {
+    "node": "Node",
+    "nodes": "Node",
     "relay": "Query",
     "repository": "Repository"
    },
-   "plain": "_entities codeOfConduct codesOfConduct enterprise enterpriseAdministratorInvitation enterpriseAdministratorInvitationByToken enterpriseMemberInvitation enterpriseMemberInvitationByToken id license licenses marketplaceCategories marketplaceCategory marketplaceListing marketplaceListings meta node nodes organization rateLimit repositoryOwner resource search securityAdvisories securityAdvisory securityVulnerabilities sponsorables topic user viewer"
+   "plain": "_entities codeOfConduct codesOfConduct enterprise enterpriseAdministratorInvitation enterpriseAdministratorInvitationByToken enterpriseMemberInvitation enterpriseMemberInvitationByToken id license licenses marketplaceCategories marketplaceCategory marketplaceListing marketplaceListings meta organization rateLimit repositoryOwner resource search securityAdvisories securityAdvisory securityVulnerabilities sponsorables topic user viewer"
   },
   "Ref": {
    "links": {

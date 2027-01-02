@@ -30,6 +30,8 @@ from scripts.factory.loop_proof.fake_github.views import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    Root = Callable[[Item], Value]
+
 _TOKEN = re.compile(
     r'\s+|,|#[^\n]*|(\.\.\.|[A-Za-z_]\w*|\$\w+|"(?:[^"\\]|\\.)*"|-?\d+|[{}():!\[\]=@])'
 )
@@ -209,7 +211,7 @@ class GraphQL:
         self.weigh(fields, {})
         if kind == "mutation":
             return {field.alias: self.mutate(field) for field in fields}
-        roots = {"viewer": self._viewer, "repository": self._repository, "search": self._search}
+        roots = self.roots()
         self.check(fields, "Query")
         answer: Item = {}
         for field in fields:
@@ -217,6 +219,17 @@ class GraphQL:
                 raise ServiceError(200, f"Field {field.name!r} {NOT_SERVED}")
             answer[field.alias] = self.shape(roots[field.name](field.args), field.children)
         return answer
+
+    def roots(self) -> dict[str, Root]:
+        """
+        Returns:
+            What answers each field at the top of a query.
+        """
+        return {
+            "viewer": self._viewer,
+            "repository": self._repository,
+            "search": self._search,
+        }
 
     def weigh(self, fields: list[Field], sizes: dict[str, int]) -> int:
         """Count the fields with each fragment in its place.

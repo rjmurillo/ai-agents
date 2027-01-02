@@ -10,6 +10,7 @@ import json
 import re
 from contextlib import contextmanager
 from functools import partial
+from http import HTTPStatus
 from threading import Thread
 from typing import TYPE_CHECKING, override
 
@@ -30,10 +31,12 @@ from scripts.factory.loop_proof.fake_github.store import (
 from scripts.factory.loop_proof.judge_actions import WHOLE, Actions, link, page
 from scripts.factory.loop_proof.judge_gaps import not_served
 from scripts.factory.loop_proof.judge_parts import REQUIRED
+from scripts.factory.loop_proof.judge_threads import find_node, reviews, thread_node
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
+    from scripts.factory.loop_proof.fake_github.graphql import Root
     from scripts.factory.loop_proof.sandbox import Sandbox
 
 #: The flags of ``gh run list``, and the filter of the REST API that each one stands for.
@@ -120,49 +123,15 @@ def merge_state(pull: Item) -> str:
     return "UNSTABLE" if red else "CLEAN"
 
 
-def thread_node(row: Item, moment: str) -> Item:
-    """
-    Returns:
-        One review thread as GraphQL shows it.
-    """
-    comment = {
-        "id": "PRRC_1",
-        "databaseId": 8001,
-        "body": row["body"],
-        "author": {"login": "reviewer-bot"},
-        "path": row["path"],
-        "url": f"{views.WEB}/pull/1#discussion_r8001",
-        "createdAt": moment,
-        "updatedAt": moment,
-        "isMinimized": False,
-    }
-    place = {"line": 40, "startLine": None, "originalLine": 40, "diffSide": "RIGHT"}
-    state = {"isOutdated": False, "resolvedBy": None}
-    return {**row, **place, **state, "comments": views.Connection([comment])}
-
-
-def reviews(item: Item) -> list[Item]:
-    """
-    Returns:
-        The review behind each thread. It gives no verdict.
-    """
-    moment = item["created_at"]
-    return [
-        {
-            "id": "PRR_1",
-            "databaseId": 8000,
-            "author": {"login": "reviewer-bot"},
-            "authorAssociation": "NONE",
-            "body": "",
-            "state": "COMMENTED",
-            "submittedAt": moment,
-        }
-        for _ in item["pr"]["threads"]
-    ]
-
-
 class JudgeGraphQL(GraphQL):
     """Adds the checks, the pages of checks, and the review threads of a case."""
+
+    @override
+    def roots(self) -> dict[str, Root]:
+        def several(args: Item) -> list[Item]:
+            return [find_node(self, {"id": name}) for name in args.get("ids") or ()]
+
+        return {**super().roots(), "node": partial(find_node, self), "nodes": several}
 
     @override
     def node(self, item: Item) -> Item:
@@ -178,7 +147,10 @@ class JudgeGraphQL(GraphQL):
         threads = views.Connection(thread_node(t, item["created_at"]) for t in pull["threads"])
         commits = [row["commit"] for row in node["commits"]]
         for commit in commits:
-            del commit["statusCheckRollup"]  # a case holds the checks of the head only
+            if commit["oid"] in pull.get("old_heads", ()):
+                del commit["statusCheckRollup"]  # a case holds the checks of the head only
+            else:
+                commit["statusCheckRollup"] = None  # it went up below the head
         commits[-1]["statusCheckRollup"] = rollup(pull)
         read = {"commit": {"oid": commits[-1]["oid"]}}
         seen = views.Connection({**row, **read} for row in reviews(item))
@@ -450,7 +422,17 @@ class JudgeGh(Gh):
     def _run_list(self, options: Options, _: Call) -> str:
         given = [name for name in RUN_FILTERS if name in options.flags]
         query = {RUN_FILTERS[name]: options.one(name) or "" for name in given}
-        found = [self._run(run) for run in self.actions.find(query)]
+        workflow = options.one("--workflow") or ""
+        try:
+            found = [self._run(run) for run in self.actions.find(query, workflow)]
+        except ServiceError as exc:
+            if exc.status != HTTPStatus.NOT_FOUND:
+                raise
+            # The real ``gh`` 2.108.0 gave these two messages on 2027-01-02.
+            text = f"could not find any workflows named {workflow}"
+            if workflow.isdecimal() or workflow.endswith((".yml", ".yaml")):
+                text = f"HTTP 404: workflow {workflow} not found on the default branch"
+            raise ServiceError(404, text) from exc
         found = found[: int(options.one("--limit") or 20)]
         names = options.many("--json")
         if names:

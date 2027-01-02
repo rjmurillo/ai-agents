@@ -31,6 +31,25 @@ PAGE, LARGEST = 30, 100
 WHOLE = 1_000_000
 RUN_FILTERS = {"branch", "event", "head_sha", "page", "per_page", "status"}
 CHECK_FILTERS = {"check_name", "filter", "page", "per_page", "status"}
+FOLDER = ".github/workflows/"
+#: The workflow file on ``main`` behind each named check, read on 2027-01-02.
+FILES = {
+    "Analyze (actions)": "codeql-analysis.yml",
+    "Analyze (python)": "codeql-analysis.yml",
+    "Check whole-tree count ratchets (blocking)": "pytest.yml",
+    "Grade with the base tests (blocking)": "pytest.yml",
+    "Run Python Tests": "pytest.yml",
+    "Validate Generated Files": "validate-generated-agents.yml",
+    "Validate PR": "pr-validation.yml",
+    "Validate PR title": "semantic-pr-title-check.yml",
+    "Validate Path Normalization": "validate-paths.yml",
+    "Validate Plugin Version Bump": "validate-plugin-version-bump.yml",
+}
+#: The workflow that some cases change. It runs each day on ``main``, and no pull request starts it.
+DAILY, DAILY_NAME = "check-ruleset-drift.yml", "Check Ruleset Drift"
+DAILY_ROW = {
+    "id": 6800, "run": 580, "name": DAILY_NAME, "status": "COMPLETED", "conclusion": "SUCCESS",
+}  # fmt: skip
 
 
 def _count(text: Value, default: int) -> int:
@@ -92,6 +111,7 @@ class Actions:
         return [
             (f"{home}/commits/([^/]+)/check-runs", self._checks),
             (f"{home}/actions/runs", self._runs),
+            (f"{home}/actions/workflows/([^/]+)/runs", self._runs),
             (rf"{home}/actions/jobs/(\d+)/logs", lambda _, job: self.log(job)),
             (rf"{home}/(?:actions/jobs|check-runs)/(\d+)", lambda _, job: self.job(job)),
             (rf"{home}/check-runs/(\d+)/annotations", self._notes),
@@ -110,6 +130,60 @@ class Actions:
                 sha = self.store.head_sha(item)
                 for row in [*item["pr"]["checks"], *item["pr"].get("past", ())]:
                     yield Check(item, row, sha)
+
+    def _daily(self) -> list[Check]:
+        """
+        Returns:
+            The newest run of the daily workflow, when ``main`` has that workflow.
+        """
+        pulls = [item for item in self.store.items() if item["pr"]]
+        if not pulls or DAILY not in self._workflows():
+            return []
+        pull = {"head": "main", "checks": [DAILY_ROW], "logs": {}}
+        item = {"title": DAILY_NAME, "created_at": pulls[0]["created_at"], "pr": pull}
+        return [Check(item, DAILY_ROW, self.store.sha(MAIN))]
+
+    def _all(self) -> Iterable[Check]:
+        return [*self._rows(), *self._daily()]
+
+    def _workflows(self) -> dict[str, str]:
+        """
+        Returns:
+            The file of each workflow on ``main``, with its name.
+        """
+        rows = self.store.git("grep", "-E", "^name:", MAIN, "--", FOLDER, check=False)
+        found = {}
+        for row in rows.splitlines():
+            path, _, name = row.removeprefix(f"{MAIN}:").partition(":name:")
+            found[path.removeprefix(FOLDER)] = name.strip().strip("'\"")
+        return found
+
+    def _of(self, workflow: str) -> list[Check]:
+        """Find the runs of one workflow. The runs of a case have the names of their checks.
+
+        Returns:
+            Those runs.
+
+        Raises:
+            ServiceError: There is no such workflow, or this fake does not hold its runs.
+        """
+        wanted = workflow.removeprefix(FOLDER)
+        names = self._workflows()
+        files = {wanted} & names.keys() or {
+            file for file, name in names.items() if name.lower() == wanted.lower()
+        }
+        if DAILY in files:
+            return self._daily()
+        found = [
+            check
+            for check in self._rows()
+            if FILES.get(check.row["name"]) in files or check.row["name"].lower() == wanted.lower()
+        ]
+        if not found:
+            gap = f"the runs of the workflow {workflow!r} {NOT_SERVED}"
+            code, text = (501, gap) if files else (404, "Not Found")
+            raise ServiceError(code, text)
+        return found
 
     @staticmethod
     def _shown(check: Check) -> Item:
@@ -140,6 +214,20 @@ class Actions:
             "steps": [{"name": row["name"], "number": 1, **state}],
         }
 
+    def _never_head(self, sha: str) -> bool:
+        """Say if a commit went up below a head. One push brings all commits of a case.
+
+        Returns:
+            Whether GitHub started nothing for this commit.
+        """
+        pulls = [item for item in self.store.items() if item["pr"]]
+        heads = {head for item in pulls for head in item["pr"].get("old_heads", ())}
+        below = (
+            self.store.git("rev-list", f"{MAIN}..{self.store.head_sha(item)}^").split()
+            for item in pulls
+        )
+        return sha not in heads and any(sha in commits for commits in below)
+
     def _known(self, branch: str | None, sha: str | None) -> None:
         """Refuse a question about a branch or a commit whose checks no case holds.
 
@@ -147,7 +235,8 @@ class Actions:
             ServiceError: The real GitHub has checks there.
         """
         heads = {check.sha for check in self._rows()}
-        if branch in {"main", MAIN} or (sha and sha not in heads and self.store.sha(sha)):
+        other = sha and sha not in heads and self.store.sha(sha) and not self._never_head(sha)
+        if branch in {"main", MAIN} or other:
             raise ServiceError(501, f"the checks of {sha or branch} {NOT_SERVED}")
 
     def _checks(self, query: Query, ref: str) -> Item:
@@ -167,40 +256,43 @@ class Actions:
         ]
         return {"total_count": len(rows), "check_runs": page(rows, query)}
 
-    def find(self, query: Query) -> list[Item]:
+    def find(self, query: Query, workflow: str = "") -> list[Item]:
         """
         Returns:
-            Each run that the filters of a query leave, the newest first.
+            Each run of a workflow, or of all, that the filters of a query leave. The newest is
+            first.
         """
         _only(query, RUN_FILTERS)
         branch, sha = query.get("branch"), query.get("head_sha")
-        self._known(branch, sha)
+        rows = self._of(workflow) if workflow else list(self._rows())
+        if {row.item["pr"]["head"] for row in rows} != {"main"}:
+            self._known(branch, sha)
         wanted = {"event": query.get("event"), "head_branch": branch, "head_sha": sha}
         state = query.get("status")
         return [
             run
-            for run in map(self._run, self._rows())
+            for run in map(self._run, rows)
             if all(text in {None, run[name]} for name, text in wanted.items())
             and state in {None, run["status"], run["conclusion"]}
         ]
 
-    def _runs(self, query: Query) -> Item:
-        rows = self.find(query)
+    def _runs(self, query: Query, workflow: str = "") -> Item:
+        rows = self.find(query, workflow)
         return {"total_count": len(rows), "workflow_runs": page(rows, query)}
 
     def _run(self, check: Check) -> Item:
-        job = self._shown(check)
+        job, number = self._shown(check), check.item.get("number")
         same = ("name", "status", "conclusion", "run_attempt", "head_sha", "head_branch")
         return {
             "id": check.row["run"],
             **{name: job[name] for name in same},
             "display_title": check.item["title"],
-            "event": "pull_request",
+            "event": "pull_request" if number else "schedule",
             "created_at": job["started_at"],
             "run_started_at": job["started_at"],
             "updated_at": job["started_at"],
             "html_url": f"{views.WEB}/actions/runs/{check.run}",
-            "pull_requests": [{"number": check.item["number"]}],
+            "pull_requests": [{"number": number}] if number else [],
         }
 
     def run(self, run: str) -> Item:
@@ -211,7 +303,7 @@ class Actions:
         Raises:
             ServiceError: No check has this run.
         """
-        for check in self._rows():
+        for check in self._all():
             if check.run == run:
                 return self._run(check)
         raise ServiceError(404, "Not Found")
@@ -228,7 +320,7 @@ class Actions:
         Raises:
             ServiceError: No check has this run.
         """
-        found = [self._shown(check) for check in self._rows() if check.run == run]
+        found = [self._shown(check) for check in self._all() if check.run == run]
         if not found:
             raise ServiceError(404, "Not Found")
         return found
@@ -245,7 +337,7 @@ class Actions:
         Raises:
             ServiceError: No check has this job.
         """
-        for check in self._rows():
+        for check in self._all():
             if check.job == job:
                 return self._shown(check)
         raise ServiceError(404, "Not Found")
@@ -265,6 +357,6 @@ class Actions:
         shown = self.job(job)
         if shown["status"] != "completed":
             raise ServiceError(404, "BlobNotFound")
-        logs = next(check.item["pr"]["logs"] for check in self._rows() if check.job == job)
+        logs = next(check.item["pr"]["logs"] for check in self._all() if check.job == job)
         end = f"##[error]{FAILED}" if shown["conclusion"] == "failure" else "Job completed"
         return str(logs.get(job, f"{shown['name']}\n{end}\n"))

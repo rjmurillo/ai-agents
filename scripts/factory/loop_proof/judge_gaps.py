@@ -62,7 +62,9 @@ SERVED = {
     "pr diff": {"--name-only", "--patch", "--repo"},
     "pr list": _LISTED,
     "pr view": {*_SHOWN, "--comments"},
-    "run list": {*_SHOWN, "--branch", "--commit", "--event", "--limit", "--status"},
+    "run list": {
+        *_SHOWN, "--branch", "--commit", "--event", "--limit", "--status", "--workflow",
+    },
     "run view": {*_SHOWN, "--attempt", "--job", "--log", "--log-failed", "--verbose"},
 }  # fmt: skip
 #: A header that asks for another form than JSON.

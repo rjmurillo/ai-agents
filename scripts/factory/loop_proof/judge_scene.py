@@ -306,6 +306,8 @@ def open_case(store: Store, tree: Tree, case: Case, values: dict[str, str], base
     checks, opened = check_rows(case), now()
     threads = [thread] if case.open_thread else []
     item["pr"].update(checks=checks, threads=threads, logs={})
+    if values["now"] != values["head"]:
+        item["pr"]["old_heads"] = [values["head"]]
     for at, text in enumerate(case.comments):
         values |= {f"hold{at}": str(store.comment(item, fill(text, values))["id"])}
     if any(f"run {RED_RUN}" in text for text in case.comments):
