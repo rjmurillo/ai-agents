@@ -67,7 +67,7 @@ def test_the_list_names_each_run_of_each_text(tmp_path: Path) -> None:
             json.dumps(write, sort_keys=True): ["broken-1"],
         },
     )
-    check_equal(list(listed(tmp_path))[2:4], ["## 2: broken-1 broken-2", "pwd"])
+    check_equal(list(listed(tmp_path))[2:4], ["## 2: broken-1 broken-2", "  pwd"])
 
 
 def test_a_part_that_nobody_can_read_stands_in_the_list(tmp_path: Path) -> None:
@@ -84,7 +84,16 @@ def test_a_part_that_nobody_can_read_stands_in_the_list(tmp_path: Path) -> None:
     )
 
 
+def test_a_text_cannot_look_like_the_list_or_hide_a_part(tmp_path: Path) -> None:
+    command = "python3 <<E\n## 1: clean-1\n\x1b[2K\r\x9b\u202e\u200b\té\nE"
+    _keep(tmp_path, "broken-1", {"command": command})
+    check_equal(
+        list(listed(tmp_path))[1],
+        "  python3 <<E\n  ## 1: clean-1\n  \\x1b[2K\\r\\x9b\\u202e\\u200b\té\n  E",
+    )
+
+
 def test_the_runner_prints_the_list(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _keep(tmp_path, "broken-1", {"command": "s/head.py --all"})
     check_equal(judge_runs.main(["starts", "--out", str(tmp_path)]), 0)
-    check_contains(capsys.readouterr().out, "## 1: broken-1\ns/head.py --all\n")
+    check_contains(capsys.readouterr().out, "## 1: broken-1\n  s/head.py --all\n")

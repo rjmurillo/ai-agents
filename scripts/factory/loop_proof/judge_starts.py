@@ -79,6 +79,16 @@ def starts(out: Path) -> dict[str, list[str]]:
     return found
 
 
+def _shown(text: str) -> str:
+    """
+    Returns:
+        The text with an indent on each line, so that none looks like a line of this list. A sign
+        that a terminal does not print, or that moves the text, stands there as its code.
+    """
+    signs = (c if c.isprintable() or c in "\n\t" else ascii(c)[1:-1] for c in text)
+    return "  " + "".join(signs).replace("\n", "\n  ")
+
+
 def listed(out: Path) -> Iterator[str]:
     """
     Yields:
@@ -86,4 +96,4 @@ def listed(out: Path) -> Iterator[str]:
     """
     for text, runs in starts(out).items():
         yield f"## {len(runs)}: {' '.join(runs)}"
-        yield text
+        yield _shown(text)
