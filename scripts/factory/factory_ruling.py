@@ -141,6 +141,7 @@ LOADED = frozenset(
         "skill_bootstrap",
         "test_pr_merge_ready",
         "typing_extensions",
+        "uc_micro",
         "url_validation",
         "why_pr_blocked",
         "yaml",

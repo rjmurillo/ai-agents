@@ -217,7 +217,7 @@ MEDIUM. They found that:
 Each finding has a repair, and each repair in the code has a test.
 
 Both reviewers then read commit `70cda1fe7` (2027-01-01): `PASS` with two findings of severity LOW,
-and `READY` with two more. Two new files could still change a `github` script without June:
+and `READY` with two more. Two files could still change a `github` script without June:
 `markdown_it` in `src/claude/lib/`, and `scripts/utils/path_validation.py`. The fake GitHub gave an
 empty list of runs when it held no pull request, and it did not check the type of a named fragment.
 All four have a repair and a test. An automated review then named the packages that `markdown_it`

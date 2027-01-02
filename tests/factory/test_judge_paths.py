@@ -37,6 +37,8 @@ SCRIPTS = "src/claude/skills/github/scripts/"
         f"{SCRIPTS}utils/extract_github_context.py",
         # It would load in place of the module of these scripts.
         "src/claude/lib/pr_context_helpers.py",
+        # The `linkify_it` of some hosts loads it, and the test below reads only this environment.
+        "src/claude/lib/uc_micro/__init__.py",
     ],
 )
 def test_the_judge_does_not_rule_on_its_own_exam(path: str) -> None:
