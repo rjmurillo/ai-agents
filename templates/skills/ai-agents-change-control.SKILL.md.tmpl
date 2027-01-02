@@ -56,7 +56,7 @@ What each class obliges beyond its gates:
 | Claude lifecycle hook | Both `.claude/settings.json` and `.claude/hooks/hooks.json` are generated. Edit `templates/hooks/settings.tmpl` or `templates/hooks/hooks.json`, then run `uv run python build/scripts/build_all.py` |
 | Workflow | No logic in YAML (ADR-006); SHA-pinned actions; run changed workflows before push (AGENTS.md Always list). `SKIP_WORKFLOW_LOCAL_TEST` exists for unrunnable workflows; semantics in `ai-agents-config-catalog` |
 | ADR | Fires the `adr-review` debate gate (AGENTS.md "ADR Review": full panel only for executable enforcement or a rule other gates read, else a reduced panel; the debate log is required either way) |
-| Governance (`.agents/governance/`) | A change to a rule, exception, owner, or date needs human approval, and a significant one also needs an ADR; a record edit needs June or the factory judge; no auto-merge (ADR-136) |
+| Governance | A change to a rule, exception, owner, or date needs human approval, and a significant one also needs an ADR; a record edit needs June or the factory judge; no auto-merge (ADR-136) |
 | Any canonical-source edit | Edit the canonical side; the drift gates (below) must pass |
 
 The OPERATIVE investigation-only allowlist is the enforcement module `scripts/modules/investigation_allowlist.py` (docstring: "Single source of truth for investigation artifact path patterns"; consumed by `validate_session_json.py`, the session skill, and `.github/scripts/validate_investigation_claims.py`). Do not copy its list into notes; ask the module:
