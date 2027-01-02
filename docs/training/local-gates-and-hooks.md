@@ -17,8 +17,8 @@ Lefthook runs four Git hook stages. [ADR-086](../../.project-toolkit/architectur
 | Stage | Runs when | Reads | Job timeouts in `lefthook.yml` |
 |---|---|---|---|
 | `commit-msg` | `git commit`, after you write the message | the message | 30s |
-| `pre-commit` | `git commit`, before the message | the staged files | 5s to 10m per job, most 2m or 5m |
-| `pre-merge-commit` | `git merge` that makes a merge commit | the staged files | 5s and 2m |
+| `pre-commit` | `git commit`, before the message | the staged files | 10s to 10m per job, most 2m or 5m |
+| `pre-merge-commit` | `git merge` that makes a merge commit | the staged files | 30s and 2m |
 | `pre-push` | `git push` | the branch against `origin/main` | 10s to 30m per job |
 
 [ADR-135](../../.project-toolkit/architecture/ADR-135-whole-tree-gates-run-in-ci.md) sets the division of labor: hooks are fast feedback, and CI is the gate. The records state two time targets: 5 seconds per commit and 300 seconds per push. Neither target is enforced at run time. A job timeout caps one job. It does not promise speed. The commit target is not met on a busy host: on 2027-01-01 the median was 5.1 seconds for Python and 11.1 seconds for Markdown, at a load of 15 to 16. Lefthook skips a job when no staged file matches its glob. On one workstation, an empty `git commit` that passed every gate took 1.08 seconds, and a commit that staged one Markdown file took 7.9 seconds. Before 2027-01-01, a push of that one-file branch took 395 seconds, because the push still ran `pre_pr.py`.
