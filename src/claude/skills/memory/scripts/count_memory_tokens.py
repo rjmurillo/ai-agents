@@ -60,7 +60,7 @@ def load_cache(cache_path: Path) -> TokenCache:
     if not cache_path.exists():
         return {}
     try:
-        cache_data: TokenCache = json.loads(cache_path.read_text())
+        cache_data: TokenCache = json.loads(cache_path.read_text(encoding="utf-8"))
         return cache_data
     except (json.JSONDecodeError, OSError):
         return {}
