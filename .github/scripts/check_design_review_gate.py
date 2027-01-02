@@ -26,9 +26,7 @@ import re
 import sys
 from dataclasses import dataclass
 from glob import glob
-from typing import Any, TextIO
-
-import yaml
+from typing import TextIO
 
 workspace = os.environ.get(
     "GITHUB_WORKSPACE",
@@ -37,7 +35,11 @@ workspace = os.environ.get(
 sys.path.insert(0, workspace)
 
 from scripts.ai_review_common import write_output  # noqa: E402
-from scripts.hook_utilities.frontmatter_block import parse_frontmatter, split_frontmatter  # noqa: E402
+from scripts.design_review_fields import (  # noqa: E402
+    parse_yaml_frontmatter,
+    read_field,
+    read_yaml_field,
+)
 
 # ADR-051, "CI Gate Logic": a verdict blocks merge only at one of these priorities
 BLOCKING_VERDICTS = frozenset({"NEEDS_CHANGES", "BLOCKED"})
@@ -64,9 +66,6 @@ NEEDS_ADR_NEXT_STEP = (
     "update the review, and continue."
 )
 
-# An unindented frontmatter line that the flat reader understands
-_PLAIN_KEY_RE = re.compile(r"([\w .-]+?)\s*:")
-
 # What can stand before the first word of a status: a YAML tag, an anchor, punctuation
 _BEFORE_FIRST_WORD_RE = re.compile(r"^(?:[!&]\S*\s+)*\W*")
 
@@ -79,18 +78,6 @@ _STATUS_RE = re.compile(
     r"\*{2}Status\*{2}\s*:\s*\[?\s*(\w+)",
     re.IGNORECASE,
 )
-
-
-class _TextLoader(yaml.SafeLoader):  # type: ignore[misc]  # yaml is untyped here
-    """Load each scalar as its text, whatever its tag says.
-
-    So an unknown tag or an impossible date elsewhere in the block cannot stop the
-    load. Only the merge key ``<<`` keeps its meaning.
-    """
-
-    yaml_implicit_resolvers = {"<": yaml.SafeLoader.yaml_implicit_resolvers["<"]}
-    yaml_constructors: dict[str, Any] = {}
-    yaml_multi_constructors: dict[str, Any] = {}
 
 
 @dataclass(frozen=True)
@@ -107,108 +94,6 @@ class ReviewResult:
     def is_advisory(self) -> bool:
         """Tell if the review asks for changes but does not block merge."""
         return not self.is_blocking and self.verdict in BLOCKING_VERDICTS | ADVISORY_VERDICTS
-
-
-def read_scalar(raw: str) -> str:
-    """Read the text of one YAML value without its quotes or trailing comment.
-
-    Text after a closing quote is ignored, so it cannot hide the verdict. A quote
-    without an end stays in the value. In a plain value, a ``#`` starts a
-    comment only at the start or after a space: ``a#b`` stays whole.
-
-    Returns:
-        The value without the spaces around it or inside its quotes.
-    """
-    value = raw.strip()
-    quote = value[:1]
-    if quote in {'"', "'"}:
-        inner, closing, _ = value[1:].partition(quote)
-        if closing:
-            return inner.strip()
-    return re.split(r"(?:^|\s)#", value, maxsplit=1)[0].strip()
-
-
-def parse_yaml_frontmatter(content: str) -> dict[str, str]:
-    """Extract key-value pairs from YAML frontmatter with a flat parser.
-
-    The block comes from ``scripts/hook_utilities/frontmatter_block.py`` and only
-    its raw text is read here, so a block that is not valid YAML still has values.
-    ``read_scalar`` drops the quotes and the comment: with them,
-    ``"NEEDS_CHANGES"`` matched no blocking verdict and passed.
-    """
-    block = split_frontmatter(content)
-    if not block.found:
-        return {}
-    result: dict[str, str] = {}
-    for line in block.raw.splitlines():
-        if ":" in line and not line.startswith(" ") and not line.startswith("-"):
-            key, _, value = line.partition(":")
-            result[key.strip()] = read_scalar(value)
-    return result
-
-
-def _plain_keys(lines: list[str]) -> list[str] | None:
-    """Name the key of each line, with ``""`` for a line that continues another.
-
-    Returns:
-        One key for each line, or ``None`` when a key needs a real YAML parser.
-    """
-    if lines and lines[0][0] in " \t":
-        return None
-    keys: list[str] = []
-    for line in lines:
-        key = _PLAIN_KEY_RE.match(line)
-        if line[0] in " \t-":
-            keys.append("")
-        elif key is None:
-            return None
-        else:
-            keys.append(key.group(1))
-    return keys
-
-
-def read_field(content: str, name: str) -> str | None:
-    """Read one frontmatter field, or tell that it needs a real YAML parser.
-
-    This reader accepts only ``<name>: <one word>`` on one line, with optional quotes
-    or a comment. Tags, anchors, escapes, a value on the next
-    line, a repeated key, a quoted key and an indented block are valid YAML that it
-    cannot read.
-
-    Returns:
-        The value in upper case, ``""`` when none is set, or ``None`` when this
-        reader cannot read it.
-    """
-    block = split_frontmatter(content)
-    if not block.found:
-        return ""
-    lines = [
-        line
-        for line in block.raw.splitlines()
-        if line.strip() and not line.lstrip().startswith("#")
-    ]
-    keys = _plain_keys(lines)
-    if keys is None or keys.count(name) > 1:
-        return None
-    if name not in keys:
-        return ""
-    index = keys.index(name)
-    value = read_scalar(lines[index].partition(":")[2])
-    if not value and not "".join(lines[index + 1 : index + 2]).startswith((" ", "\t")):
-        return ""
-    return value.upper() if re.fullmatch(r"\w+", value) else None
-
-
-def read_yaml_field(content: str, name: str) -> str | None:
-    """Read one frontmatter field with PyYAML.
-
-    Returns:
-        The text in upper case, ``""`` when the field is absent, or ``None`` when the
-        block does not load or the field is not a scalar.
-    """
-    block = parse_frontmatter(content, yaml, loader=_TextLoader)
-    value = (block.metadata or {}).get(name, "") if block.ok else None
-    return value.strip().upper() if isinstance(value, str) else None
 
 
 def extract_verdict(content: str) -> str:

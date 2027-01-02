@@ -13,6 +13,7 @@ on:
       - '.project-toolkit/architecture/DESIGN-REVIEW-*.md'
       # A change to the gate runs the gate.
       - '.github/scripts/check_design_review_gate.py'
+      - 'scripts/design_review_fields.py'
       - '.github/workflows/synthesis-panel-gate.yml'
 
 permissions:
