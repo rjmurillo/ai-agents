@@ -428,8 +428,11 @@ def test_a_call_that_nobody_read_is_in_the_record(
     check_equal((record["faults"], record["invalid"], len(record["unread"])), ([], [], 1))
 
 
-def test_a_dead_connection_is_a_failure_of_the_service(tmp_path: Path) -> None:
+def test_a_dead_connection_is_a_failure_of_the_service(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """``claude`` gave these fields on 2027-01-01 when no service listened."""
+    monkeypatch.setattr(agents, "gateway", dict)
     shown = {"is_error": True, "subtype": "success", "api_error_status": None, "modelUsage": {}}
     out = json.dumps({**shown, "terminal_reason": "api_error", "session_id": "s", "result": "x"})
     done = process.Done(1, out, "")

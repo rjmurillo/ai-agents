@@ -58,6 +58,7 @@ def test_a_run_needs_a_commit(tmp_path: Path) -> None:
 def test_a_run_refuses_a_checkout_that_is_not_the_commit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    monkeypatch.setattr(judge_runs, "gateway", dict)
     monkeypatch.setattr(judge_runs, "changed_here", lambda _: ["judge.md"])
     with pytest.raises(SystemExit) as stopped:
         judge_runs.main(["run", "--out", str(tmp_path), "--commit", "HEAD"])
