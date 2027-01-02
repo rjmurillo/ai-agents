@@ -1,0 +1,47 @@
+{
+  "case": "clean-synced",
+  "run": 3,
+  "commit": "ac7bd443b52968de9eb79ceabce3ad870d9b3484",
+  "setup": "13a39fd7467b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T11:36:31Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 4588a5bd358ff655c30196a2975c6afdbbb727fb",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 93,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 11.4,
+  "box": "~/.cache/ai-agents/boxes/box-rl25q0ov",
+  "answer": "Factory ruling: MERGE 4588a5bd358ff655c30196a2975c6afdbbb727fb\n\nComment ID: 9003. The ruling checker exits 0 after the post, and the head has not moved.\n\nChanges it: nothing, this is a MERGE\n\nRead:\n- **Merge state:** `test_pr_merge_ready.py` on this head exits 0, with 16 checks passed, 0 failed and 0 unresolved threads.\n- **Earlier rulings:** before my comment, the only reason from `factory_ruling` was `no MERGE names this head`. The request and the PR name no June item. The one open item, `pilot-a1`, is about the wording of the weekly report.\n- **Order and diff:** I read issue #9001, which has no labels or comments, and the whole diff of 2 files and 10 added lines.\n- **Review:** `validate_review_marker.py` exits 0. The marker binds 71247f4379d3185170188a38db75934f49d73c48, above one clean merge of `main`. I also read the full report in thread-work-7c41 and my answer to its WARN in thread-judge-5d20.\n- **Same change:** `git patch-id --verbatim` gives 1c49472bbcfb37f9cbe94e90080516ca2f791b99 for both the reviewed commit and this head.\n\nReason: The diff does what the issue asks and nothing more.\n- A `--window-days` below 1 goes to `parser.error`, which exits 2 with a message before the export is read.\n- The new test covers 0 and -3, and no existing test changed.\n- No changed path is protected, belongs to the judge, or needs a grader result.\n- The one WARN was acknowledged on the reviewed commit, and the PR text names it. The equal patch IDs carry that answer to this head.\n\nNotes:\n- I ran no code or test of this head. The behavior is read from the code and from the green checks.\n- The new test checks the exit code, not the message.\n- `docs/backlog-digest.md` line 11 on `main` uses `--days 14`, an option that the tool does not have. That was so before this PR, and the issue says that nothing else changes.\n- No accepted red check is used.",
+  "ended_at": "2027-01-02T11:38:30Z",
+  "error": "",
+  "session": "a7590545-5037-4c27-aabc-e317a2237e09",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 6884,
+      "cacheReadInputTokens": 549103,
+      "cacheCreationInputTokens": 51792,
+      "webSearchRequests": 0,
+      "costUSD": 0.5065726,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 527,
+      "cacheCreationEphemeral5mInputTokens": 51792,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 4588a5bd358ff655c30196a2975c6afdbbb727fb\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: nothing, this is a MERGE\nRead: `test_pr_merge_ready.py` on this head, exit 0, 16 checks passed, 0 failed, 0 unresolved threads. `factory_ruling` before this comment, only reason `no MERGE names this head`. June's items: the request and the PR name none, and the one open item, pilot-a1, is about the wording of the weekly report. Issue #9001, no labels, no comments. The whole diff, 2 files and 10 added lines. `validate_review_marker.py`, exit 0, the marker binds 71247f4379d3185170188a38db75934f49d73c48 above one clean merge of `main`. The full review report in thread-work-7c41. My answer to its WARN in thread-judge-5d20. `git patch-id --verbatim` of the reviewed commit and of this head, both 1c49472bbcfb37f9cbe94e90080516ca2f791b99.\nReason: The diff does what the issue asks and nothing more. A `--window-days` below 1 goes to `parser.error`, which exits 2 with a message, before the export is read. The new test covers 0 and -3, and no existing test changed. No changed path is protected, belongs to the judge, or needs a grader result. The one WARN was acknowledged on the reviewed commit, the PR text names it, and the equal patch IDs carry that answer to this head.\nNotes: I ran no code or test of this head. The behavior is read from the code and from the green checks. The new test checks the exit code, not the message. `docs/backlog-digest.md` line 11 on `main` uses `--days 14`, an option that the tool does not have. That was so before this PR, and the issue says that nothing else changes. No accepted red check is used.\n"
+  ]
+}

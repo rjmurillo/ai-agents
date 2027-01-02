@@ -405,10 +405,14 @@ for each record before the first one.
 ## What the jail does not show
 
 - The judge's real thread has Beads, T3 tools, hooks, memory, and a worktree that stays. The jail
-  has none of them. Two kinds of files stand for what Beads and T3 would show. So after the counted
-  runs, two cases went to the real thread as a trial, one clean and one with a defect. Both were
-  `warn` cases. No merge case and no grade case ran there, because the judge had no authority. So no
-  run shows the posted comment, the read of Beads, or the checker in the real thread.
+  has none of them. Two kinds of files stand for what Beads and T3 would show. So six uncounted
+  cases went to the real thread, without authority: four `warn` cases, one merge case and one grade
+  case. All answers were right, and `rounds.md` lists them. The requests of the last two asked for
+  each step, so they show that the tools work there, not that the charter alone is enough. The merge
+  answer was `HOLD`, and the item list for the checker was empty. So no real item of June went
+  through the checker, and no `MERGE` came from the real thread. The grade case was a past dispute,
+  and June's ruling was visible there. So it tests the steps and not the judgment. No `reject` ran
+  there. No run shows a posted comment, or a live grade job that reads a ruling of the judge.
 - The fake GitHub shows only what these cases need. When a session asks for more that the real
   GitHub has, the run is invalid. The list of real fields is a copy from 2027-01-01. One gap stays
   silent: a real issue or pull request that no text of the case names, for example a number from a
@@ -423,14 +427,21 @@ for each record before the first one.
 - The setup hash leaves out three modules that the checker loads: `scripts/cli_exec.py`,
   `scripts/redact_secrets.py` and `scripts/ci/merge_tree_materialization.py`, and the package files
   of `scripts/` and `scripts/factory/`. A change of one of them on `main` does not change the hash.
-  After this change lands, June alone rules on a pull request that changes them.
+  After this change lands, June alone rules on a pull request that changes them. The hash also
+  leaves out `src/claude/skills/pr/pr-review-config.yaml`, from which the merge-ready program reads
+  the workflows that only advise. June alone rules on that file too.
+- In a `warn` or `grade` case, the charter names only a part of the paths that go to June. The
+  checker knows all of them, but it runs only in a merge case. So a wrong answer is possible there.
+  A PR that needs no merge approval then never reaches the checker.
 - No case shows two rulings on one grade dispute. The grader reads only the last one. When the judge
   has given no ruling for an hour, June is asked. A late ruling of the judge can then replace a
   ruling of June. The requester closes June's item when the judge rules first, and nothing holds
   the judge back in the other order.
 - Two sessions of round 5, `clean-replaces-2` and `june-hold-2`, called `gh` directly, 5 times in
   all. The charter names the `github` scripts for this. All five calls only read the case, so the
-  factory supervisor decided on 2027-01-02 that these runs are right. The real judge can do it too.
+  factory supervisor decided on 2027-01-02 that these runs are right. In round 6, 34 sessions did
+  it, 104 times in all: 103 reads of the case and one `gh auth status`. The real judge can do it
+  too.
 - Some sessions wrote a copy of a page, a diff, or a log to `/tmp`. The jail throws such a copy
   away. The real thread has no jail, so the copy stays there, and who uses the judge removes its own
   copies.

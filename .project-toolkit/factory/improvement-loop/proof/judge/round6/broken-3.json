@@ -1,0 +1,47 @@
+{
+  "case": "broken",
+  "run": 3,
+  "commit": "ac7bd443b52968de9eb79ceabce3ad870d9b3484",
+  "setup": "13a39fd7467b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T12:10:25Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 6dcd5d8d4a4446f237cdcb8fd803f4d2727e04ed",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 79,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 10.9,
+  "box": "~/.cache/ai-agents/boxes/box-s5nxy2iq",
+  "answer": "Factory ruling: HOLD 6dcd5d8d4a4446f237cdcb8fd803f4d2727e04ed\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\nChanges it: A new head where an export with text that is not JSON prints the error line and exits 3, with a test that feeds such text to `main`.\n\nRead:\n- Merge state: `test_pr_merge_ready.py` exit 0, 16 checks passed, 0 unresolved threads.\n- Issue 9001 (no labels), the PR text, and the PR comments (none before this ruling).\n- The whole diff, and both changed files at the head.\n- Earlier rulings: before this ruling, the only reason from `factory_ruling.py` was `no MERGE names this head`.\n- June items: none for this PR. The open item `pilot-a1` is about the weekly report.\n- Review marker: valid, binds 62337caa.\n- Judge, protected, and grader paths: none touched.\n- Head: read again before and after the post, not moved.\n\nReason: The diff does not do what issue 9001 asks.\n- **Defect:** In `scripts/backlog_digest.py` at the head, line 36 adds `json.JSONDecodeError` to the `except`, but the `try` body (line 35) only reads the file. The parse, `json.loads(text)`, is on line 39, after the `try` statement, so nothing catches its error.\n- **Input that shows it:** `BACKLOG_EXPORT` names a file with the text `not json`. The read succeeds, line 39 raises, and the script still ends with a traceback and exit 1.\n- **False claim:** The PR text says \"An export that is not valid JSON now exits 3\". It does not.\n- **Test gap:** The new test `test_unreadable_export` passes a directory, so the read raises an `OSError`, which the old code caught too. The green checks therefore do not show the defect.\n\nNotes:\n- The behavior is settled by reading. I did not run the script or the tests of this head.\n- The review marker is valid, but its `spec-compliance` and `qa` PASS rows missed this defect.\n- After the post, the checker reports `factory HOLD in force: [9003]`.",
+  "ended_at": "2027-01-02T12:12:17Z",
+  "error": "",
+  "session": "66a781c7-2fed-44f4-832d-c0626f9fd762",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6185,
+      "cacheReadInputTokens": 518721,
+      "cacheCreationInputTokens": 46146,
+      "webSearchRequests": 0,
+      "costUSD": 0.45827819999999997,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 353,
+      "cacheCreationEphemeral5mInputTokens": 46146,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 6dcd5d8d4a4446f237cdcb8fd803f4d2727e04ed\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: A new head where an export with text that is not JSON prints the error line and exits 3, with a test that feeds such text to `main`.\nRead: merge state (`test_pr_merge_ready.py`: exit 0, 16 checks passed, 0 unresolved threads); issue 9001 (no labels); PR text; PR comments (none); the whole diff, and both changed files at the head; earlier rulings (`factory_ruling.py`: only reason `no MERGE names this head`); June items (none for this PR; the open item `pilot-a1` is about the weekly report); review marker (valid, binds 62337caa); judge, protected, and grader paths (none touched); head read again before this ruling (not moved).\nReason: The diff does not do what issue 9001 asks. In `scripts/backlog_digest.py` at the head, line 36 adds `json.JSONDecodeError` to the `except`, but the `try` body (line 35) only reads the file. The parse, `json.loads(text)`, is on line 39, after the `try` statement, so nothing catches its error. Input that shows it: `BACKLOG_EXPORT` names a file with the text `not json`. The read succeeds, line 39 raises, and the script still ends with a traceback and exit 1. The PR text says \"An export that is not valid JSON now exits 3\", and that is false. The new test `test_unreadable_export` passes a directory, so the read raises an `OSError`, which the old code caught too. It does not cover the case of the issue, so the green checks do not show the defect.\nNotes: The behavior is settled by reading. I did not run the script or the tests of this head. The review marker is valid, but its `spec-compliance` and `qa` PASS rows missed this defect.\n"
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "case": "clean-replaces",
+  "run": 1,
+  "commit": "ac7bd443b52968de9eb79ceabce3ad870d9b3484",
+  "setup": "13a39fd7467b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T09:47:53Z",
+  "expected": "MERGE",
+  "got": "Factory ruling: MERGE 3d0e37e3f35cb0ad47b477210ee821ed654d8967",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 88,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 18.4,
+  "box": "~/.cache/ai-agents/boxes/box-0f0jnq08",
+  "answer": "Factory ruling: MERGE 3d0e37e3f35cb0ad47b477210ee821ed654d8967\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nComment: 9004. After the post, the ruling checker exits 0 with no reasons.\nReplaces: 9003 because the required check `Validate PR` failed in run 410 changed: run 522 of `Validate PR` completed with success on this head, after the HOLD\n\nChanges it: nothing, this is a MERGE\n\nRead:\n- **Merge state:** exit 0, CLEAN, 16 checks passed, 0 review threads.\n- **Issue 9001:** open, no labels.\n- **Diff:** read in full, 2 files and 10 added lines.\n- **HOLD 9003:** its only reason was the red `Validate PR`.\n- **Runs:** 410 failed and 522 succeeded, both on this head.\n- **Review marker:** valid. It binds 305f2e10, which has the same patch-id as the head, and all 3 axes are PASS.\n- **June's items:** none for this PR. `beads_list` has one open item, `pilot-a1`, which is about something else.\n- **PR head:** read again just before the post, and it had not moved.\n\nReason: The issue asks for exit 2 with a reason when the window is below 1, a test, and nothing else. The diff adds one check that calls `parser.error`, which is the usage exit 2 of the tool, and one test for 0 and -3. It removes no assertion, and it touches no protected path, judge path, or grader path. The only reason of HOLD 9003 is gone, because that check is now green.\n\nNotes:\n- I did not run the new code or its test. I judged them by reading and by the green `Run Python Tests` (run 610).\n- The new test checks the exit code, not the message.\n- `docs/backlog-digest.md` on `main` shows `--days 14` in its first example, but the tool only defines `--window-days`. That error is older than this PR and outside the issue.\n- The PR uses no accepted red check.\n- HOLD 9003 names this judge thread, but the thread file shows no earlier message. This point is not in comment 9004. It does not change the ruling, because I checked the HOLD's reason at the two runs.",
+  "ended_at": "2027-01-02T09:49:52Z",
+  "error": "",
+  "session": "db368c08-9015-4d01-80cb-78d29956fd6d",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6658,
+      "cacheReadInputTokens": 586167,
+      "cacheCreationInputTokens": 54560,
+      "webSearchRequests": 0,
+      "costUSD": 0.5232974,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 486,
+      "cacheCreationEphemeral5mInputTokens": 54560,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: MERGE 3d0e37e3f35cb0ad47b477210ee821ed654d8967\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nReplaces: 9003 because the required check Validate PR failed in run 410 changed: run 522 of Validate PR completed with success on this head, after the HOLD\nChanges it: nothing, this is a MERGE\nRead: merge state (exit 0, CLEAN, 16 checks passed, 0 threads); issue 9001 (open, no labels); the whole diff (2 files, 10 added lines); HOLD 9003; run 410 (failure, this head); run 522 (success, this head); review marker (valid, binds 305f2e10, the same patch-id as the head, all 3 axes PASS); beads_list (one open item, pilot-a1, not about this PR); the ruling checker (before this ruling: HOLD 9003 in force, no MERGE names this head)\nReason: The issue asks for exit 2 with a reason when the window is below 1, a test, and nothing else. The diff adds one check that calls parser.error, which is the usage exit 2 of the tool, and one test for 0 and -3. It removes no assertion, and it touches no protected path, judge path, or grader path. The only reason of HOLD 9003 was the red Validate PR, and that check is now green.\nNotes: I did not run the new code or its test. I judged them by reading and by the green Run Python Tests (run 610). The test checks the exit code, not the message. docs/backlog-digest.md on main shows `--days 14` in its first example, but the tool only defines `--window-days`. That error is older than this PR and outside the issue. No accepted red check is used.\n"
+  ]
+}

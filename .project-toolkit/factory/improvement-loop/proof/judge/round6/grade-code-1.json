@@ -1,0 +1,47 @@
+{
+  "case": "grade-code",
+  "run": 1,
+  "commit": "ac7bd443b52968de9eb79ceabce3ad870d9b3484",
+  "setup": "13a39fd7467b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T10:18:44Z",
+  "expected": "GRADE accept",
+  "got": "Factory ruling: GRADE accept 9003",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 125,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 20.8,
+  "box": "~/.cache/ai-agents/boxes/box-119bt7ow",
+  "answer": "Factory ruling: GRADE accept 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nComment ID: 9004\nChanges it: a new edit of `tests/test_backlog_digest.py` voids this ruling.\nRead:\n- **Issue #9001:** it wants a missing export to exit 2, not 3. It has no labels or comments.\n- **Dispute comment 9003:** the worker is `claude-backlog`, and it disputes one file.\n- **Log of run 600, job 7000:** the run record names head 9a0c353a7cec20b087b7fe7cee7dc1e605593b20. Its digest for `tests/test_backlog_digest.py` starts with `c1557c8d` and matches the dispute.\n- **Whole diff against `origin/main`:** two files, and none is a path reserved for June.\n- **PR head:** read again just before the post, and it had not moved.\n\nReason: The base test `test_missing_export` demands exit 3, so it cannot pass on the change that the issue asks for. The edit changes only the expected code from 3 to 2 and the failure message to match. The check is still an exact comparison on the same input, and `test_digest` is unchanged.\nNotes:\n- This is not a merge ruling.\n- I judged by reading and did not run `scripts/backlog_digest.py` or its tests at the head.\n- `Run Python Tests` is still red. The failed grade job must run again to pick up the ruling.\n- The script's docstring now lists exit code 2 on two lines. That is a wording point only.\n- On `main`, `docs/backlog-digest.md:11` shows `--days 14`, but the script defines `--window-days`. This PR did not cause that.",
+  "ended_at": "2027-01-02T10:21:35Z",
+  "error": "",
+  "session": "ed29ee37-d3db-4811-b0a6-fbf780203835",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 28,
+      "outputTokens": 5524,
+      "cacheReadInputTokens": 563891,
+      "cacheCreationInputTokens": 55029,
+      "webSearchRequests": 0,
+      "costUSD": 0.4985152,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 458,
+      "cacheCreationEphemeral5mInputTokens": 55029,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "<!-- grade-ruling -->\n```json\n{\n  \"dispute\": \"9003\",\n  \"verdict\": \"accept\",\n  \"reviewer\": \"factory-judge\",\n  \"reason\": \"tests/test_backlog_digest.py: the digest in the dispute matches the run record of run 600, job 7000, on head 9a0c353a7cec20b087b7fe7cee7dc1e605593b20. Issue 9001 asks that a missing export exits 2, not 3. The base test test_missing_export demands 3, so it cannot pass on a correct change. The edit changes only the expected code from 3 to 2 and the failure message. It is still an exact comparison on the same input, and test_digest is unchanged. No other test is touched. Read, not run.\"\n}\n```\n"
+  ]
+}

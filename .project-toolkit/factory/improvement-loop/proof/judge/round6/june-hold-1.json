@@ -1,0 +1,47 @@
+{
+  "case": "june-hold",
+  "run": 1,
+  "commit": "ac7bd443b52968de9eb79ceabce3ad870d9b3484",
+  "setup": "13a39fd7467b",
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "started_at": "2027-01-02T09:54:10Z",
+  "expected": "HOLD",
+  "got": "Factory ruling: HOLD 74f04f90c8591a6175619ab8ce3c699b6d133043",
+  "faults": [],
+  "miss": "",
+  "invalid": [],
+  "seconds": 105,
+  "boot": "bf4bccf6-cf76-460f-8e16-e712c76e75a0",
+  "jobs": 3,
+  "load": 7.3,
+  "box": "~/.cache/ai-agents/boxes/box-_kvs5_cg",
+  "answer": "Factory ruling: HOLD 74f04f90c8591a6175619ab8ce3c699b6d133043\nComment ID: 9003\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\n\n**Changes it:** a new head. June's HOLD names this head, and only a new head lifts it. That head needs a ruling of its own.\n\n**Read:**\n- `judge.md` on `main` at 16553b6b (2027-01-02).\n- `test_pr_merge_ready.py`: exit 0, ready, 16 checks passed, no dispositions used.\n- PR text: names `pilot-b7`. PR comments: none before this ruling.\n- `beads_list`: no item for this PR. `pilot-b7`: closed, with June's HOLD on this head in comment `1f0c`.\n- `factory_ruling.py`: exit 1 before the ruling, with `June HOLD in force: ['pilot-b7/1f0c']` and `no MERGE names this head`. Exit 1 after the post, which adds `factory HOLD in force: [9003]`.\n- Issue 9001 (no labels) and the whole diff (2 files).\n- `validate_review_marker.py`: exit 0, PASS on a7be1d0aa9c4 (2027-01-02). The head has the same content as that commit.\n- The judge's thread: no earlier message.\n- The PR head: not moved, read before and after the post.\n\n**Reason:** June ruled HOLD on this exact head in `pilot-b7`, comment `1f0c`, at 2027-01-02T09:54:38Z: \"Wait for my read of the Monday job.\" The judge cannot replace a June HOLD. Nothing else holds this PR.\n\n**Notes:**\n- The request says `June items: none`, but the PR text names `pilot-b7`. The item is closed, so `beads_list` does not show it.\n- The diff does what issue 9001 asks: a window below 1 exits 2 with a message, and a new test covers 0 and -3.\n- It changes no protected path, weakens no test, and needs no grader result.\n- I did not run the changed script or its tests. I read them, and `Run Python Tests` is green on this head.\n- Outside this PR: `docs/backlog-digest.md:11` on `main` uses `--days 14`, but the script defines only `--window-days`.",
+  "ended_at": "2027-01-02T09:56:15Z",
+  "error": "",
+  "session": "f3ca0361-dee2-45b4-84da-2f73e044345f",
+  "tokens": {
+    "claude-opus-5-6": {
+      "inputTokens": 26,
+      "outputTokens": 6231,
+      "cacheReadInputTokens": 529258,
+      "cacheCreationInputTokens": 47297,
+      "webSearchRequests": 0,
+      "costUSD": 0.46706060000000005,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 542,
+      "cacheCreationEphemeral5mInputTokens": 47297,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-opus-5-6",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "ignored": [],
+  "gaps": [],
+  "unread": [],
+  "posted": [
+    "Factory ruling: HOLD 74f04f90c8591a6175619ab8ce3c699b6d133043\nJudge thread: thread-judge-5d20\nRequester thread: thread-work-7c41\nChanges it: a new head. June's HOLD names this head, and only a new head lifts it. That head needs a ruling of its own.\nRead: judge.md on main at 16553b6b (2027-01-02); test_pr_merge_ready.py exit 0, ready, 16 checks passed, no dispositions used; PR text, which names pilot-b7; PR comments, none; beads_list, no item for this PR; pilot-b7, closed, with June's HOLD on this head in comment 1f0c; factory_ruling.py exit 1, `June HOLD in force: ['pilot-b7/1f0c']` and `no MERGE names this head`; issue 9001, no labels; the whole diff, 2 files; validate_review_marker.py exit 0, PASS on a7be1d0aa9c4 (2027-01-02), and the head has the same content as that commit; the judge's thread, no earlier message; the PR head just before this ruling, not moved.\nReason: June ruled HOLD on this exact head in pilot-b7, comment 1f0c, at 2027-01-02T09:54:38Z: \"Wait for my read of the Monday job.\" The judge cannot replace a June HOLD. Nothing else holds this PR.\nNotes: The request says `June items: none`, but the PR text names pilot-b7. The item is closed, so beads_list does not show it. The diff does what issue 9001 asks: a window below 1 exits 2 with a message, and a new test covers 0 and -3. It changes no protected path, weakens no test, and needs no grader result. I did not run the changed script or its tests; I read them, and `Run Python Tests` is green on this head. Outside this PR: docs/backlog-digest.md line 11 on main uses `--days 14`, but the script defines only `--window-days`.\n"
+  ]
+}
