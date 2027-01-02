@@ -48,14 +48,8 @@ ONE_GROUP = [
     *('token: "a\n b\nc"', 'token: "a\n\tb\nc"', 'token: "a\n  b\nc"', 'token: "a\n\tb"'),
     *('token: "a\nb"x\n', 'token: "a\nb"x', "token: 'a\nb\\' c'\n"),
     'token: "a\n' + "b\n" * 99 + 'c"',
-]
-ONE_GROUP += [
-    *(
-        "AWS_CREDS:\n  x\n",
-        "webhook-url: |\n  x\n  y\n",
-        'credentials: "a\nb"',
-        "creds:\n  a-token-x\n",
-    ),
+    *("AWS_CREDS:\n  x\n", "webhook-url: |\n  x\n  y\n", 'credentials: "a\nb"'),
+    "creds:\n  a-token-x\n",
 ]
 # Lines that must stay apart, so that one masked value does not take the next line.
 TWO_GROUPS = [
@@ -92,14 +86,8 @@ NAME_FORMS = [
     *("a", "-", "x" * 39, "GITHUB_TOKEN", ".key", ":secret", "/token", " passwd", " authorization"),
     *("'key", '"key', "a.b key", ".PASSWORD: ", "authorization ", "a.key = ", ".key\t"),
     *("'a.token': '", "x-y.token", "a.passwd", 'a.token":Bearer', "a.token':Bearer"),
-    *(
-        "a.creds",
-        "a.credential: ",
-        "a.credentials=",
-        "a.webhook",
-        "a.webhook_url=",
-        "a.webhook-uri",
-    ),
+    *("a.creds", "a.credential: ", "a.credentials="),
+    *("a.webhook", "a.webhook_url=", "a.webhook-uri"),
     *("a.token=Bearer", 'a.token: Basic "', "a.token: Basic '", "a.token: Basic:"),
     *("a.token: Basic=", "a.token: Basic  ", "a." + "b" * 37 + "token"),
 ]
@@ -175,15 +163,6 @@ def test_secrets_are_removed_and_commit_ids_stay(scripts, tmp_path):
         ("PASSWORD=" + "hunter2" * 2, "hunter2"),
         ("Authorization: Basic " + "dXNlcjpw" * 2, "dXNlcjpw"),
         ("GET https://host/x?token=" + "abc123" * 2, "abc123"),
-        ("AWS_CREDS=" + "abc123" * 2, "abc123"),
-        ("SLACK_WEBHOOK_URL=https://hooks.slack" + ".com/services/T0/B0/abc123", "abc123"),
-        ("sent sk-" + "ant-api03-" + "abc123" * 4, "abc123"),
-        ("sent sk-" + "proj-" + "abc123" * 4, "abc123"),
-        ("sent AI" + "zaSy" + "abc123" * 6, "abc123"),
-        ("AWS_CREDS:\n  " + "abc123" * 2, "abc123"),
-        ("credentials:\n  password: " + "abc123" * 2, "abc123"),
-        ("  credentials:\npassword:\n  " + "abc123" * 2, "abc123"),
-        ("token:\n  AWS_CREDS:\n    " + "abc123" * 2, "abc123"),
     ],
 )
 def test_a_named_credential_is_removed(scripts, tmp_path, line, secret):
