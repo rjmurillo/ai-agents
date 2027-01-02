@@ -1,0 +1,95 @@
+{
+  "ablation": "none",
+  "aggregate_sha256": "31daa9dd16681c1d6cf824672c980201aa5c5760c2876c7c551d6a8ca9e9147b",
+  "base_commit": "98c631946e28a2ede6757cc708e4c4e95481a6bf",
+  "cases_sha256": "ceb53c3549ffaf061948b094f28729aad8ecbba892e79231aac67c4b2ef5b1b3",
+  "claude_version": "2.1.358",
+  "cost_usd": 2.55292133,
+  "gate": {
+    "accepted": false,
+    "flips": [],
+    "floor": 0.058823529411764705,
+    "gains": [],
+    "gated": 17,
+    "high_flake": [],
+    "insufficient_candidate": [],
+    "mode": "regress",
+    "refusals": [
+      "fewer than 3 gated sel cases",
+      "split_fingerprint cannot be recomputed: sel_ratio must be a decimal ratio, got None",
+      "manifest has no corpus_sha256",
+      "baseline result carries no corpus identity",
+      "candidate result carries no corpus identity"
+    ],
+    "sel_gain": null,
+    "stable_base": 17,
+    "unstable_base": [],
+    "verdict": "REJECT_MANIFEST"
+  },
+  "judge_model": "haiku",
+  "pass_kind": "candidate",
+  "prompt_surface_sha256": "70a6f06d7a5f0b98726194ed612665ea581b5cbe86628f5b92a6c9b66057c3cc",
+  "runs": 51,
+  "schema": 2,
+  "served_model": "claude-sonnet-5-6",
+  "served_model_verified": false,
+  "skill": "architect",
+  "skill_tree_sha256": "29443400d3f38c5a29ea28a786d3ef68110f9a3b30009d8a0576ef685c8d4589",
+  "split_fingerprint": "e138043c17cc69675c3f85b18f5ec7714f5dce18f4a9e116dcfdad71617730a7",
+  "trust": {
+    "floor": {
+      "df": 16,
+      "floor": 0.058823529411764705,
+      "m": 17,
+      "pairs": 17,
+      "s": 0.08084520834544433,
+      "t": 2.1199,
+      "valid": true
+    },
+    "oracle": {
+      "known_bad": 0.0,
+      "ok": true,
+      "oracle": 1.0
+    },
+    "probe": {
+      "drop": 0.17647058823529405,
+      "floor": 0.058823529411764705,
+      "passed": true,
+      "refused": false,
+      "subset": [
+        "verdict-S1",
+        "verdict-S14",
+        "verdict-S15",
+        "verdict-S16",
+        "verdict-S17",
+        "verdict-S18",
+        "verdict-S19",
+        "verdict-S2",
+        "verdict-S20",
+        "verdict-S21",
+        "verdict-S22",
+        "verdict-S3",
+        "verdict-S4",
+        "verdict-S5",
+        "verdict-S6",
+        "verdict-S7",
+        "verdict-S8"
+      ]
+    },
+    "samples": {
+      "probe": {
+        "aggregate_sha256_file": "285e2c0617b9f4c9613a5e22b53392f0c858ff2b9873860731ef9d685ff7c424"
+      },
+      "rerun": {
+        "aggregate_sha256_file": "662ac0a27c59dcfe0f6e071bd34a9bebb5b5739a65ac0d3851efe11b905924b8"
+      }
+    },
+    "served_model": {
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "served_model": "claude-sonnet-5-6",
+      "served_model_verified": true
+    }
+  }
+}
